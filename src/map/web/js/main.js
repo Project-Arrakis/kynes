@@ -4,7 +4,7 @@ import { createStore } from "./store.js";
 import { createCamera } from "./camera.js";
 import { createRenderer } from "./render.js";
 import { createPanels, fmtDist, h } from "./panels.js";
-import { tokensOf } from "./names.js";
+import { SPENT_WORDS, tokensOf } from "./names.js";
 import { sectorForWorldPoint } from "./place.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
@@ -212,7 +212,7 @@ function hover(x, y, e) {
   canvas.classList.toggle("pick", Boolean(hit));
   if (hit && e.pointerType !== "touch") {
     if (hit.cluster) tip.replaceChildren(h("b", {}, `${hit.n} places`), "Click to zoom in");
-    else tip.replaceChildren(h("b", {}, hit.item.title), hit.item.kind + (hit.item.sector ? ` · ${hit.item.sector}` : ""));
+    else tip.replaceChildren(h("b", {}, hit.item.title), hit.item.kind + (hit.item.sector ? ` · ${hit.item.sector}` : ""), ...(hit.item.spent ? [h("br"), SPENT_WORDS] : []));
     tip.hidden = false;
     tip.style.left = `${Math.min(window.innerWidth - 270, e.clientX + 14)}px`;
     tip.style.top = `${Math.min(window.innerHeight - 60, e.clientY + 14)}px`;

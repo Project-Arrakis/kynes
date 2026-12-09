@@ -223,6 +223,47 @@ Rules the reader should follow: one snapshot per map set must contain every fiel
 
 The Chronicle (the page's feed of events) reports a field starting to bubble, erupting, a ship falling or landing, and worm breaches (above). It stays silent on the first snapshot, so a restart does not replay old events.
 
+### Resource nodes (route `/feed/v1/resources`)
+
+The Console only lists the ore, scrap and plant markers a player has discovered, and for the Polar Sink a fixed list that does not follow a re-roll. The feed reader on the game host provides the nodes themselves. The route is on the same listener, with the same bearer token and link rules, as `/feed/v1/stream`, and it is off (404) unless the reader offers it. With no feed configured, or a feed without the route, the page behaves exactly as before.
+
+```
+GET /feed/v1/resources?map=HaggaBasin|DeepDesert|PolarCap
+```
+
+The map name is matched exactly (`PolarCap`, not `PolarCap_1`). Answers: `200` with `application/json`, `Cache-Control: no-store` and a weak `ETag` (over everything but `readAt`); `304` when `If-None-Match` matches; `400` for an unknown map; `401`; `503 {"error":"not ready"}` with `Retry-After: 30` until the first complete read of that map, or when the last good read is too old.
+
+```json
+{ "map": "DeepDesert", "seed": null, "readAt": 1796800000000, "complete": true, "layout": "5f3a9c01d2e4b7a1", "omitted": 4205,
+  "rows": [ { "i": "0k3j9x1q2ab", "t": "ore", "s": "BauxiteOre", "x": -123456, "y": 88001, "z": 2310, "sp": 0 } ] }
+```
+
+| Field | Meaning |
+|---|---|
+| `map` | the map asked for |
+| `seed` | the map's layout seed, or `null` (always `null` today; not used by the page) |
+| `readAt` | epoch milliseconds of the read that last changed a row. It is **not** a heartbeat: a list that has not changed for an hour keeps its `readAt`, so the service does not judge it |
+| `complete` | `true` when the read covered the whole map and no ore or scrap node was dropped for the size cap. Thinned plants do not clear it (see `omitted`) |
+| `layout` | opaque id of the placement; changes when the nodes are placed again (not used by the page) |
+| `omitted` | nodes left out for the size cap, plants first; the page says the plant layer is thinned |
+| `rows[].i` | opaque node id, at most 63 characters; stable for one placement |
+| `rows[].t` | `ore`, `scrap` or `flora` (nodes and plants; never loose pickups) |
+| `rows[].s` | the subtype as the game names it (below) |
+| `rows[].x`, `y`, `z` | world centimetres, the same space as the Console's rows |
+| `rows[].sp` | `1` when the node has been harvested and is not back yet, else `0` (plants are never `1`) |
+
+Subtypes the page knows: ore `AzuriteOre`, `RhyoliteOre`, `BasaltOre`, `BauxiteOre`, `DolomiteOre`, `MagnetiteOre`, `ErythriteOre`, `JasmiumOre`, `TitaniumOre`, `StravidiumOre` (and `CoreFragment`, `GlacialIce`, `PoorIce`, which land in "Other ore"); scrap `ScrapMetal`, `ScrapElectronics`, `FuelCellWreckage`, `SalvagedPlastic`; plants `PrimroseField`, `BrittleBush`, `Saguaro`. They keep the page's existing icons, labels and filter rows. A name the page does not know still shows, as a row of its own.
+
+**Size.** At most 25,000 rows and 3 MiB per map. Ore and scrap are whole; plants are thinned in a stable way (`omitted` counts what was left out), so the plant layer is not exhaustive. The service refuses a list of more than 30,000 rows (it is never cut short) and reads at most 16 MB.
+
+**Every map is live data.** Resources are placed again after each Coriolis storm on all three maps, so the page never treats the list as fixed, and after a storm the rows (ids included) are replaced wholesale. The service asks for a map's list only while somebody is looking at that map (not on a timer), at most every 30 seconds, with `If-None-Match` (a `304` confirms the copy again). A failed ask is not repeated for 30 seconds, and a status change (for example 404, then 503, then 200) is logged once, as a map name and a status. The last copy is served for up to 10 minutes if the feed stops answering (flagged `"resources": "stale"` in `/api/map/data` after a minute without confirmation). After that, or when a list says `complete: false` or is empty, the page goes back to the Console's markers.
+
+**The replace rule.** When a map's list is `complete`, non-empty and fresh, it **replaces** the Console's `ore`, `scrap` and `flora` rows on that map (a Console shipwreck, which is a place and not a scrap node, is kept). Every other Console row is untouched. Rows are read field by field (`i`, `t`, `s`, `x`, `y`, `z`, `sp`); an unknown field is never copied, a row of another type or with a bad number is dropped, and only the types the operator allows (`KYNES_PUBLIC_TYPES`) are served. A spent node becomes `spent: true` on its row.
+
+**On the page.** A spent node is drawn dim, and its tooltip and dossier say "Spent, back in about 40 to 50 minutes". Never a countdown: a spent node returns about 40 to 50 minutes after the last harvest, not at a time the page can name. The Resources group shows "N nodes, M spent" in a tooltip, and a row shows `N · M spent`, only when at least one node is spent; when `omitted` is above 0 the group's tooltip says plants are thinned. Without the feed nothing about spent nodes appears and the empty rows still read "none discovered this cycle".
+
+`/api/map/data` answers with gzip when the visitor accepts it (`Vary: Accept-Encoding`; the identity and gzip forms have their own `ETag`, the gzip one ending `-gz`). The body is built and compressed once per change, not once per request.
+
 ## Known limits
 
 - **Coordinates.** Console rows and the realtime stream share a coordinate space on the evidence of the Console's own map, but this has to be confirmed on the live servers (a worm known to be at a place should draw there). Fix any offset in one place, `src/map/realtimeHub.js`.

@@ -1,9 +1,9 @@
 // panels.js -- the DOM around the table: Atlas, Dossier, Chronicle, Prescience.
 // Everything from the server is placed with textContent, never as markup.
 
-import { CATEGORIES, iconFor, iconForKind } from "./names.js";
+import { CATEGORIES, SPENT_WORDS, iconFor, iconForKind } from "./names.js";
 import { DEFAULT_OFF } from "./kinds.js";
-import { allKinds, buildTree, hideAll, loadRemembered, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
+import { allKinds, buildTree, hideAll, loadRemembered, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
 
@@ -180,8 +180,9 @@ export function createPanels(app) {
   function kindRow(row, { emptyWords, color, live }) {
     const cb = h("input", { type: "checkbox", class: "tsw", checked: !view.off.has(row.key), onchange: (e) => { if (e.target.checked) view.off.delete(row.key); else view.off.add(row.key); changed(); } });
     const empty = row.n === 0;
-    const count = live ? String(row.n) : shownText(row.v, row.n, emptyWords);
-    const title = live ? (row.n ? shownTitle(row.v, row.n) : "None reported right now") : shownTitle(row.v, row.n, emptyWords);
+    const sp = live ? 0 : row.sp || 0;
+    const count = (live ? String(row.n) : shownText(row.v, row.n, emptyWords)) + (sp ? ` · ${sp} spent` : "");
+    const title = (live ? (row.n ? shownTitle(row.v, row.n) : "None reported right now") : shownTitle(row.v, row.n, emptyWords)) + (sp ? `. ${spentText(row.n, sp)}; spent nodes are back in about 40 to 50 minutes` : "");
     const label = h("label", { class: `sub${empty ? " empty" : ""}`, title: row.title || title },
       kindIcon(row.key, row.sample, color),
       h("span", { class: "name" }, row.label),
@@ -198,7 +199,7 @@ export function createPanels(app) {
 
   function refreshLayers(force = false) {
     tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off });
-    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.rows.map((r) => [r.key, r.n, r.v])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, Object.keys(s.config?.icons || {}).length]);
+    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, Object.keys(s.config?.icons || {}).length, s.resourcesOmitted]);
     if (!force && sig === treeSig) { refreshFcount(); return; }
     treeSig = sig;
     const host = $("layers");
@@ -231,7 +232,7 @@ export function createPanels(app) {
       const keys = g.rows.map((r) => r.key);
       const open = view.open.has(g.key);
       const count = shownText(g.v, g.n, g.key === "resource" ? "none yet" : "none");
-      const head = h("div", { class: "head" }, g.rows.length > 1 ? chev(g.key, g.label) : h("span", { class: "chev-none" }), h("span", { class: "dot", style: null }), h("span", { class: "name", title: g.label }, g.label), h("span", { class: "n", title: shownTitle(g.v, g.n, g.emptyWords) }, count), groupSwitch(keys, g.label));
+      const head = h("div", { class: "head" }, g.rows.length > 1 ? chev(g.key, g.label) : h("span", { class: "chev-none" }), h("span", { class: "dot", style: null }), h("span", { class: "name", title: g.label }, g.label), h("span", { class: "n", title: shownTitle(g.v, g.n, g.emptyWords) + (g.sp ? `. ${spentText(g.n, g.sp)}` : "") + (g.key === "resource" && s.resourcesOmitted ? `. Plants are thinned to keep the map light: ${s.resourcesOmitted} more nodes are not shown` : "") }, count), groupSwitch(keys, g.label));
       head.querySelector(".dot").style.setProperty("--dot", g.color);
       const grp = h("div", { class: "grp" }, head);
       if (open && g.rows.length > 1) grp.append(h("div", { class: "items" }, g.rows.map((r) => kindRow(r, { emptyWords: g.emptyWords, color: g.color }))));
@@ -327,6 +328,7 @@ export function createPanels(app) {
       dd.push(h("dt", {}, "Metres"), h("dd", {}, `${Math.round(x / 100)}, ${Math.round(y / 100)}`));
       if (view.origin) { const dx = x - view.origin.x; const dy = y - view.origin.y; dd.push(h("dt", {}, "From origin"), h("dd", {}, `${fmtDist(Math.hypot(dx, dy))} ${bearing(dx, dy)}`)); }
       if (item.confidence) dd.push(h("dt", {}, "Position"), h("dd", {}, item.confidence));
+      if (item.spent) dd.push(h("dt", {}, "State"), h("dd", {}, SPENT_WORDS));
       if (item.cat === "spice" || item.cat === "spice_active" || item.cat === "flour") {
         const left = s.nextCycleAt ? Date.parse(s.nextCycleAt) - Date.now() : null;
         dd.push(h("dt", {}, "Coriolis"), h("dd", {}, left && left > 0 ? `resets in ${clock(left)}` : "reset time unknown"));

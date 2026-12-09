@@ -6,7 +6,15 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Added
 
+- **Live resource nodes, when the feed provides them.** With `KYNES_FEED_URL` set, the page asks the feed's new `GET /feed/v1/resources?map=...` route for a map's ore, scrap and plant nodes (only while somebody is looking, at most every 30 seconds, with `If-None-Match`). A complete, non-empty, fresh list **replaces** the Console's ore, scrap and plant markers on that map, so Hagga Basin after a Coriolis storm and the re-rolled Deep Desert and Polar Sink show where the nodes are now, not only what a player found. A spent node is drawn dim, with "Spent, back in about 40 to 50 minutes" in its tooltip and dossier (never a countdown), and the Resources group counts say "N nodes, M spent". If the feed has no list, an incomplete one, or stops answering for 10 minutes, the Console's markers are used as before; with no feed nothing changes. The contract is in `docs/map.md` ("Resource nodes").
+- `/api/map/data` is sent gzip-compressed when the visitor accepts it, built and compressed once per change, with `Vary: Accept-Encoding` and a separate `ETag` for each encoding. The per-map row cap is 30,000 (was 20,000).
+- The fake Console (`npm run map:fake-console`) also serves a fake resource list; `-- --resources 25000` sets how many nodes per map.
+
 - **A per-address request budget for the page, scripts, pictures and `/healthz`.** `KYNES_STATIC_RATE` (old name `MENTAT_MAP_STATIC_RATE`) sets requests per minute per visitor address: default 600, range 10 to 100000. Over the budget the answer is `429` with `Retry-After: 30`. `/api/map/*` keeps its own budget and is not counted here; the two Steam sign-in routes keep their 20 a minute, but sign-out and unknown `/auth/*` paths are not covered by that one (unknown `/auth/*` paths are counted in this budget). A request path with a `..` segment is refused with `400`. A budget is per visitor only when `KYNES_CLIENT_IP_HEADER` and `KYNES_CLIENT_IP_HEADER_OVERWRITTEN=1` are set; otherwise every visitor shares the proxy's address and one budget (600 a minute in total). The setting cannot be turned off: `0`, `off`, an out-of-range number or anything that is not a plain whole number (such as `0600`) stops the service at start; a blank value means the default. Connections from the machine itself (loopback, or the machine's own address, decided from the socket and never from a header) are exempt, so local health checks never trip it.
+
+### Changed
+
+- The map groups small marks into counted bubbles whenever more than 2,500 of them are on screen (before, a search or a hovered panel row turned grouping off at any count), and no longer rings each mark with a halo when more than 400 are shown. A map with tens of thousands of nodes draws in a few milliseconds a frame instead of several hundred.
 
 ### Changed (action needed if you use a client-address header)
 

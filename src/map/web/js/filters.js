@@ -24,14 +24,16 @@ export function buildTree({ items = [], live = [], off = new Set() }) {
   const addRow = (groupKey, key, label, sample) => {
     const g = groups.get(groupKey);
     let r = g.rows.get(key);
-    if (!r) { r = { key, label, group: groupKey, n: 0, v: 0, sample: null }; g.rows.set(key, r); rows.set(key, r); }
+    if (!r) { r = { key, label, group: groupKey, n: 0, v: 0, sp: 0, sample: null }; g.rows.set(key, r); rows.set(key, r); }
     if (sample && !r.sample) r.sample = sample;
     return r;
   };
   for (const [groupKey, list] of Object.entries(CANONICAL)) for (const [key, label] of list) addRow(groupKey, key, label, null);
   for (const item of items) {
     if (!item.kk || BETA_HIDDEN.has(item.cat)) continue;
-    addRow(item.group, item.kk, item.kindLabel, item).n += 1;
+    const row = addRow(item.group, item.kk, item.kindLabel, item);
+    row.n += 1;
+    if (item.spent) row.sp += 1;
   }
   // live rows: only what the beta publishes
   const liveRows = new Map();
@@ -48,7 +50,8 @@ export function buildTree({ items = [], live = [], off = new Set() }) {
     if (!list.length && !g.always) continue;
     const n = list.reduce((a, r) => a + r.n, 0);
     const v = list.reduce((a, r) => a + r.v, 0);
-    out.push({ key: g.key, label: g.label, color: g.color, rows: list, n, v, emptyWords: EMPTY_WORDS[g.key] || "none" });
+    const sp = list.reduce((a, r) => a + r.sp, 0);
+    out.push({ key: g.key, label: g.label, color: g.color, rows: list, n, v, sp, emptyWords: EMPTY_WORDS[g.key] || "none" });
   }
   return { groups: out, live: liveLayers };
 }
@@ -62,6 +65,11 @@ export function allKinds(tree) {
 export function shownText(v, n, emptyWords = "none") {
   if (!n) return emptyWords;
   return v === n ? String(n) : `${v} of ${n} shown`;
+}
+// Resource nodes the server reports as spent: "N nodes, M spent". Empty when none is spent, so a map without that
+// information (no feed) never shows it.
+export function spentText(n, sp) {
+  return sp > 0 ? `${n} node${n === 1 ? "" : "s"}, ${sp} spent` : "";
 }
 export function shownTitle(v, n, emptyWords = "none") {
   if (!n) return emptyWords === "none" ? "None on this map right now" : `${emptyWords[0].toUpperCase()}${emptyWords.slice(1)}`;

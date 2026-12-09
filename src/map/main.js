@@ -5,6 +5,7 @@
 import { loadMapConfig, MapConfigError } from "./config.js";
 import { createConsoleClient } from "./consoleClient.js";
 import { createFeedSource } from "./feedSource.js";
+import { createResourceSource } from "./resourceSource.js";
 import { createRealtimeHub } from "./realtimeHub.js";
 import { createStaticStore, createPlacesLoader } from "./staticStore.js";
 import { createMapApp } from "./server.js";
@@ -36,9 +37,13 @@ const log = (event, fields) => logInfo(event, fields);
 const hub = createRealtimeHub({
   client, allowedKinds: config.publicKinds, feedKinds: config.feed?.kinds || [], pushHz: config.pushHz, maxObjects: config.maxObjects, log
 });
+// The feed's live resource list (ore, scrap, plants), asked for on demand with a short time limit so a slow feed never holds the page up.
+const resources = config.feed
+  ? createResourceSource({ client: createConsoleClient({ baseUrl: config.feed.url, apiKey: config.feed.token, fetchImpl: config.feed.pins ? createPinnedFetch(config.feed.pins) : undefined, timeoutMs: 6000 }), log })
+  : null;
 const store = createStaticStore({
   client, publicTypes: config.publicTypes, chronicle: hub.chronicle, announce: hub.announce, log,
-  places: createPlacesLoader(config.placesFile, { log })
+  places: createPlacesLoader(config.placesFile, { log }), resources
 });
 // Sign-in is off unless all three settings are present (see docs/map.md "Sign-in").
 const auth = config.signIn ? createAuth({ publicUrl: config.signIn.publicUrl, secret: config.signIn.secret, ttlMs: config.signIn.sessionHours * 3_600_000, notBefore: config.signIn.notBefore }) : null;

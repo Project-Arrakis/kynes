@@ -140,12 +140,16 @@ export function classifyStatic(row) {
     subtype: row.subtype || "",
     sub: key(row.subtype || row.name),
     confidence: row.confidence || "",
-    hay: `${title} ${info.label} ${row.subtype || ""} ${row.name || ""} ${SYNONYMS[cat] || ""} ${row.sector || ""}`.toLowerCase(),
+    spent: row.spent === true,
+    hay: `${title} ${info.label} ${row.subtype || ""} ${row.name || ""} ${SYNONYMS[cat] || ""} ${row.sector || ""}${row.spent === true ? " spent" : ""}`.toLowerCase(),
     raw: row
   };
 }
 
 const VEHICLE_ICONS = [[/assault/i, "assaultornivehicle"], [/ornithopter|thopter/i, "ornithoptervehicle"], [/sandbike|bike/i, "sandbikevehicle"], [/buggy/i, "buggyvehicle"], [/crawler/i, "sandcrawlervehicle"], [/tread/i, "treadwheelvehicle"], [/carrier/i, "carriervehicle"], [/container|cargo/i, "cargocontainervehicle"], [/tank/i, "regis_tank_icon"]];
+
+// What a spent resource node says. Never a countdown: the game does not tell when one returns, only roughly how long.
+export const SPENT_WORDS = "Spent, back in about 40 to 50 minutes";
 
 export function classifyLive(o) {
   const cat = CATEGORIES[o.k] ? o.k : "npc";

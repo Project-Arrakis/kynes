@@ -150,6 +150,30 @@ export function feedSnap(at = Date.now()) {
   return { t: at, objects };
 }
 
+// A stand-in for the feed reader's live resource list (docs/map.md "Resource nodes"): invented ore, scrap and plant nodes
+// spread over the map, about one in seven spent, the spent ones changing every minute. `count` rows per map.
+const RESOURCE_SUBS = {
+  ore: ["AzuriteOre", "BasaltOre", "BauxiteOre", "DolomiteOre", "ErythriteOre", "JasmiumOre", "MagnetiteOre", "RhyoliteOre", "GlacialIce"],
+  scrap: ["ScrapMetal", "ScrapElectronics", "FuelCellWreckage", "SalvagedPlastic"],
+  flora: ["PrimroseField", "BrittleBush", "Saguaro"]
+};
+export function resourceBody(map, count = 600, at = Date.now()) {
+  const b = BOUNDS[map === "PolarCap" ? "PolarCap_1" : map];
+  if (!b) return null;
+  const r = rng(map.length * 31337);
+  const minute = Math.floor(at / 60_000);
+  const rows = [];
+  for (let i = 0; i < count; i += 1) {
+    const roll = r();
+    const t = roll < 0.55 ? "ore" : roll < 0.7 ? "scrap" : "flora";
+    const subs = RESOURCE_SUBS[t];
+    const x = Math.round(b.minX + (0.02 + r() * 0.96) * (b.maxX - b.minX));
+    const y = Math.round(b.minY + (0.02 + r() * 0.96) * (b.maxY - b.minY));
+    rows.push({ i: `n${i}`, t, s: subs[Math.floor(r() * subs.length)], x, y, z: Math.round(r() * 3000), sp: (i * 2654435761 + minute) % 7 === 0 ? 1 : 0 });
+  }
+  return { map, seed: null, readAt: at, complete: true, layout: "0123456789abcdef", omitted: 0, rows };
+}
+
 // Invented accounts for the sign-in tests: SteamID64 -> its own bases and vehicles.
 export const FAKE_OWNED = {
   "76561190000000001": [
@@ -162,7 +186,7 @@ export const FAKE_OWNED = {
 };
 export const sha256Hex = (s) => createHash("sha256").update(String(s)).digest("hex");
 
-export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", ownedKey = "dak_11111111_fakeowned", host = "127.0.0.1", tickMs = 200, feed = feedSnap, breaches = breachSnap } = {}) {
+export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", ownedKey = "dak_11111111_fakeowned", host = "127.0.0.1", tickMs = 200, feed = feedSnap, breaches = breachSnap, resources = (map) => resourceBody(map) } = {}) {
   // `feed` and `breaches` stand in for the feed reader's snapshot and its open breaches, so a test can stage exactly what the page should see.
   const world = makeWorld();
   const r = rng(7);
@@ -170,7 +194,7 @@ export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", owned
   const sourceIndex = (map) => Object.keys(BOUNDS).indexOf(map);
   const snap = () => ({ gen: 1, t: Date.now(), sources, objects: world.map((o) => ({ i: o.i, k: o.k, c: o.c, s: sourceIndex(o.map), x: o.x, y: o.y, z: o.z })) });
   const clients = new Set();
-  const state = { down: false, rejectKey: false, ownedAsks: [], ownedUrls: [] };
+  const state = { down: false, rejectKey: false, ownedAsks: [], ownedUrls: [], resourceAsks: [], resourcesDown: false };
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, "http://x");
@@ -210,6 +234,19 @@ export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", owned
       clients.add(res);
       req.on("close", () => clients.delete(res));
       return undefined;
+    }
+    if (url.pathname === "/feed/v1/resources") {
+      // Like the real feed: an entity tag, 304 for an unchanged list, 503 until it is ready. `resources(map)` stages the body (null = not ready).
+      const mapName = url.searchParams.get("map") || "";
+      state.resourceAsks.push({ map: mapName, ifNoneMatch: String(req.headers["if-none-match"] || "") });
+      if (!BOUNDS[mapName === "PolarCap" ? "PolarCap_1" : mapName]) { res.writeHead(400, { "content-type": "application/json" }); return res.end('{"error":"unknown map"}'); }
+      const body = state.resourcesDown ? null : resources(mapName);
+      if (!body) { res.writeHead(503, { "content-type": "application/json", "cache-control": "no-store" }); return res.end('{"error":"not ready"}'); }
+      const text = JSON.stringify(body);
+      const tag = `W/"${createHash("sha1").update(JSON.stringify([body.rows, body.complete, body.omitted])).digest("hex").slice(0, 20)}"`;
+      if (req.headers["if-none-match"] === tag) { res.writeHead(304, { etag: tag, "cache-control": "no-store" }); return res.end(); }
+      res.writeHead(200, { "content-type": "application/json", etag: tag, "cache-control": "no-store" });
+      return res.end(text);
     }
     if (url.pathname === "/feed/v1/stream") {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
@@ -254,6 +291,8 @@ export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", owned
 // pathToFileURL, not a hand-built file:// string: on Windows the path has a drive letter and backslashes.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
-  const fake = await startFakeConsole({ port: Number(arg("port", 8088)), key: arg("key", "dak_00000000_fake") });
+  // --resources N: how many resource nodes the fake feed reports per map (default 600; the feed aims at 25000 or fewer).
+  const count = Number(arg("resources", 600));
+  const fake = await startFakeConsole({ port: Number(arg("port", 8088)), key: arg("key", "dak_00000000_fake"), resources: (map) => resourceBody(map, count) });
   console.log(`fake console on ${fake.url}  (key ${fake.key}, owned key ${fake.ownedKey})`);
 }

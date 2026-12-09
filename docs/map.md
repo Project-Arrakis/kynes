@@ -223,6 +223,43 @@ Rules the reader should follow: one snapshot per map set must contain every fiel
 
 The Chronicle (the page's feed of events) reports a field starting to bubble, erupting, a ship falling or landing, and worm breaches (above). It stays silent on the first snapshot, so a restart does not replay old events.
 
+### Resource nodes (route `/feed/v1/resources`)
+
+The Console only lists the ore, scrap and plant markers a player has discovered, and for the Polar Sink a fixed list that does not follow a re-roll. The feed reader on the game host provides the nodes themselves. The route is on the same listener, with the same bearer token and link rules, as `/feed/v1/stream`:
+
+```
+GET /feed/v1/resources?map=HaggaBasin|DeepDesert|PolarCap
+```
+
+`200` with `application/json`, an `ETag`, and `Cache-Control: no-store`; `503 {"error":"not ready"}` until the reader's first pass.
+
+```json
+{ "map": "HaggaBasin", "seed": "a3f9", "readAt": 1796618507935, "complete": true,
+  "rows": [ { "i": "n1042", "t": "ore", "s": "BauxiteOre", "x": -120450, "y": 40210, "z": 1830, "sp": 0 } ] }
+```
+
+| Field | Meaning |
+|---|---|
+| `map` | the map asked for |
+| `seed` | the map's current layout seed, or `null` (not used by the page yet) |
+| `readAt` | epoch milliseconds of the reader's pass that produced the list |
+| `complete` | `true` only when the pass covered the whole map; a partial list is never used |
+| `rows[].i` | stable id of the node, a string of at most 63 characters |
+| `rows[].t` | `ore`, `scrap` or `flora` (ore and scrap **nodes** and plants; not loose pickups) |
+| `rows[].s` | the subtype as the game names it (`BauxiteOre`, `BasaltOre`, `ScrapMetal`, a plant's short class name) |
+| `rows[].x`, `y`, `z` | world centimetres, the same space as the Console's rows |
+| `rows[].sp` | `1` when the node is spent (mined or harvested and not yet back), else `0` |
+
+The feed aims at 25,000 rows or fewer, and 3 MB or less, per map. The service refuses a list of more than 30,000 rows (it is never cut short) and reads at most 16 MB.
+
+**Every map is live data.** Hagga Basin's nodes are placed again after each Coriolis storm, and the Deep Desert and the Polar Sink re-roll, so the page never treats the list as fixed. The service asks for a map's list only while somebody is looking at that map (not on a timer), at most every 30 seconds, with `If-None-Match` (a `304` confirms the copy again), and serves the last copy for up to 10 minutes if the feed stops answering (flagged `"resources": "stale"` in `/api/map/data` after a minute without confirmation). After that, or when a list says `complete: false`, is empty, or arrives with a `readAt` more than 30 minutes old, the page goes back to the Console's markers.
+
+**The replace rule.** When a map's list is `complete`, non-empty and fresh, it **replaces** the Console's `ore`, `scrap` and `flora` rows on that map (a Console shipwreck, which is a place and not a scrap node, is kept). Every other Console row is untouched. Rows are read field by field (`i`, `t`, `s`, `x`, `y`, `z`, `sp`); an unknown field is never copied, a row of another type or with a bad number is dropped, and only the types the operator allows (`KYNES_PUBLIC_TYPES`) are served. A spent node becomes `spent: true` on its row.
+
+**On the page.** A spent node is drawn dim, and its tooltip and dossier say "Spent, back in about 40 to 50 minutes". Never a countdown: the game does not say when a node returns, only roughly how long it takes. The Resources group shows "N nodes, M spent" in a tooltip, and a row shows `N · M spent`, only when at least one node is spent; without the feed nothing about spent nodes appears and the empty rows still read "none discovered this cycle".
+
+`/api/map/data` answers with gzip when the visitor accepts it (`Vary: Accept-Encoding`; the identity and gzip forms have their own `ETag`, the gzip one ending `-gz`). The body is built and compressed once per change, not once per request.
+
 ## Known limits
 
 - **Coordinates.** Console rows and the realtime stream share a coordinate space on the evidence of the Console's own map, but this has to be confirmed on the live servers (a worm known to be at a place should draw there). Fix any offset in one place, `src/map/realtimeHub.js`.

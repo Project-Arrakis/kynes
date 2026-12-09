@@ -30,6 +30,7 @@ export const SKINS = {
 };
 
 const TAU = Math.PI * 2;
+const SPENT_ALPHA = 0.38;
 const hash = (n) => { let x = Math.imul(n | 0, 0x9e3779b1) ^ 0x85ebca6b; x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d); return ((x ^ (x >>> 12)) >>> 0) / 4294967296; };
 
 export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
@@ -415,7 +416,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     ctx.restore();
   }
 
-  function labelFor(item) { return item.title; }
+  function labelFor(item) { return item.spent ? `${item.title} (spent)` : item.title; }
 
   function drawStatic(S, perf, storms, reduced) {
     const z = cam.zoom / cam.fitZoom;
@@ -454,6 +455,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
           const R = (store.s.config?.stormRadiusUu || 60000);
           if (Math.hypot(item.x - st.x, item.y - st.y) < R) alpha *= reduced ? 0.6 : 0.55 + 0.25 * Math.sin(perf / 90 + hashStr(item.uid));
         }
+        const labelOk = alpha > 0.5;
+        // A spent resource node is drawn dim: it is there, and back in a while.
+        if (item.spent && on) alpha *= SPENT_ALPHA;
         ctx.globalAlpha = alpha;
         let r;
         if (asIcon && iconKey) {
@@ -473,7 +477,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         }
         ctx.globalAlpha = 1;
         drawn.push({ item, sx, sy, r: Math.max(r, 7) });
-        const wantLabel = view.layers.labels && alpha > 0.5 && ((landmarks && z >= 2.6) || (spotlight && on && z >= 1.2) || view.hoverUid === item.uid || view.selectedUid === item.uid);
+        const wantLabel = view.layers.labels && labelOk && ((landmarks && z >= 2.6) || (spotlight && on && z >= 1.2) || view.hoverUid === item.uid || view.selectedUid === item.uid);
         if (wantLabel) label(labelFor(item), sx, sy + r + 3, S, labelBoxes);
       }
       if (cells) drawClusters(cells, S, z);

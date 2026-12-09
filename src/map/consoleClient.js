@@ -50,6 +50,45 @@ export function createConsoleClient({ baseUrl, apiKey, fetchImpl = globalThis.fe
       }
     },
 
+    // A GET that honours ETag: sends If-None-Match when `etag` is given. Resolves { notModified: true } on a 304, else
+    // { body, etag }. The body is read with a hard size cap (`maxBytes`), so an answer that never ends cannot fill memory.
+    async getJsonConditional(path, query, { etag = "", maxBytes = 16_000_000 } = {}) {
+      let response;
+      try {
+        response = await fetchImpl(target(path, query), {
+          method: "GET",
+          headers: { ...(etag ? { "if-none-match": etag } : {}), ...headers("application/json") },
+          redirect: "error",
+          signal: AbortSignal.timeout(timeoutMs)
+        });
+      } catch (error) {
+        throw new ConsoleError(`Console ${path} failed (${error?.name === "TimeoutError" ? "timeout" : "network"}).`, { route: path });
+      }
+      if (response.status === 304) {
+        await response.body?.cancel?.().catch(() => {});
+        return { notModified: true };
+      }
+      if (!response.ok) {
+        await response.body?.cancel?.().catch(() => {});
+        throw new ConsoleError(`Console ${path} returned HTTP ${response.status}.`, { status: response.status, route: path });
+      }
+      try {
+        const declared = Number(response.headers.get("content-length"));
+        if (Number.isFinite(declared) && declared > maxBytes) throw new Error("too large");
+        const chunks = [];
+        let size = 0;
+        for await (const chunk of response.body) {
+          size += chunk.length;
+          if (size > maxBytes) throw new Error("too large");
+          chunks.push(chunk);
+        }
+        return { body: JSON.parse(Buffer.concat(chunks).toString("utf8")), etag: response.headers.get("etag") || "" };
+      } catch {
+        await response.body?.cancel?.().catch(() => {});
+        throw new ConsoleError(`Console ${path} sent an invalid or oversized answer.`, { route: path });
+      }
+    },
+
     // Resolves with a Response whose body is the open event stream.
     async openStream(path, { signal } = {}) {
       let response;

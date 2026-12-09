@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { MAPS } from "./catalog.js";
 
-const MAX_ROWS = 20_000;
+const MAX_ROWS = 30_000;
 const POI_TTL_MS = 5 * 60_000;
 const SPICE_TTL_MS = 15_000;
 
@@ -39,7 +39,41 @@ export function sanitizeRow(row, publicTypes) {
   if (label) out.subtypeLabel = label;
   if (sector) out.sector = sector;
   if (confidence) out.confidence = confidence;
+  // Only a resource node can be spent, and only a plain `true` says so.
+  if (row.spent === true && RESOURCE_TYPES.has(row.type)) out.spent = true;
   return out;
+}
+
+// The types the resource feed supplies. Console rows of these types are replaced when the feed's list is complete and fresh.
+export const RESOURCE_TYPES = new Set(["ore", "scrap", "flora"]);
+
+// A wreck that is a place on the map (a shipwreck), not a scrap node: the page files it under the landmarks, so a node list
+// must not remove it. Same test as names.js (a "wreckage" is a scrap node).
+const isWreckPlace = (row) => /wreck/i.test(String(row.subtype || row.name || "")) && !/wreckage/i.test(String(row.subtype || row.name || ""));
+
+// The game's class name as a plain subtype: "BP_Primrose_C" -> "Primrose". Letters, digits and underscore only.
+function subtypeOf(value) {
+  const s = String(value ?? "").replace(/^BP_/i, "").replace(/_C$/i, "");
+  return /^[A-Za-z0-9_]{1,64}$/.test(s) ? s : "";
+}
+
+// One row of the feed's list in the shape the page draws, or null. Read field by field: an unknown field is never copied.
+// Feed row: { i: id, t: "ore"|"scrap"|"flora", s: subtype, x, y, z: world cm, sp: 0|1 spent }.
+export function feedRowToRow(r, publicTypes) {
+  if (!r || typeof r !== "object" || !RESOURCE_TYPES.has(r.t)) return null;
+  const raw = typeof r.i === "string" || typeof r.i === "number" ? String(r.i) : "";
+  if (!raw || raw.length > 63) return null; // a longer id would be cut short, and two nodes could end up sharing one
+  const id = `r${raw}`;
+  return sanitizeRow({ id, type: r.t, subtype: subtypeOf(r.s), x: r.x, y: r.y, z: r.z, spent: r.sp === 1 || r.sp === true }, publicTypes);
+}
+
+// The replace rule. `consoleRows` are the Console's (and any operator places); `feedRows` the feed's already converted rows.
+// When the feed's list is usable, every Console ore, plant and scrap-node row goes and the feed's rows take their place;
+// every other row stays. When it is not usable, nothing changes.
+export function mergeResources(consoleRows, feedRows, usable) {
+  if (!usable) return consoleRows;
+  const kept = consoleRows.filter((r) => !RESOURCE_TYPES.has(r.type) || (r.type === "scrap" && isWreckPlace(r)));
+  return kept.concat(feedRows);
 }
 
 // Extra places an operator generated from their own game files:
@@ -61,6 +95,7 @@ export function createPlacesLoader(file, { readFile = readFileSync, stat = statS
 }
 
 const SAME_PLACE_UU = 90;
+const NO_PLACES = Object.freeze({});
 
 export function mergePlaces(consoleRows, placeRows) {
   const out = [...consoleRows];
@@ -71,7 +106,7 @@ export function mergePlaces(consoleRows, placeRows) {
   return out;
 }
 
-export function createStaticStore({ client, publicTypes, chronicle, announce = () => {}, now = Date.now, log = () => {}, places = () => ({}) }) {
+export function createStaticStore({ client, publicTypes, chronicle, announce = () => {}, now = Date.now, log = () => {}, places = () => NO_PLACES, resources = null }) {
   const allowed = new Set(publicTypes);
   const entries = new Map(); // mapKey -> { poi, spice, inflight, view }
 
@@ -91,12 +126,44 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
     return out;
   }
 
+  // The feed's rows as page rows, built once per copy (the same array of rows means the same result).
+  function feedRows(e, copy) {
+    if (e.feedBuilt?.source !== copy.rows) {
+      const out = [];
+      for (const r of copy.rows) {
+        const row = feedRowToRow(r, allowed);
+        if (row) out.push(row);
+      }
+      e.feedBuilt = { source: copy.rows, rows: out };
+    }
+    return e.feedBuilt.rows;
+  }
+
+  // What the page is shown for ore, scrap and plants right now: "live" (the feed's list), "stale" (the feed's list, which
+  // has not been confirmed for a minute) or null (the Console's own rows).
+  function resourceMode(e) {
+    return resources ? resources.peek(e.key).state : null;
+  }
+
   function rebuild(e) {
-    const extra = clean(places()[e.key]).map((r) => ({ ...r, id: `p-${r.id}`.slice(0, 64) }));
-    const rows = [...mergePlaces(e.poi?.rows || [], extra), ...(e.spice?.rows || [])];
-    const body = { rows, seed: e.spice?.seed || null, nextCycleAt: e.spice?.nextCycleAt || null };
-    const etag = `"${createHash("sha1").update(JSON.stringify(body)).digest("hex").slice(0, 16)}"`;
-    e.view = { ...body, etag };
+    let mode = resourceMode(e);
+    e.modeSeen = mode;
+    const placesNow = places();
+    const base = e.baseBuilt;
+    let copy = mode ? resources.peek(e.key).copy : null;
+    // A "complete" list with nothing in it is a reader that found nothing, not a map without ore: keep the Console's rows.
+    if (copy && !feedRows(e, copy).length) { copy = null; mode = null; }
+    // The merged static part changes only when the Console's list, the places file or the feed's list changes.
+    if (!base || base.poi !== e.poi || base.places !== placesNow || base.feed !== (copy ? copy.rows : null)) {
+      const extra = clean(placesNow[e.key]).map((r) => ({ ...r, id: `p-${r.id}`.slice(0, 64) }));
+      const merged = mergePlaces(e.poi?.rows || [], extra);
+      const fed = copy ? mergeResources(merged, feedRows(e, copy), true) : merged;
+      e.baseBuilt = { poi: e.poi, places: placesNow, feed: copy ? copy.rows : null, rows: fed, hash: createHash("sha1").update(JSON.stringify(fed)).digest("hex") };
+    }
+    const spiceRows = e.spice?.rows || [];
+    const rest = { spice: spiceRows, seed: e.spice?.seed || null, nextCycleAt: e.spice?.nextCycleAt || null, resources: mode };
+    const etag = `"${createHash("sha1").update(e.baseBuilt.hash).update(JSON.stringify(rest)).digest("hex").slice(0, 16)}"`;
+    e.view = { rows: e.baseBuilt.rows.concat(spiceRows), seed: rest.seed, nextCycleAt: rest.nextCycleAt, resources: mode, etag };
   }
 
   async function refresh(key, e) {
@@ -105,6 +172,8 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
     const wantPoi = !e.poi || t - e.poi.at >= POI_TTL_MS;
     const wantSpice = !e.spice || t - e.spice.at >= SPICE_TTL_MS;
     const jobs = [];
+    // The feed's resource list (never throws; a failure leaves the last copy, which rebuild() judges by its age).
+    if (resources?.due(key)) jobs.push(resources.ensure(key));
     if (wantPoi) {
       jobs.push(client.getJson("/api/map/poi", { map: mapDef.actorMap }).then((body) => {
         e.poi = { rows: clean(body?.rows), at: now() };
@@ -131,7 +200,9 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
     // { rows, seed, nextCycleAt, etag, stale }
     async get(key) {
       const e = entryFor(key);
-      const fresh = e.poi && e.spice && now() - e.poi.at < POI_TTL_MS && now() - e.spice.at < SPICE_TTL_MS;
+      const fresh = e.poi && e.spice && now() - e.poi.at < POI_TTL_MS && now() - e.spice.at < SPICE_TTL_MS && !resources?.due(key);
+      // A feed copy that has gone stale or past its grace changes what is shown even when nothing new was fetched.
+      if (e.view && e.modeSeen !== resourceMode(e)) rebuild(e);
       if (!fresh) {
         const run = e.inflight || (e.inflight = refresh(key, e).finally(() => { e.inflight = null; }));
         // Stale-while-revalidate: only a first-ever load makes the visitor wait.

@@ -3,6 +3,8 @@
 import express from "express";
 import { readdirSync, lstatSync, realpathSync, statSync } from "node:fs";
 import { isIP } from "node:net";
+import { gzip } from "node:zlib";
+import { promisify } from "node:util";
 import { join, dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MAPS, MAP_KEYS, validMapKey, mapEntry } from "./catalog.js";
@@ -14,6 +16,24 @@ import { logWarn } from "../logger.js";
 const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), "web");
 const ASSET_NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}\.(png|webp|jpg|jpeg|svg)$/;
 const MAX_SSE_BUFFER = 1_000_000;
+const gzipAsync = promisify(gzip);
+
+// True when the visitor's Accept-Encoding allows gzip (and does not set its quality to 0).
+export function acceptsGzip(header) {
+  for (const part of String(header || "").toLowerCase().split(",")) {
+    const [name, ...params] = part.trim().split(";");
+    if (name.trim() !== "gzip" && name.trim() !== "*") continue;
+    const q = params.map((p) => p.trim()).find((p) => p.startsWith("q="));
+    if (!q || Number(q.slice(2)) > 0) return true;
+  }
+  return false;
+}
+
+// Does an If-None-Match header name this entity tag? A list, a weak prefix and `*` are understood.
+export function etagMatches(header, etag) {
+  const want = String(etag).replace(/^W\//, "");
+  return String(header || "").split(",").some((t) => { const v = t.trim(); return v === "*" || v.replace(/^W\//, "") === want; });
+}
 
 // An IPv6 visitor holds a whole /64, so the rate-limit key is the /64: rotating inside it must not give a fresh bucket.
 export function ipKey(ip) {
@@ -222,15 +242,41 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     });
   });
 
+  // The answer for a map can be a few megabytes (the live resource list), so it is written out once per change, not once
+  // per request: the JSON text and its gzip form are kept per map, keyed by the entity tag and the stale flag.
+  const dataCache = new Map(); // mapKey -> { sig, json, gz (a promise, made on first ask) }
+  function encoded(key, data) {
+    const sig = `${data.etag}|${data.stale}`;
+    let c = dataCache.get(key);
+    if (!c || c.sig !== sig) {
+      const json = Buffer.from(JSON.stringify({ map: key, rows: data.rows, seed: data.seed, nextCycleAt: data.nextCycleAt, stale: data.stale, resources: data.resources || null }));
+      c = { sig, json, gz: null };
+      dataCache.set(key, c);
+    }
+    return c;
+  }
+
   api.get("/data", async (req, res) => {
     const key = validMapKey(req.query.map);
     if (!key) return res.status(400).json({ error: "unknown map" });
     try {
       const data = await store.get(key);
-      if (req.headers["if-none-match"] === data.etag) return res.status(304).end();
-      res.setHeader("etag", data.etag);
-      return res.json({ map: key, rows: data.rows, seed: data.seed, nextCycleAt: data.nextCycleAt, stale: data.stale });
+      // The two encodings are different representations of the same data, so each has its own entity tag.
+      const wantGzip = acceptsGzip(req.headers["accept-encoding"]);
+      const etag = wantGzip ? data.etag.replace(/"$/, '-gz"') : data.etag;
+      res.setHeader("vary", "Accept-Encoding");
+      res.setHeader("etag", etag);
+      if (etagMatches(req.headers["if-none-match"], etag)) return res.status(304).end();
+      const c = encoded(key, data);
+      res.setHeader("content-type", "application/json; charset=utf-8");
+      if (!wantGzip) return res.send(c.json);
+      c.gz ||= gzipAsync(c.json, { level: 6 }).catch((error) => { c.gz = null; throw error; });
+      const body = await c.gz;
+      res.setHeader("content-encoding", "gzip");
+      return res.send(body);
     } catch {
+      res.removeHeader("etag");
+      res.removeHeader("content-encoding");
       return res.status(503).json({ error: "The Console is not answering. Fixed places will return when it does." });
     }
   });

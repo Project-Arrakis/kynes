@@ -1,6 +1,6 @@
-Arrakis Control Panel
+Kynes
 
-This is an unofficial community companion for Dune Awakening Self-Host Docker.
+This is an unofficial community project for Dune: Awakening self-hosted servers.
 It is not affiliated with, endorsed by, sponsored by, or supported by Funcom.
 
 Dune: Awakening, DUNE, Funcom, Legendary, and related names, logos, characters,
@@ -13,6 +13,8 @@ terms, EULA, rules, and self-hosting requirements.
 Do not redistribute Funcom game files, Docker image tarballs, tokens, secrets,
 or proprietary assets with this project.
 
-Map pictures served by the map service are renders of the game's own map meshes,
-re-shaded (contrast) by this project. Game content belongs to its owner. The
-pictures are not part of this repository.
+Game content: map pictures and icons that the map service serves are the game's
+own art (or renders of the game's own map meshes, re-shaded by the operator).
+Game content belongs to its owner. The pictures are not part of this repository
+or of its container image: each operator copies them from their own Console
+install, for use on their own server.

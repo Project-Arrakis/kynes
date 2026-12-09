@@ -1,0 +1,88 @@
+# Deploying Kynes
+
+Kynes is one process on one port. This page covers running it as a service, putting it on the internet safely, and what to check. Everything here is generic: use your own host names and addresses.
+
+## Where it runs
+
+Kynes needs to reach the Console (and the optional feed reader) and be reachable by your proxy or tunnel. It does **not** need to run on the game host, and keeping it off the game host is better: a flood or a compromise of the public page then does not start on the machine that runs the game. A small VM or container on the same private network as the Console is ideal.
+
+```
+ browsers -> reverse proxy or tunnel -> Kynes (:3102) --- Console key, private network ---> Console (:8088)
+                                                      \--- feed token (optional) --------> feed reader
+```
+
+## Run it
+
+### Docker
+
+```
+cp deploy/docker-compose.example.yml docker-compose.yml
+docker compose up -d --build
+```
+
+The image holds the code only: no key, no pictures. The compose example mounts the key as a file and the pictures read-only, runs as an unprivileged user, drops all capabilities, and publishes the port on loopback only. The image has a health check on `/healthz`.
+
+### systemd
+
+```
+useradd --system --home /var/lib/kynes --create-home --shell /usr/sbin/nologin kynes
+git clone <this repository> /opt/kynes && cd /opt/kynes && npm ci --omit=dev
+install -d -o root -g kynes -m 0750 /etc/kynes
+install -o root -g kynes -m 0640 .env.example /etc/kynes/kynes.env     # then edit it
+install -o kynes -g kynes -m 0400 /dev/stdin /etc/kynes/api.key        # paste the Console key, Ctrl-D
+cp deploy/kynes.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now kynes
+curl -s http://127.0.0.1:3102/healthz                                   # {"ok":true}
+```
+
+`deploy/kynes.service` is hardened (no new privileges, strict file-system protection, no capabilities, IPv4/IPv6 only). The file `systemd/mentat-map.service` is the unit used by the original deployment, kept for installs that still use its name and paths; new installs should use `deploy/kynes.service`.
+
+## Put it on the internet
+
+Kynes listens on `127.0.0.1:3102` by default. Pick one:
+
+### Reverse proxy (nginx example)
+
+```
+server {
+  listen 443 ssl;
+  server_name map.example.org;
+  # certificate lines here
+
+  location / {
+    proxy_pass http://127.0.0.1:3102;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_http_version 1.1;
+    proxy_buffering off;          # the live stream is server-sent events
+    proxy_read_timeout 1h;
+  }
+}
+```
+
+Set `KYNES_CLIENT_IP_HEADER=x-forwarded-for` **only** because every request really goes through this proxy and the proxy overwrites that header (`$remote_addr`, not `$proxy_add_x_forwarded_for`). Otherwise a visitor could forge the header and dodge the per-address limits. Caddy and Traefik work the same way: pass the stream through unbuffered and set the header.
+
+### Tunnel
+
+A tunnel service (for example Cloudflare Tunnel or a similar product) that forwards a public host name to `http://<kynes-host>:3102` works too. Set `KYNES_CLIENT_IP_HEADER` to the header your tunnel uses for the visitor's address (Cloudflare uses `cf-connecting-ip`), and bind Kynes to the address the tunnel connects to (`KYNES_HOST`).
+
+When Kynes listens on a LAN address (`KYNES_HOST` not loopback), **firewall the port so only the proxy or tunnel host can reach it**. Kynes trusts the visitor-address header, so a host that can reach the port directly could forge it and defeat every rate limit.
+
+## Keys and secrets
+
+- The Console key goes in a file readable only by the service user (mode `0400`). It is read at start and held in memory; it is never put in an environment variable by Kynes and never logged (the log redacts it).
+- Any secret file whose name ends in `.age` is decrypted once at start with the `age` program and the service's own identity (`KYNES_AGE_IDENTITY_FILE`, mode `0400`, not in the same folder as the encrypted file). The plaintext is never written out. See [map.md](map.md#age-encrypted-secret-files).
+- Rotate the key in the Console, replace the file, restart.
+
+## Encrypted private links
+
+Plain `http` to the Console is accepted only for localhost, a private address or an internal host name. For anything more, use `https`, and consider pinning the Console's certificate (`KYNES_CONSOLE_CERT_FILE`): Kynes then uses TLS 1.3 only and trusts only that certificate. See [map.md](map.md#encrypted-private-links-tls-13-pinned-certificate).
+
+## Check it
+
+- `curl -s http://127.0.0.1:3102/healthz` answers `{"ok":true}`.
+- `curl -s http://127.0.0.1:3102/api/map/config` lists the maps and which pictures it found.
+- The log (stdout, one JSON line per event) shows `map.listening` at start, and `map.deprecated_settings` if you still use the old names.
+- Open the page, pick a map, and find a worm the game also shows: the dot should be in the same place.
+
+## Roll back
+
+Stop the service (`systemctl disable --now kynes` or `docker compose down`) and remove the public host name from your proxy or tunnel. Nothing else depends on Kynes.

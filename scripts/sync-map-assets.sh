@@ -7,7 +7,7 @@
 # redistributed from here.
 #
 #   scripts/sync-map-assets.sh <console-images-dir> <assets-dir>
-#   e.g. scripts/sync-map-assets.sh ~/dune-awakening-selfhost-docker/console/web/public/images/maps /var/lib/mentat-map/assets
+#   e.g. scripts/sync-map-assets.sh <dune-docker>/console/web/public/images/maps /var/lib/kynes/assets
 #
 # Only the icons the page draws (the names in scripts/map-icons.txt), into a staging folder with a SHA256SUMS list,
 # ready to copy to the service's assets folder:

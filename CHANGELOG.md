@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to Kynes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## 0.1.0
+
+Kynes starts as its own project. The live map was the `src/map` part of the Mentat repository; it was moved here with its history so it can be run, and added to other tools such as the Dune Docker Console, on its own.
+
+### Added
+
+- `KYNES_<NAME>` settings for everything the service reads; `.env.example` lists them all.
+- A `Dockerfile` (Node 22, unprivileged user, no secrets or pictures inside, health check on `/healthz`), `deploy/docker-compose.example.yml` and `deploy/kynes.service` (a generic systemd unit).
+- Documentation: README, quick start, deployment guide, Console integration note.
+- Its own logger and `redactSecrets` (copied from Mentat, with tests), so the service has one dependency: Express.
+- Tests for the settings aliases and for starting the real service with the old names and with the new names.
+- CI, security scans, commit-message check and the personal-identifier and picture-size guards.
+
+### Changed
+
+- The settings prefix is `KYNES_` instead of `MENTAT_MAP_`. **The old names still work** as deprecated aliases: a setting given only under its old name is used and the service logs one `map.deprecated_settings` warning (names only). When both are set the new name wins. Nothing else about the service's behaviour changed.
+- `package.json`: name `kynes`, Node 22 or newer, Express as the only dependency, a new lock file.
+- The detailed reference (`docs/map.md`) no longer describes one particular deployment; deployment notes are generic.
+
+### Unchanged
+
+- `src/map/` (server and `web/` page), the fake Console and the asset sync script behave as they did in Mentat at the point of the move.
+- `systemd/mentat-map.service` keeps its name and paths for the installation that already uses it.
+
+### History
+
+The commits before this version are the Mentat repository's history for the files that moved (the map and its tests, scripts and documents) plus the generic project files. Pull request numbers in those messages refer to the Mentat repository.

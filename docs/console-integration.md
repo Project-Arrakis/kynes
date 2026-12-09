@@ -1,0 +1,29 @@
+# Using Kynes with the Dune Docker Console
+
+Kynes is built so the Console can offer it without any coupling.
+
+## What Kynes needs from the Console
+
+- The Console's address (`KYNES_CONSOLE_URL`).
+- One API key with the scopes `maps:read` and `realtime:read`.
+- These routes, all `GET`:
+  - `/api/map/poi` and `/api/map/spice`: the fixed places;
+  - `/api/realtime/stream`: the live stream (server-sent events);
+  - `/api/map/owned`: only when sign-in is switched on, with a second key scoped `ownedmap:read`.
+
+Kynes never calls the routes that return players, bases, storage or vehicles. It writes nothing to the Console.
+
+## What the Console can do with it
+
+Any of these works; none needs a change in Kynes:
+
+1. **A compose service beside the Console.** Add the `kynes` service from `deploy/docker-compose.example.yml` to the Console's compose file, with `KYNES_CONSOLE_URL` pointing at the Console's service name. The Console's installer can create the read-only key for it and mount it as a file.
+2. **A link-out.** A "Public map" entry in the Console that links to wherever Kynes is published, plus a key preset with the two scopes above.
+3. **A settings page entry.** A switch that creates or revokes the key and shows the address.
+
+## Contract
+
+- Settings are `KYNES_*` environment variables, listed in `.env.example`.
+- `GET /healthz` answers `{"ok":true}` when the process is up; the Docker image uses it as its health check.
+- The page and `GET /api/map/*` are public by design and carry only the allow-listed world objects.
+- The pictures are never part of the image or the repository; mount a folder with the Console's own map pictures at `KYNES_ASSETS_DIR` (`scripts/sync-map-assets.sh` copies them).

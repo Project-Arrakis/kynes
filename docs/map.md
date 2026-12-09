@@ -1,14 +1,15 @@
-# Kynes, the Planetologist's Table: the live map
+# Kynes, the Planetologist's Table: the live map (reference)
 
 A public, read-only map of Dune: Awakening. It shows what the game servers are doing right now (worms, storms, the Coriolis storm, NPCs, and, with the optional feed, spice fields about to erupt and fallen ships) over the fixed places the Console already knows (Imperial Testing Stations, caves, ore, spice fields, sietches, trainers, and the rest).
 
-It is a **separate process** from the Discord bot (`node src/map/main.js`, its own port, its own systemd unit, no Discord token). A crash or a flood on the public page cannot take the bot down.
+It is one process (`node src/map/main.js`, or `npm start`) with its own port. It holds no other service's token and shares nothing with the game host. A crash or a flood on the public page cannot reach the game.
+
+This is the detailed reference. For installing, start with [QUICKSTART.md](QUICKSTART.md); for running it in production see [deploy.md](deploy.md).
 
 ```
- game servers ── mvagent ──► Console (the game host :8088) ──► map service (the bot VM) ──► tunnel ──► browsers
-                (reads                 /api/map/poi, /spice        (this repo)             home page card
-                 memory)               /api/realtime/stream
- game host ── feed reader (optional, private) ──► /feed/v1/stream ──┘
+ game servers -- agent (reads memory) --> Console (:8088) --> Kynes --> reverse proxy or tunnel --> browsers
+                       /api/map/poi, /spice, /api/realtime/stream
+ game host -- feed reader (optional) --> /feed/v1/stream ------^
 ```
 
 The map service never reads game memory itself. It holds read-only Console keys only: the public one, plus a second one scoped to `ownedmap:read` when sign-in is on.
@@ -24,17 +25,12 @@ Privacy is built in, not filtered at the last moment:
 - **Signed-in players see only their own places** (see "Sign-in" below). The public layer never changes.
 - **GET and HEAD only** (one exception: signing out), strict CSP (no inline script or style), per-address stream limits and a global cap.
 
+
 ## Set up
 
-1. **Create a Console API key** with `maps:read` and `realtime:read`, and **not** `players:read`. Put the key (one line, starting `dak_`) in a file readable only by the service user.
-2. **Copy the pictures** from your Console install (the game's art is not stored in this repository):
-   `scripts/sync-map-assets.sh <console>/web/public/images/maps /var/lib/mentat-map/assets`
-   (Only the icons the page draws, staged with checksums: `scripts/sync-map-assets.sh --icons <console>/web/public/images/maps <stage-dir>`.)
-3. **Configure** `/etc/mentat-map.env` (see the table), install `systemd/mentat-map.service`, and start it.
-4. **Publish it** on its own hostname through the Cloudflare Tunnel (see the deploy runbook below; the tunnel runs on the Proxmox host, so the service listens on the VM's LAN address). Set `KYNES_CLIENT_IP_HEADER=cf-connecting-ip` so the per-address limit sees visitors, not the tunnel. The game host itself is **not** exposed to the internet.
-5. **Light up the home-page card:** set the `MNEMONIC_MAP_URL` repository variable of `mentat-link` to the map's https address. Until then the card says "Coming soon" and is not a link.
+See [QUICKSTART.md](QUICKSTART.md) for the steps (Console address, a key with `maps:read` and `realtime:read`, pictures, publishing) and [deploy.md](deploy.md) for running it as a service. Settings are environment variables, all named `KYNES_<NAME>`; `.env.example` lists them with a comment each. The older `MENTAT_MAP_<NAME>` names still work as deprecated aliases: the `KYNES_` name wins when both are set, an empty `KYNES_` value counts as not set, and the service logs one `map.deprecated_settings` line naming the old names it saw (never a value).
 
-The service reaches the Console over the private network. Plain `http` to the Console is accepted only for a loopback, private-range or internal host name, because the key travels in it; anything else must be `https`. Better still, pin the link: see "Encrypted private links" below.
+The service reaches the Console over a private network. Plain `http` to the Console is accepted only for a loopback, private-range or internal host name, because the key travels in it; anything else must be `https`. Better still, pin the link: see "Encrypted private links" below.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -86,89 +82,20 @@ Settings: `KYNES_PUBLIC_URL` is the bare https address of the public page (Steam
 
 The Console route comes from the Console change that adds `ownedmap:read` (not part of `maps:read`, so the public key never gains it). Create the key in the Console's API-key screen with that one scope.
 
-## Deploy runbook (operator; run on the hosts, nothing here is run for you)
+## Age-encrypted secret files
 
-Where things run, and why:
-
-- **the bot VM** (the bot's VM) runs the **public map service**: the page, Steam sign-in, sessions, rate limits and the Console keys. It faces the internet through the tunnel, so it is kept off the game host: a flood or a compromise there does not start on the machine that runs the game.
-- **the game host** (the game host) runs only what must be there: the Console (already, on :8088) and, optionally, the **feed reader**, which needs the game's process memory. The reader serves a read-only stream on the game host's LAN address, firewalled to the bot VM alone. Nothing public listens on the game host.
-- The **Proxmox host** runs the existing `<TUNNEL_NAME>` Cloudflare Tunnel, which is **dashboard-managed**: the ingress list lives in Cloudflare's Tunnel Configuration, and editing `/etc/cloudflared/config.yml` does not change routing (see `compliance/runbooks/backup-recovery.md`). The tunnel forwards to the map service on the bot VM.
-
-```
- browsers ─► Cloudflare ─► tunnel (Proxmox host) ─► map service (the bot VM :3102)
-                                                       │  Console key(s), http, LAN only
-                                                       ├──► Console (the game host :8088)
-                                                       └──► feed reader (the game host :<FEED_PORT>, optional)
-```
-
-Addresses below: `<BOT_VM_IP>` is the bot VM's LAN address, `<GAME_HOST_IP>` is the game host's , `<MENTAT_DIR>` is where the mentat checkout lives on the bot VM (the unit file assumes `/opt/mentat`; edit `WorkingDirectory` and `ReadOnlyPaths` if it is elsewhere).
-
-**0. Check the route** (from the bot VM; changes nothing): `curl -s -o /dev/null -w '%{http_code}
-' http://<GAME_HOST_IP>:8088/` should answer with an HTTP code (200, 302 or 401 all mean "reachable"). If it times out, the bot VM cannot reach the Console and a firewall rule or route is needed first. The Console listens on 8088, not on 3000 (that port is Grafana).
-
-**1. On the game host**, copy the map art out of the Console's install (read-only) to a scratch folder, then to the bot VM (the art stays out of git):
-
-```
-scripts/sync-map-assets.sh <CONSOLE_DIR>/console/web/public/images/maps /tmp/kynes-assets
-scp -r /tmp/kynes-assets <BOT_VM_USER>@<BOT_VM_IP>:/tmp/ && rm -r /tmp/kynes-assets
-```
-
-**2. On the bot VM** (as root):
-
-```
-useradd --system --home /var/lib/mentat-map --create-home --shell /usr/sbin/nologin mentat-map
-install -d -o mentat-map -g mentat-map -m 0750 /var/lib/mentat-map/assets /etc/mentat-map
-mv /tmp/kynes-assets/* /var/lib/mentat-map/assets/ && chown -R mentat-map:mentat-map /var/lib/mentat-map/assets
-# the read-only Console key (maps:read + realtime:read, NOT players:read), one line:
-install -o mentat-map -g mentat-map -m 0400 /dev/stdin /etc/mentat-map/api.key   # paste the dak_ key, then Ctrl-D
-# the checkout must be this branch or main once merged; Node 22 is already there for the bot
-cd <MENTAT_DIR> && npm ci --omit=dev
-cat >/etc/mentat-map.env <<EOF2
-KYNES_CONSOLE_URL=http://<GAME_HOST_IP>:8088
-KYNES_API_KEY_FILE=/etc/mentat-map/api.key
-KYNES_HOST=<BOT_VM_IP>
-KYNES_PORT=3102
-KYNES_ASSETS_DIR=/var/lib/mentat-map/assets
-KYNES_CLIENT_IP_HEADER=cf-connecting-ip
-EOF2
-chmod 0640 /etc/mentat-map.env && chgrp mentat-map /etc/mentat-map.env
-# firewall FIRST (default deny in, then allow only the tunnel host), before anything listens on the LAN:
-ufw default deny incoming && ufw allow from <PROXMOX_IP> to any port 3102 proto tcp && ufw status verbose   # confirm it says Status: active
-cp systemd/mentat-map.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now mentat-map
-curl -s http://<BOT_VM_IP>:3102/healthz        # {"ok":true}
-```
-
-Port 3102 must stay closed to every LAN host except the tunnel host (the firewall step above; `ufw allow` alone restricts nothing unless ufw is enabled with a default of deny). The service trusts `cf-connecting-ip`, so a host that can reach the port directly could forge it and defeat every rate limit.
-
-**2b. Keys encrypted with age instead of plain files (the same pattern as the collector; optional but preferred).** Any secret file whose name ends in `.age` (the Console key, the owned key, the session secret) is decrypted once at start with `/usr/bin/age` and the service's own identity, and held in memory only: it is never written out or put in an environment variable. Set it up like this:
+Any secret file whose name ends in `.age` (the Console key, the owned key, the session secret, the feed token) is decrypted once at start with the `age` program and the service's own identity, and held in memory only: it is never written out or put in an environment variable. Set it up like this:
 
 ```
 apt-get install -y age                                             # gives /usr/bin/age
-install -d -o mentat-map -g mentat-map -m 0700 /var/lib/mentat-map/id
-sudo -u mentat-map sh -c 'umask 077; age-keygen -o /var/lib/mentat-map/id/identity'   # prints the public line (age1...)
+install -d -o kynes -g kynes -m 0700 /var/lib/kynes/id
+sudo -u kynes sh -c 'umask 077; age-keygen -o /var/lib/kynes/id/identity'   # prints the public line (age1...)
 ```
 
-On the operator's PC, encrypt the pasted key to that public line (`age -r age1... -o api.key.age`, with the key typed at a hidden prompt, so only ciphertext leaves the PC), copy only the `.age` file to `/etc/mentat-map/api.key.age` (owner root, group mentat-map, mode 0440), and set `KYNES_API_KEY_FILE=/etc/mentat-map/api.key.age` and `KYNES_AGE_IDENTITY_FILE=/var/lib/mentat-map/id/identity` in the env file. The service refuses to start if the identity is readable by anyone but its owner, if it sits in the same folder as an encrypted secret, if `KYNES_AGE_BIN` (default `/usr/bin/age`) is not an absolute path, or if decryption fails. To rotate a key, encrypt the new one to the same public line, replace the `.age` file (keep the old as `.old`), and restart. Never reuse another service's identity and never join another service's group.
-
-**3. Sign-in (optional)**, once the Console carries `ownedmap:read`: create a second Console key with only that scope, then on the bot VM add `/etc/mentat-map/owned.key` (0400, owner mentat-map) and a session secret `/etc/mentat-map/session.secret` (0400), and add these lines to the env file, then `systemctl restart mentat-map`:
-
-```
-KYNES_PUBLIC_URL=https://<PUBLIC_HOSTNAME>
-KYNES_SESSION_SECRET_FILE=/etc/mentat-map/session.secret
-KYNES_OWNED_KEY_FILE=/etc/mentat-map/owned.key
-```
-
-**4. Feed reader (optional, later)**: the reader on the game host listens on `<GAME_HOST_IP>:<FEED_PORT>` (not loopback), firewalled on the game host to `<BOT_VM_IP>` only, with a bearer token. On the bot VM add `KYNES_FEED_URL=http://<GAME_HOST_IP>:<FEED_PORT>` and `KYNES_FEED_TOKEN_FILE=/etc/mentat-map/feed.token` (0400). The token crosses the private LAN in plain http, which the config accepts for private addresses only.
-
-**5. In Cloudflare** (the dashboard, since the tunnel is dashboard-managed): Zero Trust, Networks, Tunnels, `<TUNNEL_NAME>`, Public Hostname, add `<PUBLIC_HOSTNAME>` with service `http://<BOT_VM_IP>:3102`. Adding the public hostname creates the DNS record. Check with `journalctl -u cloudflared` on the Proxmox host.
-
-**6. Home page:** set the `MNEMONIC_MAP_URL` repository variable of `mentat-link` to `https://<PUBLIC_HOSTNAME>/`, then re-run its deploy.
-
-**Check the coordinates:** with the map open, find a worm the game also shows and confirm the dot is in the same place (the realtime stream and the Console's fixed places are assumed to share one coordinate space; this has not yet been checked on live data).
-
-**Roll back:** `systemctl disable --now mentat-map` on the bot VM, remove the public hostname, clear `MNEMONIC_MAP_URL`. Nothing else depends on it.
+Encrypt the key to that public line on another machine (`age -r age1... -o api.key.age`, with the key typed at a hidden prompt, so only ciphertext is copied around), put only the `.age` file on the service host (for example `/etc/kynes/api.key.age`, owner root, group kynes, mode 0440), and set `KYNES_API_KEY_FILE=/etc/kynes/api.key.age` and `KYNES_AGE_IDENTITY_FILE=/var/lib/kynes/id/identity`. The service refuses to start if the identity is readable by anyone but its owner, if it sits in the same folder as an encrypted secret, if `KYNES_AGE_BIN` (default `/usr/bin/age`) is not an absolute path, or if decryption fails. To rotate a key, encrypt the new one to the same public line, replace the `.age` file and restart. Never reuse another service's identity.
 
 ## Try it without a game server
+
 
 ```
 npm run map:fake-console -- --port 18088 --key dak_00000000_fake
@@ -179,6 +106,7 @@ KYNES_ASSETS_DIR=./map-assets npm run map
 ```
 
 The fake Console moves worms, storms and NPCs, cycles spice fields through bubbling, erupted and settled, drops ships, and stages three invented breaches on a 120 s cycle (breaching, has breached, gone). It also sends players and vehicles on purpose, to show the service discards them.
+
 
 ## How the page lays itself out
 
@@ -237,7 +165,7 @@ The game ships twelve Deep Desert layouts (0 to 11). The flat Deep Desert pictur
 
 ## Feed contract (optional second source)
 
-The Console's agent reads worms, storms and NPCs. It does not read **spice-field state** (the countdown to an eruption, how much is left) or **fallen ships**. A reader on the game host can supply them. The reader is the private repository `Project-Arrakis/kynes-feed`, kept outside this one (it needs the game's memory layout, which is kept private); this service only defines what it must send, and validates every field again on arrival.
+The Console's agent reads worms, storms and NPCs. It does not read **spice-field state** (the countdown to an eruption, how much is left) or **fallen ships**. A reader on the game host can supply them. The reader is a separate program (it needs the game's process memory, so it runs on the game host and is not part of this repository); this service only defines what it must send, and validates every field again on arrival. Give it a bearer token (`KYNES_FEED_TOKEN_FILE`) and point `KYNES_FEED_URL` at it; the same rules as for the Console link apply (plain http only on a private network, otherwise https, optionally pinned), and the reader should be firewalled so only the Kynes host can reach it.
 
 `GET /feed/v1/stream` with `Authorization: Bearer <token>`, as `text/event-stream`. Two event types. `snap` is a **full** state snapshot of the feed's fields and ships, every few seconds; `worm` is one worm breach changing state (below):
 

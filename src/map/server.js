@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { MAPS, MAP_KEYS, validMapKey, mapEntry } from "./catalog.js";
 import { sseFrame } from "./sse.js";
 import { createRateLimiter } from "./rateLimit.js";
+import { DEFAULT_STATIC_RATE } from "./config.js";
 import { logWarn } from "../logger.js";
 
 const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), "web");
@@ -38,6 +39,27 @@ export function clientIp(req, header) {
     if (last.length <= 45 && isIP(last)) return ipKey(last);
   }
   return ipKey(req.socket?.remoteAddress || "unknown");
+}
+
+// An address as the socket reports it, without a zone and with an IPv4-mapped IPv6 address shown as plain IPv4.
+function plainAddress(address) {
+  const v = String(address || "").toLowerCase().split("%")[0];
+  return v.startsWith("::ffff:") && isIP(v.slice(7)) === 4 ? v.slice(7) : v;
+}
+
+// True when a connection comes from the machine itself: its remote address is loopback (127.0.0.0/8, ::1, or an
+// IPv4-mapped 127.x), or equals the address it connected to (a local program using the machine's own address).
+// This is decided from the two socket addresses ONLY, never from a request header, so a visitor cannot earn the
+// exemption by sending a header. The static-file budget skips such connections so the cut-over check and the daily
+// restart check, which poll /healthz and pictures from the same machine, never trip it. Note: a proxy or tunnel
+// program on the same machine that connects over loopback is also local to this test; see docs/deploy.md.
+export function isLocalSocket(remote, local) {
+  const r = plainAddress(remote);
+  const family = isIP(r);
+  if (!family) return false;
+  if (r === "::1" || (family === 4 && r.startsWith("127."))) return true;
+  const l = plainAddress(local);
+  return isIP(l) !== 0 && r === l;
 }
 
 const SECURITY_HEADERS = {
@@ -98,6 +120,20 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
       return res.status(405).json({ error: "read-only" });
     }
     return next();
+  });
+
+  // One budget per visitor address for everything that is not the API or sign-in (the page, scripts, pictures,
+  // /healthz). The API and sign-in keep their own budgets, so they are skipped here and never counted twice.
+  // Connections from the machine itself are exempt (see isLocalSocket); requests through a tunnel are not.
+  const staticLimit = createRateLimiter({ windowMs: 60_000, max: config.staticRate ?? DEFAULT_STATIC_RATE, now });
+  app.use((req, res, next) => {
+    const path = req.path.toLowerCase(); // routing ignores case, so the exemption must too
+    if (path === "/api/map" || path.startsWith("/api/map/") || path.startsWith("/auth/")) return next();
+    if (isLocalSocket(req.socket?.remoteAddress, req.socket?.localAddress)) return next();
+    if (staticLimit(clientIp(req, config.clientIpHeader))) return next();
+    res.setHeader("cache-control", "no-store");
+    res.setHeader("retry-after", "30");
+    return res.status(429).type("text/plain").send("Slow down.");
   });
 
   // ---- Sign in with Steam (optional: only when the service is configured for it) -----------

@@ -91,3 +91,32 @@ test("settings: a blank (spaces only) value counts as not given, like an empty o
   assert.deepEqual(shadowed, []);
   assert.equal(env.KYNES_HOST, undefined);
 });
+
+test("settings: KYNES_STATIC_RATE defaults to 600 and takes a whole number from 10 to 100000", () => {
+  const base = { KYNES_CONSOLE_URL: "http://127.0.0.1:8088", KYNES_API_KEY_FILE: keyFile() };
+  assert.equal(loadMapConfig(base).staticRate, 600);
+  for (const [raw, want] of [["10", 10], ["600", 600], [" 1200 ", 1200], ["100000", 100000]]) {
+    assert.equal(loadMapConfig({ ...base, KYNES_STATIC_RATE: raw }).staticRate, want, raw);
+  }
+});
+
+test("settings: KYNES_STATIC_RATE cannot be turned off; 0, off, empty, words and out-of-range values stop the start", () => {
+  const base = { KYNES_CONSOLE_URL: "http://127.0.0.1:8088", KYNES_API_KEY_FILE: keyFile() };
+  for (const bad of ["0", "off", "abc", "5", "9", "100001", "", "   ", "-1", "1.5", "1e3", "0x20", "600 requests", "unlimited", "false", "NaN", "Infinity"]) {
+    assert.throws(() => loadMapConfig({ ...base, KYNES_STATIC_RATE: bad }), /KYNES_STATIC_RATE must be a whole number from 10 to 100000/, JSON.stringify(bad));
+  }
+});
+
+test("settings: the old MENTAT_MAP_STATIC_RATE name works and the new name wins", () => {
+  const base = { KYNES_CONSOLE_URL: "http://127.0.0.1:8088", KYNES_API_KEY_FILE: keyFile() };
+  const old = loadMapConfig({ ...base, MENTAT_MAP_STATIC_RATE: "1500" });
+  assert.equal(old.staticRate, 1500);
+  assert.deepEqual(old.deprecatedSettings, ["MENTAT_MAP_STATIC_RATE"]);
+  const both = loadMapConfig({ ...base, MENTAT_MAP_STATIC_RATE: "1500", KYNES_STATIC_RATE: "300" });
+  assert.equal(both.staticRate, 300);
+  assert.deepEqual(both.shadowedSettings, ["MENTAT_MAP_STATIC_RATE"]);
+  // a bad old value is a start error too: the alias is no way around the check
+  assert.throws(() => loadMapConfig({ ...base, MENTAT_MAP_STATIC_RATE: "off" }), /KYNES_STATIC_RATE must be a whole number/);
+  // an empty new value counts as not given (container tooling), so the old one is used
+  assert.equal(loadMapConfig({ ...base, MENTAT_MAP_STATIC_RATE: "700", KYNES_STATIC_RATE: "" }).staticRate, 700);
+});

@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+- **A per-address request budget for the page, scripts, pictures and `/healthz`.** `KYNES_STATIC_RATE` (old name `MENTAT_MAP_STATIC_RATE`) sets requests per minute per visitor address: default 600, range 10 to 100000. Over the budget the answer is `429` with `Retry-After: 30`. `/api/map/*` and sign-in keep their own budgets and are not counted here. The setting cannot be turned off: `0`, `off`, an empty value or an out-of-range number stop the service at start. Connections from the machine itself (loopback, or the machine's own address, decided from the socket and never from a header) are exempt, so local health checks never trip it.
+
 ### Changed (action needed if you use a client-address header)
 
 - **A named `KYNES_CLIENT_IP_HEADER` now needs `KYNES_CLIENT_IP_HEADER_OVERWRITTEN=1`.** The service refuses to start with the header named alone. The setting states that every request comes through a proxy or tunnel that overwrites the header and that nothing else can reach the port. Only an IP address is accepted from the header, and a list uses its last entry. The old behaviour (trust the first value as sent) let a visitor forge a fresh per-address allowance.

@@ -45,6 +45,7 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 | `KYNES_PUBLIC_TYPES` | all fixed-place types | fixed-place types shown |
 | `KYNES_PUSH_HZ` | `2` | how often browsers get position updates (1 to 10) |
 | `KYNES_MAX_VIEWERS` / `_PER_IP` | `200` / `4` | open live streams |
+| `KYNES_STATIC_RATE` | `600` | requests per minute per visitor address for the page, scripts, pictures and `/healthz`, 10 to 100000. The API (`/api/map/*`, 240 a minute) and sign-in keep their own budgets. Over the budget the answer is `429` with `Retry-After: 30`. It cannot be turned off: `0`, `off`, an empty value or a number out of range stop the service at start. Connections from the machine itself (loopback, or the machine's own address) are not counted, decided from the socket and never from a header |
 | `KYNES_MAX_OBJECTS` | `5000` | cap on live objects held |
 | `KYNES_STORM_RADIUS_UU` / `KYNES_WORM_RING_UU` | `60000` / `20000` | visual aids only; the game reports neither |
 | `KYNES_CLIENT_IP_HEADER` | none | e.g. `cf-connecting-ip`, when behind a tunnel; needs the next setting |

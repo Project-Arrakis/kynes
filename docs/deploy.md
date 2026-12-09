@@ -66,6 +66,12 @@ A tunnel service (for example Cloudflare Tunnel or a similar product) that forwa
 
 When Kynes listens on a LAN address (`KYNES_HOST` not loopback), **firewall the port so only the proxy or tunnel host can reach it**. Kynes trusts the visitor-address header, so a host that can reach the port directly could forge it and defeat every rate limit.
 
+### Request budgets
+
+Every visitor address has a budget of `KYNES_STATIC_RATE` requests a minute (default `600`, range 10 to 100000) for the page, scripts, pictures and `/healthz`; one page load is about 100 requests, so the default allows several loads a minute. `/api/map/*` has its own budget (240 a minute) and sign-in has its own; neither is counted twice. Over the budget Kynes answers `429` with `Retry-After: 30`. The setting cannot be turned off: `0`, `off`, an empty value or a number out of range stop the service at start.
+
+Connections from the machine itself are exempt, so a health check or cut-over script that polls `/healthz` and pictures from the Kynes host never trips the budget. A connection counts as local when its socket's remote address is loopback (`127.0.0.0/8`, `::1`) or equals the address it connected to; this is decided from the socket only, never from a header. Requests that arrive through a tunnel on another host are limited normally. **If your proxy or tunnel program runs on the same machine and connects to Kynes over loopback, its requests are local too and are not counted**: in that setup put the budget in the proxy as well, or have the proxy connect to the machine's LAN address from another host.
+
 ## Keys and secrets
 
 - The Console key goes in a file readable only by the service user (mode `0400`). It is read at start and held in memory; it is never put in an environment variable by Kynes and never logged (the log redacts it).

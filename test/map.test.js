@@ -385,7 +385,7 @@ test("server: routes, headers, and what the public can and cannot ask for", asyn
   assert.ok(body.rows.every((r) => ["ore"].includes(r.type)), "only configured public types are served");
   assert.equal((await fetch(`${base}/api/map/data?map=HaggaBasin`, { headers: { "if-none-match": data.headers.get("etag") } })).status, 304);
 
-  assert.equal((await fetch(`${base}/assets/..%2Fkey`)).status, 404);
+  assert.equal((await fetch(`${base}/assets/..%2Fkey`)).status, 400, "a dot-dot path is refused before any file lookup");
   assert.equal((await fetch(`${base}/assets/nothing.png`)).status, 404);
 
   // The stream: the fake console also sends players and vehicles; none may arrive.

@@ -43,7 +43,7 @@ const resources = config.feed
   : null;
 const store = createStaticStore({
   client, publicTypes: config.publicTypes, chronicle: hub.chronicle, announce: hub.announce, log,
-  places: createPlacesLoader(config.placesFile, { log }), resources
+  places: createPlacesLoader(config.placesFile, { log }), layout: () => config.ddLayout, resources
 });
 // Sign-in is off unless all three settings are present (see docs/map.md "Sign-in").
 const auth = config.signIn ? createAuth({ publicUrl: config.signIn.publicUrl, secret: config.signIn.secret, ttlMs: config.signIn.sessionHours * 3_600_000, notBefore: config.signIn.notBefore }) : null;

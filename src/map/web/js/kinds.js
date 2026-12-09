@@ -14,6 +14,7 @@ export const GROUPS = Object.freeze([
   { key: "spice", label: "Spice", color: "#b58cff", always: true },
   { key: "resource", label: "Resources", color: "#5fbf8f", always: true },
   { key: "objective", label: "Objectives", color: "#f2c94c" },
+  { key: "intel", label: "Intel", color: "#6ec6ff" },
   { key: "enemy", label: "Enemy bases", color: "#e8743b" },
   { key: "rep", label: "Representatives", color: "#a8d65a" },
   { key: "trainer", label: "Trainers", color: "#8fd4c1" },
@@ -68,13 +69,17 @@ export function staticKind(cat, sub, title) {
       if (s.startsWith("brittle")) return row("res-brittlebush", "resource", "Brittle bush");
       if (s.startsWith("saguaro")) return row("res-saguaro", "resource", "Saguaro");
       return row(`res-${s || "plant"}`, "resource", title);
-    case "station": case "cave": case "dungeon": case "sietch": case "wreck": return row(`poi-${cat}`, "poi", title);
+    case "station": return s.startsWith("buried") ? row("poi-buriedstation", "poi", "Buried Testing Station") : row("poi-station", "poi", title);
+    case "cave": case "dungeon": case "sietch": case "wreck": return row(`poi-${cat}`, "poi", title);
+    case "aql": return row("poi-aql", "poi", "Trial of Aql");
+    case "landing": return row("trade-landing", "trade", "Overmap landing");
     case "fortress": case "enemy": return row(`enemy-${s || cat}`, "enemy", title);
     case "house": return row(`rep-${s || "house"}`, "rep", title);
     case "trainer": return row(`trainer-${s || "trainer"}`, "trainer", title);
     case "trading": return row(`trade-${s || "trade"}`, "trade", title);
     case "hazard": return row(`hazard-${s || "hazard"}`, "hazard", title);
     default:
+      if (s === "intel") return row("intel-intel", "intel", "Intel pickup");
       if (/exploration|survey|pentashield|secretdoor/.test(s)) return row(`obj-${s}`, "objective", title);
       return row(`other-${s || "place"}`, "other", title);
   }

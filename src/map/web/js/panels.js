@@ -1,7 +1,7 @@
 // panels.js -- the DOM around the table: Atlas, Dossier, Chronicle, Prescience.
 // Everything from the server is placed with textContent, never as markup.
 
-import { CATEGORIES, SPENT_WORDS, iconFor, iconForKind } from "./names.js";
+import { CATEGORIES, SPENT_WORDS, iconFor, iconForKind, positionWords } from "./names.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { allKinds, buildTree, hideAll, loadRemembered, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
@@ -324,10 +324,12 @@ export function createPanels(app) {
       const x = w.x; const y = w.y;
       const info = CATEGORIES[item.cat];
       const dd = [];
+      if (item.name && item.name !== item.title) dd.push(h("dt", {}, "Name"), h("dd", {}, item.name));
       dd.push(h("dt", {}, "Where"), h("dd", {}, where(item, x, y)));
       dd.push(h("dt", {}, "Metres"), h("dd", {}, `${Math.round(x / 100)}, ${Math.round(y / 100)}`));
       if (view.origin) { const dx = x - view.origin.x; const dy = y - view.origin.y; dd.push(h("dt", {}, "From origin"), h("dd", {}, `${fmtDist(Math.hypot(dx, dy))} ${bearing(dx, dy)}`)); }
-      if (item.confidence) dd.push(h("dt", {}, "Position"), h("dd", {}, item.confidence));
+      if (item.confidence) dd.push(h("dt", {}, "Position"), h("dd", {}, positionWords(item.confidence)));
+      if (item.cat === "aql" && item.step) dd.push(h("dt", {}, "Journey"), h("dd", {}, `Trial of Aql, step ${item.step}`));
       if (item.spent) dd.push(h("dt", {}, "State"), h("dd", {}, SPENT_WORDS));
       if (item.cat === "spice" || item.cat === "spice_active" || item.cat === "flour") {
         const left = s.nextCycleAt ? Date.parse(s.nextCycleAt) - Date.now() : null;

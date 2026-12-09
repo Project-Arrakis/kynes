@@ -277,7 +277,14 @@ $("q").addEventListener("keydown", (e) => {
 });
 $("skin-survey").addEventListener("click", () => setSkin("survey"));
 $("skin-thumper").addEventListener("click", () => setSkin("thumper"));
-function openHelp() { hideHint(); $("help").showModal(); }
+// The source note: fixed places come from the game's files; the Deep Desert's are those of the named layout.
+function sourceNote() {
+  const layout = store.s.config?.maps?.find((m) => m.key === "DeepDesert")?.layout;
+  return Number.isInteger(layout)
+    ? `Fixed places come from the game's files; Deep Desert places are those of layout ${layout}.`
+    : "Fixed places come from the game's files; Deep Desert places are shown only when the layout is known.";
+}
+function openHelp() { hideHint(); $("help-source").textContent = sourceNote(); $("help").showModal(); }
 $("help-btn").addEventListener("click", openHelp);
 
 // ---- first-visit hint ---------------------------------------------------------------------------------

@@ -13,6 +13,10 @@ ENV NODE_ENV=production \
     KYNES_PORT=3102 \
     KYNES_ASSETS_DIR=/assets
 
+# The base image is rebuilt only now and then: take the fixed Debian packages that exist today (trivy-image fails on fixable HIGH findings).
+# hadolint ignore=DL3005
+RUN apt-get update && apt-get -y upgrade && apt-get clean && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY package.json package-lock.json ./
 # npm, npx and corepack are only needed to install; the base image ships an npm with known node-tar findings, so they are

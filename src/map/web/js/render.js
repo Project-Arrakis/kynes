@@ -418,28 +418,63 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   function labelFor(item) { return item.spent ? `${item.title} (spent)` : item.title; }
 
+  // The static places that are switched on and match the search, split into landmarks and small dots. Rebuilt only when
+  // the places, the switched-off kinds or the search words change, so a frame never walks 25,000 hidden ones.
+  let shownCache = { list: null, sig: "", landmarks: [], small: [] };
+  function shownLists() {
+    const list = store.s.items;
+    const sig = `${view.off.size}|${[...view.off].join(",")}|${view.tokens.join(" ")}`;
+    if (shownCache.list !== list || shownCache.sig !== sig) {
+      const landmarks = []; const small = [];
+      for (const item of list) {
+        if (!visible(item)) continue;
+        (CATEGORIES[item.cat].landmark ? landmarks : small).push(item);
+      }
+      shownCache = { list, sig, landmarks, small };
+    }
+    return shownCache;
+  }
+
+  // More small marks than this on screen are grouped into counted bubbles at any zoom (and under a search), so a map with
+  // tens of thousands of nodes still draws in a few milliseconds. Fewer are drawn one by one, as before.
+  const MAX_SINGLE_MARKS = 2500;
+  let onscreen = { idx: new Int32Array(1024), sx: new Float32Array(1024), sy: new Float32Array(1024) };
+
   function drawStatic(S, perf, storms, reduced) {
     const z = cam.zoom / cam.fitZoom;
     const avail = new Set(Object.keys(store.s.config?.icons || {}));
     const rect = { l: -40, t: -40, r: cam.w + 40, b: cam.h + 40 };
     const labelBoxes = [];
     const spotlight = spotlightOn();
-    const list = store.s.items;
+    const lists = shownLists();
     // Hierarchy: places of interest are always drawn. The small dots are grouped into counted bubbles while the view is
     // wide, and appear one by one only when it is close enough to tell them apart.
     const pass = (landmarks) => {
-      const grouping = !landmarks && !spotlight && z < 2.2;
+      const list = landmarks ? lists.landmarks : lists.small;
+      // The marks that fall on screen (indexes and positions in scratch arrays: nothing is allocated per mark).
+      if (onscreen.idx.length < list.length) onscreen = { idx: new Int32Array(list.length), sx: new Float32Array(list.length), sy: new Float32Array(list.length) };
+      const { idx, sx: xs, sy: ys } = onscreen;
+      const { zoom, cx, cy, ox, oy } = cam;
+      let count = 0;
+      for (let i = 0; i < list.length; i += 1) {
+        const item = list[i];
+        const px = (item.x - cx) * zoom + ox; const py = (item.y - cy) * zoom + oy;
+        if (px < rect.l || py < rect.t || px > rect.r || py > rect.b) continue;
+        idx[count] = i; xs[count] = px; ys[count] = py; count += 1;
+      }
+      const grouping = !landmarks && (count > MAX_SINGLE_MARKS || (!spotlight && z < 2.2));
       const span = Math.min(cam.fw, cam.fh);
       const cell = z < 1.5 ? Math.max(56, span * 0.15) : Math.max(36, span * 0.07);
       const cells = grouping ? new Map() : null;
-      for (const item of list) {
+      const manyHalos = count > 400; // a halo per mark is for a handful, not for hundreds
+      for (let n = 0; n < count; n += 1) {
+        const item = list[idx[n]];
+        const sx = xs[n]; const sy = ys[n];
         const info = CATEGORIES[item.cat];
-        if (info.landmark !== landmarks) continue;
-        if (!visible(item)) continue;
-        const [sx, sy] = cam.toScreen(item.x, item.y);
-        if (sx < rect.l || sy < rect.t || sx > rect.r || sy > rect.b) continue;
         if (grouping && view.selectedUid !== item.uid && view.hoverUid !== item.uid) {
-          const key = `${Math.floor(sx / cell)},${Math.floor(sy / cell)}`;
+          // Pointing at a kind of the panel rings that kind and dims the rest; in a grouped view the rest is left out.
+          if (view.hoverKind && !lit(item)) continue;
+          const key = Math.floor(sx / cell) * 8192 + Math.floor(sy / cell) + 64;
           let c = cells.get(key);
           if (!c) { c = { n: 0, sx: 0, sy: 0, x: 0, y: 0, first: item, items: [] }; cells.set(key, c); }
           if (c.items.length < 3) c.items.push(item);
@@ -463,7 +498,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         if (asIcon && iconKey) {
           const pic = icon(iconKey, view.skin);
           if (pic) {
-            if (on && spotlight) halo(sx, sy, size, info.color, perf, reduced);
+            if (on && spotlight && !manyHalos) halo(sx, sy, size, info.color, perf, reduced);
             ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size);
             r = size / 2;
           }
@@ -473,7 +508,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
           ctx.fillStyle = info.color; ctx.strokeStyle = S.ink; ctx.lineWidth = 1;
           ctx.beginPath(); ctx.arc(sx, sy, r, 0, TAU); ctx.fill();
           if (asIcon) ctx.stroke();
-          if (on && spotlight) halo(sx, sy, r * 2.4, info.color, perf, reduced);
+          if (on && spotlight && !manyHalos) halo(sx, sy, r * 2.4, info.color, perf, reduced);
         }
         ctx.globalAlpha = 1;
         drawn.push({ item, sx, sy, r: Math.max(r, 7) });

@@ -7,11 +7,19 @@
 # Exit 0 when every message is clean, 1 when one is not, 2 on a usage error.
 set -euo pipefail
 
-# One extended regular expression, matched case-insensitively against whole message lines.
-BAD='^[[:space:]]*(co-authored-by[[:space:]]*:|generated[[:space:]]+(with|by)[[:space:]].*(claude|copilot|chatgpt|gemini|codex|cursor)|signed-off-by[[:space:]]*:.*(claude|copilot|chatgpt|gemini|codex)|.*<noreply@anthropic\.com>)'
+# One extended regular expression, matched case-insensitively against message lines. The "generated with/by" form is
+# not anchored to the start of the line, because it usually follows an emoji or a link marker.
+BAD='^[[:space:]]*(co-authored-by[[:space:]]*:|assisted-by[[:space:]]*:.*(claude|copilot|chatgpt|gemini|codex|cursor)|signed-off-by[[:space:]]*:.*(claude|copilot|chatgpt|gemini|codex)|.*<noreply@anthropic\.com>)|(^|[^[:alnum:]])generated[[:space:]]+(with|by)[[:space:]].*(claude|copilot|chatgpt|gemini|codex|cursor)'
+
+# Turn the look-alike hyphens (U+2010 to U+2015, U+2212) into a plain one, so a Co-Authored-By written with one of
+# them cannot slip through.
+normalize() {
+  sed -e 's/\xe2\x80[\x90-\x95]/-/g' -e 's/\xe2\x88\x92/-/g'
+}
 
 check_text() {
-  local label=$1 text=$2
+  local label=$1 text
+  text=$(printf '%s\n' "$2" | LC_ALL=C normalize)
   if printf '%s\n' "$text" | grep -Eiq -- "$BAD"; then
     echo "REJECTED: $label has a co-author or AI trailer:" >&2
     printf '%s\n' "$text" | grep -Ein -- "$BAD" | sed 's/^/    /' >&2

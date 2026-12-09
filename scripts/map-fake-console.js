@@ -153,9 +153,9 @@ export function feedSnap(at = Date.now()) {
 // A stand-in for the feed reader's live resource list (docs/map.md "Resource nodes"): invented ore, scrap and plant nodes
 // spread over the map, about one in seven spent, the spent ones changing every minute. `count` rows per map.
 const RESOURCE_SUBS = {
-  ore: ["AzuriteOre", "BasaltOre", "BauxiteOre", "DolomiteOre", "ErythriteOre", "JasmiumOre", "MagnetiteOre", "RhyoliteOre"],
-  scrap: ["ScrapMetal", "FuelCell"],
-  flora: ["Primrose", "BurroBush", "Cistanche", "Saguaro"]
+  ore: ["AzuriteOre", "BasaltOre", "BauxiteOre", "DolomiteOre", "ErythriteOre", "JasmiumOre", "MagnetiteOre", "RhyoliteOre", "GlacialIce"],
+  scrap: ["ScrapMetal", "ScrapElectronics", "FuelCellWreckage", "SalvagedPlastic"],
+  flora: ["PrimroseField", "BrittleBush", "Saguaro"]
 };
 export function resourceBody(map, count = 600, at = Date.now()) {
   const b = BOUNDS[map === "PolarCap" ? "PolarCap_1" : map];
@@ -171,7 +171,7 @@ export function resourceBody(map, count = 600, at = Date.now()) {
     const y = Math.round(b.minY + (0.02 + r() * 0.96) * (b.maxY - b.minY));
     rows.push({ i: `n${i}`, t, s: subs[Math.floor(r() * subs.length)], x, y, z: Math.round(r() * 3000), sp: (i * 2654435761 + minute) % 7 === 0 ? 1 : 0 });
   }
-  return { map, seed: "demo-seed-1", readAt: at, complete: true, rows };
+  return { map, seed: null, readAt: at, complete: true, layout: "0123456789abcdef", omitted: 0, rows };
 }
 
 // Invented accounts for the sign-in tests: SteamID64 -> its own bases and vehicles.
@@ -239,10 +239,11 @@ export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", owned
       // Like the real feed: an entity tag, 304 for an unchanged list, 503 until it is ready. `resources(map)` stages the body (null = not ready).
       const mapName = url.searchParams.get("map") || "";
       state.resourceAsks.push({ map: mapName, ifNoneMatch: String(req.headers["if-none-match"] || "") });
+      if (!BOUNDS[mapName === "PolarCap" ? "PolarCap_1" : mapName]) { res.writeHead(400, { "content-type": "application/json" }); return res.end('{"error":"unknown map"}'); }
       const body = state.resourcesDown ? null : resources(mapName);
       if (!body) { res.writeHead(503, { "content-type": "application/json", "cache-control": "no-store" }); return res.end('{"error":"not ready"}'); }
       const text = JSON.stringify(body);
-      const tag = `"${createHash("sha1").update(JSON.stringify(body.rows)).digest("hex").slice(0, 16)}"`;
+      const tag = `W/"${createHash("sha1").update(JSON.stringify([body.rows, body.complete, body.omitted])).digest("hex").slice(0, 20)}"`;
       if (req.headers["if-none-match"] === tag) { res.writeHead(304, { etag: tag, "cache-control": "no-store" }); return res.end(); }
       res.writeHead(200, { "content-type": "application/json", etag: tag, "cache-control": "no-store" });
       return res.end(text);

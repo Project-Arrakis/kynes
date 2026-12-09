@@ -199,7 +199,7 @@ export function createPanels(app) {
 
   function refreshLayers(force = false) {
     tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off });
-    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, Object.keys(s.config?.icons || {}).length]);
+    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, Object.keys(s.config?.icons || {}).length, s.resourcesOmitted]);
     if (!force && sig === treeSig) { refreshFcount(); return; }
     treeSig = sig;
     const host = $("layers");
@@ -232,7 +232,7 @@ export function createPanels(app) {
       const keys = g.rows.map((r) => r.key);
       const open = view.open.has(g.key);
       const count = shownText(g.v, g.n, g.key === "resource" ? "none yet" : "none");
-      const head = h("div", { class: "head" }, g.rows.length > 1 ? chev(g.key, g.label) : h("span", { class: "chev-none" }), h("span", { class: "dot", style: null }), h("span", { class: "name", title: g.label }, g.label), h("span", { class: "n", title: shownTitle(g.v, g.n, g.emptyWords) + (g.sp ? `. ${spentText(g.n, g.sp)}` : "") }, count), groupSwitch(keys, g.label));
+      const head = h("div", { class: "head" }, g.rows.length > 1 ? chev(g.key, g.label) : h("span", { class: "chev-none" }), h("span", { class: "dot", style: null }), h("span", { class: "name", title: g.label }, g.label), h("span", { class: "n", title: shownTitle(g.v, g.n, g.emptyWords) + (g.sp ? `. ${spentText(g.n, g.sp)}` : "") + (g.key === "resource" && s.resourcesOmitted ? `. Plants are thinned to keep the map light: ${s.resourcesOmitted} more nodes are not shown` : "") }, count), groupSwitch(keys, g.label));
       head.querySelector(".dot").style.setProperty("--dot", g.color);
       const grp = h("div", { class: "grp" }, head);
       if (open && g.rows.length > 1) grp.append(h("div", { class: "items" }, g.rows.map((r) => kindRow(r, { emptyWords: g.emptyWords, color: g.color }))));

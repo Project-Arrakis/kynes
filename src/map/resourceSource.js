@@ -12,9 +12,8 @@
 import { mapKeyForFeed } from "./catalog.js";
 
 const TTL_MS = 30_000; // how long a copy counts as fresh; short on purpose, `sp` (spent) changes by the minute
-const FAIL_RETRY_MS = 10_000; // after a failed ask, wait this long before asking again
+const FAIL_RETRY_MS = 30_000; // after a failed ask, wait this long before asking again (the feed says 30 s when it is not ready)
 const GRACE_MS = 10 * 60_000; // a copy that could not be confirmed for this long is not used any more
-const MAX_READ_AGE_MS = 30 * 60_000; // a body whose own read time is older than this when it arrives is not used
 const MAX_ROWS = 30_000; // the feed aims at 25,000 or fewer per map; more than this is refused, never cut short
 
 export const RESOURCE_TTL_MS = TTL_MS;
@@ -22,7 +21,7 @@ export const RESOURCE_GRACE_MS = GRACE_MS;
 export const RESOURCE_MAX_ROWS = MAX_ROWS;
 
 export function createResourceSource({ client, now = Date.now, log = () => {} }) {
-  const entries = new Map(); // mapKey -> { copy, inflight, failedAt }
+  const entries = new Map(); // mapKey -> { copy, inflight, failedAt, lastLogged }
 
   function entryFor(key) {
     let e = entries.get(key);
@@ -33,13 +32,13 @@ export function createResourceSource({ client, now = Date.now, log = () => {} })
   function accept(key, body) {
     if (!body || typeof body !== "object" || !Array.isArray(body.rows) || body.rows.length > MAX_ROWS) return null;
     if (body.map !== undefined && mapKeyForFeed(body.map) !== key) return null;
-    const readAt = Number(body.readAt);
+    // `readAt` is not judged: it is the time of the read that last changed a row, so a list that has not changed for an hour
+    // is still current. The feed itself answers 503 when its last good read is too old.
+    const omitted = Number(body.omitted);
     return {
       rows: body.rows,
       complete: body.complete === true,
-      readAt: Number.isFinite(readAt) ? readAt : 0,
-      // A body that says its own read happened long ago is a stalled reader: do not trust it as current.
-      old: Number.isFinite(readAt) && readAt > 0 && now() - readAt > MAX_READ_AGE_MS
+      omitted: Number.isInteger(omitted) && omitted > 0 ? Math.min(omitted, 10_000_000) : 0 // nodes the feed left out for its size cap (plants first)
     };
   }
 
@@ -58,10 +57,14 @@ export function createResourceSource({ client, now = Date.now, log = () => {} })
         throw Object.assign(new Error("empty"), { status: 0 });
       }
       e.failedAt = 0;
+      e.lastLogged = undefined;
     } catch (error) {
       e.failedAt = t;
-      // 503 "not ready" is normal until the feed's first read; the line names the map and the status only.
-      log("map.resources.refresh_failed", { map: key, status: error?.status || 0 });
+      // 503 "not ready" is normal until the feed's first read, and 404 means the feed does not offer the route: one line
+      // when the status changes, naming the map and the status only.
+      const status = error?.status || 0;
+      if (e.lastLogged !== status) log("map.resources.refresh_failed", { map: key, status });
+      e.lastLogged = status;
     }
   }
 
@@ -81,13 +84,13 @@ export function createResourceSource({ client, now = Date.now, log = () => {} })
       if (!e.inflight) e.inflight = refresh(key, e).finally(() => { e.inflight = null; });
       await e.inflight;
     },
-    // The copy as it stands. `usable`: complete, not stalled and confirmed within the grace. `state`: "live", or "stale"
+    // The copy as it stands. `usable`: complete and confirmed within the grace. `state`: "live", or "stale"
     // when it has not been confirmed for a minute (the feed is not answering), or null when it must not be used.
     peek(key) {
       const copy = entries.get(key)?.copy || null;
       if (!copy) return { copy: null, usable: false, state: null };
       const age = now() - copy.at;
-      const usable = copy.complete && !copy.old && age <= GRACE_MS;
+      const usable = copy.complete && age <= GRACE_MS;
       return { copy, usable, state: usable ? (age > TTL_MS * 2 ? "stale" : "live") : null };
     }
   };

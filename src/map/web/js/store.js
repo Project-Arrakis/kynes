@@ -16,7 +16,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     config: null, mapKey: null, mapDef: null,
     items: [], byUid: new Map(),
     live: new Map(), // id -> { ...classifyLive, x, y, z, px, py, t0 }
-    frames: [], chronicle: [], seed: null, nextCycleAt: null, stale: false, resources: null,
+    frames: [], chronicle: [], seed: null, nextCycleAt: null, stale: false, resources: null, resourcesOmitted: 0,
     status: { connected: false, reason: "connecting", objects: 0 },
     scrub: null, // null = live; otherwise epoch ms being replayed
     followTrails: new Map(), // id -> [[t,x,y]] for kinds history does not keep
@@ -43,6 +43,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     s.nextCycleAt = meta.nextCycleAt || null;
     s.stale = Boolean(meta.stale);
     s.resources = meta.resources === "live" || meta.resources === "stale" ? meta.resources : null; // where ore, scrap and plants come from: the live feed, or null for the Console's own markers
+    s.resourcesOmitted = s.resources && Number.isInteger(meta.resourcesOmitted) && meta.resourcesOmitted > 0 ? meta.resourcesOmitted : 0; // nodes the feed left out for its size cap (plants first)
     if (s.loadedStaticOnce) {
       for (const item of s.items) if (item.cat === "spice_active" && !previousActive.has(item.uid)) emit("bloom", item);
     }

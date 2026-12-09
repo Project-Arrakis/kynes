@@ -151,13 +151,12 @@ test("source: a copy that cannot be confirmed is marked stale, then dropped afte
   assert.equal(source.peek("HaggaBasin").state, null);
 });
 
-test("source: an incomplete, stalled, oversized or wrong-map list is not used", async () => {
+test("source: an incomplete, oversized or wrong-map list is not used, but an old readAt is no reason to refuse one", async () => {
   const clock = { t: 9_000_000_000 };
   for (const [label, b] of [
     ["incomplete", body({ complete: false, readAt: clock.t })],
     ["complete missing", body({ complete: undefined, readAt: clock.t })],
-    ["complete as a string", body({ complete: "true", readAt: clock.t })],
-    ["stalled reader", body({ readAt: clock.t - 31 * 60_000 })]
+    ["complete as a string", body({ complete: "true", readAt: clock.t })]
   ]) {
     const { queue, source } = scripted(clock);
     queue.push({ body: b, etag: "" });
@@ -174,6 +173,11 @@ test("source: an incomplete, stalled, oversized or wrong-map list is not used", 
   ok.queue.push({ body: body({ map: "HaggaBasin", readAt: clock.t }), etag: "" });
   await ok.source.ensure("PolarCap");
   assert.equal(ok.source.peek("PolarCap").copy, null, "PolarCap asked, a Hagga Basin list is refused");
+  // readAt is when a row last changed, not when the feed last looked: a list unchanged for hours is still current (the feed answers 503 when its own read is too old)
+  const quiet = scripted(clock);
+  quiet.queue.push({ body: body({ readAt: clock.t - 5 * 3_600_000 }), etag: "" });
+  await quiet.source.ensure("HaggaBasin");
+  assert.equal(quiet.source.peek("HaggaBasin").usable, true);
   const alias = scripted(clock);
   alias.queue.push({ body: body({ map: "PolarCap_1", readAt: clock.t }), etag: "" });
   await alias.source.ensure("PolarCap");
@@ -199,8 +203,9 @@ test("store: with no feed the Console's rows are served as before", async () => 
 test("store: a complete fresh list replaces ore, scrap nodes and plants and carries spent through", async () => {
   const clock = { t: 1_000_000 };
   const { queue, source } = scripted(clock);
-  queue.push({ body: feedBody(FEED), etag: '"f1"' });
+  queue.push({ body: feedBody(FEED, { omitted: 4205, layout: "abc" }), etag: 'W/"f1"' });
   const data = await storeWith(clock, source).get("HaggaBasin");
+  assert.equal(data.omitted, 4205, "the feed's count of left-out plants is passed on");
   assert.deepEqual(data.rows.map((r) => r.id).sort(), ["3", "5", "6", "7", "ra", "rb"].sort());
   assert.equal(data.rows.find((r) => r.id === "rb").spent, true);
   assert.equal("spent" in data.rows.find((r) => r.id === "ra"), false);
@@ -303,7 +308,7 @@ async function serve(store) {
 test("route: /data is sent gzip when accepted, with Vary and a tag per encoding, and 304 for each tag", async () => {
   const rows = Array.from({ length: 3000 }, (_, i) => ({ id: `r${i}`, type: "ore", x: i, y: -i, z: 5, subtype: "BasaltOre", ...(i % 7 === 0 ? { spent: true } : {}) }));
   let builds = 0;
-  const store = { async get() { builds += 1; return { rows, seed: "s", nextCycleAt: null, etag: '"abc"', stale: false, resources: "live" }; } };
+  const store = { async get() { builds += 1; return { rows, seed: "s", nextCycleAt: null, etag: '"abc"', stale: false, resources: "live", omitted: 17 }; } };
   const s = await serve(store);
   try {
     const plain = await s.get("/api/map/data?map=HaggaBasin", { "accept-encoding": "identity" });
@@ -315,6 +320,7 @@ test("route: /data is sent gzip when accepted, with Vary and a tag per encoding,
     const plainBody = JSON.parse(plain.raw.toString("utf8"));
     assert.equal(plainBody.rows.length, 3000);
     assert.equal(plainBody.resources, "live");
+    assert.equal(plainBody.resourcesOmitted, 17);
     assert.equal(plainBody.rows.filter((r) => r.spent).length, Math.ceil(3000 / 7));
 
     const zipped = await s.get("/api/map/data?map=HaggaBasin", { "accept-encoding": "gzip, deflate, br" });
@@ -377,7 +383,8 @@ test("fake feed: the real client and source get the list, a tag, a 304, and a 50
   const source = createResourceSource({ client, now: () => clock.t });
   await source.ensure("PolarCap");
   const first = source.peek("PolarCap");
-  assert.equal(first.usable, false, "readAt in 1970 is a stalled reader");
+  assert.equal(first.usable, true);
+  assert.equal(first.copy.omitted, 0);
   const fresh = createResourceSource({ client: createConsoleClient({ baseUrl: fake.url, apiKey: fake.key }), now: () => clock.t });
   fake.state.resourcesDown = true;
   await fresh.ensure("HaggaBasin");
@@ -390,7 +397,8 @@ test("fake feed: the real client and source get the list, a tag, a 304, and a 50
   await fresh.ensure("HaggaBasin");
   const last = fake.state.resourceAsks.at(-1);
   assert.equal(last.map, "HaggaBasin");
-  assert.ok(last.ifNoneMatch.startsWith('"'), "the second ask carries the tag");
+  assert.ok(last.ifNoneMatch.startsWith('W/"'), "the second ask carries the feed's weak tag");
+  await assert.rejects(client.getJsonConditional("/feed/v1/resources", { map: "Nowhere" }), (e) => e.status === 400);
 });
 
 test("fake feed: rows follow the contract and about one in seven is spent", () => {
@@ -431,24 +439,30 @@ test("page: a spent node is flagged, findable, and counted", () => {
 });
 
 test("page: the game's names land on the existing kinds and icons", () => {
-  assert.equal(staticKind("flora", "burrobush", "Burro Bush").key, "res-brittlebush");
+  assert.equal(staticKind("flora", "brittlebush", "Brittle Bush").key, "res-brittlebush");
   assert.equal(staticKind("scrap", "scrapmetal", "Scrap Metal").key, "res-scrapmetal");
-  assert.equal(staticKind("flora", "primrose", "Primrose").key, "res-primrose");
-  assert.equal(staticKind("flora", "cistanche", "Cistanche").key, "res-cistanche");
+  assert.equal(staticKind("flora", "primrosefield", "Primrose Field").key, "res-primrose");
+  assert.equal(staticKind("flora", "saguaro", "Saguaro").key, "res-saguaro");
+  assert.equal(staticKind("scrap", "fuelcellwreckage", "Fuel Cell Wreckage").key, "res-fuelcell");
   for (const sub of ["AzuriteOre", "BasaltOre", "BauxiteOre", "DolomiteOre", "ErythriteOre", "JasmiumOre", "MagnetiteOre", "RhyoliteOre"]) {
     assert.match(classifyStatic({ id: "x", type: "ore", subtype: sub, x: 0, y: 0 }).kk, /^res-(?!ore-other)/, sub);
   }
-  assert.equal(classifyStatic({ id: "x", type: "flora", subtype: "Cistanche", x: 0, y: 0 }).title, "Cistanche");
+  for (const sub of ["CoreFragment", "GlacialIce", "PoorIce"]) assert.equal(classifyStatic({ id: "x", type: "ore", subtype: sub, x: 0, y: 0 }).kk, "res-ore-other", sub);
+  const electronics = classifyStatic({ id: "x", type: "scrap", subtype: "ScrapElectronics", x: 0, y: 0 });
+  assert.equal(electronics.kk, "res-scrapelectronics");
+  assert.equal(electronics.title, "Scrap Electronics");
+  assert.equal(classifyStatic({ id: "x", type: "scrap", subtype: "ScrapMetal", x: 0, y: 0 }).kk, "res-scrapmetal");
 });
 
 test("page: the store keeps where the resources came from, and the wording stays honest", async () => {
-  const bodyOf = { rows: [{ id: "r1", type: "ore", subtype: "BasaltOre", x: 1, y: 2, spent: true }], seed: null, nextCycleAt: null, stale: false, resources: "live" };
+  const bodyOf = { rows: [{ id: "r1", type: "ore", subtype: "BasaltOre", x: 1, y: 2, spent: true }], seed: null, nextCycleAt: null, stale: false, resources: "live", resourcesOmitted: 4205 };
   const fetchImpl = async (url) => new Response(JSON.stringify(String(url).includes("/data") ? bodyOf : { maps: [] }), { status: 200, headers: { etag: '"e"' } });
   const store = createStore({ fetchImpl, EventSourceImpl: class { addEventListener() {} close() {} } });
   store.s.config = { maps: [{ key: "HaggaBasin", bounds: {} }], pushHz: 2 };
   store.s.mapKey = "HaggaBasin";
   await store.refreshStatic();
   assert.equal(store.s.resources, "live");
+  assert.equal(store.s.resourcesOmitted, 4205);
   assert.equal(store.s.items[0].spent, true);
   assert.match(web("js/kinds.js"), /none discovered this cycle/, "the empty-state wording is unchanged");
   const render = web("js/render.js");

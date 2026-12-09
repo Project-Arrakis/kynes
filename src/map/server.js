@@ -249,7 +249,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     const sig = `${data.etag}|${data.stale}`;
     let c = dataCache.get(key);
     if (!c || c.sig !== sig) {
-      const json = Buffer.from(JSON.stringify({ map: key, rows: data.rows, seed: data.seed, nextCycleAt: data.nextCycleAt, stale: data.stale, resources: data.resources || null }));
+      const json = Buffer.from(JSON.stringify({ map: key, rows: data.rows, seed: data.seed, nextCycleAt: data.nextCycleAt, stale: data.stale, resources: data.resources || null, resourcesOmitted: data.omitted || 0 }));
       c = { sig, json, gz: null };
       dataCache.set(key, c);
     }

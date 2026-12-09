@@ -148,11 +148,13 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
   function rebuild(e) {
     let mode = resourceMode(e);
     e.modeSeen = mode;
+    let omitted = 0;
     const placesNow = places();
     const base = e.baseBuilt;
     let copy = mode ? resources.peek(e.key).copy : null;
     // A "complete" list with nothing in it is a reader that found nothing, not a map without ore: keep the Console's rows.
     if (copy && !feedRows(e, copy).length) { copy = null; mode = null; }
+    if (copy) omitted = copy.omitted || 0; // nodes the feed left out for its size cap, plants first: the page says so
     // The merged static part changes only when the Console's list, the places file or the feed's list changes.
     if (!base || base.poi !== e.poi || base.places !== placesNow || base.feed !== (copy ? copy.rows : null)) {
       const extra = clean(placesNow[e.key]).map((r) => ({ ...r, id: `p-${r.id}`.slice(0, 64) }));
@@ -161,9 +163,9 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
       e.baseBuilt = { poi: e.poi, places: placesNow, feed: copy ? copy.rows : null, rows: fed, hash: createHash("sha1").update(JSON.stringify(fed)).digest("hex") };
     }
     const spiceRows = e.spice?.rows || [];
-    const rest = { spice: spiceRows, seed: e.spice?.seed || null, nextCycleAt: e.spice?.nextCycleAt || null, resources: mode };
+    const rest = { spice: spiceRows, seed: e.spice?.seed || null, nextCycleAt: e.spice?.nextCycleAt || null, resources: mode, omitted };
     const etag = `"${createHash("sha1").update(e.baseBuilt.hash).update(JSON.stringify(rest)).digest("hex").slice(0, 16)}"`;
-    e.view = { rows: e.baseBuilt.rows.concat(spiceRows), seed: rest.seed, nextCycleAt: rest.nextCycleAt, resources: mode, etag };
+    e.view = { rows: e.baseBuilt.rows.concat(spiceRows), seed: rest.seed, nextCycleAt: rest.nextCycleAt, resources: mode, omitted, etag };
   }
 
   async function refresh(key, e) {

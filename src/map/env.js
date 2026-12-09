@@ -5,7 +5,7 @@
 // existing install keeps working unchanged:
 //   - a setting given only under its old name is used, and the service logs one warning that lists
 //     the old names it saw (names only, never values);
-//   - a setting given under both names uses the new name (an empty new value counts as not given,
+//   - a setting given under both names uses the new name (an empty or blank new value counts as not given,
 //     because container tooling often passes empty values).
 
 export const SETTING_NAMES = Object.freeze([
@@ -21,7 +21,8 @@ export const SETTING_NAMES = Object.freeze([
 export const NEW_PREFIX = "KYNES_";
 export const OLD_PREFIX = "MENTAT_MAP_";
 
-const given = (value) => value !== undefined && value !== null && String(value) !== "";
+// A value of only spaces is not given either: it would read as empty and shadow the old name's value.
+const given = (value) => value !== undefined && value !== null && String(value).trim() !== "";
 
 // Returns { env, deprecated, shadowed }: a copy of `env` where every KYNES_ name is filled from its old
 // name when only the old one is given; `deprecated` lists the old names that were used, `shadowed` the

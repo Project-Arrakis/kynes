@@ -83,3 +83,11 @@ test("settings: .env.example lists every setting the code knows, and the code re
     }
   }
 });
+
+test("settings: a blank (spaces only) value counts as not given, like an empty one", () => {
+  const { env, deprecated, shadowed } = resolveSettings({ KYNES_PORT: "   ", MENTAT_MAP_PORT: "1234", MENTAT_MAP_HOST: "   " });
+  assert.equal(env.KYNES_PORT, "1234");
+  assert.deepEqual(deprecated, ["MENTAT_MAP_PORT"]);
+  assert.deepEqual(shadowed, []);
+  assert.equal(env.KYNES_HOST, undefined);
+});

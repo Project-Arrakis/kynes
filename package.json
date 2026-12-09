@@ -1,0 +1,20 @@
+{
+  "name": "kynes",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Kynes: a public live map for a Dune: Awakening self-hosted server, fed by the Dune Docker Console's map API.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/map/main.js",
+    "map": "node src/map/main.js",
+    "map:fake-console": "node scripts/map-fake-console.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "express": "^5.2.1"
+  }
+}

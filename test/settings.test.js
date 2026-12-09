@@ -42,7 +42,7 @@ test("settings: the new KYNES_ name wins when both are set, and an empty new val
 test("settings: the old and the new names give the same configuration", () => {
   const key = keyFile();
   const oldEnv = {}; const newEnv = {};
-  const values = { CONSOLE_URL: "http://127.0.0.1:8088", API_KEY_FILE: key, HOST: "0.0.0.0", PORT: "3300", PUBLIC_KINDS: "worm", PUBLIC_TYPES: "spice,ore", CLIENT_IP_HEADER: "cf-connecting-ip", PUSH_HZ: "3", MAX_VIEWERS: "50", MAX_VIEWERS_PER_IP: "2", MAX_OBJECTS: "900", STORM_RADIUS_UU: "50000", WORM_RING_UU: "15000", DD_LAYOUT: "6", HOME_URL: "https://example.org/", ASSETS_DIR: "/srv/assets" };
+  const values = { CONSOLE_URL: "http://127.0.0.1:8088", API_KEY_FILE: key, HOST: "0.0.0.0", PORT: "3300", PUBLIC_KINDS: "worm", PUBLIC_TYPES: "spice,ore", CLIENT_IP_HEADER: "cf-connecting-ip", CLIENT_IP_HEADER_OVERWRITTEN: "1", PUSH_HZ: "3", MAX_VIEWERS: "50", MAX_VIEWERS_PER_IP: "2", MAX_OBJECTS: "900", STORM_RADIUS_UU: "50000", WORM_RING_UU: "15000", DD_LAYOUT: "6", HOME_URL: "https://example.org/", ASSETS_DIR: "/srv/assets" };
   for (const [k, v] of Object.entries(values)) { oldEnv[OLD_PREFIX + k] = v; newEnv[NEW_PREFIX + k] = v; }
   const a = loadMapConfig(oldEnv);
   const b = loadMapConfig(newEnv);
@@ -82,4 +82,12 @@ test("settings: .env.example lists every setting the code knows, and the code re
       assert.ok(SETTING_NAMES.includes(m[0].slice(NEW_PREFIX.length)), `${file} uses an unknown setting ${m[0]}`);
     }
   }
+});
+
+test("settings: a blank (spaces only) value counts as not given, like an empty one", () => {
+  const { env, deprecated, shadowed } = resolveSettings({ KYNES_PORT: "   ", MENTAT_MAP_PORT: "1234", MENTAT_MAP_HOST: "   " });
+  assert.equal(env.KYNES_PORT, "1234");
+  assert.deepEqual(deprecated, ["MENTAT_MAP_PORT"]);
+  assert.deepEqual(shadowed, []);
+  assert.equal(env.KYNES_HOST, undefined);
 });

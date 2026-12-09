@@ -17,7 +17,7 @@ jobs:
   # The organisation's shared scan: Semgrep and gitleaks run through the reusable workflow, so a fix there
   # reaches every repository. The required check names are "semgrep-sast / semgrep" and "secret-scan / gitleaks".
   semgrep-sast:
-    uses: Project-Arrakis/.github/.github/workflows/reusable-security-scan.yml@main
+    uses: Project-Arrakis/.github/.github/workflows/reusable-security-scan.yml@1879bfcdc6acb90157225ee26b9c795fa6c969f8 # merge commit of Project-Arrakis/.github#14, same commit as the picture-size pin in ci.yml
     with:
       run-gitleaks: false
       run-trivy: false
@@ -25,12 +25,10 @@ jobs:
       SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
 
   secret-scan:
-    uses: Project-Arrakis/.github/.github/workflows/reusable-security-scan.yml@main
+    uses: Project-Arrakis/.github/.github/workflows/reusable-security-scan.yml@1879bfcdc6acb90157225ee26b9c795fa6c969f8 # merge commit of Project-Arrakis/.github#14, same commit as the picture-size pin in ci.yml
     with:
       run-semgrep: false
       run-trivy: false
-    secrets:
-      SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
 
   hadolint:
     name: hadolint

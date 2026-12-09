@@ -189,12 +189,21 @@ function linkTls(name, url, certFile, requireTls, readPlain) {
   }
 }
 
+// A yes/no setting. Empty or 0/false/no is off, 1/true/yes is on; anything else is a mistake, and a mistake must fail
+// loudly (a typo must never silently mean "off" for a safety switch, or "on" for a trust switch).
+export function parseFlag(value, name) {
+  const raw = String(value ?? "").trim().toLowerCase();
+  if (raw === "" || /^(0|false|no)$/.test(raw)) return false;
+  if (/^(1|true|yes)$/.test(raw)) return true;
+  throw new MapConfigError(`${name} must be 1 or 0 (yes or no).`);
+}
+
 export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = readFileSync } = {}) {
   // Old MENTAT_MAP_* names are accepted as deprecated aliases (see env.js); the new name wins.
   const { env, deprecated, shadowed } = resolveSettings(rawEnv);
   readFile = readFile || createSecretReader(env);
   const consoleUrl = parseConsoleUrl(env.KYNES_CONSOLE_URL);
-  const requireTls = /^(1|true|yes)$/i.test(String(env.KYNES_REQUIRE_TLS || "").trim());
+  const requireTls = parseFlag(env.KYNES_REQUIRE_TLS, "KYNES_REQUIRE_TLS");
   const consolePins = linkTls("KYNES_CONSOLE_URL", consoleUrl, env.KYNES_CONSOLE_CERT_FILE, requireTls, readPlain);
   const apiKey = readApiKey(env.KYNES_API_KEY_FILE, readFile);
   const host = String(env.KYNES_HOST || "127.0.0.1").trim();
@@ -202,6 +211,13 @@ export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = read
   const publicTypes = list(env.KYNES_PUBLIC_TYPES, STATIC_TYPES, STATIC_TYPES, "KYNES_PUBLIC_TYPES");
   const trustHeader = String(env.KYNES_CLIENT_IP_HEADER || "").trim().toLowerCase();
   if (trustHeader && !/^[a-z0-9-]{1,64}$/.test(trustHeader)) throw new MapConfigError("KYNES_CLIENT_IP_HEADER must be a header name such as cf-connecting-ip.");
+  // A header the visitor can send is a header the visitor can forge. It is trusted only when the operator also says
+  // that every request comes through a proxy or tunnel that overwrites it. Setting only one of the two is refused.
+  const headerOverwritten = parseFlag(env.KYNES_CLIENT_IP_HEADER_OVERWRITTEN, "KYNES_CLIENT_IP_HEADER_OVERWRITTEN");
+  if (trustHeader && !headerOverwritten) {
+    throw new MapConfigError("KYNES_CLIENT_IP_HEADER is set, but the service trusts that header only when KYNES_CLIENT_IP_HEADER_OVERWRITTEN=1 says every request comes through a proxy or tunnel that overwrites it (and that nothing else can reach this port). Set it, or clear KYNES_CLIENT_IP_HEADER.");
+  }
+  if (headerOverwritten && !trustHeader) throw new MapConfigError("KYNES_CLIENT_IP_HEADER_OVERWRITTEN is set but KYNES_CLIENT_IP_HEADER is not; name the header, or clear this setting.");
   // Optional second source (spice-field state, fallen ships). Off unless a URL is set.
   const feedRaw = String(env.KYNES_FEED_URL || "").trim();
   let feed = null;

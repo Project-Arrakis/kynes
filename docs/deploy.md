@@ -58,11 +58,11 @@ server {
 }
 ```
 
-Set `KYNES_CLIENT_IP_HEADER=x-forwarded-for` **only** because every request really goes through this proxy and the proxy overwrites that header (`$remote_addr`, not `$proxy_add_x_forwarded_for`). Otherwise a visitor could forge the header and dodge the per-address limits. Caddy and Traefik work the same way: pass the stream through unbuffered and set the header.
+Set `KYNES_CLIENT_IP_HEADER=x-forwarded-for` and `KYNES_CLIENT_IP_HEADER_OVERWRITTEN=1` **only** because every request really goes through this proxy and the proxy overwrites that header (`$remote_addr`, not `$proxy_add_x_forwarded_for`). Otherwise a visitor could forge the header and dodge the per-address limits. Kynes refuses to start when the header is named without the second setting. It accepts only an IP address from the header, and when the header holds a list it uses the last entry (the one the proxy added), never the first. Caddy and Traefik work the same way: pass the stream through unbuffered and set the header.
 
 ### Tunnel
 
-A tunnel service (for example Cloudflare Tunnel or a similar product) that forwards a public host name to `http://<kynes-host>:3102` works too. Set `KYNES_CLIENT_IP_HEADER` to the header your tunnel uses for the visitor's address (Cloudflare uses `cf-connecting-ip`), and bind Kynes to the address the tunnel connects to (`KYNES_HOST`).
+A tunnel service (for example Cloudflare Tunnel or a similar product) that forwards a public host name to `http://<kynes-host>:3102` works too. Set `KYNES_CLIENT_IP_HEADER` to the header your tunnel uses for the visitor's address (Cloudflare uses `cf-connecting-ip`) and `KYNES_CLIENT_IP_HEADER_OVERWRITTEN=1` (the tunnel overwrites that header on every request), and bind Kynes to the address the tunnel connects to (`KYNES_HOST`).
 
 When Kynes listens on a LAN address (`KYNES_HOST` not loopback), **firewall the port so only the proxy or tunnel host can reach it**. Kynes trusts the visitor-address header, so a host that can reach the port directly could forge it and defeat every rate limit.
 

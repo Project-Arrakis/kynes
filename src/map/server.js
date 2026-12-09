@@ -1,12 +1,14 @@
 // server.js -- the public Express app. Read-only: GET and HEAD, nothing else.
 
 import express from "express";
-import { readdirSync, statSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { readdirSync, lstatSync, realpathSync, statSync } from "node:fs";
+import { isIP } from "node:net";
+import { join, dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MAPS, MAP_KEYS, validMapKey, mapEntry } from "./catalog.js";
 import { sseFrame } from "./sse.js";
 import { createRateLimiter } from "./rateLimit.js";
+import { logWarn } from "../logger.js";
 
 const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), "web");
 const ASSET_NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}\.(png|webp|jpg|jpeg|svg)$/;
@@ -24,11 +26,16 @@ export function ipKey(ip) {
   return groups.map((g) => (g === "" ? "0" : g.toLowerCase().replace(/^0+(?=.)/, ""))).join(":") + "::/64";
 }
 
+// The visitor's address. `header` is set only when the operator named it AND said the proxy in front overwrites it
+// (config.js refuses to start otherwise). Even then: only a real IP address is accepted, and when the header holds
+// several values (a proxy that appends to a list) the LAST one is used, because that is the one the trusted proxy
+// added; the first ones came from the visitor. Anything else falls back to the address of the socket.
 export function clientIp(req, header) {
   if (header) {
     const value = req.headers[header];
-    const first = String(Array.isArray(value) ? value[0] : value || "").split(",")[0].trim();
-    if (first) return ipKey(first.slice(0, 64));
+    const raw = Array.isArray(value) ? value.join(",") : String(value || "");
+    const last = raw.split(",").pop().trim().replace(/^\[(.*)\]$/, "$1");
+    if (last.length <= 45 && isIP(last)) return ipKey(last);
   }
   return ipKey(req.socket?.remoteAddress || "unknown");
 }
@@ -42,7 +49,21 @@ const SECURITY_HEADERS = {
   "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=()"
 };
 
-export function createMapApp({ config, hub, store, auth = null, owned = null, now = Date.now }) {
+// A picture is served only when it is a regular file inside the assets folder. A link is followed only when its
+// target is such a file inside the same folder; a link that leaves the folder is never listed, so never served.
+function isServable(path, root) {
+  try {
+    if (lstatSync(path).isSymbolicLink()) {
+      const target = realpathSync(path);
+      return target.startsWith(root + sep) && statSync(target).isFile();
+    }
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+export function createMapApp({ config, hub, store, auth = null, owned = null, now = Date.now, log = (event, fields) => logWarn(event, fields) }) {
   const app = express();
   app.disable("x-powered-by");
   app.set("etag", false);
@@ -58,7 +79,8 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     if (now() - assetCache.at > 30_000) {
       let files = new Set();
       try {
-        files = new Set(readdirSync(config.assetsDir).filter((f) => ASSET_NAME.test(f) && statSync(join(config.assetsDir, f)).isFile()));
+        const root = realpathSync(config.assetsDir);
+        files = new Set(readdirSync(config.assetsDir).filter((f) => ASSET_NAME.test(f) && isServable(join(config.assetsDir, f), root)));
       } catch {
         files = new Set();
       }
@@ -241,6 +263,9 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
         if (res.writableLength > MAX_SSE_BUFFER) close(); // the viewer stopped reading
       }
     });
+    // subscribe() sends the first snapshot before it returns. If that write already pushed the buffer past the cap,
+    // close() ran while `unsubscribe` was still the empty function: release the viewer as soon as the handle exists.
+    if (closed) unsubscribe();
     req.on("close", close);
     res.on("close", close);
     return undefined;
@@ -261,6 +286,28 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
 
   app.use(express.static(WEB_DIR, { dotfiles: "ignore", index: "index.html", maxAge: "5m", extensions: ["html"] }));
   app.use((_req, res) => res.status(404).type("text/plain").send("Not found"));
+
+  // The last stop for anything that throws or calls next(error): a malformed address, a bad path, a bug.
+  // The visitor gets a fixed plain answer (never the error, a stack or a path, whatever NODE_ENV is), and the
+  // log gets one short line without the stack, at most one per ten seconds so a flood cannot fill the journal.
+  let lastErrorLog = -Infinity;
+  let suppressed = 0;
+  app.use((error, req, res, _next) => {
+    const wanted = Number(error?.status ?? error?.statusCode);
+    const status = wanted >= 400 && wanted < 500 ? 400 : 500;
+    if (now() - lastErrorLog >= 10_000) {
+      log("map.request_error", { status, suppressed });
+      lastErrorLog = now();
+      suppressed = 0;
+    } else {
+      suppressed += 1;
+    }
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    res.status(status).type("text/plain").send(status === 400 ? "Bad request" : "Server error");
+  });
   return app;
 }
 

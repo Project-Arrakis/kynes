@@ -11,7 +11,7 @@ It is one small Node.js process that talks to the **Dune Docker Console's map AP
 ## What you need
 
 - A running Dune Docker Console you can reach from the machine that runs Kynes (the same host, or a private network).
-- A read-only Console API key: scopes `maps:read` and `realtime:read` (and `players:read` only if you switch on sign-in, see below). Kynes never needs a write scope.
+- A read-only Console API key: scopes `maps:read` and `realtime:read` (never `players:read` for sign-in: sign-in uses a second key with only `ownedmap:read`, see below). Kynes never needs a write scope.
 - Node.js 22 or newer, **or** Docker.
 
 ## Quick start

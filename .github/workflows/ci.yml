@@ -60,13 +60,23 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Block personal paths, private addresses and host names
+        with:
+          fetch-depth: 0
+      - name: Block personal paths, private addresses and host names (files, and on a pull request its commit messages)
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           # Optional repository secret: extra patterns (one extended regular expression per line) that must not
           # be written in this public repository. Not available to pull requests from forks; the built-in
           # patterns still run there.
           KYNES_GUARD_EXTRA: ${{ secrets.PERSONAL_IDENTIFIER_DENYLIST }}
-        run: bash tests/no-personal-identifiers.sh
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            bash tests/no-personal-identifiers.sh --commits "$BASE_SHA..$HEAD_SHA"
+          else
+            bash tests/no-personal-identifiers.sh
+          fi
 
   picture-size:
     permissions:

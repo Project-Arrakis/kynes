@@ -254,13 +254,15 @@ document.addEventListener("keydown", (e) => {
   view.followUid = null; dirty = true; scheduleHash();
 });
 
+// The x button shows whenever the box holds text, including text restored from a shared link or a reload.
+const syncQueryClear = () => { $("q-clear").hidden = !$("q").value; };
 function setQuery(q) {
-  $("q-clear").hidden = !$("q").value;
+  syncQueryClear();
   view.query = q.trim().slice(0, 60); view.tokens = tokensOf(view.query); jumpAt = -1;
   panels.refreshResults(); dirty = true; scheduleHash();
 }
 let qTimer = null;
-$("q").addEventListener("input", (e) => { $("q-clear").hidden = !e.target.value; clearTimeout(qTimer); qTimer = setTimeout(() => setQuery(e.target.value), 120); });
+$("q").addEventListener("input", (e) => { syncQueryClear(); clearTimeout(qTimer); qTimer = setTimeout(() => setQuery(e.target.value), 120); });
 $("q-clear").addEventListener("click", () => { $("q").value = ""; setQuery(""); $("q").focus(); });
 $("search-clear").addEventListener("click", () => { $("q").value = ""; setQuery(""); $("q").focus(); });
 // Enter goes to the nearest match; Enter again to the next one (the list is nearest first, the switched-off kinds last).
@@ -503,7 +505,7 @@ async function boot() {
   const hs = readHash();
   if (hs.skin === "thumper" || hs.skin === "survey") view.skin = hs.skin;
   setSkin(view.skin);
-  if (hs.q) { $("q").value = hs.q; view.query = hs.q.slice(0, 60); view.tokens = tokensOf(view.query); }
+  if (hs.q) { $("q").value = hs.q; view.query = hs.q.slice(0, 60); view.tokens = tokensOf(view.query); syncQueryClear(); }
   new ResizeObserver(resize).observe(document.body);
   const start = cfg.maps.find((m) => m.key === hs.map) ? hs.map : cfg.maps[0].key;
   const def = cfg.maps.find((m) => m.key === start);

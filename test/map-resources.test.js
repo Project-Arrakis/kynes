@@ -127,8 +127,8 @@ test("source: one ask at a time, and a failed ask is not repeated at once", asyn
   assert.equal(calls.length, 1, "three callers, one request");
   assert.equal(source.peek("DeepDesert").copy, null);
   await source.ensure("DeepDesert");
-  assert.equal(calls.length, 1, "no retry within 10 seconds of a failure");
-  clock.t += 10_001;
+  assert.equal(calls.length, 1, "no retry within 30 seconds of a failure");
+  clock.t += 30_001;
   queue.push({ body: body({ map: "DeepDesert" }), etag: "" });
   await source.ensure("DeepDesert");
   assert.equal(calls.length, 2);
@@ -390,7 +390,7 @@ test("fake feed: the real client and source get the list, a tag, a 304, and a 50
   await fresh.ensure("HaggaBasin");
   assert.equal(fresh.peek("HaggaBasin").copy, null, "503 not ready leaves nothing");
   fake.state.resourcesDown = false;
-  clock.t += 11_000;
+  clock.t += 31_000;
   await fresh.ensure("HaggaBasin");
   assert.equal(fresh.peek("HaggaBasin").copy.rows.length, 50);
   clock.t += RESOURCE_TTL_MS + 1;

@@ -59,7 +59,8 @@ if [[ "$mode" == "icons" ]]; then
     fi
   done < "$list"
   # A checksum list of exactly what was copied, so the folder can be checked after it is moved.
-  # shellcheck disable=SC2010 -- the folder holds only the file names this script copied (plain names, checked above)
+  # The folder holds only plain file names this script copied (checked above), so ls | grep is safe here.
+  # shellcheck disable=SC2010
   (cd "$dst" && LC_ALL=C ls -1 | grep -v '^SHA256SUMS$' | xargs -r sha256sum > SHA256SUMS)
   echo "staged $count icons in $dst ($missing missing); checksums in $dst/SHA256SUMS"
   exit 0

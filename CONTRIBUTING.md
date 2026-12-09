@@ -1,86 +1,42 @@
 # Contributing
 
-## Repository Discipline
+Kynes is a small project: one Node.js service and the web page it serves. Issues and pull requests are welcome.
 
-This is a read-only Discord companion bot for Dune: Awakening self-hosted servers.
-The `main` branch is the release target.
+## Where things live
 
-### Where code lives
+| What | Where |
+|---|---|
+| The service (config, Console client, realtime hub, HTTP server, sign-in) | `src/map/*.js` |
+| The web page (served as static files, no build step) | `src/map/web/` |
+| Logger and secret redaction | `src/logger.js`, `src/redact.js` |
+| Settings names and the old-name aliases | `src/map/env.js` (list), `.env.example` (documentation) |
+| A stand-in Console for development and tests | `scripts/map-fake-console.js` |
+| Copies the map pictures from a Console install | `scripts/sync-map-assets.sh` |
+| Tests (`node:test`) | `test/` |
+| Deployment examples | `Dockerfile`, `deploy/` |
+| Reference and guides | `docs/` |
 
-| Component | Directory | Language |
-|-----------|-----------|----------|
-| Commands | `src/commands.js` | discord.js SlashCommandBuilder |
-| Embed formatting | `src/embedFormat.js` | discord.js EmbedBuilder |
-| Adapter client | `src/adapterClient.js` | fetch-based HTTP client |
-| Configuration | `src/config.js` | Environment-based |
-| Database | `src/database.js` | better-sqlite3 |
-| Setup server | `src/setupServer.js` | Express (OAuth2 portal) |
-| Onboarding | `src/onboarding.js` | Discord guild events |
-| Write handler | `src/writeHandler.js` | Write command routing |
-| Write commands | `src/writeActions.js` | Write command definitions |
-| OPS commands | `src/opsCommands.js` | OPS subcommand definitions |
-| Status card | `src/statusCard.js` | Canvas PNG rendering |
-| Scheduler | `src/scheduler.js` | Scheduled posts |
-| Announcements | `src/announcements.js` | Game→Discord bridge |
-| Notifications | `src/notifications.js` | Alert subscriber |
-| Broadcast | `src/broadcast.js` | In-game broadcast |
-| Cooldown | `src/cooldown.js` | Rate limiting |
-| Health state | `src/healthState.js` | Docker health checks |
-| Logger | `src/logger.js` | Structured logging |
-| Format | `src/format.js` | Error/payload formatting |
-| Tests | `test/` | Node.js `node:test` |
+## Workflow
 
-## Development Workflow
+1. Branch from `main`.
+2. Make the change with a test. `npm ci && npm test`; the tests need no network and no game server.
+3. A new setting goes in all of: `src/map/env.js` (`SETTING_NAMES`), `.env.example`, and `docs/map.md`. A test checks that the code and `.env.example` agree.
+4. Open a pull request. CI runs the tests, the dependency audit, Semgrep, gitleaks, Trivy, the Dockerfile lint and build, a shell check, and the guards below.
 
-1. **Branch**: Create a feature branch from `main`
-2. **Develop**: Follow existing patterns — subcommand groups, embed formatters
-3. **Test**: `npm test` — 205+ must pass
-4. **Check**: `npm run check` — tests + metadata + packaging + SBOM
-5. **Commit**: Pre-commit hooks run Semgrep, Gitleaks, ggshield, Trivy
+## Rules that CI enforces
 
-## Commit Convention
+- **No pictures or game content in git.** The picture-size guard rejects big pictures, and `.gitignore` excludes the assets folder. Map pictures are the game owner's content; operators copy them from their own Console install (see `NOTICE`).
+- **No personal identifiers.** No real host names, public or LAN addresses, local paths, account names or keys, in code, docs, tests or commit messages. Use `example.org`, `10.0.0.x` and `<placeholders>`. `tests/no-personal-identifiers.sh` checks the tracked files.
+- **No co-author or AI trailers** in commit messages (`scripts/check-commit-messages.sh`, run on the commits of a pull request).
+- **Pinned actions.** GitHub Actions are pinned to a commit SHA with the version in a comment.
+- Dependencies stay few: Express is the only runtime dependency. Adding one needs a reason in the pull request.
 
-```
-type: brief description
+Optionally install the hooks with `pre-commit install --hook-type pre-commit --hook-type commit-msg`.
 
-feat: add player inventory commands
-fix: persist links across bot restarts
-docs: update user guide with inventory commands
-security: verify all commands read-only and role-bound
-test: add writeHandler disabled/auth/confirmation tests
-```
+## Commit messages
 
-## Testing
+Short and plain: `type: what changed`, for example `fix: keep the breach mound after gone`. Types: `feat`, `fix`, `docs`, `test`, `chore`, `security`.
 
-```bash
-# All tests
-npm test                         # 205+ unit tests
+## Privacy and safety in a change
 
-# Specific tests
-node --test test/commands.test.js
-node --test test/writeHandler.test.js
-
-# Security
-npm run security:check           # Full security gate suite
-npm run security:api             # API DAST (11 tests)
-npm audit --audit-level=moderate
-```
-
-## Release
-
-Releases follow a time-based cadence:
-- **Patch**: weekly Monday (security/critical fixes)
-- **Minor**: bi-weekly (new commands)
-- **Major**: per release train (6-8 weeks, new capability families)
-
-See `docs/release-cadence.md` and `docs/release-process.md`.
-
-## Pull Request Checklist
-
-- [ ] 205+ tests pass
-- [ ] `npm run check` passes
-- [ ] Security gates: Semgrep, Gitleaks, Trivy, ggshield, npm audit
-- [ ] API security DAST passes
-- [ ] CHANGELOG updated
-- [ ] Release notes at `docs/releases/v<VERSION>.md`
-- [ ] Version aligned across `package.json`, `addon/addon.json`, `CHANGELOG.md`
+Kynes is a public page. A change that shows a visitor something new (anything about players, bases or vehicles) must say so in the pull request, keep it off by default, and keep the allow-list at ingest. Never add a call to a Console route that returns players, bases or storage.

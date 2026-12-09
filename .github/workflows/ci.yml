@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  dependency-audit:
+    name: dependency-audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high --omit=dev
+
+  shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - run: shellcheck scripts/*.sh tests/*.sh
+
+  commit-message-check:
+    name: commit-message-check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+      - name: Reject co-author and AI trailers in this pull request's commits
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/check-commit-messages.sh "$BASE_SHA..$HEAD_SHA"
+
+  personal-identifier-guard:
+    name: personal-identifier-guard
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Block personal paths, private addresses and host names
+        env:
+          # Optional repository secret: extra patterns (one extended regular expression per line) that must not
+          # be written in this public repository. Not available to pull requests from forks; the built-in
+          # patterns still run there.
+          KYNES_GUARD_EXTRA: ${{ secrets.PERSONAL_IDENTIFIER_DENYLIST }}
+        run: bash tests/no-personal-identifiers.sh
+
+  picture-size:
+    permissions:
+      contents: read
+    uses: Project-Arrakis/.github/.github/workflows/reusable-picture-size.yml@1879bfcdc6acb90157225ee26b9c795fa6c969f8 # merge commit of Project-Arrakis/.github#14
+    with:
+      tools-ref: 1879bfcdc6acb90157225ee26b9c795fa6c969f8

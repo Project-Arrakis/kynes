@@ -1,0 +1,101 @@
+name: Security Gates
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+  schedule:
+    - cron: "17 9 * * 1"
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  # The organisation's shared scan: Semgrep and gitleaks run through the reusable workflow, so a fix there
+  # reaches every repository. The required check names are "semgrep-sast / semgrep" and "secret-scan / gitleaks".
+  semgrep-sast:
+    uses: Project-Arrakis/.github/.github/workflows/reusable-security-scan.yml@main
+    with:
+      run-gitleaks: false
+      run-trivy: false
+    secrets:
+      SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
+
+  secret-scan:
+    uses: Project-Arrakis/.github/.github/workflows/reusable-security-scan.yml@main
+    with:
+      run-semgrep: false
+      run-trivy: false
+    secrets:
+      SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
+
+  hadolint:
+    name: hadolint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Install hadolint
+        run: |
+          curl -sL https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64 -o /usr/local/bin/hadolint
+          echo "c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507  /usr/local/bin/hadolint" | sha256sum -c -
+          chmod +x /usr/local/bin/hadolint
+      - name: Lint Dockerfile
+        run: hadolint Dockerfile
+
+  trivy-filesystem:
+    name: trivy-filesystem
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+          hide-progress: true
+          skip-dirs: node_modules,.git
+
+  # Included because the repository ships a Dockerfile that CI builds.
+  trivy-image:
+    name: trivy-image
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Build runtime image
+        run: |
+          for i in 1 2 3; do
+            docker build -t kynes:${{ github.sha }} . && exit 0
+            echo "Docker build attempt $i failed, retrying in 30s..."
+            sleep 30
+          done
+          echo "Docker build failed after 3 attempts"
+          exit 1
+      - name: Check that the image runs and answers its health check
+        run: |
+          docker run -d --name kynes-smoke -p 127.0.0.1:3102:3102 \
+            -e KYNES_CONSOLE_URL=http://127.0.0.1:9 -e KYNES_API_KEY_FILE=/tmp/key \
+            --tmpfs /tmp kynes:${{ github.sha }} sh -c 'echo dak_00000000_fake > /tmp/key && exec node src/map/main.js'
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -fsS http://127.0.0.1:3102/healthz; then echo; docker rm -f kynes-smoke >/dev/null; exit 0; fi
+            sleep 2
+          done
+          docker logs kynes-smoke
+          docker rm -f kynes-smoke >/dev/null
+          exit 1
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: kynes:${{ github.sha }}
+          scanners: vuln,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+          hide-progress: true

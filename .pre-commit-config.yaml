@@ -17,42 +17,15 @@ repos:
 
   - repo: local
     hooks:
-      - id: ggshield
-        name: ggshield
-        entry: ggshield secret scan pre-commit
-        language: system
-        pass_filenames: false
-        always_run: true
-        verbose: false
-
-      - id: trivy
-        name: trivy
-        entry: trivy fs --scanners secret --severity HIGH,CRITICAL .
-        language: system
-        pass_filenames: false
-        always_run: true
-        verbose: false
-
-      - id: semgrep
-        name: semgrep
-        entry: semgrep --error --config p/default
-        language: system
-        pass_filenames: false
-        always_run: true
-        verbose: false
-
-      - id: discord-bot-tests
-        name: Discord Bot Test Harness
-        entry: node test/discord-bot-test-harness.js
-        language: system
-        pass_filenames: false
-        always_run: true
-        verbose: true
-
-      - id: no-real-ips-or-hostnames
-        name: block known personal IPs/hostnames from this project's history
+      - id: personal-identifier-guard
+        name: block personal paths, addresses and host names
         entry: bash tests/no-personal-identifiers.sh
         language: system
         pass_filenames: false
         always_run: true
-        verbose: false
+
+      - id: commit-message-check
+        name: commit message has no AI or co-author trailer
+        entry: bash scripts/check-commit-messages.sh --file
+        language: system
+        stages: [commit-msg]

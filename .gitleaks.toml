@@ -1,15 +1,11 @@
-title = "gitleaks config"
+title = "kynes gitleaks config"
+
+[extend]
+useDefault = true
 
 [allowlist]
-description = "Allowlisted paths and patterns"
-paths = [
-  '''docs/''',
-  '''test/fixtures/''',
-  '''\.github/''',
-]
+description = "Made-up Console keys used by the tests and the fake Console (the all-zeros and all-ones prefixes)"
 regexes = [
-  '''dune-idem-[0-9a-f-]+''',
-  '''discord-execute-\d+''',
-  '''123456789012345678''',
-  '''Nu6VmPWUMvdPMeB7qErr''',
+  '''dak_[01]{8}_(fake|abcdefghijklmnopqrstuvwx)[A-Za-z0-9_-]*''',
+  '''dak_0123abcd_[A-Za-z0-9_-]+''',
 ]

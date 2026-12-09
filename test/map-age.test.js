@@ -21,34 +21,34 @@ function deps({ stat = okStat, run } = {}) {
 test("a plain file is read as before and age is never run", () => {
   const d = deps();
   const read = createSecretReader({}, d);
-  assert.equal(read("/etc/mentat-map/api.key"), "PLAIN:/etc/mentat-map/api.key");
+  assert.equal(read("/etc/kynes/api.key"), "PLAIN:/etc/kynes/api.key");
   assert.equal(d.calls.length, 0);
 });
 
 test("a .age file is decrypted with the fixed argument list, no shell, with the identity", () => {
   const d = deps();
-  const read = createSecretReader({ KYNES_AGE_IDENTITY_FILE: "/var/lib/mentat-map/id/identity" }, d);
-  assert.equal(read("/etc/mentat-map/api.key.age"), `${KEY}\n`);
+  const read = createSecretReader({ KYNES_AGE_IDENTITY_FILE: "/var/lib/kynes/id/identity" }, d);
+  assert.equal(read("/etc/kynes/api.key.age"), `${KEY}\n`);
   const [c] = d.calls;
   assert.equal(c.bin, "/usr/bin/age");
-  assert.deepEqual(c.args, ["-d", "-i", "/var/lib/mentat-map/id/identity", "--", "/etc/mentat-map/api.key.age"]);
+  assert.deepEqual(c.args, ["-d", "-i", "/var/lib/kynes/id/identity", "--", "/etc/kynes/api.key.age"]);
   assert.equal(c.opts.shell, false);
   assert.ok(c.opts.timeout > 0 && c.opts.maxBuffer > 0);
 });
 
 test("an encrypted secret is refused without an identity, with a loose identity, or with the identity beside it", () => {
-  const read = (env, d) => createSecretReader(env, d)("/etc/mentat-map/api.key.age");
+  const read = (env, d) => createSecretReader(env, d)("/etc/kynes/api.key.age");
   assert.throws(() => read({}, deps()), SecretFileError);
   assert.throws(() => read({ KYNES_AGE_IDENTITY_FILE: "/x/id/identity" }, deps({ stat: { isFile: () => true, mode: 0o100440 } })), /readable by others/);
   assert.throws(() => read({ KYNES_AGE_IDENTITY_FILE: "/x/id/identity" }, deps({ stat: { isFile: () => true, mode: 0o100604 } })), /readable by others/);
-  assert.throws(() => read({ KYNES_AGE_IDENTITY_FILE: "/etc/mentat-map/identity" }, deps()), /same folder/);
+  assert.throws(() => read({ KYNES_AGE_IDENTITY_FILE: "/etc/kynes/identity" }, deps()), /same folder/);
   assert.throws(() => read({ KYNES_AGE_IDENTITY_FILE: "/x/id/identity", KYNES_AGE_BIN: "age" }, deps()), /absolute/);
 });
 
 test("a failed decryption says so and never repeats what age printed", () => {
   const d = deps({ run: () => { throw new Error("age: error: secret-looking text"); } });
   const read = createSecretReader({ KYNES_AGE_IDENTITY_FILE: "/x/id/identity" }, d);
-  try { read("/etc/mentat-map/api.key.age"); assert.fail("should throw"); } catch (e) {
+  try { read("/etc/kynes/api.key.age"); assert.fail("should throw"); } catch (e) {
     assert.ok(e instanceof SecretFileError);
     assert.doesNotMatch(e.message, /secret-looking/);
   }
@@ -57,11 +57,11 @@ test("a failed decryption says so and never repeats what age printed", () => {
 test("config accepts an age-encrypted Console key and reports a bad identity as a config error", () => {
   const env = {
     KYNES_CONSOLE_URL: "http://10.0.0.10:8088",
-    KYNES_API_KEY_FILE: "/etc/mentat-map/api.key.age",
-    KYNES_AGE_IDENTITY_FILE: "/var/lib/mentat-map/id/identity"
+    KYNES_API_KEY_FILE: "/etc/kynes/api.key.age",
+    KYNES_AGE_IDENTITY_FILE: "/var/lib/kynes/id/identity"
   };
   const cfg = loadMapConfig(env, { readFile: createSecretReader(env, deps()) });
   assert.equal(cfg.apiKey, KEY);
-  const bad = { ...env, KYNES_AGE_IDENTITY_FILE: "/etc/mentat-map/identity" };
+  const bad = { ...env, KYNES_AGE_IDENTITY_FILE: "/etc/kynes/identity" };
   assert.throws(() => loadMapConfig(bad, { readFile: createSecretReader(bad, deps()) }), (e) => e instanceof MapConfigError && /same folder/.test(e.message));
 });

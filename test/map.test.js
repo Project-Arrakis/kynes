@@ -45,7 +45,7 @@ test("config: plain http is refused for a public host, https is fine", () => {
   assert.doesNotThrow(() => loadMapConfig({ ...baseEnv(f), KYNES_CONSOLE_URL: "https://console.example.com" }));
   assert.equal(isPrivateHost("10.0.0.10"), true);
   assert.equal(isPrivateHost("172.32.0.1"), false);
-  assert.equal(isPrivateHost("dune-prod"), true);
+  assert.equal(isPrivateHost("gamehost"), true);
   assert.equal(isPrivateHost("8.8.8.8"), false);
 });
 

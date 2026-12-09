@@ -45,7 +45,7 @@ const CASES = [["a page script", "/js/main.js"], ["a picture", "/assets/a.png"],
 
 for (const [label, path] of CASES) {
   test(`static budget: ${label} answers 429 with Retry-After 30 over the budget, and the window resets after 60 s`, async () => {
-    const clock = { t: 1_000 };
+    const clock = { t: 100_000 }; // past the 30 s picture-list cache start
     const s = await start(baseConfig(), clock);
     try {
       for (let i = 0; i < 10; i += 1) assert.equal((await s.get(path)).status, 200, `request ${i + 1}`);
@@ -65,7 +65,7 @@ for (const [label, path] of CASES) {
 }
 
 test("static budget: each address has its own allowance (trusted header)", async () => {
-  const clock = { t: 0 };
+  const clock = { t: 100_000 };
   const s = await start(baseConfig({ clientIpHeader: "x-forwarded-for" }), clock);
   const from = (ip) => ({ ...OUTSIDE, "x-forwarded-for": ip });
   try {
@@ -81,7 +81,7 @@ test("static budget: each address has its own allowance (trusted header)", async
 });
 
 test("static budget: without a trusted header, forged headers do not buy a fresh allowance", async () => {
-  const s = await start(baseConfig(), { t: 0 });
+  const s = await start(baseConfig(), { t: 100_000 });
   try {
     for (let i = 0; i < 10; i += 1) assert.equal((await s.get("/healthz", { ...OUTSIDE, "x-forwarded-for": `198.51.100.${i}` })).status, 200);
     assert.equal((await s.get("/healthz", { ...OUTSIDE, "x-forwarded-for": "198.51.100.99" })).status, 429);
@@ -89,7 +89,7 @@ test("static budget: without a trusted header, forged headers do not buy a fresh
 });
 
 test("static budget: the API and sign-in paths neither use nor reset it, and keep their own", async () => {
-  const s = await start(baseConfig(), { t: 0 });
+  const s = await start(baseConfig(), { t: 100_000 });
   try {
     // exhaust the static budget
     for (let i = 0; i < 10; i += 1) assert.equal((await s.get("/healthz")).status, 200);
@@ -105,13 +105,13 @@ test("static budget: the API and sign-in paths neither use nor reset it, and kee
   } finally { s.stop(); }
 
   // and the other way: API requests first do not eat the static budget
-  const t = await start(baseConfig(), { t: 0 });
+  const t = await start(baseConfig(), { t: 100_000 });
   try {
     for (let i = 0; i < 100; i += 1) await t.get("/api/map/status");
     for (let i = 0; i < 10; i += 1) assert.equal((await t.get("/healthz")).status, 200, `static request ${i + 1}`);
     assert.equal((await t.get("/healthz")).status, 429);
     // path case does not matter to routing, so it does not matter to the exemption either
-    const u = await start(baseConfig(), { t: 0 });
+    const u = await start(baseConfig(), { t: 100_000 });
     try {
       for (let i = 0; i < 30; i += 1) assert.equal((await u.get("/API/Map/status")).status, 200);
       for (let i = 0; i < 30; i += 1) assert.equal((await u.get("/auth/steam/login")).status, 404, "sign-in is off here; the path is not charged");
@@ -154,7 +154,7 @@ test("static budget: a connection from the machine itself is exempt, a forged he
 test("static budget: a missing staticRate falls back to the default, not to unlimited", async () => {
   const config = baseConfig();
   delete config.staticRate;
-  const s = await start(config, { t: 0 });
+  const s = await start(config, { t: 100_000 });
   try {
     let over = 0;
     for (let i = 0; i < 601; i += 1) if ((await s.get("/healthz")).status === 429) over += 1;

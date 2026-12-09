@@ -2,6 +2,24 @@
 
 All notable changes to Kynes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Changed (action needed if you use a client-address header)
+
+- **A named `KYNES_CLIENT_IP_HEADER` now needs `KYNES_CLIENT_IP_HEADER_OVERWRITTEN=1`.** The service refuses to start with the header named alone. The setting states that every request comes through a proxy or tunnel that overwrites the header and that nothing else can reach the port. Only an IP address is accepted from the header, and a list uses its last entry. The old behaviour (trust the first value as sent) let a visitor forge a fresh per-address allowance.
+- `KYNES_REQUIRE_TLS` accepts 1/true/yes and 0/false/no/empty; any other value is now a start error instead of silently meaning off.
+
+### Fixed
+
+- A malformed address (for example a broken percent-encoding under `/assets`) no longer returns a stack trace and install paths. Every error answers a fixed plain text, and the log gets one short line without the stack, at most one per ten seconds. Both unit files set `NODE_ENV=production`.
+- README names the right scope for sign-in (a second key with only `ownedmap:read`).
+- The personal-identifier guard matches Windows home paths, names a pattern by number instead of printing it, applies the made-up-key excuse to keys only, and scans commit messages of a pull request.
+- The commit-message check also catches emoji-prefixed "generated with", `Assisted-by` and look-alike-hyphen trailers.
+- A live-stream viewer whose first snapshot overflowed the buffer stayed in the hub for ever; it is now released.
+- A linked picture in the assets folder is served only when it stays inside the folder.
+- A blank `KYNES_` value no longer shadows the old `MENTAT_MAP_` name.
+- The shared security scan workflow is pinned to a commit.
+
 ## 0.1.0
 
 Kynes starts as its own project. The live map was the `src/map` part of the Mentat repository; it was moved here with its history so it can be run, and added to other tools such as the Dune Docker Console, on its own.

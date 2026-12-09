@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+## [0.1.0] - 2026-12-09
+
+Kynes starts as its own project. The live map was the `src/map` part of the Mentat repository; it was moved here with its history so it can be run, and added to other tools such as the Dune Docker Console, on its own.
+
 ### Added
 
 - **Releases follow the organization's one release scheme (Requirement 34).** Versions are SemVer; a release is an annotated tag `vX.Y.Z` (candidates `vX.Y.Z-beta.N` and `vX.Y.Z-rc.N`) on a commit on `main`; `package.json` and `package-lock.json` hold the target `X.Y.Z` and never the stage; a final is the same commit as the accepted `-rc.N`. `scripts/release-check.js` is the tag check and the pre-tag check, `.github/workflows/release.yml` creates the GitHub release when a tag is pushed, and [docs/RELEASING.md](docs/RELEASING.md) says how. The install steps in the README and `docs/deploy.md` now check out a release tag instead of the moving `main`.
@@ -35,11 +39,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - A blank `KYNES_` value no longer shadows the old `MENTAT_MAP_` name.
 - The shared security scan workflow is pinned to a commit.
 
-## 0.1.0
-
-Kynes starts as its own project. The live map was the `src/map` part of the Mentat repository; it was moved here with its history so it can be run, and added to other tools such as the Dune Docker Console, on its own.
-
-### Added
+### Added (the starting point)
 
 - `KYNES_<NAME>` settings for everything the service reads; `.env.example` lists them all.
 - A `Dockerfile` (Node 22, unprivileged user, no secrets or pictures inside, health check on `/healthz`), `deploy/docker-compose.example.yml` and `deploy/kynes.service` (a generic systemd unit).
@@ -48,17 +48,17 @@ Kynes starts as its own project. The live map was the `src/map` part of the Ment
 - Tests for the settings aliases and for starting the real service with the old names and with the new names.
 - CI, security scans, commit-message check and the personal-identifier and picture-size guards.
 
-### Changed
+### Changed (the starting point)
 
 - The settings prefix is `KYNES_` instead of `MENTAT_MAP_`. **The old names still work** as deprecated aliases: a setting given only under its old name is used and the service logs one `map.deprecated_settings` warning (names only). When both are set the new name wins. Nothing else about the service's behaviour changed.
 - `package.json`: name `kynes`, Node 22 or newer, Express as the only dependency, a new lock file.
 - The detailed reference (`docs/map.md`) no longer describes one particular deployment; deployment notes are generic.
 
-### Unchanged
+### Unchanged (the starting point)
 
 - `src/map/` (server and `web/` page), the fake Console and the asset sync script behave as they did in Mentat at the point of the move.
 - `systemd/mentat-map.service` keeps its name and paths for the installation that already uses it.
 
-### History
+### History (the starting point)
 
 The commits before this version are the Mentat repository's history for the files that moved (the map and its tests, scripts and documents) plus the generic project files. Pull request numbers in those messages refer to the Mentat repository.

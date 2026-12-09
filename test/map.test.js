@@ -510,3 +510,11 @@ test("server: forged headers do not raise the per-address stream cap", async () 
   // trusted and honest: different visitors get their own allowance
   assert.deepEqual(await open("x-forwarded-for", ["203.0.113.1", "203.0.113.2", "203.0.113.3"]), [200, 200, 200]);
 });
+
+test("config: KYNES_REQUIRE_TLS is on for 1/true/yes, off for 0/false/no/empty, and any other value is refused", () => {
+  const f = files();
+  const http = { ...baseEnv(f), KYNES_CONSOLE_URL: "http://127.0.0.1:8088" };
+  for (const on of ["1", "true", "YES", " yes "]) assert.throws(() => loadMapConfig({ ...http, KYNES_REQUIRE_TLS: on }), /https/, on);
+  for (const off of ["", "0", "false", "no", "NO"]) assert.doesNotThrow(() => loadMapConfig({ ...http, KYNES_REQUIRE_TLS: off }), off);
+  for (const typo of ["on", "enabled", "2", "tru"]) assert.throws(() => loadMapConfig({ ...http, KYNES_REQUIRE_TLS: typo }), /KYNES_REQUIRE_TLS must be 1 or 0/, typo);
+});

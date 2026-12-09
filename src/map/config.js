@@ -203,7 +203,7 @@ export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = read
   const { env, deprecated, shadowed } = resolveSettings(rawEnv);
   readFile = readFile || createSecretReader(env);
   const consoleUrl = parseConsoleUrl(env.KYNES_CONSOLE_URL);
-  const requireTls = /^(1|true|yes)$/i.test(String(env.KYNES_REQUIRE_TLS || "").trim());
+  const requireTls = parseFlag(env.KYNES_REQUIRE_TLS, "KYNES_REQUIRE_TLS");
   const consolePins = linkTls("KYNES_CONSOLE_URL", consoleUrl, env.KYNES_CONSOLE_CERT_FILE, requireTls, readPlain);
   const apiKey = readApiKey(env.KYNES_API_KEY_FILE, readFile);
   const host = String(env.KYNES_HOST || "127.0.0.1").trim();

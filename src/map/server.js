@@ -269,14 +269,17 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
       if (etagMatches(req.headers["if-none-match"], etag)) return res.status(304).end();
       const c = encoded(key, data);
       res.setHeader("content-type", "application/json; charset=utf-8");
-      if (!wantGzip) return res.send(c.json);
+      // A body that is already serialised JSON from our own rows: written as it is, with its length.
+      if (!wantGzip) { res.setHeader("content-length", c.json.length); return res.end(c.json); }
       c.gz ||= gzipAsync(c.json, { level: 6 }).catch((error) => { c.gz = null; throw error; });
       const body = await c.gz;
       res.setHeader("content-encoding", "gzip");
-      return res.send(body);
+      res.setHeader("content-length", body.length);
+      return res.end(body);
     } catch {
       res.removeHeader("etag");
       res.removeHeader("content-encoding");
+      res.removeHeader("content-length");
       return res.status(503).json({ error: "The Console is not answering. Fixed places will return when it does." });
     }
   });

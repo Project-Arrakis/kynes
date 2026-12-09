@@ -40,7 +40,7 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 | `KYNES_HOST` / `KYNES_PORT` | `127.0.0.1` / `3102` | where it listens |
 | `KYNES_ASSETS_DIR` | none | folder filled by `sync-map-assets.sh`; without it the maps draw without art |
 | `KYNES_DD_LAYOUT` | none | the live Deep Desert layout, a whole number 0 to 11 (the game picks one per week; the Console API does not say which). Set, with `deep-desert-L<NN>.webp` in the assets folder (two digits: `deep-desert-L06.webp`), the Deep Desert draws that layout's picture and the page shows "Layout N" beside the map name. Unset, invalid, or picture missing: the flat Deep Desert picture, as before (a layout number that is set but whose picture is missing is still shown) |
-| `KYNES_PLACES_FILE` | none | optional JSON of extra fixed places (same fields as the Console's rows) |
+| `KYNES_PLACES_FILE` | none | optional JSON of extra fixed places from the operator's own game files; see "Fixed places from the game's files" below. A file that is not valid is refused whole and logged (`map.places.refused`) |
 | `KYNES_PUBLIC_KINDS` | `worm,storm,coriolis,npc,civilian` | live kinds shown |
 | `KYNES_PUBLIC_TYPES` | all fixed-place types | fixed-place types shown |
 | `KYNES_PUSH_HZ` | `2` | how often browsers get position updates (1 to 10) |
@@ -123,7 +123,7 @@ The Atlas follows the layout of the single-player reference map's panel, with ev
 1. **Find a known place.** While you type, the map shows the matches only. The list is nearest first (from your origin or the centre of the view); a match whose kind is switched off comes last, marked "(off)", and a click switches the kind on and flies there. Up to 40 rows, then "+N more". Enter goes to the nearest match, Enter again to the next.
 2. **Show all / Hide all** turn every listed kind and live layer on or off. The display options stay as they are.
 3. **Live layers**: Creatures (Sandworms) and Weather (Sandstorms, with a "Show storm area" switch), each with a live count. Vehicles, people, treasure and player bases are not published in the beta and have no row. Fallen ships have no row until the feed carries them; their picture is already mapped.
-4. **Kinds**, in groups with a chevron, a colour dot, a count and one group switch (half on when only some kinds are on; a click on a half-on switch turns them all on): Points of interest, Spice, Resources, Objectives, Enemy bases, Representatives, Trainers, Trade & travel, Hazards, Other. A group with no places is left out, except Spice and Resources, which are always listed. One row per kind, alphabetical, with its picture, a switch and a count. A partial count reads "2 of 5 shown", so the second number is always named. Resources lists every ore by material, scrap, plants and flour sand; until the resource feed exists each says "none discovered this cycle", greyed, instead of a zero. Spice has "Active blows", "Bubbling / erupting" and "Idle spice fields"; the idle pool is off to start with.
+4. **Kinds**, in groups with a chevron, a colour dot, a count and one group switch (half on when only some kinds are on; a click on a half-on switch turns them all on): Points of interest, Spice, Resources, Objectives, Intel, Enemy bases, Representatives, Trainers, Trade & travel, Hazards, Other. A group with no places is left out, except Spice and Resources, which are always listed. One row per kind, alphabetical, with its picture, a switch and a count. A partial count reads "2 of 5 shown", so the second number is always named. Resources lists every ore by material, scrap, plants and flour sand; until the resource feed exists each says "none discovered this cycle", greyed, instead of a zero. Spice has "Active blows", "Bubbling / erupting" and "Idle spice fields"; the idle pool is off to start with.
 5. **Map display** (terrain picture, sector grid, ice shelf, trails, seismic rings, labels, highlight on hover; resource density is listed but waits for the resource feed) and **Saved filters** (named sets, one may be the default for the map).
 6. **Memory.** The state is kept in the browser per map. The page link carries it too, as the difference from the default view: `f=d` (the default view) or `f=c` with `hide=` (kinds off), `show=` (idle spice switched on) and `opt=` (display options changed). A shared link shows the same view; it carries nothing about a person. A map opens with, in this order: the page link, the map's default saved filter, what this browser remembered, the default view.
 7. **Small screens.** At 900 px wide and below the panel is the bottom sheet described above; on a wide screen the tab on its right edge folds it away.
@@ -138,6 +138,48 @@ scripts/sync-map-assets.sh --icons <console>/web/public/images/maps /tmp/kynes-i
 
 Pictures are never committed here. Sandworms, storms, the three hazard zones (quicksand, drumsand, radiation) and fallen ships use the game's own map-marker textures. A Console install does not carry them, so each operator extracts them from their own game files (the texture names are `T_UI_IconMapMarkerSandworm_D`, `...Sandstorm_D`, `...EnvQuicksandHatching_D`, `...EnvDrumsandHatching_D`, `...EnvRadiation_D` and `...SalvageShip_D`), scales each to 80 x 80, draws it on a ring in the Console icons' style and saves it as a lossless WebP under the names in `scripts/map-icons.txt` (`mapsandworm`, `mapsandstorm`, `hazard_quicksand`, `hazard_drumsand`, `hazard_radiation`, `smallshipwreck`). Put them in one folder and pass it as the third argument of `--icons`. A few more (spice field, seismic probe, objective, encounter, intel, lore, respawn, vendor) are listed for places whose subtype is named like them. Without a file the page draws a dot or its own glyph. Fire and poison hazards, banks, control points, checkpoints, loot containers, the tax collector and six House representatives have no game picture and keep a dot.
 
+## Fixed places from the game's files
+
+The Console serves the fixed places players have found, and the Deep Desert has none of them after a storm. An operator who has read the game's own files can add the rest through the one existing setting, `KYNES_PLACES_FILE`. This repository carries the converter, the loader and the page; **it carries no data file** (like the pictures, the file is the operator's own, made from their own game files, and is never committed).
+
+**The file.** JSON, one list of rows for each map; the rows have the same fields as the Console's:
+
+```
+{ "HaggaBasin": [ { "id": "a1", "type": "poi", "subtype": "Cave", "name": "...", "x": 0, "y": 0, "z": 0 } ],
+  "DeepDesert": { "00": [ ... ], "01": [ ... ], ... "11": [ ... ] },
+  "PolarCap": [ ... ] }
+```
+
+- Only `id`, `type`, `x`, `y` (required), `z`, `name`, `subtype`, `subtypeLabel`, `sector`, `confidence` and `journeyStep` are read; every other field is dropped, and a `type` that is not a fixed-place type (players, bases, storage and vehicles are not) drops the row. `journeyStep` is a whole number from 1 to 99. `x`, `y`, `z` are world centimetres, the same space as the Console's rows.
+- **The Deep Desert is one list per layout** (`"00"` to `"11"`). The page shows the list of the layout the service knows to be live (`KYNES_DD_LAYOUT`) and **nothing at all while the layout is unknown or the file has no list for it**, so a storm that changes the setting swaps the rows and a stale layout's places are never drawn. A plain list under `"DeepDesert"` is also accepted and is served as it is (use it only for places that do not depend on the layout). Hagga Basin and the Polar Sink do not depend on the layout. The service does not yet read the live layout from the Console's `coriolisLayout` (see "Where each kind of place comes from"); the layout comes from `KYNES_DD_LAYOUT`.
+- **A file that is not valid is refused whole**: not JSON, not an object, a map that is neither a list nor (Deep Desert) a set of per-layout lists, a layout key outside `"00"` to `"11"`, or more than 16 MB. Nothing of it is used, one `map.places.refused` line with a reason is logged (never the content), and the last good copy, if there was one, stays. The service reads the file again when its modified time changes, and a bad file never makes a request fail.
+- **Not doubled.** A row the Console also serves within 90 units (about 0.9 m) is dropped, when it is the same type and subtype. Two exceptions share one rule: the Console types some outposts (villages and the like) as a plain landmark (`ExplorationPointOfInterest`), so an outpost or labor outpost within 90 units of such a landmark is not drawn either; and the Trial of Aql's seven caves and Sietch Ta'lab leave the converter as the Console's `Sietch` kind, so the Console's own row is the one kept.
+
+**Kinds the file adds.** Each has a name, a group, a filter row and a picture from the existing set (a dot where the picture is not installed); no picture is added. Names follow the trainer and Tau where they already have one (`internal/mapui/static/app.js` in the trainer groups Cave, Ecolab, Shipwreck, Sietch as "Points of interest" at its `categoryOf`, Pentashield key and Secret door under "Objectives", Intel as its own "Intel" group, and calls the overmap arrival "Overmap landing"; Tau's `journey-tags.json` calls the journey "Trial of Aql").
+
+| Subtype in the file | Shown as | Group |
+|---|---|---|
+| `EnemyOutpost`, `EnemyLaborOutpost` | Enemy Outpost, Enemy Labor Outpost (the Console's own kinds) | Enemy bases |
+| `OvermapLanding` | Overmap landing | Trade & travel |
+| `Hazard_Drumsand` | Drumsand zone (the game's drumsand picture, as before) | Hazards |
+| `AqlTrialAltar`, `AqlTrialEntrance`, `AqlSietchDoor` | Trial of Aql (one row; the dossier says "Trial of Aql, step N", N from 1 to 8, 8 being the Sietch) | Points of interest |
+| `PentashieldKey`, `SecretDoor` | Pentashield key, Secret door | Objectives |
+| `Intel` | Intel pickup | Intel |
+| `BuriedEcolab` | Buried Testing Station (a position worked out to about 12 m says so in its dossier) | Points of interest |
+| `Cave`, `Ecolab`, `Shipwreck`, `TradingPost`, fortresses | unchanged | unchanged |
+
+The page shows only the step **number**. The game's journey has step texts for the altar, the first entrance and the door but none for the entrances of trials 2 to 7, and the texts are not published; the page does not invent one.
+
+**Making the file.** `scripts/places-from-export.js` is plain Node with no dependencies. It reads the operator's export (a folder holding one `places-*.json` and, optionally, one `dd-all-layouts-*.json`, or `--places FILE [--layouts FILE]`) and writes `places.json` into `--out`:
+
+```
+node scripts/places-from-export.js <export-folder> --out <output-folder>
+```
+
+Every row is rebuilt from the allow-list above (so nothing else of an export can travel), its subtype must be one the script knows (an unknown subtype is not carried and is counted in the output), and a row that is not what it should be (wrong type for its subtype, bad coordinates, a missing or duplicate id) refuses the whole input: nothing is written. It also refuses an output folder inside this repository. It prints the rows written per map and per layout. Point `KYNES_PLACES_FILE` at the result, readable by the map service user only.
+
+**Source note.** The help dialog says: "Fixed places come from the game's files; Deep Desert places are those of layout N." The Deep Desert places come from older extracts than the Hagga ones, and a few buried labs are placed to about 12 m; nothing here is live accuracy, and the places are not checked against the running game.
+
 ## Where each kind of place comes from (design; not built yet)
 
 The map draws three kinds of thing, and each has one right source. Mixing them is how a map shows places that are not there.
@@ -145,7 +187,7 @@ The map draws three kinds of thing, and each has one right source. Mixing them i
 | Layer | Source | Why |
 |---|---|---|
 | **Static places of the live Deep Desert layout** (labs, caves, shipwrecks, outposts, testing stations) | The layout's data, read from the game's own files, chosen by the live layout number | The game ships twelve Deep Desert layouts and each Coriolis cycle picks one. The database does not hold these places until players find them. |
-| **Which layout is live** | The Console's `coriolisLayout` (0 to 11) from `/api/map/markers`; `null` means unknown | The Deep Desert server states its choice once at startup and the Console reads it from its log. Show no layout-specific places while it is `null`. |
+| **Which layout is live** | The Console's `coriolisLayout` (0 to 11) from `/api/map/markers`; `null` means unknown | The Deep Desert server states its choice once at startup and the Console reads it from its log. Show no layout-specific places while it is `null`. (Today the service takes the layout from `KYNES_DD_LAYOUT`; reading `coriolisLayout` is not built.) |
 | **Places players have found** | `dune.markers` through the Console, matched on **map and dimension** | Discovery adds places a whole area at a time. Hagga Basin keeps its permanent places (vendors, sietches, caves, camps) with dimension -1, meaning every dimension. |
 | **Volatile state** (a field about to erupt, a fallen ship, a countdown) | The feed reader over `/proc`, read-only | Not stored anywhere else. |
 

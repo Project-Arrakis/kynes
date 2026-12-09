@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+- **The complete fixed places, from the operator's own game files (#18).** `KYNES_PLACES_FILE` now carries more than extra rows: the Deep Desert can be one list per layout (`"00"` to `"11"`), the page shows the list of the live layout (`KYNES_DD_LAYOUT`) and none while the layout is unknown, and a file that is not valid is refused whole (`map.places.refused`, the last good copy stays) instead of being half read. New kinds with names, groups and filter rows: Overmap landing, Drumsand zone, Trial of Aql (altar, entrance and door, with "Trial of Aql, step N" in the dossier), Pentashield key, Secret door, an Intel group, and Buried Testing Station (marked approximate in its dossier). A place the Console already serves within 90 units is not doubled, including the outposts the Console types as landmarks and the Trial of Aql's caves (the Console's Sietch rows). `journeyStep`, a whole number from 1 to 99, is the one new field the places sanitiser lets through. The dossier shows a place's name when it has one. The help dialog says where fixed places come from and which Deep Desert layout they are. `scripts/places-from-export.js` makes the file from an export (no dependencies; refuses a malformed export and an output folder inside the repository). No data file and no picture is added to this repository.
+
 ## [0.1.0] - 2026-12-09
 
 Kynes starts as its own project. The live map was the `src/map` part of the Mentat repository; it was moved here with its history so it can be run, and added to other tools such as the Dune Docker Console, on its own.

@@ -248,6 +248,9 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
         if (res.writableLength > MAX_SSE_BUFFER) close(); // the viewer stopped reading
       }
     });
+    // subscribe() sends the first snapshot before it returns. If that write already pushed the buffer past the cap,
+    // close() ran while `unsubscribe` was still the empty function: release the viewer as soon as the handle exists.
+    if (closed) unsubscribe();
     req.on("close", close);
     res.on("close", close);
     return undefined;

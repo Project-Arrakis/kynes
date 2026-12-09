@@ -518,3 +518,26 @@ test("config: KYNES_REQUIRE_TLS is on for 1/true/yes, off for 0/false/no/empty, 
   for (const off of ["", "0", "false", "no", "NO"]) assert.doesNotThrow(() => loadMapConfig({ ...http, KYNES_REQUIRE_TLS: off }), off);
   for (const typo of ["on", "enabled", "2", "tru"]) assert.throws(() => loadMapConfig({ ...http, KYNES_REQUIRE_TLS: typo }), /KYNES_REQUIRE_TLS must be 1 or 0/, typo);
 });
+
+test("server: a viewer whose first snapshot already overflows the buffer is released from the hub", async () => {
+  let subscribed = 0;
+  let released = 0;
+  const hub = {
+    subscribe(viewer) {
+      subscribed += 1;
+      viewer.send("snap", { blob: "x".repeat(30_000_000) }); // the snapshot is sent before subscribe returns
+      return () => { released += 1; };
+    }
+  };
+  const config = { publicKinds: DEFAULT_PUBLIC_KINDS, feed: null, publicTypes: ["ore"], pushHz: 2, stormRadiusUu: 1, wormRingUu: 1, homeUrl: "", assetsDir: "", maxViewers: 5, maxViewersPerIp: 5, clientIpHeader: "" };
+  const server = await new Promise((resolve) => { const s = createMapApp({ config, hub, store: {} }).listen(0, "127.0.0.1", function () { resolve(this); }); });
+  try {
+    const ctl = new AbortController();
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/map/stream?map=HaggaBasin`, { signal: ctl.signal }).catch(() => null);
+    ctl.abort();
+    for (let i = 0; i < 50 && released === 0; i += 1) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(subscribed, 1);
+    assert.equal(released, 1, "the hub entry is released once, not kept for ever");
+    void res;
+  } finally { server.closeAllConnections?.(); server.close(); }
+});

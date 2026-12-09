@@ -13,9 +13,17 @@ ENV NODE_ENV=production \
     KYNES_PORT=3102 \
     KYNES_ASSETS_DIR=/assets
 
+# The base image is rebuilt only now and then: take the fixed Debian packages that exist today (trivy-image fails on fixable HIGH findings).
+# hadolint ignore=DL3005
+RUN apt-get update && apt-get -y upgrade && apt-get clean && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+# npm, npx and corepack are only needed to install; the base image ships an npm with known node-tar findings, so they are
+# removed once the dependencies are in. The service itself runs on node alone.
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY src ./src
 COPY scripts ./scripts
 

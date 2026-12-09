@@ -18,6 +18,7 @@ It is one small Node.js process that talks to the **Dune Docker Console's map AP
 
 ```
 git clone <this repository> kynes && cd kynes
+git fetch --tags && git checkout --detach vX.Y.Z    # the latest final release tag (see docs/RELEASING.md), never the moving main
 npm ci --omit=dev
 cp .env.example .env            # then edit the two required lines
 set -a; . ./.env; set +a

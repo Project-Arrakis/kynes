@@ -26,13 +26,17 @@ The image holds the code only: no key, no pictures. The compose example mounts t
 
 ```
 useradd --system --home /var/lib/kynes --create-home --shell /usr/sbin/nologin kynes
-git clone <this repository> /opt/kynes && cd /opt/kynes && npm ci --omit=dev
+git clone <this repository> /opt/kynes && cd /opt/kynes
+git fetch --tags && git checkout --detach vX.Y.Z    # a final release tag on production (a candidate tag only on a test target); write down the tag and `git rev-parse HEAD`
+npm ci --omit=dev
 install -d -o root -g kynes -m 0750 /etc/kynes
 install -o root -g kynes -m 0640 .env.example /etc/kynes/kynes.env     # then edit it
 install -o kynes -g kynes -m 0400 /dev/stdin /etc/kynes/api.key        # paste the Console key, Ctrl-D
 cp deploy/kynes.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now kynes
 curl -s http://127.0.0.1:3102/healthz                                   # {"ok":true}
 ```
+
+To update, check out the new final tag the same way, `npm ci --omit=dev`, restart the service, and write down the new tag and commit; rolling back is checking out the previous tag you wrote down. Releases and tags: [RELEASING.md](RELEASING.md).
 
 `deploy/kynes.service` is hardened (no new privileges, strict file-system protection, no capabilities, IPv4/IPv6 only). The file `systemd/mentat-map.service` is the unit used by the original deployment, kept for installs that still use its name and paths; new installs should use `deploy/kynes.service`.
 

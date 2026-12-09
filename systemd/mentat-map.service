@@ -8,6 +8,7 @@ Type=simple
 User=mentat-map
 Group=mentat-map
 WorkingDirectory=/opt/mentat
+Environment=NODE_ENV=production
 EnvironmentFile=/etc/mentat-map.env
 ExecStart=/usr/bin/node src/map/main.js
 Restart=always

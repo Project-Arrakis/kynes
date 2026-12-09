@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { MAPS, MAP_KEYS, validMapKey, mapEntry } from "./catalog.js";
 import { sseFrame } from "./sse.js";
 import { createRateLimiter } from "./rateLimit.js";
+import { logWarn } from "../logger.js";
 
 const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), "web");
 const ASSET_NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}\.(png|webp|jpg|jpeg|svg)$/;
@@ -42,7 +43,7 @@ const SECURITY_HEADERS = {
   "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=()"
 };
 
-export function createMapApp({ config, hub, store, auth = null, owned = null, now = Date.now }) {
+export function createMapApp({ config, hub, store, auth = null, owned = null, now = Date.now, log = (event, fields) => logWarn(event, fields) }) {
   const app = express();
   app.disable("x-powered-by");
   app.set("etag", false);
@@ -261,6 +262,28 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
 
   app.use(express.static(WEB_DIR, { dotfiles: "ignore", index: "index.html", maxAge: "5m", extensions: ["html"] }));
   app.use((_req, res) => res.status(404).type("text/plain").send("Not found"));
+
+  // The last stop for anything that throws or calls next(error): a malformed address, a bad path, a bug.
+  // The visitor gets a fixed plain answer (never the error, a stack or a path, whatever NODE_ENV is), and the
+  // log gets one short line without the stack, at most one per ten seconds so a flood cannot fill the journal.
+  let lastErrorLog = -Infinity;
+  let suppressed = 0;
+  app.use((error, req, res, _next) => {
+    const wanted = Number(error?.status ?? error?.statusCode);
+    const status = wanted >= 400 && wanted < 500 ? 400 : 500;
+    if (now() - lastErrorLog >= 10_000) {
+      log("map.request_error", { status, suppressed });
+      lastErrorLog = now();
+      suppressed = 0;
+    } else {
+      suppressed += 1;
+    }
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    res.status(status).type("text/plain").send(status === 400 ? "Bad request" : "Server error");
+  });
   return app;
 }
 

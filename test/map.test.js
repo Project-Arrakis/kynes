@@ -409,3 +409,49 @@ test("server: routes, headers, and what the public can and cannot ask for", asyn
   assert.equal((await fetch(`${base}/api/map/stream?map=HaggaBasin`)).status, 429);
   ctl.abort();
 });
+
+// ---- errors: a fixed answer, no stack, no path, in either NODE_ENV ----------------------------
+async function withEnv(value, fn) {
+  const before = process.env.NODE_ENV;
+  if (value === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = value;
+  try { return await fn(); } finally { if (before === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = before; }
+}
+
+for (const mode of [undefined, "development", "production"]) {
+  test(`server: malformed addresses and thrown errors get a plain generic answer (NODE_ENV=${mode ?? "unset"})`, async () => {
+    await withEnv(mode, async () => {
+      const dir = mkdtempSync(join(tmpdir(), "map-assets-"));
+      const config = { publicKinds: DEFAULT_PUBLIC_KINDS, feed: null, publicTypes: ["ore"], pushHz: 2, stormRadiusUu: 1, wormRingUu: 1, homeUrl: "", assetsDir: dir, maxViewers: 2, maxViewersPerIp: 1, clientIpHeader: "" };
+      const lines = [];
+      let t = 0;
+      // hub is empty on purpose: /api/map/chronicle throws a TypeError inside the handler.
+      const app = createMapApp({ config, hub: {}, store: {}, now: () => t, log: (event, fields) => lines.push({ event, fields }) });
+      const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
+      try {
+        const base = `http://127.0.0.1:${server.address().port}`;
+        const cases = [
+          ["/assets/%E0%A4%A", 400, "Bad request"],
+          ["/js/%E0%A4%A", 404, "Not found"],
+          ["/%E0%A4%A", 404, "Not found"],
+          ["/api/map/chronicle", 500, "Server error"]
+        ];
+        for (const [path, status, body] of cases) {
+          const res = await fetch(base + path);
+          const text = await res.text();
+          assert.equal(res.status, status, path);
+          assert.equal(text, body, path);
+          assert.match(res.headers.get("content-type"), /^text\/plain/);
+          assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+          assert.ok(!/\bat \S/.test(text) && !/node_modules|file:\/\/|\\|[A-Za-z]:\|\/(src|tmp|opt|home|usr)\//.test(text), `no stack or path in ${path}`);
+        }
+        // One short log line, no stack; the rest inside ten seconds are only counted.
+        assert.equal(lines.length, 1, "only the /assets and /api cases are errors");
+        assert.deepEqual(Object.keys(lines[0].fields).sort(), ["status", "suppressed"]);
+        t = 11_000;
+        await fetch(`${base}/assets/%E0%A4%A`);
+        assert.equal(lines.length, 2);
+        assert.equal(lines[1].fields.suppressed, 1);
+      } finally { server.closeAllConnections?.(); server.close(); }
+    });
+  });
+}

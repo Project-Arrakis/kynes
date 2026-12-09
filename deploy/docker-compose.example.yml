@@ -14,7 +14,10 @@ services:
     environment:
       KYNES_CONSOLE_URL: "http://console.internal:8088"   # your Console; plain http only on a private network
       KYNES_API_KEY_FILE: /run/secrets/kynes_api_key
-      # KYNES_CLIENT_IP_HEADER: x-forwarded-for            # only when a proxy in front sets it for every request
+      # Both lines together, and only when every request comes through a proxy or tunnel that OVERWRITES the header
+      # (nginx: $remote_addr, not $proxy_add_x_forwarded_for) and nothing else can reach the port. See docs/deploy.md.
+      # KYNES_CLIENT_IP_HEADER: x-forwarded-for
+      # KYNES_CLIENT_IP_HEADER_OVERWRITTEN: "1"
       # KYNES_PUBLIC_KINDS: worm,storm,coriolis,npc,civilian
     secrets:
       - kynes_api_key

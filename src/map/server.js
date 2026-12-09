@@ -2,6 +2,7 @@
 
 import express from "express";
 import { readdirSync, statSync } from "node:fs";
+import { isIP } from "node:net";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MAPS, MAP_KEYS, validMapKey, mapEntry } from "./catalog.js";
@@ -25,11 +26,16 @@ export function ipKey(ip) {
   return groups.map((g) => (g === "" ? "0" : g.toLowerCase().replace(/^0+(?=.)/, ""))).join(":") + "::/64";
 }
 
+// The visitor's address. `header` is set only when the operator named it AND said the proxy in front overwrites it
+// (config.js refuses to start otherwise). Even then: only a real IP address is accepted, and when the header holds
+// several values (a proxy that appends to a list) the LAST one is used, because that is the one the trusted proxy
+// added; the first ones came from the visitor. Anything else falls back to the address of the socket.
 export function clientIp(req, header) {
   if (header) {
     const value = req.headers[header];
-    const first = String(Array.isArray(value) ? value[0] : value || "").split(",")[0].trim();
-    if (first) return ipKey(first.slice(0, 64));
+    const raw = Array.isArray(value) ? value.join(",") : String(value || "");
+    const last = raw.split(",").pop().trim().replace(/^\[(.*)\]$/, "$1");
+    if (last.length <= 45 && isIP(last)) return ipKey(last);
   }
   return ipKey(req.socket?.remoteAddress || "unknown");
 }

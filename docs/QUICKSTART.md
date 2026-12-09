@@ -73,7 +73,7 @@ The per-layout Deep Desert pictures (`deep-desert-L00.webp` to `deep-desert-L11.
 
 ## 5. Publish it
 
-Kynes listens on loopback by default. Put a reverse proxy or a tunnel in front of it and set `KYNES_CLIENT_IP_HEADER` so the per-visitor limits see the visitor and not the proxy. See [deploy.md](deploy.md).
+Kynes listens on loopback by default. Put a reverse proxy or a tunnel in front of it and set `KYNES_CLIENT_IP_HEADER` and `KYNES_CLIENT_IP_HEADER_OVERWRITTEN=1` so the per-visitor limits see the visitor and not the proxy. See [deploy.md](deploy.md).
 
 ## 6. Optional layers
 

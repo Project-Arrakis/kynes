@@ -11,7 +11,7 @@ import { createRealtimeHub, reasonFor } from "../src/map/realtimeHub.js";
 import { createChronicle } from "../src/map/chronicle.js";
 import { createHistory } from "../src/map/history.js";
 import { sanitizeRow, createStaticStore } from "../src/map/staticStore.js";
-import { createMapApp } from "../src/map/server.js";
+import { createMapApp, clientIp } from "../src/map/server.js";
 import { MAPS, mapKeyForRealtime, mapKeyForFeed, mapEntry, ddLayoutImage, DD_LAYOUT_FRAME } from "../src/map/catalog.js";
 import { sectorForWorldPoint, placePhrase } from "../src/map/web/js/place.js";
 import { classifyLive, classifyStatic, matchesQuery, tokensOf } from "../src/map/web/js/names.js";
@@ -455,3 +455,58 @@ for (const mode of [undefined, "development", "production"]) {
     });
   });
 }
+
+// ---- the visitor-address header: trusted only when named AND said to be overwritten ------------
+test("config: a named client-address header needs the statement that the proxy overwrites it", () => {
+  const f = files();
+  const env = { ...baseEnv(f), KYNES_CLIENT_IP_HEADER: "x-forwarded-for" };
+  assert.throws(() => loadMapConfig(env), /KYNES_CLIENT_IP_HEADER_OVERWRITTEN/);
+  assert.throws(() => loadMapConfig({ ...env, KYNES_CLIENT_IP_HEADER_OVERWRITTEN: "0" }), /KYNES_CLIENT_IP_HEADER_OVERWRITTEN/);
+  assert.throws(() => loadMapConfig({ ...env, KYNES_CLIENT_IP_HEADER_OVERWRITTEN: "maybe" }), /must be 1 or 0/);
+  assert.throws(() => loadMapConfig({ ...baseEnv(f), KYNES_CLIENT_IP_HEADER_OVERWRITTEN: "1" }), /name the header/);
+  assert.equal(loadMapConfig({ ...env, KYNES_CLIENT_IP_HEADER_OVERWRITTEN: "1" }).clientIpHeader, "x-forwarded-for");
+  assert.equal(loadMapConfig(baseEnv(f)).clientIpHeader, "");
+});
+
+function fakeReq(headers, remote = "10.9.9.9") { return { headers, socket: { remoteAddress: remote } }; }
+
+test("server: clientIp takes the last valid address of the trusted header and ignores any other header", () => {
+  assert.equal(clientIp(fakeReq({ "x-forwarded-for": "6.6.6.6, 7.7.7.7, 203.0.113.5" }), "x-forwarded-for"), "203.0.113.5");
+  assert.equal(clientIp(fakeReq({ "x-forwarded-for": ["6.6.6.6", "203.0.113.5"] }), "x-forwarded-for"), "203.0.113.5");
+  assert.equal(clientIp(fakeReq({ "x-forwarded-for": "2001:db8::1" }), "x-forwarded-for"), "2001:db8:0:0::/64");
+  assert.equal(clientIp(fakeReq({ "x-forwarded-for": "[2001:db8::1]" }), "x-forwarded-for"), "2001:db8:0:0::/64");
+  // not an address: the socket's address counts
+  for (const bad of ["abc", "999.1.1.1", "1.1.1.1, evil", "x".repeat(200), ""]) {
+    assert.equal(clientIp(fakeReq({ "x-forwarded-for": bad }), "x-forwarded-for"), "10.9.9.9", bad);
+  }
+  // no header named: every forwarded-for style header is ignored
+  assert.equal(clientIp(fakeReq({ "x-forwarded-for": "203.0.113.5", "cf-connecting-ip": "203.0.113.6", "x-real-ip": "203.0.113.7" }), ""), "10.9.9.9");
+  // another header than the named one is ignored too
+  assert.equal(clientIp(fakeReq({ "x-real-ip": "203.0.113.7" }), "cf-connecting-ip"), "10.9.9.9");
+});
+
+test("server: forged headers do not raise the per-address stream cap", async () => {
+  const hub = { subscribe: () => () => {} };
+  async function open(header, values, headerName = "x-forwarded-for") {
+    const config = { publicKinds: DEFAULT_PUBLIC_KINDS, feed: null, publicTypes: ["ore"], pushHz: 2, stormRadiusUu: 1, wormRingUu: 1, homeUrl: "", assetsDir: "", maxViewers: 50, maxViewersPerIp: 2, clientIpHeader: header };
+    const server = await new Promise((resolve) => { const s = createMapApp({ config, hub, store: {} }).listen(0, "127.0.0.1", function () { resolve(this); }); });
+    const ctl = new AbortController();
+    try {
+      const statuses = [];
+      for (const v of values) {
+        const res = await fetch(`http://127.0.0.1:${server.address().port}/api/map/stream?map=HaggaBasin`, { headers: { [headerName]: v }, signal: ctl.signal });
+        statuses.push(res.status);
+      }
+      return statuses;
+    } finally { ctl.abort(); server.closeAllConnections?.(); server.close(); }
+  }
+  const forged = ["1.1.1.1", "1.1.1.2", "1.1.1.3", "1.1.1.4", "1.1.1.5"];
+  // header not trusted (the default): five different forged values are all one socket address
+  assert.deepEqual(await open("", forged), [200, 200, 429, 429, 429]);
+  // trusted, a proxy that appends: the visitor's forged first value changes nothing, the proxy's entry counts
+  assert.deepEqual(await open("x-forwarded-for", forged.map((v) => `${v}, 203.0.113.9`)), [200, 200, 429, 429, 429]);
+  // trusted, but the value is not an address: it counts as the socket address
+  assert.deepEqual(await open("x-forwarded-for", ["a", "b", "c"]), [200, 200, 429]);
+  // trusted and honest: different visitors get their own allowance
+  assert.deepEqual(await open("x-forwarded-for", ["203.0.113.1", "203.0.113.2", "203.0.113.3"]), [200, 200, 200]);
+});

@@ -47,7 +47,8 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 | `KYNES_MAX_VIEWERS` / `_PER_IP` | `200` / `4` | open live streams |
 | `KYNES_MAX_OBJECTS` | `5000` | cap on live objects held |
 | `KYNES_STORM_RADIUS_UU` / `KYNES_WORM_RING_UU` | `60000` / `20000` | visual aids only; the game reports neither |
-| `KYNES_CLIENT_IP_HEADER` | none | e.g. `cf-connecting-ip`, when behind a tunnel |
+| `KYNES_CLIENT_IP_HEADER` | none | e.g. `cf-connecting-ip`, when behind a tunnel; needs the next setting |
+| `KYNES_CLIENT_IP_HEADER_OVERWRITTEN` | `0` | `1` says every request comes through a proxy or tunnel that overwrites that header and nothing else reaches the port; without it the service refuses to start with the header named |
 | `KYNES_HOME_URL` | none | https address of the "back to home" link |
 | `KYNES_FEED_URL` / `KYNES_FEED_TOKEN_FILE` | none | optional second source, see below |
 | `KYNES_FEED_KINDS` | `field,ship,worm` | which feed kinds are accepted |

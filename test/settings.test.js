@@ -42,7 +42,7 @@ test("settings: the new KYNES_ name wins when both are set, and an empty new val
 test("settings: the old and the new names give the same configuration", () => {
   const key = keyFile();
   const oldEnv = {}; const newEnv = {};
-  const values = { CONSOLE_URL: "http://127.0.0.1:8088", API_KEY_FILE: key, HOST: "0.0.0.0", PORT: "3300", PUBLIC_KINDS: "worm", PUBLIC_TYPES: "spice,ore", CLIENT_IP_HEADER: "cf-connecting-ip", PUSH_HZ: "3", MAX_VIEWERS: "50", MAX_VIEWERS_PER_IP: "2", MAX_OBJECTS: "900", STORM_RADIUS_UU: "50000", WORM_RING_UU: "15000", DD_LAYOUT: "6", HOME_URL: "https://example.org/", ASSETS_DIR: "/srv/assets" };
+  const values = { CONSOLE_URL: "http://127.0.0.1:8088", API_KEY_FILE: key, HOST: "0.0.0.0", PORT: "3300", PUBLIC_KINDS: "worm", PUBLIC_TYPES: "spice,ore", CLIENT_IP_HEADER: "cf-connecting-ip", CLIENT_IP_HEADER_OVERWRITTEN: "1", PUSH_HZ: "3", MAX_VIEWERS: "50", MAX_VIEWERS_PER_IP: "2", MAX_OBJECTS: "900", STORM_RADIUS_UU: "50000", WORM_RING_UU: "15000", DD_LAYOUT: "6", HOME_URL: "https://example.org/", ASSETS_DIR: "/srv/assets" };
   for (const [k, v] of Object.entries(values)) { oldEnv[OLD_PREFIX + k] = v; newEnv[NEW_PREFIX + k] = v; }
   const a = loadMapConfig(oldEnv);
   const b = loadMapConfig(newEnv);

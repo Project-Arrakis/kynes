@@ -16,7 +16,7 @@ import { staticKind } from "../src/map/web/js/kinds.js";
 import { createStore } from "../src/map/web/js/store.js";
 
 const web = (name) => readFileSync(new URL(`../src/map/web/${name}`, import.meta.url), "utf8");
-const TYPES = new Set(["ore", "scrap", "flora", "poi", "spice"]);
+const TYPES = new Set(["ore", "scrap", "flora", "poi", "spice", "trainer"]);
 
 // ---- the sanitiser allow-list ------------------------------------------------------------------
 test("sanitizer: spent passes only as a plain true, only on a resource node, and unknown fields still drop", () => {
@@ -97,7 +97,7 @@ function scripted(clock) {
   const source = createResourceSource({ client, now: () => clock.t });
   return { calls, queue, source };
 }
-const body = (extra = {}) => ({ map: "HaggaBasin", seed: "s", readAt: 1_000_000, complete: true, rows: [{ i: "a", t: "ore", s: "BasaltOre", x: 1, y: 2, z: 3, sp: 0 }], ...extra });
+const body = (extra = {}) => ({ map: "HaggaBasin", seed: "s", readAt: 0, complete: true, rows: [{ i: "a", t: "ore", s: "BasaltOre", x: 1, y: 2, z: 3, sp: 0 }], ...extra });
 
 test("source: asks only when due, sends the entity tag, and a 304 keeps the same rows", async () => {
   const clock = { t: 1_000_000 };
@@ -171,9 +171,13 @@ test("source: an incomplete, stalled, oversized or wrong-map list is not used", 
     assert.equal(source.peek("HaggaBasin").copy, null, `${label} is refused`);
   }
   const ok = scripted(clock);
-  ok.queue.push({ body: body({ map: "PolarCap_1", readAt: clock.t }), etag: "" });
+  ok.queue.push({ body: body({ map: "HaggaBasin", readAt: clock.t }), etag: "" });
   await ok.source.ensure("PolarCap");
-  assert.equal(ok.source.peek("PolarCap").copy, null, "PolarCap asked, a Survival list is refused");
+  assert.equal(ok.source.peek("PolarCap").copy, null, "PolarCap asked, a Hagga Basin list is refused");
+  const alias = scripted(clock);
+  alias.queue.push({ body: body({ map: "PolarCap_1", readAt: clock.t }), etag: "" });
+  await alias.source.ensure("PolarCap");
+  assert.equal(alias.source.peek("PolarCap").usable, true, "the Console's own name for the map is understood");
 });
 
 // ---- the store: replace, fall back, mark stale, etag -----------------------------------------------------

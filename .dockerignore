@@ -1,0 +1,14 @@
+.git
+.github
+node_modules
+test
+docs
+deploy
+systemd
+.env
+.env.*
+!.env.example
+*.md
+map-assets
+assets
+secrets

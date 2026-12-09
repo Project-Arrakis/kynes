@@ -26,7 +26,7 @@ function files(extra = {}) {
   writeFileSync(feed, "feed-token-0123456789");
   return { dir, key, feed, ...extra };
 }
-const baseEnv = (f) => ({ MENTAT_MAP_CONSOLE_URL: "http://127.0.0.1:8088", MENTAT_MAP_API_KEY_FILE: f.key });
+const baseEnv = (f) => ({ KYNES_CONSOLE_URL: "http://127.0.0.1:8088", KYNES_API_KEY_FILE: f.key });
 
 // ---- config ------------------------------------------------------------------------------
 test("config: defaults are the safe public set and the key comes from a file", () => {
@@ -41,9 +41,9 @@ test("config: defaults are the safe public set and the key comes from a file", (
 
 test("config: plain http is refused for a public host, https is fine", () => {
   const f = files();
-  assert.throws(() => loadMapConfig({ ...baseEnv(f), MENTAT_MAP_CONSOLE_URL: "http://console.example.com" }), MapConfigError);
-  assert.doesNotThrow(() => loadMapConfig({ ...baseEnv(f), MENTAT_MAP_CONSOLE_URL: "https://console.example.com" }));
-  assert.equal(isPrivateHost("192.168.20.10"), true);
+  assert.throws(() => loadMapConfig({ ...baseEnv(f), KYNES_CONSOLE_URL: "http://console.example.com" }), MapConfigError);
+  assert.doesNotThrow(() => loadMapConfig({ ...baseEnv(f), KYNES_CONSOLE_URL: "https://console.example.com" }));
+  assert.equal(isPrivateHost("10.0.0.10"), true);
   assert.equal(isPrivateHost("172.32.0.1"), false);
   assert.equal(isPrivateHost("dune-prod"), true);
   assert.equal(isPrivateHost("8.8.8.8"), false);
@@ -51,21 +51,21 @@ test("config: plain http is refused for a public host, https is fine", () => {
 
 test("config: rejects credentials in the URL, a bad key file, unknown kinds, and a half-set feed", () => {
   const f = files();
-  assert.throws(() => loadMapConfig({ ...baseEnv(f), MENTAT_MAP_CONSOLE_URL: "http://u:p@127.0.0.1:1" }), MapConfigError);
+  assert.throws(() => loadMapConfig({ ...baseEnv(f), KYNES_CONSOLE_URL: "http://u:p@127.0.0.1:1" }), MapConfigError);
   const bad = join(f.dir, "bad");
   writeFileSync(bad, "not-a-key");
-  assert.throws(() => loadMapConfig({ ...baseEnv(f), MENTAT_MAP_API_KEY_FILE: bad }), /does not hold/);
-  assert.throws(() => loadMapConfig({ ...baseEnv(f), MENTAT_MAP_PUBLIC_KINDS: "worm,bogus" }), /unknown value/);
-  assert.throws(() => loadMapConfig({ ...baseEnv(f), MENTAT_MAP_FEED_URL: "http://127.0.0.1:9" }), /FEED_TOKEN_FILE is required/);
-  const c = loadMapConfig({ ...baseEnv(f), MENTAT_MAP_FEED_URL: "http://127.0.0.1:9", MENTAT_MAP_FEED_TOKEN_FILE: f.feed });
+  assert.throws(() => loadMapConfig({ ...baseEnv(f), KYNES_API_KEY_FILE: bad }), /does not hold/);
+  assert.throws(() => loadMapConfig({ ...baseEnv(f), KYNES_PUBLIC_KINDS: "worm,bogus" }), /unknown value/);
+  assert.throws(() => loadMapConfig({ ...baseEnv(f), KYNES_FEED_URL: "http://127.0.0.1:9" }), /FEED_TOKEN_FILE is required/);
+  const c = loadMapConfig({ ...baseEnv(f), KYNES_FEED_URL: "http://127.0.0.1:9", KYNES_FEED_TOKEN_FILE: f.feed });
   assert.deepEqual(c.feed.kinds, ["field", "ship", "worm"]);
-  assert.deepEqual(loadMapConfig({ ...baseEnv(f), MENTAT_MAP_FEED_URL: "http://127.0.0.1:9", MENTAT_MAP_FEED_TOKEN_FILE: f.feed, MENTAT_MAP_FEED_KINDS: "field,ship" }).feed.kinds, ["field", "ship"], "breaches can be refused");
-  assert.throws(() => loadMapConfig({ ...baseEnv(f), MENTAT_MAP_FEED_URL: "http://127.0.0.1:9", MENTAT_MAP_FEED_TOKEN_FILE: f.feed, MENTAT_MAP_FEED_KINDS: "field,breach" }), /unknown value/);
+  assert.deepEqual(loadMapConfig({ ...baseEnv(f), KYNES_FEED_URL: "http://127.0.0.1:9", KYNES_FEED_TOKEN_FILE: f.feed, KYNES_FEED_KINDS: "field,ship" }).feed.kinds, ["field", "ship"], "breaches can be refused");
+  assert.throws(() => loadMapConfig({ ...baseEnv(f), KYNES_FEED_URL: "http://127.0.0.1:9", KYNES_FEED_TOKEN_FILE: f.feed, KYNES_FEED_KINDS: "field,breach" }), /unknown value/);
 });
 
 test("config: errors never echo the key", () => {
   const f = files();
-  try { loadMapConfig({ ...baseEnv(f), MENTAT_MAP_PUBLIC_KINDS: "x" }); } catch (e) { assert.ok(!e.message.includes(KEY)); }
+  try { loadMapConfig({ ...baseEnv(f), KYNES_PUBLIC_KINDS: "x" }); } catch (e) { assert.ok(!e.message.includes(KEY)); }
 });
 
 // ---- sse ---------------------------------------------------------------------------------
@@ -273,7 +273,7 @@ test("places: the Deep Desert grid names sectors with A at the bottom", () => {
 });
 
 // ---- Deep Desert per-layout pictures (#499) --------------------------------------------------
-test("config: MENTAT_MAP_DD_LAYOUT is a whole number 0 to 11; anything else is 'not named' and never stops the service", () => {
+test("config: KYNES_DD_LAYOUT is a whole number 0 to 11; anything else is 'not named' and never stops the service", () => {
   for (let n = 0; n < 12; n += 1) assert.equal(parseDdLayout(String(n)), n);
   assert.equal(parseDdLayout(" 6 "), 6);
   assert.equal(parseDdLayout("06"), 6);
@@ -281,8 +281,8 @@ test("config: MENTAT_MAP_DD_LAYOUT is a whole number 0 to 11; anything else is '
   const f = files();
   assert.equal(loadMapConfig(baseEnv(f)).ddLayout, null);
   assert.equal(loadMapConfig(baseEnv(f)).ddLayoutIgnored, false);
-  assert.equal(loadMapConfig({ ...baseEnv(f), MENTAT_MAP_DD_LAYOUT: "6" }).ddLayout, 6);
-  const typo = loadMapConfig({ ...baseEnv(f), MENTAT_MAP_DD_LAYOUT: "twelve" });
+  assert.equal(loadMapConfig({ ...baseEnv(f), KYNES_DD_LAYOUT: "6" }).ddLayout, 6);
+  const typo = loadMapConfig({ ...baseEnv(f), KYNES_DD_LAYOUT: "twelve" });
   assert.equal(typo.ddLayout, null);
   assert.equal(typo.ddLayoutIgnored, true);
 });

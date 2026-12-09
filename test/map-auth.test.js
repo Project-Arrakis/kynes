@@ -88,18 +88,18 @@ function cfgFiles() {
 
 test("config: sign-in is all-or-nothing, the owned key differs from the public one, the address is a bare https origin", () => {
   const f = cfgFiles();
-  const env = { MENTAT_MAP_CONSOLE_URL: "http://192.168.20.10:8088", MENTAT_MAP_API_KEY_FILE: f.key };
+  const env = { KYNES_CONSOLE_URL: "http://10.0.0.10:8088", KYNES_API_KEY_FILE: f.key };
   assert.equal(loadMapConfig(env).signIn, null);
-  const all = { ...env, MENTAT_MAP_PUBLIC_URL: "https://kynes.example.org", MENTAT_MAP_SESSION_SECRET_FILE: f.secret, MENTAT_MAP_OWNED_KEY_FILE: f.owned };
+  const all = { ...env, KYNES_PUBLIC_URL: "https://kynes.example.org", KYNES_SESSION_SECRET_FILE: f.secret, KYNES_OWNED_KEY_FILE: f.owned };
   const c = loadMapConfig(all);
   assert.equal(c.signIn.publicUrl, "https://kynes.example.org");
   assert.equal(c.signIn.ownedKey, OWNED_KEY);
-  assert.throws(() => loadMapConfig({ ...env, MENTAT_MAP_PUBLIC_URL: "https://kynes.example.org" }), /together/);
-  assert.throws(() => loadMapConfig({ ...all, MENTAT_MAP_OWNED_KEY_FILE: f.same }), /different key/);
-  assert.throws(() => loadMapConfig({ ...all, MENTAT_MAP_SESSION_SECRET_FILE: f.short }), MapConfigError);
-  assert.throws(() => loadMapConfig({ ...all, MENTAT_MAP_PUBLIC_URL: "http://kynes.example.org" }), /https/);
-  assert.throws(() => loadMapConfig({ ...all, MENTAT_MAP_PUBLIC_URL: "https://kynes.example.org/path" }), /bare https origin/);
-  assert.doesNotThrow(() => loadMapConfig({ ...all, MENTAT_MAP_PUBLIC_URL: "http://localhost:3102" }));
+  assert.throws(() => loadMapConfig({ ...env, KYNES_PUBLIC_URL: "https://kynes.example.org" }), /together/);
+  assert.throws(() => loadMapConfig({ ...all, KYNES_OWNED_KEY_FILE: f.same }), /different key/);
+  assert.throws(() => loadMapConfig({ ...all, KYNES_SESSION_SECRET_FILE: f.short }), MapConfigError);
+  assert.throws(() => loadMapConfig({ ...all, KYNES_PUBLIC_URL: "http://kynes.example.org" }), /https/);
+  assert.throws(() => loadMapConfig({ ...all, KYNES_PUBLIC_URL: "https://kynes.example.org/path" }), /bare https origin/);
+  assert.doesNotThrow(() => loadMapConfig({ ...all, KYNES_PUBLIC_URL: "http://localhost:3102" }));
 });
 
 // ---- the sign-in flow -------------------------------------------------------------------------
@@ -264,8 +264,8 @@ test("a not-before time signs out every session made before it, and keeps later 
 test("config: the not-before time is a date or empty", () => {
   assert.equal(parseNotBefore(""), 0);
   assert.equal(parseNotBefore("2026-12-07T08:00:00Z"), Date.parse("2026-12-07T08:00:00Z"));
-  assert.throws(() => parseNotBefore("tomorrow"), /MENTAT_MAP_SESSIONS_NOT_BEFORE/);
-  assert.throws(() => parseNotBefore("12345"), /MENTAT_MAP_SESSIONS_NOT_BEFORE/);
+  assert.throws(() => parseNotBefore("tomorrow"), /KYNES_SESSIONS_NOT_BEFORE/);
+  assert.throws(() => parseNotBefore("12345"), /KYNES_SESSIONS_NOT_BEFORE/);
 });
 
 test("sign-in off: no sign-in routes exist and POST stays refused", async (t) => {

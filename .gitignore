@@ -1,33 +1,19 @@
 node_modules/
 npm-debug.log*
+coverage/
+tmp/
+*.local
 .env
 .env.*
 !.env.example
-coverage/
-dist/
-tmp/
-*.local
-.security-audit/
-.env
 secrets/
 logs/
-
-# Added by ggshield
+*.key
+*.age
 .cache_ggshield
 
-# Runtime state — NEVER commit (issue #191). runtime/bot.db and
-# data/acp.db are the bot's live multi-tenant credential store
-# (guilds.adapter_token, KEK/DEK secret tables). A tracked database
-# here means one `git add -A` on a deployed machine pushes live
-# per-operator adapter tokens to GitHub.
-runtime/
-data/
-*.db
-*.db-journal
-*.db-wal
-*.db-shm
-*.sqlite
-*.sqlite3
-
-# The map service serves game art copied from an operator's own Console install (scripts/sync-map-assets.sh). Never commit it.
+# Game pictures are the game owner's content. The service serves them from a folder filled by
+# scripts/sync-map-assets.sh from an operator's own Console install. Never commit them.
 map-assets/
+assets/
+*.webp

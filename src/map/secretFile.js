@@ -11,29 +11,31 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
+import { resolveSettings } from "./env.js";
 
 export class SecretFileError extends Error {}
 
 const DEFAULT_AGE = "/usr/bin/age";
 
-export function createSecretReader(env = process.env, deps = {}) {
+export function createSecretReader(rawEnv = process.env, deps = {}) {
+  const env = resolveSettings(rawEnv).env; // old MENTAT_MAP_* names still work (see env.js)
   const run = deps.execFileSync || execFileSync;
   const stat = deps.statSync || statSync;
   const plain = deps.readFileSync || readFileSync;
   const real = deps.realpathSync || ((p) => { try { return realpathSync(p); } catch { return path.resolve(p); } }); // symlinks cannot hide that two files share a folder
-  const identity = String(env.MENTAT_MAP_AGE_IDENTITY_FILE || "").trim();
-  const ageBin = String(env.MENTAT_MAP_AGE_BIN || DEFAULT_AGE).trim();
+  const identity = String(env.KYNES_AGE_IDENTITY_FILE || "").trim();
+  const ageBin = String(env.KYNES_AGE_BIN || DEFAULT_AGE).trim();
 
   return function readSecretFile(file, encoding = "utf8") {
     const name = String(file || "");
     if (!name.endsWith(".age")) return plain(name, encoding);
 
-    if (!identity) throw new SecretFileError("An encrypted (.age) secret needs MENTAT_MAP_AGE_IDENTITY_FILE.");
-    if (!path.isAbsolute(ageBin)) throw new SecretFileError("MENTAT_MAP_AGE_BIN must be an absolute path.");
+    if (!identity) throw new SecretFileError("An encrypted (.age) secret needs KYNES_AGE_IDENTITY_FILE.");
+    if (!path.isAbsolute(ageBin)) throw new SecretFileError("KYNES_AGE_BIN must be an absolute path.");
     let st;
-    try { st = stat(identity); } catch { throw new SecretFileError("MENTAT_MAP_AGE_IDENTITY_FILE could not be read."); }
-    if (!st.isFile()) throw new SecretFileError("MENTAT_MAP_AGE_IDENTITY_FILE must be a file.");
-    if ((st.mode & 0o077) !== 0) throw new SecretFileError("MENTAT_MAP_AGE_IDENTITY_FILE is readable by others; make it 0400 and owned by the service user.");
+    try { st = stat(identity); } catch { throw new SecretFileError("KYNES_AGE_IDENTITY_FILE could not be read."); }
+    if (!st.isFile()) throw new SecretFileError("KYNES_AGE_IDENTITY_FILE must be a file.");
+    if ((st.mode & 0o077) !== 0) throw new SecretFileError("KYNES_AGE_IDENTITY_FILE is readable by others; make it 0400 and owned by the service user.");
     if (path.dirname(real(identity)) === path.dirname(real(name))) {
       throw new SecretFileError("The age identity must not sit in the same folder as the encrypted secret.");
     }

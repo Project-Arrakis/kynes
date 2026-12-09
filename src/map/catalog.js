@@ -25,7 +25,7 @@ export const MAPS = Object.freeze({
 });
 
 // The Deep Desert has twelve world layouts (0..11) and the game picks one per week. When the operator names the live
-// one (MENTAT_MAP_DD_LAYOUT) and that layout's picture is in the assets folder, the page draws the per-layout picture.
+// one (KYNES_DD_LAYOUT) and that layout's picture is in the assets folder, the page draws the per-layout picture.
 // Those pictures are renders of the game's map meshes in the exact tile square of the world: the frame below, NOT the
 // Console's flat picture frame above. Same orientation as everywhere on the page: the picture's top row is the lowest
 // y, so a world point maps to a pixel with no flip (px = (x - minX) / (maxX - minX) * W, py = (y - minY) / (maxY - minY) * H).

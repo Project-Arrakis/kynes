@@ -11,7 +11,7 @@ import { createMapApp } from "./server.js";
 import { createAuth } from "./auth.js";
 import { createOwnedSource } from "./ownedSource.js";
 import { createPinnedFetch } from "./pinnedFetch.js";
-import { logInfo, logError } from "../logger.js";
+import { logInfo, logWarn, logError } from "../logger.js";
 
 let config;
 try {
@@ -24,7 +24,10 @@ try {
   throw error;
 }
 
-if (config.ddLayoutIgnored) logInfo("map.dd_layout_ignored", { note: "MENTAT_MAP_DD_LAYOUT is not a whole number from 0 to 11; the flat Deep Desert picture stays" });
+// Names only, never values. The old MENTAT_MAP_* names keep working; the KYNES_ name is the one to use.
+if (config.deprecatedSettings.length) logWarn("map.deprecated_settings", { note: "these MENTAT_MAP_* names still work but are deprecated; rename each to its KYNES_* name", names: config.deprecatedSettings });
+if (config.shadowedSettings.length) logWarn("map.shadowed_settings", { note: "both names are set; the KYNES_* value is used and the MENTAT_MAP_* one is ignored", names: config.shadowedSettings });
+if (config.ddLayoutIgnored) logInfo("map.dd_layout_ignored", { note: "KYNES_DD_LAYOUT is not a whole number from 0 to 11; the flat Deep Desert picture stays" });
 
 // A pinned link uses TLS 1.3 and trusts only the certificate the operator pinned; an unpinned one uses plain fetch.
 const consoleFetch = config.consolePins ? createPinnedFetch(config.consolePins) : undefined;

@@ -1,0 +1,35 @@
+# Kynes with Docker Compose. Copy this file, then:
+#   1. put a read-only Console key (one line, starting dak_) in ./secrets/kynes_api_key; the container runs as
+#      uid 10001, so: chown 10001 secrets/kynes_api_key && chmod 0400 secrets/kynes_api_key
+#   2. copy the Console's own pictures into ./assets (scripts/sync-map-assets.sh, see docs/QUICKSTART.md)
+#   3. set KYNES_CONSOLE_URL to your Console, then: docker compose up -d --build
+#
+# The container publishes its port on this host's loopback only: put a reverse proxy or a tunnel in front of it
+# (docs/deploy.md). Nothing secret is in the image; the key is mounted as a file.
+services:
+  kynes:
+    build: ..
+    image: kynes:local
+    restart: unless-stopped
+    environment:
+      KYNES_CONSOLE_URL: "http://console.internal:8088"   # your Console; plain http only on a private network
+      KYNES_API_KEY_FILE: /run/secrets/kynes_api_key
+      # KYNES_CLIENT_IP_HEADER: x-forwarded-for            # only when a proxy in front sets it for every request
+      # KYNES_PUBLIC_KINDS: worm,storm,coriolis,npc,civilian
+    secrets:
+      - kynes_api_key
+    volumes:
+      - ./assets:/assets:ro
+    ports:
+      - "127.0.0.1:3102:3102"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+secrets:
+  kynes_api_key:
+    file: ./secrets/kynes_api_key

@@ -1,0 +1,32 @@
+# Kynes: the public live map. One process, one port, no secrets and no pictures inside the image.
+#
+#   docker build -t kynes .
+#   docker run --rm -p 127.0.0.1:3102:3102 \
+#     -e KYNES_CONSOLE_URL=http://console.internal:8088 -e KYNES_API_KEY_FILE=/run/secrets/kynes_api_key \
+#     -v ./secrets/kynes_api_key:/run/secrets/kynes_api_key:ro -v ./assets:/assets:ro kynes
+#
+# The key file and the pictures are mounted at run time (see deploy/docker-compose.example.yml).
+FROM node:22-slim
+
+ENV NODE_ENV=production \
+    KYNES_HOST=0.0.0.0 \
+    KYNES_PORT=3102 \
+    KYNES_ASSETS_DIR=/assets
+
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+COPY src ./src
+COPY scripts ./scripts
+
+# A fixed, unprivileged user. /assets is where the pictures are mounted (read-only).
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin kynes \
+    && mkdir /assets && chown kynes:kynes /assets
+USER 10001:10001
+
+EXPOSE 3102
+# The port is read from the same setting the service uses, so a changed KYNES_PORT is still checked.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.KYNES_PORT||process.env.MENTAT_MAP_PORT||3102)+'/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+
+CMD ["node", "src/map/main.js"]

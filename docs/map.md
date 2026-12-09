@@ -18,7 +18,7 @@ The map service never reads game memory itself. It holds read-only Console keys 
 Privacy is built in, not filtered at the last moment:
 
 - **Allow-lists at ingest.** Objects of a kind that is not on the list are dropped the moment they arrive, so they are never held in memory. The default public kinds are `worm`, `storm`, `coriolis`, `npc`, `civilian`.
-- **Players and vehicles are off by default.** They show where people are, and so where their bases are. Turn them on only by naming them in `MENTAT_MAP_PUBLIC_KINDS`, and only if your community agrees.
+- **Players and vehicles are off by default.** They show where people are, and so where their bases are. Turn them on only by naming them in `KYNES_PUBLIC_KINDS`, and only if your community agrees.
 - **Actor routes are never called.** The service does not use the Console route that returns players, bases, storage or vehicles. Static rows are copied field by field.
 - **Use a key without `players:read`.** Then the Console's realtime stream cannot send players, whatever this service is set to. **Be aware:** in the Console today, `maps:read` also covers `/api/map/players`, `/api/map/bases` and `/api/map/storage`, so a leaked key could read those routes. This service never calls them, but the key can. Until the Console splits the world-data routes (`/api/map/poi`, `/spice`, `/overlays`) into their own narrower action, keep the key file `0400`, owned by the service user, and rotate it if the host is ever suspect.
 - **Signed-in players see only their own places** (see "Sign-in" below). The public layer never changes.
@@ -31,39 +31,39 @@ Privacy is built in, not filtered at the last moment:
    `scripts/sync-map-assets.sh <console>/web/public/images/maps /var/lib/mentat-map/assets`
    (Only the icons the page draws, staged with checksums: `scripts/sync-map-assets.sh --icons <console>/web/public/images/maps <stage-dir>`.)
 3. **Configure** `/etc/mentat-map.env` (see the table), install `systemd/mentat-map.service`, and start it.
-4. **Publish it** on its own hostname through the Cloudflare Tunnel (see the deploy runbook below; the tunnel runs on the Proxmox host, so the service listens on the VM's LAN address). Set `MENTAT_MAP_CLIENT_IP_HEADER=cf-connecting-ip` so the per-address limit sees visitors, not the tunnel. The game host itself is **not** exposed to the internet.
+4. **Publish it** on its own hostname through the Cloudflare Tunnel (see the deploy runbook below; the tunnel runs on the Proxmox host, so the service listens on the VM's LAN address). Set `KYNES_CLIENT_IP_HEADER=cf-connecting-ip` so the per-address limit sees visitors, not the tunnel. The game host itself is **not** exposed to the internet.
 5. **Light up the home-page card:** set the `MNEMONIC_MAP_URL` repository variable of `mentat-link` to the map's https address. Until then the card says "Coming soon" and is not a link.
 
 The service reaches the Console over the private network. Plain `http` to the Console is accepted only for a loopback, private-range or internal host name, because the key travels in it; anything else must be `https`. Better still, pin the link: see "Encrypted private links" below.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `MENTAT_MAP_CONSOLE_URL` | required | Console address, no path |
-| `MENTAT_MAP_API_KEY_FILE` | required | file holding the `dak_` key (plain, or `.age` encrypted, see 2b) |
-| `MENTAT_MAP_AGE_IDENTITY_FILE` / `MENTAT_MAP_AGE_BIN` | none / `/usr/bin/age` | the service's own age identity (mode 0400, not beside the encrypted files) and the `age` program, used for any `.age` secret file |
-| `MENTAT_MAP_HOST` / `MENTAT_MAP_PORT` | `127.0.0.1` / `3102` | where it listens |
-| `MENTAT_MAP_ASSETS_DIR` | none | folder filled by `sync-map-assets.sh`; without it the maps draw without art |
-| `MENTAT_MAP_DD_LAYOUT` | none | the live Deep Desert layout, a whole number 0 to 11 (the game picks one per week; the Console API does not say which). Set, with `deep-desert-L<NN>.webp` in the assets folder (two digits: `deep-desert-L06.webp`), the Deep Desert draws that layout's picture and the page shows "Layout N" beside the map name. Unset, invalid, or picture missing: the flat Deep Desert picture, as before (a layout number that is set but whose picture is missing is still shown) |
-| `MENTAT_MAP_PLACES_FILE` | none | optional JSON of extra fixed places (same fields as the Console's rows) |
-| `MENTAT_MAP_PUBLIC_KINDS` | `worm,storm,coriolis,npc,civilian` | live kinds shown |
-| `MENTAT_MAP_PUBLIC_TYPES` | all fixed-place types | fixed-place types shown |
-| `MENTAT_MAP_PUSH_HZ` | `2` | how often browsers get position updates (1 to 10) |
-| `MENTAT_MAP_MAX_VIEWERS` / `_PER_IP` | `200` / `4` | open live streams |
-| `MENTAT_MAP_MAX_OBJECTS` | `5000` | cap on live objects held |
-| `MENTAT_MAP_STORM_RADIUS_UU` / `MENTAT_MAP_WORM_RING_UU` | `60000` / `20000` | visual aids only; the game reports neither |
-| `MENTAT_MAP_CLIENT_IP_HEADER` | none | e.g. `cf-connecting-ip`, when behind a tunnel |
-| `MENTAT_MAP_HOME_URL` | none | https address of the "back to home" link |
-| `MENTAT_MAP_FEED_URL` / `MENTAT_MAP_FEED_TOKEN_FILE` | none | optional second source, see below |
-| `MENTAT_MAP_FEED_KINDS` | `field,ship,worm` | which feed kinds are accepted |
-| `MENTAT_MAP_PUBLIC_URL` / `MENTAT_MAP_SESSION_SECRET_FILE` / `MENTAT_MAP_OWNED_KEY_FILE` | none | optional Steam sign-in, all three together, see "Sign-in" below |
-| `MENTAT_MAP_SESSION_HOURS` | `12` | how long a sign-in lasts (1 to 168) |
-| `MENTAT_MAP_SESSIONS_NOT_BEFORE` | none | a date such as `2026-12-07T08:00:00Z`; sign-ins made before it are refused (signs everyone out without rotating the secret) |
-| `MENTAT_MAP_CONSOLE_CERT_FILE` / `MENTAT_MAP_FEED_CERT_FILE` | none | pins the Console link / the feed link to the certificate(s) in the file (public PEM, 1 to 4): https and TLS 1.3 only, nothing else trusted |
-| `MENTAT_MAP_REQUIRE_TLS` | off | `1` refuses plain http on both links (a pin is then optional) |
+| `KYNES_CONSOLE_URL` | required | Console address, no path |
+| `KYNES_API_KEY_FILE` | required | file holding the `dak_` key (plain, or `.age` encrypted, see 2b) |
+| `KYNES_AGE_IDENTITY_FILE` / `KYNES_AGE_BIN` | none / `/usr/bin/age` | the service's own age identity (mode 0400, not beside the encrypted files) and the `age` program, used for any `.age` secret file |
+| `KYNES_HOST` / `KYNES_PORT` | `127.0.0.1` / `3102` | where it listens |
+| `KYNES_ASSETS_DIR` | none | folder filled by `sync-map-assets.sh`; without it the maps draw without art |
+| `KYNES_DD_LAYOUT` | none | the live Deep Desert layout, a whole number 0 to 11 (the game picks one per week; the Console API does not say which). Set, with `deep-desert-L<NN>.webp` in the assets folder (two digits: `deep-desert-L06.webp`), the Deep Desert draws that layout's picture and the page shows "Layout N" beside the map name. Unset, invalid, or picture missing: the flat Deep Desert picture, as before (a layout number that is set but whose picture is missing is still shown) |
+| `KYNES_PLACES_FILE` | none | optional JSON of extra fixed places (same fields as the Console's rows) |
+| `KYNES_PUBLIC_KINDS` | `worm,storm,coriolis,npc,civilian` | live kinds shown |
+| `KYNES_PUBLIC_TYPES` | all fixed-place types | fixed-place types shown |
+| `KYNES_PUSH_HZ` | `2` | how often browsers get position updates (1 to 10) |
+| `KYNES_MAX_VIEWERS` / `_PER_IP` | `200` / `4` | open live streams |
+| `KYNES_MAX_OBJECTS` | `5000` | cap on live objects held |
+| `KYNES_STORM_RADIUS_UU` / `KYNES_WORM_RING_UU` | `60000` / `20000` | visual aids only; the game reports neither |
+| `KYNES_CLIENT_IP_HEADER` | none | e.g. `cf-connecting-ip`, when behind a tunnel |
+| `KYNES_HOME_URL` | none | https address of the "back to home" link |
+| `KYNES_FEED_URL` / `KYNES_FEED_TOKEN_FILE` | none | optional second source, see below |
+| `KYNES_FEED_KINDS` | `field,ship,worm` | which feed kinds are accepted |
+| `KYNES_PUBLIC_URL` / `KYNES_SESSION_SECRET_FILE` / `KYNES_OWNED_KEY_FILE` | none | optional Steam sign-in, all three together, see "Sign-in" below |
+| `KYNES_SESSION_HOURS` | `12` | how long a sign-in lasts (1 to 168) |
+| `KYNES_SESSIONS_NOT_BEFORE` | none | a date such as `2026-12-07T08:00:00Z`; sign-ins made before it are refused (signs everyone out without rotating the secret) |
+| `KYNES_CONSOLE_CERT_FILE` / `KYNES_FEED_CERT_FILE` | none | pins the Console link / the feed link to the certificate(s) in the file (public PEM, 1 to 4): https and TLS 1.3 only, nothing else trusted |
+| `KYNES_REQUIRE_TLS` | off | `1` refuses plain http on both links (a pin is then optional) |
 
 ## Encrypted private links (TLS 1.3, pinned certificate)
 
-The bearer tokens on the two private links (map service to Console, map service to feed reader) can travel inside TLS instead of plain http. A **pin** makes the link trust one certificate only: set `MENTAT_MAP_CONSOLE_CERT_FILE` (and `MENTAT_MAP_FEED_CERT_FILE`) to a file holding the server's certificate in PEM (public, not secret). Then the service
+The bearer tokens on the two private links (map service to Console, map service to feed reader) can travel inside TLS instead of plain http. A **pin** makes the link trust one certificate only: set `KYNES_CONSOLE_CERT_FILE` (and `KYNES_FEED_CERT_FILE`) to a file holding the server's certificate in PEM (public, not secret). Then the service
 
 - uses **https and TLS 1.3 only** on that link and refuses a plain-http address at start;
 - trusts **only the pinned certificate(s)**, not the system store: a normally signed certificate for the same address is refused, and so is any other certificate, before the token is sent;
@@ -80,9 +80,9 @@ How it works:
 1. **Sign in with Steam** sends the visitor to Steam's own OpenID page. Steam sends them back with signed fields; this service asks Steam to confirm them (`check_authentication`), checks the address, the nonce (fresh, used once) and that the login was started from the same browser (a signed, short-lived state cookie).
 2. The 17-digit id is hashed (SHA-256) at once and dropped. The hash is a **pseudonym, not anonymisation**: SteamID64 values come from a small space, so anyone who holds a hash can recover the id by trying them all. That is why the hash is never logged, never shown to the browser and goes only to the Console; the hash goes to the Console in a request header, never in a URL (URLs reach logs); a keyed hash (HMAC with a secret shared with the Console) is tracked as hardening because it needs a new Console secret. The session is one signed, `HttpOnly`, `SameSite=Lax` cookie holding the hash, a random CSRF token and an expiry. No profile name, avatar or friend data is read or kept.
 3. The page asks `/api/map/owned`. The service takes the hash **from the cookie only** (a hash in the query, header or body is ignored), asks the Console `GET /api/map/owned` with the hash in the `x-account-hash` header and its **own key** (`ownedmap:read`, a different key from the public one), and answers only that session: positions and names of rank-1 owned bases and vehicles, copied field by field. Nothing is stored on disk or logged; answers are cached in memory for 20 seconds.
-4. **Sign out** is the one POST this service accepts. It needs the CSRF token (header `x-kynes-csrf`) and this site's own `Origin`. Signing out also **revokes the session on the server** until it would have expired, so a copied cookie stops working (the list is held in memory; a restart forgets it, and the cookie's own expiry then bounds it: use `MENTAT_MAP_SESSIONS_NOT_BEFORE` or rotate the secret to cut everyone off at once).
+4. **Sign out** is the one POST this service accepts. It needs the CSRF token (header `x-kynes-csrf`) and this site's own `Origin`. Signing out also **revokes the session on the server** until it would have expired, so a copied cookie stops working (the list is held in memory; a restart forgets it, and the cookie's own expiry then bounds it: use `KYNES_SESSIONS_NOT_BEFORE` or rotate the secret to cut everyone off at once).
 
-Settings: `MENTAT_MAP_PUBLIC_URL` is the bare https address of the public page (Steam sends the visitor back there); `MENTAT_MAP_SESSION_SECRET_FILE` holds one random secret of 32 or more characters (`openssl rand -base64 48 | tr -d '\n' > secret; chmod 0400`); `MENTAT_MAP_OWNED_KEY_FILE` holds a Console key whose only scope is `ownedmap:read`. The service refuses to start if the owned key equals the public key. Rotating the secret signs everyone out.
+Settings: `KYNES_PUBLIC_URL` is the bare https address of the public page (Steam sends the visitor back there); `KYNES_SESSION_SECRET_FILE` holds one random secret of 32 or more characters (`openssl rand -base64 48 | tr -d '\n' > secret; chmod 0400`); `KYNES_OWNED_KEY_FILE` holds a Console key whose only scope is `ownedmap:read`. The service refuses to start if the owned key equals the public key. Rotating the secret signs everyone out.
 
 The Console route comes from the Console change that adds `ownedmap:read` (not part of `maps:read`, so the public key never gains it). Create the key in the Console's API-key screen with that one scope.
 
@@ -124,12 +124,12 @@ install -o mentat-map -g mentat-map -m 0400 /dev/stdin /etc/mentat-map/api.key  
 # the checkout must be this branch or main once merged; Node 22 is already there for the bot
 cd <MENTAT_DIR> && npm ci --omit=dev
 cat >/etc/mentat-map.env <<EOF2
-MENTAT_MAP_CONSOLE_URL=http://<GAME_HOST_IP>:8088
-MENTAT_MAP_API_KEY_FILE=/etc/mentat-map/api.key
-MENTAT_MAP_HOST=<BOT_VM_IP>
-MENTAT_MAP_PORT=3102
-MENTAT_MAP_ASSETS_DIR=/var/lib/mentat-map/assets
-MENTAT_MAP_CLIENT_IP_HEADER=cf-connecting-ip
+KYNES_CONSOLE_URL=http://<GAME_HOST_IP>:8088
+KYNES_API_KEY_FILE=/etc/mentat-map/api.key
+KYNES_HOST=<BOT_VM_IP>
+KYNES_PORT=3102
+KYNES_ASSETS_DIR=/var/lib/mentat-map/assets
+KYNES_CLIENT_IP_HEADER=cf-connecting-ip
 EOF2
 chmod 0640 /etc/mentat-map.env && chgrp mentat-map /etc/mentat-map.env
 # firewall FIRST (default deny in, then allow only the tunnel host), before anything listens on the LAN:
@@ -148,17 +148,17 @@ install -d -o mentat-map -g mentat-map -m 0700 /var/lib/mentat-map/id
 sudo -u mentat-map sh -c 'umask 077; age-keygen -o /var/lib/mentat-map/id/identity'   # prints the public line (age1...)
 ```
 
-On the operator's PC, encrypt the pasted key to that public line (`age -r age1... -o api.key.age`, with the key typed at a hidden prompt, so only ciphertext leaves the PC), copy only the `.age` file to `/etc/mentat-map/api.key.age` (owner root, group mentat-map, mode 0440), and set `MENTAT_MAP_API_KEY_FILE=/etc/mentat-map/api.key.age` and `MENTAT_MAP_AGE_IDENTITY_FILE=/var/lib/mentat-map/id/identity` in the env file. The service refuses to start if the identity is readable by anyone but its owner, if it sits in the same folder as an encrypted secret, if `MENTAT_MAP_AGE_BIN` (default `/usr/bin/age`) is not an absolute path, or if decryption fails. To rotate a key, encrypt the new one to the same public line, replace the `.age` file (keep the old as `.old`), and restart. Never reuse another service's identity and never join another service's group.
+On the operator's PC, encrypt the pasted key to that public line (`age -r age1... -o api.key.age`, with the key typed at a hidden prompt, so only ciphertext leaves the PC), copy only the `.age` file to `/etc/mentat-map/api.key.age` (owner root, group mentat-map, mode 0440), and set `KYNES_API_KEY_FILE=/etc/mentat-map/api.key.age` and `KYNES_AGE_IDENTITY_FILE=/var/lib/mentat-map/id/identity` in the env file. The service refuses to start if the identity is readable by anyone but its owner, if it sits in the same folder as an encrypted secret, if `KYNES_AGE_BIN` (default `/usr/bin/age`) is not an absolute path, or if decryption fails. To rotate a key, encrypt the new one to the same public line, replace the `.age` file (keep the old as `.old`), and restart. Never reuse another service's identity and never join another service's group.
 
 **3. Sign-in (optional)**, once the Console carries `ownedmap:read`: create a second Console key with only that scope, then on the bot VM add `/etc/mentat-map/owned.key` (0400, owner mentat-map) and a session secret `/etc/mentat-map/session.secret` (0400), and add these lines to the env file, then `systemctl restart mentat-map`:
 
 ```
-MENTAT_MAP_PUBLIC_URL=https://<PUBLIC_HOSTNAME>
-MENTAT_MAP_SESSION_SECRET_FILE=/etc/mentat-map/session.secret
-MENTAT_MAP_OWNED_KEY_FILE=/etc/mentat-map/owned.key
+KYNES_PUBLIC_URL=https://<PUBLIC_HOSTNAME>
+KYNES_SESSION_SECRET_FILE=/etc/mentat-map/session.secret
+KYNES_OWNED_KEY_FILE=/etc/mentat-map/owned.key
 ```
 
-**4. Feed reader (optional, later)**: the reader on the game host listens on `<GAME_HOST_IP>:<FEED_PORT>` (not loopback), firewalled on the game host to `<BOT_VM_IP>` only, with a bearer token. On the bot VM add `MENTAT_MAP_FEED_URL=http://<GAME_HOST_IP>:<FEED_PORT>` and `MENTAT_MAP_FEED_TOKEN_FILE=/etc/mentat-map/feed.token` (0400). The token crosses the private LAN in plain http, which the config accepts for private addresses only.
+**4. Feed reader (optional, later)**: the reader on the game host listens on `<GAME_HOST_IP>:<FEED_PORT>` (not loopback), firewalled on the game host to `<BOT_VM_IP>` only, with a bearer token. On the bot VM add `KYNES_FEED_URL=http://<GAME_HOST_IP>:<FEED_PORT>` and `KYNES_FEED_TOKEN_FILE=/etc/mentat-map/feed.token` (0400). The token crosses the private LAN in plain http, which the config accepts for private addresses only.
 
 **5. In Cloudflare** (the dashboard, since the tunnel is dashboard-managed): Zero Trust, Networks, Tunnels, `<TUNNEL_NAME>`, Public Hostname, add `<PUBLIC_HOSTNAME>` with service `http://<BOT_VM_IP>:3102`. Adding the public hostname creates the DNS record. Check with `journalctl -u cloudflared` on the Proxmox host.
 
@@ -173,9 +173,9 @@ MENTAT_MAP_OWNED_KEY_FILE=/etc/mentat-map/owned.key
 ```
 npm run map:fake-console -- --port 18088 --key dak_00000000_fake
 echo dak_00000000_fake > /tmp/key
-MENTAT_MAP_CONSOLE_URL=http://127.0.0.1:18088 MENTAT_MAP_API_KEY_FILE=/tmp/key \
-MENTAT_MAP_FEED_URL=http://127.0.0.1:18088 MENTAT_MAP_FEED_TOKEN_FILE=/tmp/key \
-MENTAT_MAP_ASSETS_DIR=./map-assets npm run map
+KYNES_CONSOLE_URL=http://127.0.0.1:18088 KYNES_API_KEY_FILE=/tmp/key \
+KYNES_FEED_URL=http://127.0.0.1:18088 KYNES_FEED_TOKEN_FILE=/tmp/key \
+KYNES_ASSETS_DIR=./map-assets npm run map
 ```
 
 The fake Console moves worms, storms and NPCs, cycles spice fields through bubbling, erupted and settled, drops ships, and stages three invented breaches on a 120 s cycle (breaching, has breached, gone). It also sends players and vehicles on purpose, to show the service discards them.
@@ -198,7 +198,7 @@ The Atlas follows the layout of the single-player reference map's panel, with ev
 6. **Memory.** The state is kept in the browser per map. The page link carries it too, as the difference from the default view: `f=d` (the default view) or `f=c` with `hide=` (kinds off), `show=` (idle spice switched on) and `opt=` (display options changed). A shared link shows the same view; it carries nothing about a person. A map opens with, in this order: the page link, the map's default saved filter, what this browser remembered, the default view.
 7. **Small screens.** At 900 px wide and below the panel is the bottom sheet described above; on a wide screen the tab on its right edge folds it away.
 
-Storms are drawn flat: a translucent disc of the radius the server publishes (`MENTAT_MAP_STORM_RADIUS_UU`), with a dashed edge. The game reports no real storm shape, and the animated cloud of the reference map is not drawn.
+Storms are drawn flat: a translucent disc of the radius the server publishes (`KYNES_STORM_RADIUS_UU`), with a dashed edge. The game reports no real storm shape, and the animated cloud of the reference map is not drawn.
 
 **Pictures.** The page draws the game's own map-marker pictures where the assets folder has them and a coloured dot where it does not, so the map works with none. `scripts/map-icons.txt` lists the files it uses. To stage just those, with a checksum list, ready to copy to the service:
 
@@ -225,11 +225,11 @@ Things to get right:
 - **After the weekly storm** the Deep Desert has no found places until players explore again. Hagga Basin keeps its permanent places and loses its renewable resources. An empty database is normal then, so the static layer, not the database, must carry the map.
 - **Old markers can pile up.** Where a server turns the Coriolis database wipe off, old Deep Desert markers stay, and the Console's own cleanup sweeps them before the storm. Do not draw a found place from a layout that is no longer live.
 - **Do not draw a place twice.** A found place and the same static place are one place: join them by position, and draw it once.
-- **The art is separate.** The per-layout pictures follow the same live layout number: `MENTAT_MAP_DD_LAYOUT` names it and `/api/map/config` carries it as `layout` on the Deep Desert map (see "Per-layout Deep Desert pictures" below). Reading it from the game host is a later step.
+- **The art is separate.** The per-layout pictures follow the same live layout number: `KYNES_DD_LAYOUT` names it and `/api/map/config` carries it as `layout` on the Deep Desert map (see "Per-layout Deep Desert pictures" below). Reading it from the game host is a later step.
 
 ## Per-layout Deep Desert pictures
 
-The game ships twelve Deep Desert layouts (0 to 11). The flat Deep Desert picture from the Console shows none of them; a per-layout picture shows the islands and rock formations of the live one. They are `deep-desert-L00.webp` to `deep-desert-L11.webp` in `MENTAT_MAP_ASSETS_DIR` (not in this repository: copy them in beside the other pictures). Set `MENTAT_MAP_DD_LAYOUT` to the live layout and the service tells the page to load that one picture, and only that one, and to show "Layout N" beside the map name. Without the setting, or without that layout's file, nothing changes.
+The game ships twelve Deep Desert layouts (0 to 11). The flat Deep Desert picture from the Console shows none of them; a per-layout picture shows the islands and rock formations of the live one. They are `deep-desert-L00.webp` to `deep-desert-L11.webp` in `KYNES_ASSETS_DIR` (not in this repository: copy them in beside the other pictures). Set `KYNES_DD_LAYOUT` to the live layout and the service tells the page to load that one picture, and only that one, and to show "Layout N" beside the map name. Without the setting, or without that layout's file, nothing changes.
 
 **Frame.** These pictures cover the game's whole 24 by 24 tile square: world x and y from -1,270,000 to 1,168,400 (centimetres), not turned and not flipped, so the top row is the lowest y: `px = (x - minX) / (maxX - minX) * width`, `py = (y - minY) / (maxY - minY) * height`. The flat picture uses a slightly different frame (x -1,268,450 to 1,158,400, y -1,261,434 to 1,165,416); `/api/map/config` gives the bounds that belong to the picture it names, and the page draws the picture between those bounds. The A1..I9 sector grid is the game's own rectangle and is drawn the same way with either picture.
 

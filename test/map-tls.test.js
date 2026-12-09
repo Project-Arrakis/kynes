@@ -125,26 +125,26 @@ test("a pin file with a private key, no certificate, or an expired certificate i
   assert.throws(() => loadPins(path.join(dir, "missing.pem")), /could not be read/);
 });
 
-const baseEnv = (extra = {}) => ({ MENTAT_MAP_CONSOLE_URL: "https://127.0.0.1:8443", MENTAT_MAP_API_KEY_FILE: "/k", ...extra });
+const baseEnv = (extra = {}) => ({ KYNES_CONSOLE_URL: "https://127.0.0.1:8443", KYNES_API_KEY_FILE: "/k", ...extra });
 const readKey = () => KEY;
 
 test("config: a pin needs https, the require-tls switch refuses plain http on both links, an https pin loads", opts, () => {
   const c = makeCert("cfg");
-  assert.throws(() => loadMapConfig(baseEnv({ MENTAT_MAP_CONSOLE_URL: "http://127.0.0.1:8088", MENTAT_MAP_CONSOLE_CERT_FILE: c.certFile }), { readFile: readKey }), MapConfigError);
-  assert.throws(() => loadMapConfig(baseEnv({ MENTAT_MAP_CONSOLE_URL: "http://127.0.0.1:8088", MENTAT_MAP_REQUIRE_TLS: "1" }), { readFile: readKey }), /https/);
-  const feedEnv = { MENTAT_MAP_FEED_URL: "http://10.0.0.5:9000", MENTAT_MAP_FEED_TOKEN_FILE: "/t" };
+  assert.throws(() => loadMapConfig(baseEnv({ KYNES_CONSOLE_URL: "http://127.0.0.1:8088", KYNES_CONSOLE_CERT_FILE: c.certFile }), { readFile: readKey }), MapConfigError);
+  assert.throws(() => loadMapConfig(baseEnv({ KYNES_CONSOLE_URL: "http://127.0.0.1:8088", KYNES_REQUIRE_TLS: "1" }), { readFile: readKey }), /https/);
+  const feedEnv = { KYNES_FEED_URL: "http://10.0.0.5:9000", KYNES_FEED_TOKEN_FILE: "/t" };
   const readBoth = (f) => (f === "/t" ? "t".repeat(24) : KEY);
-  assert.throws(() => loadMapConfig(baseEnv({ ...feedEnv, MENTAT_MAP_REQUIRE_TLS: "1" }), { readFile: readBoth }), /MENTAT_MAP_FEED_URL must be an https/);
-  assert.throws(() => loadMapConfig(baseEnv({ ...feedEnv, MENTAT_MAP_FEED_URL: "http://10.0.0.5:9000", MENTAT_MAP_FEED_CERT_FILE: c.certFile }), { readFile: readBoth }), /MENTAT_MAP_FEED_URL must be an https/);
-  const cfg = loadMapConfig(baseEnv({ MENTAT_MAP_CONSOLE_CERT_FILE: c.certFile, MENTAT_MAP_FEED_URL: "https://10.0.0.5:9000", MENTAT_MAP_FEED_TOKEN_FILE: "/t", MENTAT_MAP_FEED_CERT_FILE: c.certFile, MENTAT_MAP_REQUIRE_TLS: "true" }), { readFile: readBoth });
+  assert.throws(() => loadMapConfig(baseEnv({ ...feedEnv, KYNES_REQUIRE_TLS: "1" }), { readFile: readBoth }), /KYNES_FEED_URL must be an https/);
+  assert.throws(() => loadMapConfig(baseEnv({ ...feedEnv, KYNES_FEED_URL: "http://10.0.0.5:9000", KYNES_FEED_CERT_FILE: c.certFile }), { readFile: readBoth }), /KYNES_FEED_URL must be an https/);
+  const cfg = loadMapConfig(baseEnv({ KYNES_CONSOLE_CERT_FILE: c.certFile, KYNES_FEED_URL: "https://10.0.0.5:9000", KYNES_FEED_TOKEN_FILE: "/t", KYNES_FEED_CERT_FILE: c.certFile, KYNES_REQUIRE_TLS: "true" }), { readFile: readBoth });
   assert.ok(cfg.consolePins.fingerprints.size === 1);
   assert.ok(cfg.feed.pins.fingerprints.size === 1);
-  const plain = loadMapConfig(baseEnv({ MENTAT_MAP_CONSOLE_URL: "http://127.0.0.1:8088" }), { readFile: readKey });
+  const plain = loadMapConfig(baseEnv({ KYNES_CONSOLE_URL: "http://127.0.0.1:8088" }), { readFile: readKey });
   assert.equal(plain.consolePins, null);
 });
 
 test("config: a bad pin file is a config error that names the setting", opts, () => {
   const empty = path.join(dir, "empty2.pem");
   writeFileSync(empty, "x\n");
-  assert.throws(() => loadMapConfig(baseEnv({ MENTAT_MAP_CONSOLE_CERT_FILE: empty }), { readFile: readKey }), /MENTAT_MAP_CONSOLE_URL: .*PEM certificates/);
+  assert.throws(() => loadMapConfig(baseEnv({ KYNES_CONSOLE_CERT_FILE: empty }), { readFile: readKey }), /KYNES_CONSOLE_URL: .*PEM certificates/);
 });

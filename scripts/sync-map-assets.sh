@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copies the map and icon pictures from a Dune Docker Console install into the
-# folder the map service serves (MENTAT_MAP_ASSETS_DIR).
+# folder the map service serves (KYNES_ASSETS_DIR).
 #
 # The pictures are the game's art. They are NOT stored in this repository: each
 # operator copies them from their own Console install, so nothing is

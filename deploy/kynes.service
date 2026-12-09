@@ -1,0 +1,46 @@
+# Kynes as a systemd service (an alternative to Docker). Adjust the paths, then:
+#   useradd --system --home /var/lib/kynes --create-home --shell /usr/sbin/nologin kynes
+#   cp deploy/kynes.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now kynes
+# Settings go in /etc/kynes/kynes.env (see .env.example); the Console key in a file only the service can read.
+[Unit]
+Description=Kynes live map
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kynes
+Group=kynes
+WorkingDirectory=/opt/kynes
+EnvironmentFile=/etc/kynes/kynes.env
+ExecStart=/usr/bin/node src/map/main.js
+Restart=always
+RestartSec=5
+
+# It reads one key file and talks to one address; it needs nothing else.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictSUIDSGID=true
+RestrictRealtime=true
+SystemCallArchitectures=native
+UMask=0077
+LockPersonality=true
+MemoryDenyWriteExecute=false
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+ReadOnlyPaths=/opt/kynes /var/lib/kynes
+
+[Install]
+WantedBy=multi-user.target

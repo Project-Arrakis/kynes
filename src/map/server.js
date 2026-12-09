@@ -123,12 +123,30 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
   });
 
   // One budget per visitor address for everything that is not the API or sign-in (the page, scripts, pictures,
-  // /healthz). The API and sign-in keep their own budgets, so they are skipped here and never counted twice.
+  // /healthz). The API and the two Steam routes keep their own budgets, so they are skipped here and never counted
+  // twice; sign-out has no budget of its own and is skipped too. Anything else under /auth/ is not a route: it falls
+  // through to the static files, so it is counted here like any other request.
   // Connections from the machine itself are exempt (see isLocalSocket); requests through a tunnel are not.
   const staticLimit = createRateLimiter({ windowMs: 60_000, max: config.staticRate ?? DEFAULT_STATIC_RATE, now });
   app.use((req, res, next) => {
-    const path = req.path.toLowerCase(); // routing ignores case, so the exemption must too
-    if (path === "/api/map" || path.startsWith("/api/map/") || path.startsWith("/auth/")) return next();
+    const raw = req.path || "";
+    // A '..' segment (also written %2e%2e or %2f) is refused outright, before any exemption or file lookup, so a
+    // path that merely STARTS with /api/map/ or /auth/ cannot reach a file outside the budget.
+    let decoded = raw;
+    try { decoded = decodeURIComponent(raw); } catch { /* not decodable: the raw text is checked below */ }
+    const DOT_DOT = /(^|[\\/])\.\.([\\/]|$)/;
+    if (DOT_DOT.test(decoded) || DOT_DOT.test(raw)) {
+      res.setHeader("cache-control", "no-store");
+      return res.status(400).type("text/plain").send("Bad request");
+    }
+    const path = raw.toLowerCase(); // routing ignores case, so the exemption must too
+    // The same match the router makes: /api/map itself or anything below it.
+    if (path === "/api/map" || path.startsWith("/api/map/")) return next();
+    if (auth) {
+      const route = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path; // routing ignores one trailing slash
+      const read = req.method === "GET" || req.method === "HEAD";
+      if ((read && (route === "/auth/steam/login" || route === "/auth/steam/return")) || (req.method === "POST" && route === "/auth/logout")) return next();
+    }
     if (isLocalSocket(req.socket?.remoteAddress, req.socket?.localAddress)) return next();
     if (staticLimit(clientIp(req, config.clientIpHeader))) return next();
     res.setHeader("cache-control", "no-store");

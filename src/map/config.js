@@ -74,14 +74,16 @@ function int(value, fallback, { min, max, name }) {
 }
 
 // Requests per minute per visitor address for the page, pictures and /healthz (the API has its own budget).
-// There is no way to turn it off: unset means the default, and anything that is not a whole number in range
-// (0, off, empty, a word) stops the service at start instead of quietly meaning "unlimited".
+// There is no way to turn it off: unset or blank means the default (a blank value counts as not given, as everywhere
+// else in the settings and as int() does), and anything else that is not a whole number in range (0, off, a word,
+// 0600, 1e3) stops the service at start instead of quietly meaning "unlimited". `name` is the setting the operator
+// actually wrote (KYNES_STATIC_RATE or its old alias), so the message points at the right one.
 export const DEFAULT_STATIC_RATE = 600;
 export function parseStaticRate(value, name = "KYNES_STATIC_RATE") {
-  if (value === undefined || value === null) return DEFAULT_STATIC_RATE;
+  if (value === undefined || value === null || String(value).trim() === "") return DEFAULT_STATIC_RATE;
   const raw = String(value).trim();
   const n = Number(raw);
-  if (!/^\d{1,9}$/.test(raw) || n < 10 || n > 100000) {
+  if (!/^[1-9]\d{0,8}$/.test(raw) || n < 10 || n > 100000) {
     throw new MapConfigError(`${name} must be a whole number from 10 to 100000 (requests per minute per address). It cannot be turned off.`);
   }
   return n;
@@ -284,7 +286,8 @@ export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = read
     // Visual aids only; the game does not report either radius.
     stormRadiusUu: int(env.KYNES_STORM_RADIUS_UU, 60000, { min: 1000, max: 2000000, name: "KYNES_STORM_RADIUS_UU" }),
     wormRingUu: int(env.KYNES_WORM_RING_UU, 20000, { min: 1000, max: 500000, name: "KYNES_WORM_RING_UU" }),
-    staticRate: parseStaticRate(env.KYNES_STATIC_RATE),
+    // A bad value is reported under the name that supplied it (the old alias is used only when the new name is not given).
+    staticRate: parseStaticRate(env.KYNES_STATIC_RATE, deprecated.includes("MENTAT_MAP_STATIC_RATE") ? "MENTAT_MAP_STATIC_RATE" : "KYNES_STATIC_RATE"),
     clientIpHeader: trustHeader,
     homeUrl: parseHomeUrl(env.KYNES_HOME_URL)
   };

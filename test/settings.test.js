@@ -100,14 +100,23 @@ test("settings: KYNES_STATIC_RATE defaults to 600 and takes a whole number from 
   }
 });
 
-test("settings: KYNES_STATIC_RATE cannot be turned off; 0, off, empty, words and out-of-range values stop the start", () => {
+test("settings: KYNES_STATIC_RATE cannot be turned off; 0, off, words, leading zeros and out-of-range values stop the start", () => {
   const base = { KYNES_CONSOLE_URL: "http://127.0.0.1:8088", KYNES_API_KEY_FILE: keyFile() };
-  for (const bad of ["0", "off", "abc", "5", "9", "100001", "", "   ", "-1", "1.5", "1e3", "0x20", "600 requests", "unlimited", "false", "NaN", "Infinity"]) {
+  for (const bad of ["0", "off", "abc", "5", "9", "100001", "-1", "1.5", "1e3", "0x20", "0600", "00010", "+600", "600 requests", "unlimited", "false", "NaN", "Infinity", "99999999999"]) {
     assert.throws(() => loadMapConfig({ ...base, KYNES_STATIC_RATE: bad }), /KYNES_STATIC_RATE must be a whole number from 10 to 100000/, JSON.stringify(bad));
   }
 });
 
-test("settings: the old MENTAT_MAP_STATIC_RATE name works and the new name wins", () => {
+test("settings: a blank KYNES_STATIC_RATE counts as not given, like every other setting: the default, or the old name's value", () => {
+  const base = { KYNES_CONSOLE_URL: "http://127.0.0.1:8088", KYNES_API_KEY_FILE: keyFile() };
+  for (const blank of ["", "   "]) {
+    assert.equal(loadMapConfig({ ...base, KYNES_STATIC_RATE: blank }).staticRate, 600, "blank is the default, never unlimited");
+    assert.equal(loadMapConfig({ ...base, MENTAT_MAP_STATIC_RATE: "700", KYNES_STATIC_RATE: blank }).staticRate, 700);
+    assert.throws(() => loadMapConfig({ ...base, MENTAT_MAP_STATIC_RATE: "off", KYNES_STATIC_RATE: blank }), /MENTAT_MAP_STATIC_RATE must be a whole number/);
+  }
+});
+
+test("settings: the old MENTAT_MAP_STATIC_RATE name works, the new name wins, and an error names the setting that was written", () => {
   const base = { KYNES_CONSOLE_URL: "http://127.0.0.1:8088", KYNES_API_KEY_FILE: keyFile() };
   const old = loadMapConfig({ ...base, MENTAT_MAP_STATIC_RATE: "1500" });
   assert.equal(old.staticRate, 1500);
@@ -115,8 +124,9 @@ test("settings: the old MENTAT_MAP_STATIC_RATE name works and the new name wins"
   const both = loadMapConfig({ ...base, MENTAT_MAP_STATIC_RATE: "1500", KYNES_STATIC_RATE: "300" });
   assert.equal(both.staticRate, 300);
   assert.deepEqual(both.shadowedSettings, ["MENTAT_MAP_STATIC_RATE"]);
-  // a bad old value is a start error too: the alias is no way around the check
-  assert.throws(() => loadMapConfig({ ...base, MENTAT_MAP_STATIC_RATE: "off" }), /KYNES_STATIC_RATE must be a whole number/);
-  // an empty new value counts as not given (container tooling), so the old one is used
-  assert.equal(loadMapConfig({ ...base, MENTAT_MAP_STATIC_RATE: "700", KYNES_STATIC_RATE: "" }).staticRate, 700);
+  // a bad old value is a start error too, under the old name: the alias is no way around the check
+  assert.throws(() => loadMapConfig({ ...base, MENTAT_MAP_STATIC_RATE: "off" }), /MENTAT_MAP_STATIC_RATE must be a whole number/);
+  assert.throws(() => loadMapConfig({ ...base, MENTAT_MAP_STATIC_RATE: "5" }), (e) => !/KYNES_STATIC_RATE/.test(e.message));
+  // when the new name is given, it is the one that is read and the one that is named
+  assert.throws(() => loadMapConfig({ ...base, MENTAT_MAP_STATIC_RATE: "700", KYNES_STATIC_RATE: "0" }), /^(?!.*MENTAT).*KYNES_STATIC_RATE must be a whole number/);
 });

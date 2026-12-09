@@ -34,6 +34,8 @@ export function sanitizeRow(row, publicTypes) {
   const label = str(row.subtypeLabel, 80);
   const sector = str(row.sector, 4);
   const confidence = str(row.confidence, 24);
+  // The step of a journey a place belongs to (the Trial of Aql): a small whole number, anything else is dropped.
+  if (Number.isInteger(row.journeyStep) && row.journeyStep >= 1 && row.journeyStep <= 99) out.journeyStep = row.journeyStep;
   if (name) out.name = name;
   if (subtype) out.subtype = subtype;
   if (label) out.subtypeLabel = label;
@@ -76,17 +78,69 @@ export function mergeResources(consoleRows, feedRows, usable) {
   return kept.concat(feedRows);
 }
 
-// Extra places an operator generated from their own game files:
-//   { "HaggaBasin": [ { "id": "x", "type": "poi", "subtype": "EcoLab", "name": "...", "x": 1, "y": 2 } ], "DeepDesert": [...] }
-// Same sanitiser and the same public-type allow-list as the Console's rows; a
-// row the Console also reports at the same place (within 90 uu) is not doubled.
+// Extra places an operator generated from their own game files (scripts/places-from-export.js writes the file):
+//   { "HaggaBasin": [ { "id": "x", "type": "poi", "subtype": "Cave", "name": "...", "x": 1, "y": 2 } ],
+//     "DeepDesert": { "06": [ ... ] },       // one list per layout, "00" to "11"; a plain list is also accepted
+//     "PolarCap": [ ... ] }
+// Same sanitiser and the same public-type allow-list as the Console's rows; a row the Console also reports at the same
+// place (within 90 uu) is not doubled.
+//
+// A file that is not what it says it is (not JSON, not an object, a map that is neither a list nor, for the Deep Desert,
+// a set of per-layout lists, or too big) is refused WHOLE: nothing of it is used, one line is logged, and the last good
+// copy (if any) stays. Reading never throws, so a bad file cannot break a request.
+const MAX_FILE_BYTES = 16_000_000;
+const LAYOUT_KEY = /^(0\d|1[01])$/;
+
+// Returns { byMap } for a good file or { reason } for a refused one.
+export function parsePlacesFile(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { return { reason: "not_json" }; }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return { reason: "not_an_object" };
+  const byMap = {};
+  for (const key of Object.keys(MAPS)) {
+    if (!Object.hasOwn(data, key)) continue;
+    const v = data[key];
+    if (Array.isArray(v)) { byMap[key] = v; continue; }
+    if (key === "DeepDesert" && v && typeof v === "object") {
+      const layouts = {};
+      for (const [k, rows] of Object.entries(v)) {
+        if (!LAYOUT_KEY.test(k) || !Array.isArray(rows)) return { reason: "bad_layout_list" };
+        layouts[k] = rows;
+      }
+      byMap[key] = layouts;
+      continue;
+    }
+    return { reason: "bad_map_list" };
+  }
+  return { byMap };
+}
+
+// The rows of a map for the live layout. The Deep Desert as per-layout lists shows the live layout's list, and nothing at
+// all while the layout is not known; a plain list is served as it is.
+export function placesForMap(byMap, key, layout) {
+  const v = byMap?.[key];
+  if (Array.isArray(v)) return v;
+  if (key === "DeepDesert" && v && typeof v === "object" && Number.isInteger(layout) && layout >= 0 && layout < 12) {
+    const rows = v[String(layout).padStart(2, "0")];
+    return Array.isArray(rows) ? rows : [];
+  }
+  return [];
+}
+
 export function createPlacesLoader(file, { readFile = readFileSync, stat = statSync, log = () => {} } = {}) {
   let cache = { mtime: 0, byMap: {} };
   return function load() {
     if (!file) return cache.byMap;
     try {
-      const mtime = stat(file).mtimeMs;
-      if (mtime !== cache.mtime) cache = { mtime, byMap: JSON.parse(String(readFile(file, "utf8"))) };
+      const st = stat(file);
+      if (st.mtimeMs !== cache.mtime) {
+        const parsed = st.size > MAX_FILE_BYTES ? { reason: "too_big" } : parsePlacesFile(String(readFile(file, "utf8")));
+        if (parsed.byMap) cache = { mtime: st.mtimeMs, byMap: parsed.byMap };
+        else {
+          cache = { mtime: st.mtimeMs, byMap: cache.byMap }; // refused whole: keep the last good copy, and do not look again until the file changes
+          log("map.places.refused", { reason: parsed.reason });
+        }
+      }
     } catch (error) {
       log("map.places.unreadable", { reason: error?.code || "invalid" });
     }
@@ -97,16 +151,27 @@ export function createPlacesLoader(file, { readFile = readFileSync, stat = statS
 const SAME_PLACE_UU = 90;
 const NO_PLACES = Object.freeze({});
 
+// A places-file subtype that the Console may serve under another subtype: the Console types seven outposts (the Pyon
+// villages and the like) as a plain landmark. The same place is not drawn twice.
+const ALSO_SERVED_AS = Object.freeze({ EnemyOutpost: ["ExplorationPointOfInterest"], EnemyLaborOutpost: ["ExplorationPointOfInterest"] });
+
 export function mergePlaces(consoleRows, placeRows) {
   const out = [...consoleRows];
+  const byKind = new Map(); // "type|subtype" -> Console rows
+  for (const r of consoleRows) {
+    const k = `${r.type}|${r.subtype}`;
+    if (!byKind.has(k)) byKind.set(k, []);
+    byKind.get(k).push(r);
+  }
   for (const p of placeRows) {
-    const dup = consoleRows.some((r) => r.type === p.type && r.subtype === p.subtype && Math.hypot(r.x - p.x, r.y - p.y) <= SAME_PLACE_UU);
+    const keys = [`${p.type}|${p.subtype}`, ...(ALSO_SERVED_AS[p.subtype] || []).map((s) => `poi|${s}`)];
+    const dup = keys.some((k) => (byKind.get(k) || []).some((r) => Math.hypot(r.x - p.x, r.y - p.y) <= SAME_PLACE_UU));
     if (!dup) out.push(p);
   }
   return out;
 }
 
-export function createStaticStore({ client, publicTypes, chronicle, announce = () => {}, now = Date.now, log = () => {}, places = () => NO_PLACES, resources = null }) {
+export function createStaticStore({ client, publicTypes, chronicle, announce = () => {}, now = Date.now, log = () => {}, places = () => NO_PLACES, layout = () => null, resources = null }) {
   const allowed = new Set(publicTypes);
   const entries = new Map(); // mapKey -> { poi, spice, inflight, view }
 
@@ -150,17 +215,19 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
     e.modeSeen = mode;
     let omitted = 0;
     const placesNow = places();
+    const layoutNow = layout();
+    e.layoutSeen = layoutNow;
     const base = e.baseBuilt;
     let copy = mode ? resources.peek(e.key).copy : null;
     // A "complete" list with nothing in it is a reader that found nothing, not a map without ore: keep the Console's rows.
     if (copy && !feedRows(e, copy).length) { copy = null; mode = null; }
     if (copy) omitted = copy.omitted || 0; // nodes the feed left out for its size cap, plants first: the page says so
     // The merged static part changes only when the Console's list, the places file or the feed's list changes.
-    if (!base || base.poi !== e.poi || base.places !== placesNow || base.feed !== (copy ? copy.rows : null)) {
-      const extra = clean(placesNow[e.key]).map((r) => ({ ...r, id: `p-${r.id}`.slice(0, 64) }));
+    if (!base || base.poi !== e.poi || base.places !== placesNow || base.layout !== layoutNow || base.feed !== (copy ? copy.rows : null)) {
+      const extra = clean(placesForMap(placesNow, e.key, layoutNow)).map((r) => ({ ...r, id: `p-${r.id}`.slice(0, 64) }));
       const merged = mergePlaces(e.poi?.rows || [], extra);
       const fed = copy ? mergeResources(merged, feedRows(e, copy), true) : merged;
-      e.baseBuilt = { poi: e.poi, places: placesNow, feed: copy ? copy.rows : null, rows: fed, hash: createHash("sha1").update(JSON.stringify(fed)).digest("hex") };
+      e.baseBuilt = { poi: e.poi, places: placesNow, layout: layoutNow, feed: copy ? copy.rows : null, rows: fed, hash: createHash("sha1").update(JSON.stringify(fed)).digest("hex") };
     }
     const spiceRows = e.spice?.rows || [];
     const rest = { spice: spiceRows, seed: e.spice?.seed || null, nextCycleAt: e.spice?.nextCycleAt || null, resources: mode, omitted };
@@ -204,7 +271,7 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
       const e = entryFor(key);
       const fresh = e.poi && e.spice && now() - e.poi.at < POI_TTL_MS && now() - e.spice.at < SPICE_TTL_MS && !resources?.due(key);
       // A feed copy that has gone stale or past its grace changes what is shown even when nothing new was fetched.
-      if (e.view && e.modeSeen !== resourceMode(e)) rebuild(e);
+      if (e.view && (e.modeSeen !== resourceMode(e) || e.layoutSeen !== layout())) rebuild(e);
       if (!fresh) {
         const run = e.inflight || (e.inflight = refresh(key, e).finally(() => { e.inflight = null; }));
         // Stale-while-revalidate: only a first-ever load makes the visitor wait.

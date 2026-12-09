@@ -1,0 +1,218 @@
+#!/usr/bin/env node
+// Turns an operator's own export of fixed places (read from their game files) into the file KYNES_PLACES_FILE points at.
+//
+//   node scripts/places-from-export.js <export-folder> --out <output-folder>
+//   node scripts/places-from-export.js --places <places.json> [--layouts <layouts.json>] --out <output-folder>
+//
+// The export folder holds one `places-*.json` ({ "HaggaBasin": [...], "DeepDesert": [...], "PolarCap": [...] }) and,
+// optionally, one `dd-all-layouts-*.json` ({ "00": [...], ... "11": [...] }, the Deep Desert rows of each layout). Without
+// the layouts file the Deep Desert rows of the places file are grouped by their own `layout` field.
+//
+// It writes ONE file, `places.json`, in the shape docs/map.md describes: Hagga Basin and Polar Sink as lists, the Deep
+// Desert as one list per layout. Every row is rebuilt from an allow-list of fields (so nothing else of the export can
+// travel), every subtype must be one the page knows, and a row that is not what it should be refuses the whole input:
+// nothing is written. The data file belongs to the operator and is never committed; this script refuses to write inside
+// the repository it lives in.
+//
+// No dependencies; plain Node. The functions are exported for the tests, which use small invented rows.
+
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve, isAbsolute } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+export class ExportError extends Error {}
+
+// What each subtype of the export becomes. `to` is the subtype the page sees; `type` the row type it must have;
+// `label` the fixed title the page shows (a function of the row when the title carries a number).
+// The Trial of Aql's caves (and Sietch Ta'lab) are the Console's "Sietch" places: they leave as Sietch, so the Console's
+// own row is kept and the icon is not doubled (the loader drops a places row within 90 uu of a Console row of the same kind).
+const trialStep = (row) => (Number.isInteger(row.trial) && row.trial >= 1 && row.trial <= 8 ? row.trial : undefined);
+const trialLabel = (row, what) => (trialStep(row) ? `Trial of Aql ${trialStep(row)}: ${what}` : `Trial of Aql: ${what}`);
+const SUBTYPES = Object.freeze({
+  Cave: { type: "poi" },
+  Ecolab: { type: "poi" },
+  Shipwreck: { type: "poi" },
+  TradingPost: { type: "poi" },
+  EnemyOutpost: { type: "enemy" },
+  EnemyLaborOutpost: { type: "enemy" },
+  AtreidesFortress: { type: "fortress" },
+  HarkonnenFortress: { type: "fortress" },
+  OvermapLandingPad: { type: "poi", to: "OvermapLanding", label: () => "Overmap landing" },
+  Hazard_Drumsand: { type: "hazard", label: () => "Drumsand zone" },
+  AqlTrialCave: { type: "poi", to: "Sietch" },
+  AqlSietchTalab: { type: "poi", to: "Sietch" },
+  AqlTrialAltar: { type: "poi", label: (r) => trialLabel(r, "altar"), step: trialStep },
+  AqlTrialEntrance: { type: "poi", label: (r) => trialLabel(r, "cave entrance"), step: trialStep },
+  AqlSietchDoor: { type: "poi", label: () => "Trial of Aql: Sietch Ta'lab door", step: trialStep },
+  PentashieldKey: { type: "poi", label: () => "Pentashield key" },
+  Intel: { type: "poi", label: () => "Intel pickup" },
+  SecretDoor: { type: "poi", label: () => "Secret door" }
+});
+// A Deep Desert lab the game calls "Buried ..." is its own kind.
+const BURIED = /^buried/i;
+
+const MAP_KEYS = ["HaggaBasin", "DeepDesert", "PolarCap"];
+const LAYOUT_KEY = /^(0\d|1[01])$/;
+const MAX_ID = 60; // the service prefixes "p-" and keeps 64 characters
+const isObject = (v) => v && typeof v === "object" && !Array.isArray(v);
+const text = (v, n) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : undefined);
+
+// One row of the export -> one row of the places file, or null for a subtype this script does not carry.
+export function convertRow(row, where) {
+  if (!isObject(row)) throw new ExportError(`${where}: not an object`);
+  const spec = SUBTYPES[row.subtype];
+  if (!spec) return null;
+  if (row.type !== spec.type) throw new ExportError(`${where}: subtype ${row.subtype} must have type ${spec.type}`);
+  if (typeof row.id !== "string" || !row.id || row.id.length > MAX_ID) throw new ExportError(`${where}: id missing or longer than ${MAX_ID} characters`);
+  const x = Number(row.x);
+  const y = Number(row.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 10_000_000 || Math.abs(y) > 10_000_000) throw new ExportError(`${where}: x and y must be finite world centimetres`);
+  const z = Number(row.z);
+  let subtype = spec.to || row.subtype;
+  if (row.subtype === "Ecolab" && BURIED.test(String(row.name || ""))) subtype = "BuriedEcolab";
+  const out = { id: row.id, type: row.type, subtype, x: Math.round(x), y: Math.round(y) };
+  if (row.z !== null && row.z !== undefined && Number.isFinite(z)) out.z = Math.round(z);
+  const name = text(row.name, 80);
+  if (name) out.name = name;
+  const label = spec.label ? spec.label(row) : undefined;
+  if (label) out.subtypeLabel = label.slice(0, 80);
+  const confidence = text(row.confidence, 24);
+  if (confidence && /^[a-z0-9-]+$/.test(confidence)) out.confidence = confidence;
+  const step = spec.step ? spec.step(row) : undefined;
+  if (step !== undefined) out.journeyStep = step;
+  return out;
+}
+
+// A list of export rows -> { rows, skipped: { subtype: count } }. Ids must be unique inside the list.
+export function convertList(rows, where) {
+  if (!Array.isArray(rows)) throw new ExportError(`${where}: not a list`);
+  const out = [];
+  const skipped = {};
+  const seen = new Set();
+  rows.forEach((row, i) => {
+    const r = convertRow(row, `${where}[${i}]`);
+    if (!r) { const k = String(row.subtype); skipped[k] = (skipped[k] || 0) + 1; return; }
+    if (seen.has(r.id)) throw new ExportError(`${where}[${i}]: duplicate id`);
+    seen.add(r.id);
+    out.push(r);
+  });
+  return { rows: out, skipped };
+}
+
+// The places file for the service, and what went into it.
+export function convertExport({ places, layouts }) {
+  if (!isObject(places)) throw new ExportError("the places file must be an object with a list for each map");
+  const result = {};
+  const counts = {};
+  const skipped = {};
+  for (const key of ["HaggaBasin", "PolarCap"]) {
+    if (!(key in places)) continue;
+    const r = convertList(places[key], key);
+    result[key] = r.rows;
+    counts[key] = bySubtype(r.rows);
+    skipped[key] = r.skipped;
+  }
+  // The Deep Desert, one list per layout.
+  const perLayout = {};
+  if (layouts !== undefined) {
+    if (!isObject(layouts)) throw new ExportError("the layouts file must be an object with a list for each layout");
+    for (const [k, rows] of Object.entries(layouts)) {
+      if (!LAYOUT_KEY.test(k)) throw new ExportError(`layouts file: "${k}" is not a layout number from 00 to 11`);
+      perLayout[k] = rows;
+    }
+  } else if (places.DeepDesert !== undefined) {
+    if (!Array.isArray(places.DeepDesert)) throw new ExportError("DeepDesert: not a list");
+    places.DeepDesert.forEach((row, i) => {
+      const k = isObject(row) ? row.layout : undefined;
+      if (typeof k !== "string" || !LAYOUT_KEY.test(k)) throw new ExportError(`DeepDesert[${i}]: no layout number (00 to 11) on the row, and no layouts file was given`);
+      (perLayout[k] ||= []).push(row);
+    });
+  }
+  if (Object.keys(perLayout).length) {
+    result.DeepDesert = {};
+    counts.DeepDesert = {};
+    skipped.DeepDesert = {};
+    for (const k of Object.keys(perLayout).sort()) {
+      const r = convertList(perLayout[k], `DeepDesert layout ${k}`);
+      result.DeepDesert[k] = r.rows;
+      counts.DeepDesert[k] = bySubtype(r.rows);
+      for (const [s, n] of Object.entries(r.skipped)) skipped.DeepDesert[s] = (skipped.DeepDesert[s] || 0) + n;
+    }
+  }
+  if (!MAP_KEYS.some((k) => k in result)) throw new ExportError("nothing to write: the export has none of HaggaBasin, DeepDesert, PolarCap");
+  return { result, counts, skipped };
+}
+
+function bySubtype(rows) {
+  const c = {};
+  for (const r of rows) c[r.subtype] = (c[r.subtype] || 0) + 1;
+  return c;
+}
+
+const readJson = (file) => {
+  try { return JSON.parse(readFileSync(file, "utf8")); } catch (error) { throw new ExportError(`${file}: cannot be read as JSON (${error.code || "invalid"})`); }
+};
+
+function findIn(dir, pattern, what) {
+  const hits = readdirSync(dir).filter((f) => pattern.test(f)).sort();
+  if (hits.length > 1) throw new ExportError(`${what}: more than one file in the export folder (${hits.join(", ")}); name one with --${what === "places file" ? "places" : "layouts"}`);
+  return hits.length ? join(dir, hits[0]) : null;
+}
+
+function parseArgs(argv) {
+  const args = { dir: null, places: null, layouts: null, out: null };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--places" || a === "--layouts" || a === "--out") {
+      if (i + 1 >= argv.length) throw new ExportError(`${a} needs a value`);
+      args[a.slice(2)] = argv[++i];
+    } else if (a.startsWith("--")) throw new ExportError(`unknown option ${a}`);
+    else if (args.dir === null) args.dir = a;
+    else throw new ExportError("only one export folder can be given");
+  }
+  return args;
+}
+
+// The repository this script is in, so a data file is never written into it by mistake.
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const inside = (dir, path) => { const r = relative(dir, path); return r === "" || (!r.startsWith("..") && !isAbsolute(r)); };
+
+export function run(argv, { out = (s) => process.stdout.write(`${s}\n`) } = {}) {
+  const args = parseArgs(argv);
+  if (!args.out) throw new ExportError("usage: places-from-export.js <export-folder> --out <output-folder>   (or --places FILE [--layouts FILE])");
+  let placesFile = args.places;
+  let layoutsFile = args.layouts;
+  if (args.dir) {
+    if (!statSync(args.dir, { throwIfNoEntry: false })?.isDirectory()) throw new ExportError("the export folder does not exist");
+    placesFile ||= findIn(args.dir, /^places-.*\.json$/, "places file");
+    layoutsFile ||= findIn(args.dir, /^dd-all-layouts-.*\.json$/, "layouts file");
+  }
+  if (!placesFile) throw new ExportError("no places file: give an export folder with a places-*.json, or --places FILE");
+  const outDir = resolve(args.out);
+  if (inside(REPO, outDir)) throw new ExportError("the output folder is inside this repository; the data file must never be committed");
+  const { result, counts, skipped } = convertExport({ places: readJson(placesFile), layouts: layoutsFile ? readJson(layoutsFile) : undefined });
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(join(outDir, "places.json"), `${JSON.stringify(result)}\n`, { mode: 0o640 });
+  out("places.json written");
+  for (const key of MAP_KEYS) {
+    if (!(key in counts)) continue;
+    if (key === "DeepDesert") {
+      for (const [k, c] of Object.entries(counts.DeepDesert).sort(([a], [b]) => a.localeCompare(b))) out(`DeepDesert layout ${k}: ${total(c)} rows (${list(c)})`);
+    } else out(`${key}: ${total(counts[key])} rows (${list(counts[key])})`);
+    const sk = skipped[key] || {};
+    if (Object.keys(sk).length) out(`  not carried (a subtype this script does not know): ${list(sk)}`);
+  }
+}
+
+const total = (c) => Object.values(c).reduce((a, b) => a + b, 0);
+const list = (c) => Object.entries(c).sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${k} ${n}`).join(", ");
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    run(process.argv.slice(2));
+  } catch (error) {
+    if (!(error instanceof ExportError)) throw error;
+    process.stderr.write(`places-from-export: ${error.message}\n`);
+    process.exit(1);
+  }
+}

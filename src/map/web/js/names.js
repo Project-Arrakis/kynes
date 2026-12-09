@@ -15,6 +15,8 @@ export const CATEGORIES = {
   wreck: { label: "Shipwrecks", short: "Shipwrecks", color: "#b8c4cc", landmark: true },
   trading: { label: "Trading & Taxis", short: "Trading", color: "#9be39b", landmark: true },
   fortress: { label: "Fortresses", short: "Fortresses", color: "#ff7a7a", landmark: true },
+  aql: { label: "Trial of Aql", short: "Trial of Aql", color: "#ffd27a", landmark: true },
+  landing: { label: "Overmap landings", short: "Landings", color: "#4fb7c9", landmark: false },
   poi: { label: "Points of Interest", short: "Points of Interest", color: "#e9d9a6", landmark: false },
   trainer: { label: "Trainers", short: "Trainers", color: "#f2b0ff", landmark: false },
   house: { label: "House Representatives", short: "Houses", color: "#ffe08a", landmark: false },
@@ -48,6 +50,8 @@ const SYNONYMS = {
   wreck: "shipwreck wreck crashed ship fallen",
   trading: "trade trading post vendor shop taxi",
   fortress: "fortress fort stronghold atreides harkonnen",
+  aql: "trial of aql altar entrance sietch door journey fremen",
+  landing: "overmap landing pad travel arrival",
   poi: "point of interest poi exploration landmark",
   trainer: "trainer teacher mentat swordmaster bene gesserit trooper planetologist skill",
   house: "house landsraad representative",
@@ -96,6 +100,8 @@ function staticCategory(row) {
     case "spice_active": return "spice_active";
     case "flour_sand": return "flour";
     case "poi":
+      if (/^aql/.test(sub)) return "aql";
+      if (/^overmaplanding/.test(sub)) return "landing";
       if (/ecolab/.test(sub)) return "station";
       if (/cave/.test(sub)) return "cave";
       if (/dungeon/.test(sub)) return "dungeon";
@@ -108,7 +114,7 @@ function staticCategory(row) {
 }
 
 function staticTitle(row, cat) {
-  if (cat === "station") return "Imperial Testing Station";
+  if (cat === "station") return /^buried/.test(key(row.subtype)) ? "Buried Testing Station" : "Imperial Testing Station";
   const sub = key(row.subtype || row.name);
   if (cat === "ore") {
     const material = Object.keys(MATERIALS).find((m) => sub.startsWith(m));
@@ -140,6 +146,8 @@ export function classifyStatic(row) {
     subtype: row.subtype || "",
     sub: key(row.subtype || row.name),
     confidence: row.confidence || "",
+    name: row.name || "",
+    step: Number.isInteger(row.journeyStep) ? row.journeyStep : 0,
     spent: row.spent === true,
     hay: `${title} ${info.label} ${row.subtype || ""} ${row.name || ""} ${SYNONYMS[cat] || ""} ${row.sector || ""}${row.spent === true ? " spent" : ""}`.toLowerCase(),
     raw: row
@@ -147,6 +155,12 @@ export function classifyStatic(row) {
 }
 
 const VEHICLE_ICONS = [[/assault/i, "assaultornivehicle"], [/ornithopter|thopter/i, "ornithoptervehicle"], [/sandbike|bike/i, "sandbikevehicle"], [/buggy/i, "buggyvehicle"], [/crawler/i, "sandcrawlervehicle"], [/tread/i, "treadwheelvehicle"], [/carrier/i, "carriervehicle"], [/container|cargo/i, "cargocontainervehicle"], [/tank/i, "regis_tank_icon"]];
+
+// What a row's `confidence` says: "approx-12m" is a place worked out to within about 12 metres; anything else is shown as it is.
+export function positionWords(confidence) {
+  const m = /^approx-(\d{1,3})m$/.exec(String(confidence));
+  return m ? `Approximate, within about ${m[1]} m` : String(confidence);
+}
 
 // What a spent resource node says. Never a countdown: the game does not tell when one returns, only roughly how long.
 export const SPENT_WORDS = "Spent, back in about 40 to 50 minutes";
@@ -197,7 +211,9 @@ export const ICON_BY_KIND = Object.freeze({
   "res-primrose": ["primrosefield"], "res-brittlebush": ["plantfiber"], "res-saguaro": ["resourcesaguarorawr"], "res-plantfiber": ["plantfiber"],
   "res-flour": ["floursand"],
   "spice-active": ["spicefieldlarge"], "spice-idle": ["spicefieldlarge"], "spice-live": ["spicefieldlarge"],
-  "poi-station": ["ecolab"], "poi-cave": ["cave"], "poi-dungeon": ["dungeon"], "poi-sietch": ["sietch"], "poi-wreck": ["shipwreck"],
+  "poi-station": ["ecolab"], "poi-buriedstation": ["ecolab"], "poi-aql": ["explorationpointofinterest"],
+  "obj-pentashieldkey": ["objective"], "obj-secretdoor": ["objective"], "intel-intel": ["intel"],
+  "poi-cave": ["cave"], "poi-dungeon": ["dungeon"], "poi-sietch": ["sietch"], "poi-wreck": ["shipwreck"],
   "live-ship": ["smallshipwreck", "shipwreck"],
   "live-worm": ["mapsandworm"], "live-storm": ["mapsandstorm"],
   "hazard-hazardquicksand": ["hazard_quicksand"], "hazard-hazarddrumsand": ["hazard_drumsand"], "hazard-hazardradiation": ["hazard_radiation"]

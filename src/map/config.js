@@ -1,8 +1,7 @@
 // config.js -- environment parsing for the public Dune map service.
 //
-// The map service is a separate process from the Discord bot (its own systemd
-// unit, its own port, no Discord token). It holds one read-only Console API
-// key and nothing else of value. Every setting is validated at start so a
+// The map service is one process with its own port. It holds one read-only
+// Console API key and nothing else of value. Every setting is validated at start so a
 // typo fails loudly instead of quietly widening what the public can see.
 
 import { readFileSync } from "node:fs";
@@ -76,7 +75,7 @@ function int(value, fallback, { min, max, name }) {
 
 // Plain http carries the API key, so it is accepted only where the traffic
 // cannot leave the operator's own network: loopback, private ranges, or a
-// bare/.local/.internal host name (the Services VLAN case). Anything else
+// bare/.local/.internal host name (a service network). Anything else
 // must be https.
 export function isPrivateHost(hostname) {
   const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "");

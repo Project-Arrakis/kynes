@@ -1,6 +1,6 @@
 // main.js -- starts the public map service:  node src/map/main.js
-// Separate from the Discord bot on purpose: a crash or a flood on the public
-// page cannot take the bot down, and this process holds no Discord token.
+// Runs as its own process, so a crash or a flood on the public page cannot reach anything else, and it
+// holds no token other than the Console keys.
 
 import { loadMapConfig, MapConfigError } from "./config.js";
 import { createConsoleClient } from "./consoleClient.js";

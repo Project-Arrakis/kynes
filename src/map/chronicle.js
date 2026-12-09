@@ -1,6 +1,6 @@
 // chronicle.js -- turns changes in the world into short lines in the voice of
 // a Mentat: "A great worm stirs in sector F6." The page shows them as a feed
-// you can click to fly to; the same lines could later go to Discord.
+// you can click to fly to.
 //
 // It only ever describes what the public feeds already show (worms, storms,
 // spice), at the position the feed gives. It never sees players or vehicles.

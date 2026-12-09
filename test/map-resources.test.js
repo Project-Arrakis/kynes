@@ -454,6 +454,8 @@ test("page: the store keeps where the resources came from, and the wording stays
   const render = web("js/render.js");
   assert.match(render, /SPENT_ALPHA/);
   assert.match(render, /item\.spent && on\) alpha \*= SPENT_ALPHA/);
+  assert.match(render, /MAX_SINGLE_MARKS/, "many marks are grouped, not drawn one by one");
+  assert.match(render, /shownLists\(\)/, "the shown list is cached, not rebuilt each frame");
   assert.match(web("js/main.js"), /SPENT_WORDS/);
   assert.match(web("js/panels.js"), /SPENT_WORDS/);
 });

@@ -15,6 +15,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
+- The search box shows its clear (x) button when it is filled from a shared link or a reload. Before, a search carried in the address filled the box but left the button hidden, so the map could look empty with no obvious way to clear the search.
 - A malformed address (for example a broken percent-encoding under `/assets`) no longer returns a stack trace and install paths. Every error answers a fixed plain text, and the log gets one short line without the stack, at most one per ten seconds. Both unit files set `NODE_ENV=production`.
 - README names the right scope for sign-in (a second key with only `ownedmap:read`).
 - The personal-identifier guard matches Windows home paths, names a pattern by number instead of printing it, applies the made-up-key excuse to keys only, and scans commit messages of a pull request.

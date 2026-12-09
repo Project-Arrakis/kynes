@@ -406,3 +406,10 @@ test("layout picture: the page shows the layout number beside the map name, buil
   assert.ok(!/innerHTML/.test(src.slice(src.indexOf("function buildTabs"), src.indexOf("async function switchMap"))));
   assert.match(web("map.css"), /\.tab-layout/);
 });
+
+test("search: the x button is synced when the box is filled from a shared link, not only when someone types", () => {
+  const src = web("js/main.js");
+  assert.match(src, /const syncQueryClear = \(\) => \{ \$\("q-clear"\)\.hidden = !\$\("q"\)\.value; \};/);
+  const restore = src.slice(src.indexOf("if (hs.q) {"), src.indexOf("if (hs.q) {") + 220);
+  assert.match(restore, /\$\("q"\)\.value = hs\.q;[^}]*syncQueryClear\(\)/);
+});

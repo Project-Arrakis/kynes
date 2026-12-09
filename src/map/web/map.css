@@ -106,7 +106,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .results .d { font-size: 12px; font-family: var(--mono); color: var(--ink-2); text-align: right; white-space: nowrap; }
 .results .more { padding: 8px 4px; color: var(--ink-2); font-size: 12px; }
 
-/* ---- the filters: the trainer's map panel, in this chart's colours ---- */
+/* ---- the filters, in this chart's colours ---- */
 .filters { flex: 1 1 0; min-height: 0; overflow: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 6px; }
 .filters-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-2); text-transform: uppercase; letter-spacing: .08em; }
 .fcount { text-transform: none; letter-spacing: 0; }

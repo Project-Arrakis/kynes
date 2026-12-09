@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -539,5 +539,28 @@ test("server: a viewer whose first snapshot already overflows the buffer is rele
     assert.equal(subscribed, 1);
     assert.equal(released, 1, "the hub entry is released once, not kept for ever");
     void res;
+  } finally { server.closeAllConnections?.(); server.close(); }
+});
+
+test("server: a link in the assets folder is served only when it stays inside the folder", async (t) => {
+  const outside = mkdtempSync(join(tmpdir(), "map-outside-"));
+  const dir = mkdtempSync(join(tmpdir(), "map-assets-"));
+  writeFileSync(join(outside, "secret.png"), "outside");
+  writeFileSync(join(dir, "real.png"), "inside");
+  try {
+    symlinkSync(join(outside, "secret.png"), join(dir, "out.png"));
+    symlinkSync(join(dir, "real.png"), join(dir, "in.png"));
+  } catch { t.skip("this system cannot create symbolic links"); return; }
+  const config = { publicKinds: DEFAULT_PUBLIC_KINDS, feed: null, publicTypes: ["ore"], pushHz: 2, stormRadiusUu: 1, wormRingUu: 1, homeUrl: "", assetsDir: dir, maxViewers: 2, maxViewersPerIp: 1, clientIpHeader: "" };
+  const server = await new Promise((resolve) => { const s = createMapApp({ config, hub: {}, store: {} }).listen(0, "127.0.0.1", function () { resolve(this); }); });
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    assert.equal((await fetch(`${base}/assets/real.png`)).status, 200);
+    assert.equal(await (await fetch(`${base}/assets/in.png`)).text(), "inside");
+    const out = await fetch(`${base}/assets/out.png`);
+    assert.equal(out.status, 404);
+    assert.ok(!(await out.text()).includes("outside"));
+    const icons = (await (await fetch(`${base}/api/map/config`)).json()).icons;
+    assert.ok(icons.real && icons.in && !icons.out, "the link that leaves the folder is not listed");
   } finally { server.closeAllConnections?.(); server.close(); }
 });

@@ -1,9 +1,9 @@
 // server.js -- the public Express app. Read-only: GET and HEAD, nothing else.
 
 import express from "express";
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, lstatSync, realpathSync, statSync } from "node:fs";
 import { isIP } from "node:net";
-import { join, dirname } from "node:path";
+import { join, dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MAPS, MAP_KEYS, validMapKey, mapEntry } from "./catalog.js";
 import { sseFrame } from "./sse.js";
@@ -49,6 +49,20 @@ const SECURITY_HEADERS = {
   "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=()"
 };
 
+// A picture is served only when it is a regular file inside the assets folder. A link is followed only when its
+// target is such a file inside the same folder; a link that leaves the folder is never listed, so never served.
+function isServable(path, root) {
+  try {
+    if (lstatSync(path).isSymbolicLink()) {
+      const target = realpathSync(path);
+      return target.startsWith(root + sep) && statSync(target).isFile();
+    }
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
 export function createMapApp({ config, hub, store, auth = null, owned = null, now = Date.now, log = (event, fields) => logWarn(event, fields) }) {
   const app = express();
   app.disable("x-powered-by");
@@ -65,7 +79,8 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     if (now() - assetCache.at > 30_000) {
       let files = new Set();
       try {
-        files = new Set(readdirSync(config.assetsDir).filter((f) => ASSET_NAME.test(f) && statSync(join(config.assetsDir, f)).isFile()));
+        const root = realpathSync(config.assetsDir);
+        files = new Set(readdirSync(config.assetsDir).filter((f) => ASSET_NAME.test(f) && isServable(join(config.assetsDir, f), root)));
       } catch {
         files = new Set();
       }

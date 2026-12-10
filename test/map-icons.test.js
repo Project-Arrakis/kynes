@@ -8,7 +8,7 @@ import { CANONICAL, GROUPS, LIVE_LAYERS, MATERIALS } from "../src/map/web/js/kin
 import {
   ICON_BASE, ICON_BY_KIND, PAINT, PLAIN_KINDS, badgeText, chronicleKind, dotColor, dotPaint, hasIcon, hexRgb, iconFile, iconUrl, isHostile, isLandmark, paintPlan, remap, styleOf
 } from "../src/map/web/js/icons.js";
-import { CELL_CAP, CLUSTER_STEPS, FIELD_LETTER, FIELD_PX, LEVELS, MAX_MARKERS, buildClusters, cellWorld, countMarkers, countBudget, createClusterCache, fanOffset, fieldPx, fieldScale, groupKey, groupMaxPx, groupPx, groupScale, layoutCells, levelFor, levelIndexFor } from "../src/map/web/js/cluster.js";
+import { CELL_CAP, CLUSTER_STEPS, FIELD_PX, LEVELS, MAX_MARKERS, buildClusters, cellWorld, countMarkers, countBudget, createClusterCache, fanOffset, fieldPx, fieldScale, groupKey, groupMaxPx, groupPx, groupScale, layoutCells, levelFor, levelIndexFor } from "../src/map/web/js/cluster.js";
 import { describeMark, markIconKind, nextStopIndex, stepText, summaryText } from "../src/map/web/js/describe.js";
 import { createIconPainter } from "../src/map/web/js/iconPaint.js";
 import { POI, RESOURCE_SUBS } from "../scripts/map-fake-console.js";
@@ -971,7 +971,6 @@ test("size: a spice field is sized by its class, 36 / 28 / 20 px (a flour sand f
   assert.deepEqual(["large", "medium", "small", "flour", "huh", undefined].map((s) => fieldPx(s, 1)), [36, 28, 20, 26, 36, 36], "an unknown size is taken as Large, as its title says");
   assert.equal(fieldPx("large", 0.05), 22);
   assert.ok(fieldPx("small", 1) >= 20 && fieldPx("small", 0.05) < fieldPx("large", 0.05));
-  assert.deepEqual({ ...FIELD_LETTER }, { large: "L", medium: "M", small: "S" });
 });
 
 test("groups: a spice field is never grouped (each keeps its own place and size), a group of resources is", () => {
@@ -1045,13 +1044,13 @@ test("chart: no group is a circle or a number alone at any zoom: every kind of a
   }
 });
 
-test("chart: spice fields are drawn by size class (36, 28, 20 px) with an L, M or S on the corner, and are never grouped", () => {
+test("chart: spice fields are drawn by size class (36, 28, 20 px) with no letter, and are never grouped", () => {
   const sp = (id, sub, x) => ({ uid: `s:${id}`, kk: "spice-idle", kindLabel: "Idle spice fields", cat: "spice", group: "spice", sub, title: `${sub} spice field`, x, y: 0 });
   const items = [sp("a", "large", -300000), sp("b", "medium", 0), sp("c", "small", 300000), sp("d", "small", 340000)];
   const { renderer, calls, plates } = chartAt(items, { z: 1, centre: [0, 0] });
   const sizes = markerDraws(calls).map((c) => c[4]).sort((a, b) => b - a);
   assert.deepEqual(sizes, [36, 28, 20, 20]);
-  assert.deepEqual(plates.map((p) => p.text).sort(), ["L", "M", "S", "S"]);
+  assert.deepEqual(plates, [], "the picture tells the size: no letter and no count on a spice field");
   assert.equal(renderer.stops().filter((s) => s.cluster).length, 0, "four places, four singles");
 });
 
@@ -1103,24 +1102,14 @@ test("names: a spice row without a subtype takes its size from its name; with ne
   assert.deepEqual([active.sub, active.title], ["small", "Active small blow"]);
 });
 
-test("chart: the L, M or S of a spice field is drawn above every count, even a big group's plate beside it", () => {
-  const ore = Array.from({ length: 900 }, (_, i) => ({ uid: `o${i}`, kk: "res-azurite", kindLabel: "Copper", cat: "ore", group: "resource", x: 5000 + (i % 30) * 20, y: 5000 + Math.floor(i / 30) * 20 }));
-  const spice = { uid: "s:a", kk: "spice-idle", kindLabel: "Idle spice fields", cat: "spice", group: "spice", sub: "large", title: "Large spice field", x: 0, y: 0 };
-  const { calls, renderer } = chartAt([spice, ...ore], { z: 1, centre: [2000, 2000] });
-  const texts = calls.filter(([n]) => n === "fillText").map((c) => c[1]).filter((t) => /^(L|\d+)$/.test(String(t)));
-  assert.ok(texts.includes("L") && texts.includes("900"), `${texts}`);
-  assert.ok(texts.lastIndexOf("L") > texts.lastIndexOf("900"), "the letter is painted after the count");
-  assert.ok(renderer.plates().some((p) => p.text === "L"));
-});
-
-test("chart: live spice fields are drawn by size class with a letter, a flour sand field is 26 px with none, and the rings clear the picture", () => {
+test("chart: live spice fields are drawn by size class with no letter, a flour sand field is 26 px, and the rings clear the picture", () => {
   const field = (id, c, x, st = "pre") => ({ item: { ...classifyLive({ i: id, k: "field", c, x, y: 0, z: 0 }), st, e: 0, f: 0.5 }, x, y: 0 });
   const live = [field("f1", "large", -300000), field("f2", "medium", -100000), field("f3", "small", 100000, "bloom"), field("f4", "flour", 300000, "bloom")];
   const { renderer, calls, plates } = chartAt([], { z: 1, centre: [0, 0], live });
   const sizes = markerDraws(calls).map((c) => c[4]).sort((a, b) => b - a);
   assert.deepEqual(sizes, [36, 28, 26, 20], "Large, Medium, flour sand, Small");
   const letters = calls.filter(([n, , , , w, h]) => n === "drawImage" && h === 16 && w >= 18);
-  assert.equal(letters.length, 3, "a letter each for the three spice sizes, none for flour sand");
+  assert.equal(letters.length, 0, "no size letter on any spice field: the picture tells the size");
   const arcs = calls.filter(([n]) => n === "arc").map((c) => c[3]);
   assert.ok(arcs.includes(36 / 2 + 3), "the ring of a Large field is outside its picture");
   assert.equal(renderer.pick(...(() => { const s = renderer.stops(); return [s[0].sx, s[0].sy]; })())?.item.sub != null, true);
@@ -1150,14 +1139,14 @@ test("counts: the chart carries no number plates by default; Show counts is a di
   assert.match(text("src/map/web/js/render.js"), /!top && !view\.layers\.counts\) return/, "the plates are skipped unless it is on");
 });
 
-test("counts: off, no number is drawn (groups, lone places, +N plates) but every picture, every size and every spoken count is the same; the size letter of a spice field stays", () => {
+test("counts: off, no number is drawn (groups, lone places, +N plates) but every picture, every size and every spoken count is the same", () => {
   const ore = Array.from({ length: 60 }, (_, i) => ({ uid: `o${i}`, kk: i < 40 ? "res-azurite" : "res-basalt", kindLabel: i < 40 ? "Copper" : "Basalt", cat: "ore", group: "resource", x: 5000 + (i % 10) * 25, y: 5000 + Math.floor(i / 10) * 25 }));
   const lone = { uid: "lone", kk: "res-bauxite", kindLabel: "Aluminium", cat: "ore", group: "resource", x: 400000, y: 400000 };
   const spice = { uid: "s:a", kk: "spice-idle", kindLabel: "Idle spice fields", cat: "spice", group: "spice", sub: "medium", title: "Medium spice field", x: -400000, y: 400000 };
   const items = [...ore, lone, spice, ...crowd().map((i) => ({ ...i, uid: `k${i.uid}`, x: i.x - 300000 }))];
   const off = chartAt(items, { z: 1, centre: [0, 0], counts: false });
   const on = chartAt(items, { z: 1, centre: [0, 0], counts: true });
-  assert.deepEqual(off.plates.map((p) => p.text), ["M"], "only the spice letter");
+  assert.deepEqual(off.plates.map((p) => p.text), [], "no number and no letter");
   assert.ok(on.plates.length > 3 && on.plates.some((p) => p.must), "counts on: the plates and a +N are back");
   const sizes = (c) => markerDraws(c.calls).map((x) => x[4]).sort((a, b) => a - b);
   assert.deepEqual(sizes(off), sizes(on), "the same pictures at the same sizes");

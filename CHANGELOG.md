@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+- **No size letters on spice fields.** The picture already tells the size (large, medium, small), so the L, M and S beside each field are gone.
+
 ### Fixed
 
 - **Sector names no longer cover worm and storm names (#31).** On a phone showing a whole Deep Desert, the lettered sector plates hid half of "Sandworm". Sector names are now a faint large name in the middle of each sector, under every mark, plus a ruler along the top and left edge (stays on the edge of the chart as you pan and zoom). The nine 3 by 3 blocks of the Deep Desert grid have darker edges. Worm and storm names are drawn on top.
@@ -13,7 +17,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **Text size (#35).** Type and the top and bottom bars follow the browser's text-size setting.
 - **Dark system scheme (#36).** With no saved choice, a dark system scheme starts in Thumper; only a click or the S key is remembered.
 - **Touch targets (#37).** Controls are at least 44 by 44 on a touch screen of any size, including a wide tablet.
-- **Wording (#38).** The status pill says "63 objects", the help explains the L, M and S letters on spice fields, a missing map picture reads "Map picture not available", and the layout name is a small second line on a phone.
+- **Wording (#38).** The status pill says "63 objects", a missing map picture reads "Map picture not available", and the layout name is a small second line on a phone.
 
 ## [0.1.0] - 2026-12-09
 

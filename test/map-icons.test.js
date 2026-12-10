@@ -876,7 +876,7 @@ test("page: the paint of the picture is the plan: Thumper remaps pixels, Survey 
 });
 
 test("page: the CSP stays strict and no new module writes an inline style attribute or sets text below 12px", () => {
-  for (const f of ["render.js", "iconPaint.js", "icons.js", "cluster.js", "main.js", "panels.js", "describe.js"]) {
+  for (const f of ["render.js", "iconPaint.js", "icons.js", "cluster.js", "main.js", "panels.js", "describe.js", "stepper.js"]) {
     const src = text(`src/map/web/js/${f}`);
     assert.ok(!/setAttribute\(\s*["']style["']|cssText/.test(src), `${f} writes an inline style`);
   }

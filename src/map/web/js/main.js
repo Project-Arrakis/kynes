@@ -7,7 +7,8 @@ import { createPanels, fmtDist, h } from "./panels.js";
 import { SPENT_WORDS, tokensOf } from "./names.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { icons } from "./iconPaint.js";
-import { describeMark, nextStopIndex, stepText, summaryText } from "./describe.js";
+import { describeMark } from "./describe.js";
+import { createStepper } from "./stepper.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
 
@@ -92,7 +93,7 @@ function writeHash() {
   history.replaceState(null, "", `#${p}`);
 }
 // After the view stops changing: the link is written and, if the map has keyboard focus, the view is described to a screen reader.
-const scheduleHash = () => { clearTimeout(hashTimer); hashTimer = setTimeout(() => { writeHash(); if (document.activeElement === canvas) announceView(); }, 500); };
+const scheduleHash = () => { clearTimeout(hashTimer); hashTimer = setTimeout(() => { writeHash(); if (document.activeElement === canvas && stepper.fromKeyboard()) stepper.announceView(); }, 500); };
 
 // ---- skin ------------------------------------------------------------------------------
 function setSkin(skin) {
@@ -155,6 +156,7 @@ canvas.addEventListener("pointerdown", (e) => {
     const [a, b] = [...pointers.values()];
     pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) };
   }
+  stepper.pointer();
   canvas.focus({ preventScroll: true });
   hideHint();
 });
@@ -242,42 +244,16 @@ function hover(x, y, e) {
 }
 
 // ---- the map for a keyboard or a screen reader ------------------------------------------------------------
-// The chart is one canvas, so its markers have no elements of their own. Instead: Tab on the map steps through the markers in view
-// (nearest the centre first), a ring marks the one the keyboard is on, a hidden live region says what it is ("38 x Azurite,
-// around sector E4"), and Enter zooms to a group or opens a place. The same region describes the view when it stops changing.
+// The chart is one canvas, so its markers have no elements of their own. Instead (js/stepper.js): Tab leaves the map as it does any
+// control; Enter on the map starts stepping through the markers in view (nearest the centre first), Tab and Shift+Tab step, a ring marks
+// the one the keyboard is on, a hidden live region says what it is ("38 x Azurite, around sector E4"), Enter zooms to a group or opens a
+// place, and Escape leaves for the search box. The same region describes the view when it stops changing, for the keyboard only.
 const chartSr = $("chart-sr");
 function say(text) { if (chartSr.textContent !== text) chartSr.textContent = text; }
-function announceView() { say(summaryText(renderer?.summary())); }
-let stepAt = null; // the marker the keyboard is on: { x, y, kk }
-const sameStop = (a, b) => Boolean(a && b) && a.kk === b.kk && Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1;
-function clearStep() { stepAt = null; if (view.focus) { view.focus = null; dirty = true; } }
-function stepTo(stops, i) {
-  const s = stops[i];
-  stepAt = { x: s.x, y: s.y, kk: s.kk };
-  view.focus = { x: s.x, y: s.y, kk: s.kk }; dirty = true;
-  say(stepText(i, stops.length, s, s.cluster ? nearWords(s.x, s.y) : ""));
-}
-canvas.addEventListener("focus", () => { if (renderer) announceView(); });
-canvas.addEventListener("blur", clearStep);
-canvas.addEventListener("keydown", (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || !renderer) return;
-  if (e.key === "Tab") {
-    const stops = renderer.stops();
-    let at = stepAt ? stops.findIndex((x) => sameStop(x, stepAt)) : -1;
-    if (stepAt && at < 0) at = e.shiftKey ? stops.length : -1; // the marker scrolled away: start again from the end we came from
-    const next = nextStopIndex(stops.length, at, e.shiftKey);
-    if (next < 0) { clearStep(); return; } // past either end: Tab leaves the map as usual
-    e.preventDefault();
-    stepTo(stops, next);
-  } else if (e.key === "Enter" && stepAt) {
-    const hit = renderer.stops().find((x) => sameStop(x, stepAt));
-    e.preventDefault();
-    clearStep();
-    if (!hit) return;
-    if (hit.cluster) app.flyTo(hit.x, hit.y, null, { zoomBoost: Math.max(cam.zoom / cam.fitZoom * 2.2, 2.6) });
-    else app.selectItem(hit.item);
-  } else if (e.key === "Escape") clearStep();
-});
+const stepper = createStepper({ renderer: () => renderer, view, cam, app, say, where: nearWords, markDirty: () => { dirty = true; }, leave: () => $("q").focus() });
+canvas.addEventListener("focus", stepper.focus);
+canvas.addEventListener("blur", stepper.blur);
+canvas.addEventListener("keydown", stepper.keydown);
 
 // ---- keyboard ---------------------------------------------------------------------------------------
 document.addEventListener("keydown", (e) => {

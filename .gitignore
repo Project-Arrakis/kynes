@@ -17,3 +17,5 @@ logs/
 map-assets/
 assets/
 *.webp
+# ...except the marker icons this repository ships (src/map/web/icons/, listed in its MANIFEST.json).
+!src/map/web/icons/*.webp

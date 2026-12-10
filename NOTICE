@@ -13,8 +13,14 @@ terms, EULA, rules, and self-hosting requirements.
 Do not redistribute Funcom game files, Docker image tarballs, tokens, secrets,
 or proprietary assets with this project.
 
-Game content: map pictures and icons that the map service serves are the game's
-own art (or renders of the game's own map meshes, re-shaded by the operator).
-Game content belongs to its owner. The pictures are not part of this repository
-or of its container image: each operator copies them from their own Console
-install, for use on their own server.
+Game content: the map pictures that the map service serves are the game's own
+art (or renders of the game's own map meshes, re-shaded by the operator). They
+are not part of this repository or of its container image: each operator copies
+them from their own Console install, for use on their own server.
+
+Marker icons: src/map/web/icons/ holds the small marker pictures the page draws
+(resources, places, enemy bases, trainers, House representatives, hazards, worms
+and storms). They are Funcom art from Dune: Awakening, not covered by this
+project's licence, and are removed on request (open an issue). MANIFEST.json
+there lists every file with its source and SHA-256. Game content belongs to its
+owner.

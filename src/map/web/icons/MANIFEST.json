@@ -1,0 +1,417 @@
+{
+  "notice": "These pictures are Funcom's artwork from Dune: Awakening. They are not covered by this project's licence and are removed on request (open an issue). Game map-marker pictures only; no picture from any third-party map or companion site.",
+  "sources": {
+    "game-texture": "the game's own map-marker texture named in the texture field, read from the installed game's files by the maintainer's map tools (white glyph, tinted by the game at run time)",
+    "console-marker-set": "the marker picture set of the Dune Docker Console (extracted from the game's client textures by that project); the texture name is not recorded"
+  },
+  "files": [
+    {
+      "file": "atreidesfortress.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "5d9886b9f098e321e4f248aa0c2e7f485ff69d1059e80190b954380a122dded0"
+    },
+    {
+      "file": "azuriteore.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "7b0bf396a7d939d8f96b48be88746d77bd7a5c6ef1fed9c4f0721f16861db448"
+    },
+    {
+      "file": "basaltore.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "f1b49780db9624d4cadefa4e3c95970920fbe93a3a6068c2ccbbf1e7725c528d"
+    },
+    {
+      "file": "bauxiteore.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "7dea2604a6ef9d40017b46bfe6083f504434315ec4ae2857c0fbce1d8db60384"
+    },
+    {
+      "file": "brittlebush.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconMapPlantFiber_D",
+      "sha256": "a46890fbffb68b359561533e9eaf59f34c97ba743f4657e4215694c80625ba3c"
+    },
+    {
+      "file": "cave.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "1b5b0086f5c914a06047a015783729aca4195b2080fd1c8da975eb486676dc5d"
+    },
+    {
+      "file": "dolomiterock.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "979ee75af561da42e0957edcdd7471b11254bd0f844ec011d5d9e0988a5122df"
+    },
+    {
+      "file": "ecolab.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "bb4ec55196ed9ef8230818ca3980634b019c1dcb42eb48a6942e6d5a96aa34b1"
+    },
+    {
+      "file": "enemycamp.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "0533b447b4f4b29c255658532dd83d28dedefe7b06a944574da60a53d503665e"
+    },
+    {
+      "file": "enemylaboroutpost.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "2324805913634854b39987c3b1fcfabed7e6013d5aa380f51a9c9666c8c8c2c9"
+    },
+    {
+      "file": "enemyoutpost.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "2c9537a6a39f558d801a894ea732b86f073a8c4a70b15fafb5a0e839d5e74c65"
+    },
+    {
+      "file": "erythriteore.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "a8ac70c1373e1e472ca9aa8d0415cb00e6b073a4b8bb60df86de2cdd5152f5d4"
+    },
+    {
+      "file": "explorationpointofinterest.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconMapMarkerPointofinterest_D",
+      "sha256": "3a43de7ba382bf8fb138ccd617ed60adb72ebcc5ce2242126ec379e304e7505d"
+    },
+    {
+      "file": "floursand.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "eb1fb84751c9d3094c1e4096cc22446c9a0b0c40baebbe6ff3a88c7e39a350a2"
+    },
+    {
+      "file": "fuelcellwreckage.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "f3e34dd5ce82e689d00290c6d98656b024468728e60186bb67e1e66710080695"
+    },
+    {
+      "file": "harkonnenfortress.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "831e479b388e1de979ec140290dff0e35509b33be69999458998e202a06a3c67"
+    },
+    {
+      "file": "Hazard_Drumsand.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconMapMarkerEnvDrumsandHatching_D",
+      "sha256": "5c437c36d92c39908c30000a3e53d5a41146508ea10e221284c5dc1b8f410b95"
+    },
+    {
+      "file": "hazard_fire.png",
+      "source": "game-texture",
+      "texture": "T_Ui_Debuff_Burning_Icon_D",
+      "sha256": "e1547c34b08ec16730fd2d09f9af79ff26530f3bd5447d40bb03a5cac3693dd8"
+    },
+    {
+      "file": "hazard_poison.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconAbilityMentatFieldScanPoison_D",
+      "sha256": "4839d08d396fc1fea14dddb0377968919405d66dd2c367e2a938ba782911f9c6"
+    },
+    {
+      "file": "Hazard_Quicksand.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconMapMarkerEnvQuicksandHatching_D",
+      "sha256": "ce4f641d73817ffe246e57a9161e2eee601ceb6c64237278eaf0bd088f44b852"
+    },
+    {
+      "file": "Hazard_Radiation.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconMapMarkerEnvRadiation_D",
+      "sha256": "825ff85be181496e5535d61199c471dd1113f0b9a0d3f54a285033203ce15d66"
+    },
+    {
+      "file": "houserepresentativealexin.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconsLandsraadFactionHouseAlexin_D",
+      "sha256": "e0b2b2180f66db7f8f5c339d609d400e4a4cc444f9c2fd0421c86059d7126f59"
+    },
+    {
+      "file": "houserepresentativeargosaz.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "6281c8b2e379be7ba2e2669b0cbc260f3d946efb212b1ed3aee7ba73cf035f38"
+    },
+    {
+      "file": "houserepresentativedyvetz.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "1e0bd150df24e0772d1b54fc1c53553624f3fea72170373adb412fef34b93b53"
+    },
+    {
+      "file": "houserepresentativeecaz.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "b6f8587497642814257c396eef14afa493f6230102e68e5727bad1beedfaacfd"
+    },
+    {
+      "file": "houserepresentativehagal.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "746cdaac5279b5de7786b0d0b425ee8edae6a9b943889376be3c8415b0606162"
+    },
+    {
+      "file": "houserepresentativehurata.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "647b5d5914a62727487e51eab57b4dc087ed9f3c168c3804cff7c3088657d5b5"
+    },
+    {
+      "file": "houserepresentativeimota.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "a2b68ca7c0d5894ca54141a9c1c3c832e9daea778d423133dc278c04c78a54e6"
+    },
+    {
+      "file": "houserepresentativekenola.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "2b25b19b9120364055009fdaf307ef51dbe9f01f8dcbea7f22d10fff1bf579f8"
+    },
+    {
+      "file": "houserepresentativelindaren.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "92de9242aec0bc04968df6744f0340e936bad3a40dc493322714c6d3d2a04956"
+    },
+    {
+      "file": "houserepresentativemaros.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "b9c956ab4ed629e2ebb20e79efc3ad5575ea762ece03f8e1119c107865d7150c"
+    },
+    {
+      "file": "houserepresentativemikarrol.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "fa7e91b3ea2758497f56ab7711496d0701521cd6bc441de90fc4018415da18c3"
+    },
+    {
+      "file": "houserepresentativemoritani.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "505bb2a1eb4350f91d2005dbf40334763af4543e9ef9ec6e324ce09da852f1de"
+    },
+    {
+      "file": "houserepresentativemutelli.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconsLandsraadFactionHouseMutelli_D",
+      "sha256": "ec312f3b803942ed14a205b15f49f4fbba429be32a840adec6e8d3c6332db328"
+    },
+    {
+      "file": "houserepresentativenovebruns.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "53b7ad795a5b26b2323a59ad10e765145f8a4087ecedbb4aa4d1e0128b729cd4"
+    },
+    {
+      "file": "houserepresentativerichese.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "fe840af4cf2568a268d553be9c9226e0998bbec56d949a43098bfea4a22269ed"
+    },
+    {
+      "file": "houserepresentativesor.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "8316a8ea0003799f1f45c89f3bb77bae5f2f6e902ee00cc4db2211e2e12cc8d1"
+    },
+    {
+      "file": "houserepresentativespinette.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconsLandsraadFactionHouseSpinette_D",
+      "sha256": "4e602bd41269e5162bac5e34eb32e32f850be22ca5262facb3dd4e54cc375986"
+    },
+    {
+      "file": "houserepresentativetaligari.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "9329aff50db3e5ed235f33d83ad9cb65549f65ab6e5cc6fedc7c8103f285635f"
+    },
+    {
+      "file": "houserepresentativethorvald.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "26f5cfb8317f286704d749d743bc6ed00aeb69aabf5500330116a500db5b51c9"
+    },
+    {
+      "file": "houserepresentativetseida.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconsLandsraadFactionHouseTseida_D",
+      "sha256": "0cb0ec7334ffcc2b47deb7b584523f699b71860eb45e9c78edfd8d51fb6d9e0e"
+    },
+    {
+      "file": "houserepresentativevarota.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconsLandsraadFactionHouseVarota_D",
+      "sha256": "b1b01120104525f2bc72750302e98172320ffb1245ee7096be7b3228648b20ee"
+    },
+    {
+      "file": "houserepresentativevernius.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "39ea5ad2a88d12bc3cd14bb6f76f788c0ff658988d780d1f398cabaf47b57c75"
+    },
+    {
+      "file": "houserepresentativewallach.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconsLandsraadFactionHouseWallach_D",
+      "sha256": "cdebbcf3d495296505a214479acf3ad9af12476eb3f776a534889ea60344473e"
+    },
+    {
+      "file": "houserepresentativewayku.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "530b2303c8856ea7d232e09221a13bfb1ad859a19a81506d1ba1183f438f1ab0"
+    },
+    {
+      "file": "houserepresentativewydras.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "00fc0c6c3d894aed3b4a642100b9e2b084428b411e2a59b29dfdf6702f3c23b1"
+    },
+    {
+      "file": "intel.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconMapIntel_D",
+      "sha256": "81567b981629917cbebf58e48092ca612aca04dba33c0936d33823c516391731"
+    },
+    {
+      "file": "jasmiumore.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "bbf041add2d58d8e1fa6641bc46864859a260db1e283eff80bb41692e8a74129"
+    },
+    {
+      "file": "magnetiteore.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "3a592adceafb1b4824881dd1a2aac268a80e12707e7858740571a60157c9e668"
+    },
+    {
+      "file": "mapsandstorm.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconMapMarkerSandstorm_D",
+      "sha256": "ea6b100f278f3980224f40d97c62b5cf079b8f0d41e4c105869b71a2cf593229"
+    },
+    {
+      "file": "mapsandworm.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconMapMarkerSandworm_D",
+      "sha256": "c56d9aebdc224d851210aa26f204ce0c64f796359a69b5701bd6d5c8fb87f7bb"
+    },
+    {
+      "file": "objective.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconMapProgressionGoldenPath_D",
+      "sha256": "19d1bcd3f3aa1a210935e3af50ad902cddecd6de340e636d6b3c6a230a58f7e2"
+    },
+    {
+      "file": "primrosefield.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconRescourceWater_D",
+      "sha256": "956a5b4003e4cd246fda808edc9e4a1335ed8f6493bd33c5370a7f833d823303"
+    },
+    {
+      "file": "rhyoliteore.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "11124eacb407cbdf8709774b16a2e7dd394650b4b22eb8631d565c31bd4aa432"
+    },
+    {
+      "file": "saguaroseed.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconMapMarkerSaguaro_D",
+      "sha256": "82152a367056698b09138c6d31fcc96deddb1518a87a03767817828448702a63"
+    },
+    {
+      "file": "scrapmetalwreckage.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "cb6a3ead321b905902b2741da5e86aee5b960b2777d396213fd92ecb2345f6b5"
+    },
+    {
+      "file": "shipwreck.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "f9dc7a0349753f658ed23e26e4087abfc15de8dfaf53de4f3a29599a267e31b8"
+    },
+    {
+      "file": "sietch.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "9c1a3f9bc9c0df57d736411261e8dad7b8a596cceea4cc55de9e153b073df962"
+    },
+    {
+      "file": "spicefieldlarge.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "29999b0cf9915995348ef0516b819eb3efdcdf069471ae085346dfeebab22cf1"
+    },
+    {
+      "file": "stravidiumore.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "43a17e47873f51eea3ed1ee6d44dbca1fc7c6627963eaf6fa0b1c6d57ba3588e"
+    },
+    {
+      "file": "taxiservice.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "7266b6226952b3da2dbccd92f4c1971aaaea2c7c5febab67286bec7e7dc7389f"
+    },
+    {
+      "file": "titaniumore.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "b8a02e7760766bc528a8d82d9ef201e010b9b451aacca0dcbd1a04757bf4a3b1"
+    },
+    {
+      "file": "tradingpost.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "9fcb5a05a1f62fb1b3444771ec732935afe068e35b04308796ee4951c931c515"
+    },
+    {
+      "file": "trainerbenegesserit.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "80b1484863ba745134b0a9b370db14951b148e413a4924ab1a1ef9017e5066ff"
+    },
+    {
+      "file": "trainermentat.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "547320e4840dde965bf521fcac23bafcfe035a9d8c4b94ca25e76220921e7336"
+    },
+    {
+      "file": "trainerplanetologist.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "2203b633f417104ebc70fbc501d96c391668071847fd09200979af74d88f3136"
+    },
+    {
+      "file": "trainerswordmaster.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "ab197e224fea09cbdb7ee2291c0b24ce00dee607acf66920550ef758638e3543"
+    },
+    {
+      "file": "trainertrooper.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "d2bc34e8f1e7afa07fb4d76fefacf48e1efa639656df07dd2f9b944994f7a3bc"
+    }
+  ]
+}

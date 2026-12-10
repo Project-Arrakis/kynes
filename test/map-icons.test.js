@@ -1046,7 +1046,7 @@ test("chart: no group is a circle or a number alone at any zoom: every kind of a
 
 test("chart: spice fields are drawn by size class (36, 28, 20 px) with an L, M or S on the corner, and are never grouped", () => {
   const sp = (id, sub, x) => ({ uid: `s:${id}`, kk: "spice-idle", kindLabel: "Idle spice fields", cat: "spice", group: "spice", sub, title: `${sub} spice field`, x, y: 0 });
-  const items = [sp("a", "large", -300000), sp("b", "medium", 0), sp("c", "small", 300000), sp("d", "small", 300040)];
+  const items = [sp("a", "large", -300000), sp("b", "medium", 0), sp("c", "small", 300000), sp("d", "small", 340000)];
   const { renderer, calls, plates } = chartAt(items, { z: 1, centre: [0, 0] });
   const sizes = markerDraws(calls).map((c) => c[4]).sort((a, b) => b - a);
   assert.deepEqual(sizes, [36, 28, 20, 20]);

@@ -26,7 +26,7 @@ export const LEVELS = Object.freeze([
 export const SIZE_PER_OCTAVE = 0.12;
 export const SIZE_CAP = 1.8;
 export function groupScale(n) {
-  return n > 1 && Number.isFinite(n) ? Math.min(SIZE_CAP, 1 + SIZE_PER_OCTAVE * Math.log2(n)) : 1;
+  return n > 1 ? Math.min(SIZE_CAP, 1 + SIZE_PER_OCTAVE * Math.log2(n)) : 1;
 }
 
 // A spice field is sized by its own size class, not by a count: Large 36 px, Medium 28, Small 20 (a flour sand field 26), at full scale.

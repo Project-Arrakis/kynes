@@ -145,7 +145,7 @@ test("icons: the manifest records each file's SHA-256 and a source, and every fi
     assert.equal(createHash("sha256").update(bytes).digest("hex"), f.sha256, `${f.file}: the file changed, the manifest did not`);
     assert.match(f.file, /^[A-Za-z0-9_]+\.(png|webp)$/);
     assert.ok(Object.hasOwn(MANIFEST.sources, f.source), `${f.file}: unknown source ${f.source}`);
-    if (f.source === "game-texture") assert.match(f.texture, /^T_[A-Za-z0-9_]+_D$/, `${f.file} names its game texture`);
+    if (f.source === "game-texture" || f.source === "framed-game-texture") assert.match(f.texture, /^T_[A-Za-z0-9_]+_D$/, `${f.file} names its game texture`);
     else assert.equal(f.texture, null);
     assert.ok(bytes.length <= 32_000, `${f.file} is ${bytes.length} bytes`);
     total += statSync(new URL(f.file, ICON_DIR)).size;
@@ -192,11 +192,11 @@ test("skins: Survey keeps a coloured badge as it is and draws a glyph as ink on 
   const badge = paintPlan("poi-cave", "survey");
   assert.equal(badge.style, "badge");
   assert.equal(badge.recolour, false, "Survey keeps the badge's colours");
-  const glyph = paintPlan("res-primrose", "survey");
+  const glyph = paintPlan("intel-intel", "survey");
   assert.deepEqual([glyph.style, glyph.backing, glyph.hi], ["glyph", PAINT.survey.backing, PAINT.survey.ink]);
   const tBadge = paintPlan("poi-cave", "thumper");
   assert.deepEqual([tBadge.recolour, tBadge.levels, tBadge.hi], [true, true, PAINT.thumper.ink]);
-  const tGlyph = paintPlan("res-primrose", "thumper");
+  const tGlyph = paintPlan("intel-intel", "thumper");
   assert.deepEqual([tGlyph.backing, tGlyph.hi, tGlyph.ring], [PAINT.thumper.backing, PAINT.thumper.ink, PAINT.thumper.ring]);
   for (const kk of ["enemy-enemycamp", "enemy-atreidesfortress", "hazard-hazardquicksand", "live-worm", "live-storm"]) {
     assert.ok(isHostile(kk), kk);
@@ -212,7 +212,7 @@ test("skins: a danger is told by more than its colour: a thick ring on a glyph, 
   for (const skin of ["survey", "thumper"]) {
     const glyph = paintPlan("hazard-hazardquicksand", skin);
     assert.equal(glyph.ring, PAINT[skin].hostile);
-    assert.ok(glyph.ringW > paintPlan("res-primrose", skin).ringW, `${skin}: the danger ring is thicker`);
+    assert.ok(glyph.ringW > paintPlan("intel-intel", skin).ringW, `${skin}: the danger ring is thicker`);
     for (const kk of ["enemy-enemycamp", "enemy-atreidesfortress", "enemy-enemylaboroutpost"]) {
       const p = paintPlan(kk, skin);
       assert.ok(p.frame && p.frame.color === PAINT[skin].hostile, `${skin} ${kk}: a ring round the badge`);

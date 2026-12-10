@@ -6,6 +6,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Changed
 
+- **Plants, water and scrap marks are framed like the ores.** Brittle bush (plant fibre), saguaro, primrose field (water), salvaged plastic and scrap electronics were bare line drawings on a round disc; they are now diamond badges in the same family as the ore marks. The picture notes in the icon manifest say where each comes from.
 - **No size letters on spice fields.** The picture already tells the size (large, medium, small), so the L, M and S beside each field are gone.
 
 ### Fixed

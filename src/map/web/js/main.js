@@ -145,6 +145,7 @@ const TOUCH_SLACK = 13;
 function localXY(e) { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 
 canvas.addEventListener("pointerdown", (e) => {
+  if (!$("hint").hidden) hideHint(); // the first drag, tap or pinch on the map is the answer to "drag the map": the hint is done
   canvas.setPointerCapture(e.pointerId);
   const [x, y] = localXY(e);
   pointers.set(e.pointerId, { x, y });
@@ -203,6 +204,7 @@ canvas.addEventListener("pointercancel", (e) => { clearTimeout(press); pointers.
 canvas.addEventListener("pointerleave", () => { hideTip(); if (view.hoverUid) { view.hoverUid = null; dirty = true; } });
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
+  if (!$("hint").hidden) hideHint();
   const [x, y] = localXY(e);
   cam.zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)), x, y);
   view.followUid = null; dirty = true; scheduleHash();

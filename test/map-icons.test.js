@@ -12,6 +12,7 @@ import { CELL_CAP, CLUSTER_STEPS, FIELD_LETTER, FIELD_PX, LEVELS, MAX_MARKERS, b
 import { describeMark, markIconKind, nextStopIndex, stepText, summaryText } from "../src/map/web/js/describe.js";
 import { createIconPainter } from "../src/map/web/js/iconPaint.js";
 import { POI, RESOURCE_SUBS } from "../scripts/map-fake-console.js";
+import { OPT_DEFAULTS, decodeFilters, defaultState, encodeFilters } from "../src/map/web/js/filters.js";
 import { SKINS, createRenderer } from "../src/map/web/js/render.js";
 import { createCamera } from "../src/map/web/js/camera.js";
 
@@ -539,7 +540,7 @@ function fakeBrowser({ record = true } = {}) {
   return { ctx, calls, fonts, canvas: makeCanvas() };
 }
 
-function chartAt(items, { live = [], z, centre, skin = "survey", hoverKind = null, selectedUid = null, tokens = [], reduced = true, record = true, perf = 0, frames = 1, bounds = { minX: -1270000, maxX: 1168400, minY: -1270000, maxY: 1168400 } }) {
+function chartAt(items, { counts = true, live = [], z, centre, skin = "survey", hoverKind = null, selectedUid = null, tokens = [], reduced = true, record = true, perf = 0, frames = 1, bounds = { minX: -1270000, maxX: 1168400, minY: -1270000, maxY: 1168400 } }) {
   const { calls, fonts, canvas } = fakeBrowser({ record });
   const cam = createCamera();
   cam.setBounds(bounds);
@@ -548,7 +549,7 @@ function chartAt(items, { live = [], z, centre, skin = "survey", hoverKind = nul
     s: { config: {}, mapDef: { key: "HaggaBasin", label: "Hagga Basin", bounds, grid: false, image: null }, items, byUid: new Map(items.map((i) => [i.uid, i])), live: new Map(), loadedStaticOnce: true, noStatic: false, scrub: null, followTrails: new Map() },
     drawable: () => live, serverNow: () => Date.now()
   };
-  const view = { skin, reduced, layers: { labels: false, grid: false, picture: false, trails: false, rings: false, stormArea: false, iceShelf: false }, off: new Set(), tokens, hoverKind, hoverUid: null, selectedUid, mine: [], origin: null, focus: null };
+  const view = { skin, reduced, layers: { counts, labels: false, grid: false, picture: false, trails: false, rings: false, stormArea: false, iceShelf: false }, off: new Set(), tokens, hoverKind, hoverUid: null, selectedUid, mine: [], origin: null, focus: null };
   const renderer = createRenderer({ canvas, cam, store, view, onNeedFrame() {} });
   renderer.resize(1200, 900, 1, { l: 0, t: 0, r: 0, b: 0 });
   cam.zoom = cam.fitZoom * z; // after the resize: an automatic fit would put it back
@@ -1132,4 +1133,45 @@ test("page: the picture on the hover card is the group's, the place's, or for th
   assert.equal(markIconKind({ cluster: true, kk: "res-azurite" }), "res-azurite");
   assert.equal(markIconKind({ cluster: false, kk: "poi-cave", item: { kk: "poi-cave" } }), "poi-cave");
   assert.equal(markIconKind({ item: { kk: "spice-live" } }), "spice-live");
+});
+
+// ---- issue #27: no numbers on the chart unless Show counts is on ------------------------------------------------------------------------------
+test("counts: the chart carries no number plates by default; Show counts is a display switch, off to start, remembered and carried by the link", () => {
+  assert.equal(OPT_DEFAULTS.counts, false);
+  assert.equal(defaultState().opts.counts, false);
+  assert.deepEqual(encodeFilters(defaultState()), { f: "d" }, "the default view is still the default link");
+  const on = defaultState(); on.opts.counts = true;
+  assert.deepEqual(encodeFilters(on), { f: "c", opt: "counts" });
+  const back = decodeFilters((k) => ({ f: "c", opt: "counts" })[k] ?? null);
+  assert.equal(back.opts.counts, true);
+  assert.equal(decodeFilters((k) => ({ f: "c", opt: "grid" })[k] ?? null).opts.counts, false);
+  const panels = text("src/map/web/js/panels.js");
+  assert.match(panels, /"Show counts"[\s\S]{0,200}view\.layers\.counts/, "a switch in Map display");
+  assert.match(text("src/map/web/js/render.js"), /!top && !view\.layers\.counts\) return/, "the plates are skipped unless it is on");
+});
+
+test("counts: off, no number is drawn (groups, lone places, +N plates) but every picture, every size and every spoken count is the same; the size letter of a spice field stays", () => {
+  const ore = Array.from({ length: 60 }, (_, i) => ({ uid: `o${i}`, kk: i < 40 ? "res-azurite" : "res-basalt", kindLabel: i < 40 ? "Copper" : "Basalt", cat: "ore", group: "resource", x: 5000 + (i % 10) * 25, y: 5000 + Math.floor(i / 10) * 25 }));
+  const lone = { uid: "lone", kk: "res-bauxite", kindLabel: "Aluminium", cat: "ore", group: "resource", x: 400000, y: 400000 };
+  const spice = { uid: "s:a", kk: "spice-idle", kindLabel: "Idle spice fields", cat: "spice", group: "spice", sub: "medium", title: "Medium spice field", x: -400000, y: 400000 };
+  const items = [...ore, lone, spice, ...crowd().map((i) => ({ ...i, uid: `k${i.uid}`, x: i.x - 300000 }))];
+  const off = chartAt(items, { z: 1, centre: [0, 0], counts: false });
+  const on = chartAt(items, { z: 1, centre: [0, 0], counts: true });
+  assert.deepEqual(off.plates.map((p) => p.text), ["M"], "only the spice letter");
+  assert.ok(on.plates.length > 3 && on.plates.some((p) => p.must), "counts on: the plates and a +N are back");
+  const sizes = (c) => markerDraws(c.calls).map((x) => x[4]).sort((a, b) => a - b);
+  assert.deepEqual(sizes(off), sizes(on), "the same pictures at the same sizes");
+  const strip = (c) => c.renderer.stops().map((s) => [s.kk, s.n, s.label, s.fold, s.topKk]);
+  assert.deepEqual(strip(off), strip(on), "the same marks, counts and names for hover, tap and keyboard");
+  assert.ok(off.renderer.stops().some((s) => s.fold && s.topKk), "the +N mark keeps its picture");
+  assert.equal(describeMark(off.renderer.stops().find((s) => s.kk === "res-azurite" && s.cluster), "around sector E4").spoken, "40 x Copper, around sector E4");
+});
+
+test("counts: the hit area and the place of every mark do not depend on the switch", () => {
+  const items = Array.from({ length: 30 }, (_, i) => ({ uid: `o${i}`, kk: "res-azurite", kindLabel: "Copper", cat: "ore", group: "resource", x: (i % 6) * 30, y: Math.floor(i / 6) * 30 }));
+  const a = chartAt(items, { z: 1, centre: [0, 0], counts: false }); const b = chartAt(items, { z: 1, centre: [0, 0], counts: true });
+  const sa = a.renderer.stops()[0]; const sb = b.renderer.stops()[0];
+  assert.deepEqual([sa.sx, sa.sy], [sb.sx, sb.sy]);
+  assert.equal(a.renderer.pick(sa.sx + 20, sa.sy)?.kk, b.renderer.pick(sb.sx + 20, sb.sy)?.kk);
+  assert.equal(a.plates.length, 0);
 });

@@ -67,10 +67,11 @@ function spiceRows(map, t) {
   const rows = [];
   for (let i = 0; i < 18; i += 1) {
     const p = place(map, r);
-    rows.push({ id: `field-${i}`, type: "spice", name: "Large Spice", subtype: "Large", map, ...p, z: null, confidence: "decoded" });
+    const size = i < 3 ? "Large" : i % 3 === 0 ? "Medium" : "Small"; // a few large, some medium, most small, as in the game
+    rows.push({ id: `field-${i}`, type: "spice", name: `${size} Spice`, subtype: size, map, ...p, z: null, confidence: "decoded" });
     // Every field blooms for a while, on its own rhythm.
     const phase = Math.floor(t / 45_000) + i * 3;
-    if (phase % 7 === 0) rows.push({ id: `field-${i}`, type: "spice_active", name: "Active Large Spice", subtype: "Large", map, ...p, z: null, confidence: "decoded", partition_id: 1 });
+    if (phase % 7 === 0) rows.push({ id: `field-${i}`, type: "spice_active", name: `Active ${size} Spice`, subtype: size, map, ...p, z: null, confidence: "decoded", partition_id: 1 });
     if (phase % 11 === 0) rows.push({ id: `flour-${i}`, type: "flour_sand", name: "Flour Sand", map, ...p, z: null, confidence: "decoded" });
   }
   return rows;

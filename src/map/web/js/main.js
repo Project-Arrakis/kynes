@@ -234,7 +234,7 @@ function hover(x, y, e) {
   if (hit && e.pointerType !== "touch") {
     // The card wears the same picture as the marker and the filter row.
     const d = describeMark(hit, hit.cluster ? nearWords(hit.x, hit.y) : "");
-    if (hit.cluster) tip.replaceChildren(icons().node(hit.fold ? "fold" : hit.kk, 20), h("div", {}, h("b", {}, d.title), `${d.detail} · click to zoom in`));
+    if (hit.cluster) tip.replaceChildren(icons().node(hit.fold ? hit.topKk || "fold" : hit.kk, 20), h("div", {}, h("b", {}, d.title), `${d.detail} · click to zoom in`));
     else tip.replaceChildren(icons().node(hit.item.kk, 20), h("div", {}, h("b", {}, d.title), d.detail, ...(hit.item.spent ? [h("br"), SPENT_WORDS] : [])));
     say(d.spoken);
     tip.hidden = false;

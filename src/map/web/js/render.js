@@ -11,7 +11,7 @@
 import { CATEGORIES } from "./names.js";
 import { PAINT, badgeText, dotPaint, isHostile, isLandmark } from "./icons.js";
 import { icons } from "./iconPaint.js";
-import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, createClusterCache, fanOffset, levelIndexFor } from "./cluster.js";
+import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, createClusterCache, FIELD_LETTER, fanOffset, fieldClass, fieldPx, groupPx, levelIndexFor } from "./cluster.js";
 import { itemShown } from "./filters.js";
 import { SECTOR_GRID } from "./place.js";
 import { breachLook, breachLabel } from "./breach.js";
@@ -419,7 +419,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // draws in a few milliseconds. A search with only a few matches is never grouped: each match is drawn where it is.
   const MAX_SINGLE_MARKS = 2500;
   const FEW_MATCHES = 150;
-  const clusterCache = createClusterCache(CLUSTER_STEPS, { cap: CELL_CAP, exempt: (kk) => isHostile(kk) || isLandmark(kk), priority: (kk) => (kk.startsWith("spice-") ? 0 : 1) });
+  const clusterCache = createClusterCache(CLUSTER_STEPS, { cap: CELL_CAP, exempt: (kk) => isHostile(kk) || isLandmark(kk) || kk.startsWith("spice-"), priority: (kk) => (kk.startsWith("spice-") ? 0 : 1) });
   let onscreen = { idx: new Int32Array(1024), sx: new Float32Array(1024), sy: new Float32Array(1024) };
   let lastLevel = -1; // the zoom level and the cell of the last frame: a zoom that hovers on a boundary keeps them (hysteresis)
   let lastCell = 0;
@@ -427,6 +427,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // The size of a marker: the same picture and size for every kind, a little larger as the view closes in. A landmark is larger.
   const markerSize = (z) => Math.round(20 + Math.min(10, 2.5 * Math.log2(Math.max(1, z))));
   const LANDMARK_PLUS = 6;
+  const isSpice = (kk) => kk.startsWith("spice-");
+  // The picture of a mark, in px: a spice field by its size class; a group by its count (a lone place is the base size, a landmark larger).
+  const markPx = (g, size, z) => (g.fold ? size : isSpice(g.kk) ? fieldPx(g.sub, z) : groupPx(isLandmark(g.kk) ? size + LANDMARK_PLUS : size, g.shown ?? g.n));
   const sideFor = (size) => (size * dpr > 64 ? 128 : 64);
 
   // One marker: the registry's picture of the kind in this skin, or a dot (see dotPaint) when the kind has none or the view is too
@@ -469,10 +472,11 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     return c;
   }
 
-  // `x, y` is the marker's centre and `size` its picture; `own` puts the plate itself at x, y (a folded "+N" plate).
-  function addPlate(text, n, x, y, size, danger, alpha, own = false) {
+  // `x, y` is the marker's centre and `size` its picture, so the plate follows the picture's corner as it grows; `must` is for the
+  // folded "+N" plate, which is never culled.
+  function addPlate(text, n, x, y, size, danger, alpha, must = false) {
     const w = plateWidth(text);
-    counts.push({ text, n, w, ax: x, ay: y, cx: own ? x : x + size / 2 + w / 2 - 6, cy: own ? y : y - size / 2 - 2, danger, alpha, must: own });
+    counts.push({ text, n, w, ax: x, ay: y, cx: x + size / 2 + w / 2 - 6, cy: y - size / 2 - 2, danger, alpha, must });
   }
 
   function flushPlates(S) {
@@ -562,11 +566,13 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (item.spent && on) alpha *= SPENT_ALPHA;
       ctx.globalAlpha = alpha;
       const landmark = isLandmark(item.kk);
-      const msize = landmark ? size + LANDMARK_PLUS : size;
+      const spice = item.group === "spice";
+      const msize = spice ? fieldPx(item.sub, z) : landmark ? size + LANDMARK_PLUS : size;
       const r = drawMark(item.kk, sx, sy, msize, level.dots);
       if (on && spotlight && !manyHalos) halo(sx, sy, Math.max(r, 7) * 2.4, CATEGORIES[item.cat].color, perf, reduced);
       ctx.globalAlpha = 1;
       if (item.group === "resource") addPlate("1", 1, sx, sy, level.dots ? 8 : msize, false, alpha);
+      else if (spice) addPlate(FIELD_LETTER[fieldClass(item.sub)] || "L", 1, sx, sy, msize, false, alpha); // the size class, in a letter
       drawn.push({ item, sx, sy, r: Math.max(r, 12) });
       const bigLabel = CATEGORIES[item.cat].landmark;
       const wantLabel = view.layers.labels && labelOk && (((landmark && z >= 1.6) || (bigLabel && z >= 2.6)) || (spotlight && on && z >= 1.2) || view.hoverUid === item.uid || view.selectedUid === item.uid);
@@ -586,10 +592,11 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       for (let grow = 0; grow < 3 && clusterCache.markers(list, lists.sig, cell) * share > MAX_MARKERS; grow += 1) cell *= 2;
       const entry = clusterCache.get(list, lists.sig, cell);
       const pickedKey = picked && visible(picked) ? Math.floor(picked.x / cell) * 4194304 + Math.floor(picked.y / cell) : null;
-      const ringMax = Math.max(6, (cell * zoom) / 2 - size / 2); // a ring never spills out of its cell
       for (const k of buckets) k.length = 0;
       for (const g of entry.marks) {
-        const [fx, fy] = g.slots > 1 ? fanOffset(g.slot, g.slots, 22, ringMax) : [0, 0];
+        // the pictures of a ring are as big as its biggest group, so they sit that far apart (and still inside the cell)
+        const ringSize = Math.max(groupPx(size, g.ringN), isSpice(g.kk) ? markPx(g, size, z) : 0);
+        const [fx, fy] = g.slots > 1 ? fanOffset(g.slot, g.slots, Math.max(22, ringSize * 0.9), Math.max(6, (cell * zoom) / 2 - ringSize / 2)) : [0, 0];
         const sx = (g.mx - cx) * zoom + ox + fx; const sy = (g.my - cy) * zoom + oy + fy;
         if (!(sx >= rect.l && sy >= rect.t && sx <= rect.r && sy <= rect.b)) continue;
         g.sx = sx; g.sy = sy;
@@ -599,13 +606,19 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         buckets[pass * 2 + (g.shown > 1 ? 0 : 1)].push(g); // groups of two or more first, so a lone place is never hidden under a group
       }
       for (const bucket of buckets) {
+        // the biggest picture first, so a small one beside it is never hidden under it (the plates are drawn after all of them)
+        bucket.sort((a, b) => markPx(b, size, z) - markPx(a, size, z));
         for (const g of bucket) {
           const { sx, sy } = g;
           const first = g.items[0];
           if (g.fold) {
             const on = !view.hoverKind;
-            addPlate(`+${badgeText(g.shown)}`, 0, sx, sy, 0, false, on ? 1 : 0.16, true);
-            drawn.push({ cluster: true, fold: true, kk: "fold", n: g.n, kinds: g.kinds, label: `${g.kinds} more kinds`, items: [], sx, sy, r: 14, x: g.x, y: g.y });
+            // the plate wears the picture of the largest kind it holds, at a single place's size, with the +N on its corner
+            ctx.globalAlpha = on ? 1 : 0.16;
+            const fr = drawMark(g.topKk, sx, sy, size, level.dots);
+            ctx.globalAlpha = 1;
+            addPlate(`+${badgeText(g.shown)}`, 0, sx, sy, size, false, on ? 1 : 0.16, true);
+            drawn.push({ cluster: true, fold: true, kk: "fold", topKk: g.topKk, topN: g.topN, topLabel: g.topItem ? (g.topItem.kindLabel || g.topItem.title) : "", n: g.n, kinds: g.kinds, label: `${g.kinds} more kinds`, items: [], sx, sy, r: Math.max(fr + 6, 14), x: g.x, y: g.y });
             continue;
           }
           if (g.n === 1) { single(first, sx, sy); continue; }
@@ -614,7 +627,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
           alpha *= stormFade(g.x, g.y, g.kk, perf, reduced, storms);
           if (g.sp === g.n && on) alpha *= SPENT_ALPHA;
           ctx.globalAlpha = alpha;
-          const msize = isLandmark(g.kk) ? size + LANDMARK_PLUS : size;
+          // a group is drawn larger the more places it holds, at every zoom
+          const msize = markPx(g, size, z);
           const r = drawMark(g.kk, sx, sy, msize, level.dots);
           if (on && view.hoverKind && entry.markers <= 400) halo(sx, sy, Math.max(r, 7) * 2.4, CATEGORIES[first.cat].color, perf, reduced);
           ctx.globalAlpha = 1;
@@ -633,9 +647,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       // at the marker as it is drawn (a group on a ring sits off its true place), else at the place itself
       const at = drawn.find((d) => d.kk === view.focus.kk && Math.abs((d.x ?? d.item?.x) - view.focus.x) < 1 && Math.abs((d.y ?? d.item?.y) - view.focus.y) < 1);
       const [fx, fy] = at ? [at.sx, at.sy] : cam.toScreen(view.focus.x, view.focus.y);
+      const ringR = Math.max(21, (at?.r || 15) + 5); // clear of the picture, however big the group
       ctx.save();
-      ctx.lineWidth = 5; ctx.strokeStyle = S.base; ctx.beginPath(); ctx.arc(fx, fy, 21, 0, TAU); ctx.stroke();
-      ctx.lineWidth = 2.5; ctx.strokeStyle = S.accent; ctx.beginPath(); ctx.arc(fx, fy, 21, 0, TAU); ctx.stroke();
+      ctx.lineWidth = 5; ctx.strokeStyle = S.base; ctx.beginPath(); ctx.arc(fx, fy, ringR, 0, TAU); ctx.stroke();
+      ctx.lineWidth = 2.5; ctx.strokeStyle = S.accent; ctx.beginPath(); ctx.arc(fx, fy, ringR, 0, TAU); ctx.stroke();
       ctx.restore();
     }
   }
@@ -716,7 +731,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         r = size / 2;
       } else {
         const pic = paint.bitmap(item.kk, view.skin);
-        if (pic) { const size = 22; ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size); r = size / 2; }
+        // a spice field by its size class (a flour sand field has its own), the rest at 22 px
+        const size = item.cat === "field" ? fieldPx(item.sub, z) : 22;
+        if (pic) { ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size); r = size / 2; if (item.cat === "field") fieldLetter(item, sx, sy, size, on ? 1 : 0.16, S); }
         else {
           ctx.fillStyle = item.sub === "infected" ? "#8fd14f" : CATEGORIES[item.cat].color;
           ctx.strokeStyle = S.ink; ctx.lineWidth = 1;
@@ -724,7 +741,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
           r = 3.4;
         }
       }
-      if (item.cat === "field") r = Math.max(r, fieldMarks(item, sx, sy, S, perf, reduced));
+      if (item.cat === "field") r = Math.max(r, fieldMarks(item, sx, sy, S, perf, reduced, Math.max(15, r + 3)));
       else if (item.cat === "ship") r = Math.max(r, shipMarks(item, sx, sy, S, perf, reduced));
       if (sweep !== null) {
         const ang = Math.atan2(sy - cam.h / 2, sx - cam.w / 2);
@@ -743,7 +760,17 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // A spice field in the feed. Bubbling: pulsing rings and a ring that fills
   // toward the eruption (the phase is 302 s). Erupted: a ring that drains with
   // the yield left. Returns the radius the marker takes up.
-  function fieldMarks(item, sx, sy, S, perf, reduced) {
+  // The size class of a spice field in a letter on the corner of its picture (a flour sand field has none).
+  function fieldLetter(item, sx, sy, size, alpha, S) {
+    const text = FIELD_LETTER[item.sub];
+    if (!text) return;
+    const w = plateWidth(text);
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(plateBitmap(text, false, S), sx + size / 2 + 0 - 6, sy - size / 2 - 2 - PLATE_H / 2, w, PLATE_H);
+    ctx.globalAlpha = 1;
+  }
+
+  function fieldMarks(item, sx, sy, S, perf, reduced, rad = 15) {
     // amber means a danger in Thumper, so a spice event there is phosphor-bright, not amber
     const colour = view.skin === "thumper" ? S.accent : CATEGORIES.field.color;
     ctx.save();
@@ -752,9 +779,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const left = item.e ? Math.max(0, item.e - store.serverNow()) : null;
       const frac = left === null ? 0 : 1 - Math.min(1, left / 302000);
       const rings = reduced ? [0.5] : [0, 0.5].map((o) => ((perf / 1500) + o) % 1);
-      for (const p of rings) { ctx.globalAlpha = (1 - p) * 0.7; ctx.beginPath(); ctx.arc(sx, sy, 9 + p * 22, 0, TAU); ctx.stroke(); }
-      ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.arc(sx, sy, 15, 0, TAU); ctx.stroke();
-      ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(sx, sy, 15, -Math.PI / 2, -Math.PI / 2 + frac * TAU); ctx.stroke();
+      for (const p of rings) { ctx.globalAlpha = (1 - p) * 0.7; ctx.beginPath(); ctx.arc(sx, sy, rad - 6 + p * 22, 0, TAU); ctx.stroke(); }
+      ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.arc(sx, sy, rad, 0, TAU); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(sx, sy, rad, -Math.PI / 2, -Math.PI / 2 + frac * TAU); ctx.stroke();
       if (left !== null && cam.zoom / cam.fitZoom > 1.4) {
         const m = Math.floor(left / 60000); const sec = String(Math.floor((left % 60000) / 1000)).padStart(2, "0");
         ctx.font = "700 12px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "top";
@@ -763,12 +790,12 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       }
     } else if (item.st === "bloom") {
       if (item.f >= 0) {
-        ctx.globalAlpha = 0.3; ctx.beginPath(); ctx.arc(sx, sy, 15, 0, TAU); ctx.stroke();
-        ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(sx, sy, 15, -Math.PI / 2, -Math.PI / 2 + item.f * TAU); ctx.stroke();
+        ctx.globalAlpha = 0.3; ctx.beginPath(); ctx.arc(sx, sy, rad, 0, TAU); ctx.stroke();
+        ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(sx, sy, rad, -Math.PI / 2, -Math.PI / 2 + item.f * TAU); ctx.stroke();
       }
     }
     ctx.restore();
-    return 15;
+    return rad;
   }
 
   // A fallen ship in the feed: a streak while it falls, a ring when it has landed.
@@ -938,7 +965,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (d.sx < 0 || d.sy < 0 || d.sx > cam.w || d.sy > cam.h) continue;
       const wx = d.x ?? d.item?.x; const wy = d.y ?? d.item?.y;
       if (!Number.isFinite(wx) || !Number.isFinite(wy)) continue;
-      out.push({ cluster: Boolean(d.cluster), fold: Boolean(d.fold), kk: d.kk || d.item?.kk || "", n: d.cluster ? d.n : 1, sp: d.sp || 0, kinds: d.kinds || 0, label: d.cluster ? d.label : d.item.title, kindLabel: d.cluster ? d.label : (d.item.kindLabel || d.item.kind || ""), item: d.item || null, x: wx, y: wy, sx: d.sx, sy: d.sy, dist: Math.hypot(d.sx - cam.w / 2, d.sy - cam.h / 2) });
+      out.push({ cluster: Boolean(d.cluster), fold: Boolean(d.fold), topKk: d.topKk || "", topLabel: d.topLabel || "", topN: d.topN || 0, kk: d.kk || d.item?.kk || "", n: d.cluster ? d.n : 1, sp: d.sp || 0, kinds: d.kinds || 0, label: d.cluster ? d.label : d.item.title, kindLabel: d.cluster ? d.label : (d.item.kindLabel || d.item.kind || ""), item: d.item || null, x: wx, y: wy, sx: d.sx, sy: d.sy, dist: Math.hypot(d.sx - cam.w / 2, d.sy - cam.h / 2) });
     }
     out.sort((a, b) => a.dist - b.dist);
     return out.slice(0, 60);

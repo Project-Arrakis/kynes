@@ -9,7 +9,9 @@
 // each other, slide over one another; the result is cut to a soft ellipse. Inside the radius the server publishes the
 // cloud is as dense as it is anywhere; beyond it the dust falls off softly, so the picture never says "clear" where the
 // game counts a place as inside. Under reduced motion it is drawn once and does not move.
-// Everything here is this project's own drawing code: no pictures, nothing taken from the game's files.
+// Origin and licence: the texture and the layered drawing are adapted from the maintainer's own private map project (same author),
+// published here under this repository's MIT licence with the author's permission (2026-12-10). The Thumper look is new here.
+// No pictures and nothing taken from the game's files: the cloud is drawn entirely by code.
 
 export const TEX = 128; // the texture is TEX x TEX
 export const TEX_SEED = 20261210; // the same texture on every machine

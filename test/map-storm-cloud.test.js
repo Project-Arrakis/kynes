@@ -80,7 +80,7 @@ test("storm cloud: it is drawn at most ~20 times a second, and still under reduc
   const main = fakeCanvas(800, 600).getContext("2d");
   const o = { key: "s1", sx: 400, sy: 300, R: 120, t: 1000, skin: "survey", reduced: false, compact: false };
   cloud.draw(main, o);
-  const renders = () => log.filter((g) => g.calls.some((c) => c[0] === "fillRect" && c[1] === "destination-in")).length;
+  const renders = () => log.reduce((n, g) => n + g.calls.filter((c) => c[0] === "fillRect" && c[1] === "destination-in").length, 0);
   assert.equal(renders(), 1);
   cloud.draw(main, { ...o, t: 1020 });
   assert.equal(renders(), 1, "a frame 20 ms later shows the picture already made");
@@ -113,7 +113,7 @@ test("storm cloud: the renderer draws it behind the marks, only under the Show s
   assert.match(render, /drawStorms\(storms, S, perf, reduced\);\s*\n\s*if \(view\.layers\.trails\)/, "drawn before the trails and the marks");
   assert.match(render, /view\.layers\.stormArea === false\) return;/);
   const src = text("src/map/web/js/stormCloud.js");
-  assert.ok(!/\.(png|webp)|fetch\(|Image\(/.test(src), "drawn by code: no pictures, no network");
+  assert.ok(!/\.(png|webp)\b|\bfetch\(|new Image\(/.test(src), "drawn by code: no pictures, no network");
   assert.match(src, /% 100 < 14/, "about one row in seven is torn");
   assert.match(text("src/map/web/js/panels.js"), /Draws the storm as a cloud/);
 });

@@ -476,6 +476,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // `x, y` is the marker's centre and `size` its picture, so the plate follows the picture's corner as it grows; `must` is for the
   // folded "+N" plate, which is never culled.
   function addPlate(text, n, x, y, size, danger, alpha, must = false, top = false) {
+    if (!top && !view.layers.counts) return; // no numbers on the chart unless Show counts is on; the size letter of a spice field stays
     const w = plateWidth(text);
     counts.push({ text, n, w, ax: x, ay: y, cx: x + size / 2 + w / 2 - 6, cy: y - size / 2 - 2, danger, alpha, must, top });
   }

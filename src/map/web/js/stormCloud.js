@@ -190,11 +190,11 @@ export function boltAt(t, seed) {
   const f = age / BOLT_LIFE_MS;
   const a = Math.pow(1 - f, 1.4) * (f > 0.4 && f < 0.55 ? 0.35 : 1); // a dip, then the weaker second flash
   const ang = unit(slot, seed, 43) * Math.PI * 2, r0 = 0.15 + 0.65 * unit(slot, seed, 44);
-  const dir = ang + Math.PI * (0.55 + 0.9 * unit(slot, seed, 45)), len = 0.5 + 0.5 * unit(slot, seed, 46);
+  const dir = ang + Math.PI * (0.55 + 0.9 * unit(slot, seed, 45)), len = 0.9 + 0.8 * unit(slot, seed, 46);
   const N = 8;
   const pts = [];
   for (let i = 0; i <= N; i++) {
-    const k = i / N, jit = i === 0 ? 0 : (unit(slot, seed, 50 + i) - 0.5) * 0.2;
+    const k = i / N, jit = i === 0 ? 0 : (unit(slot, seed, 50 + i) - 0.5) * 0.3;
     pts.push([Math.cos(ang) * r0 + Math.cos(dir) * len * k - Math.sin(dir) * jit, Math.sin(ang) * r0 + Math.sin(dir) * len * k + Math.cos(dir) * jit]);
   }
   const from = pts[3 + (hash32(slot, seed, 47) >>> 9) % 3], bdir = dir + (unit(slot, seed, 48) < 0.5 ? -1 : 1) * (0.5 + 0.4 * unit(slot, seed, 49));
@@ -333,9 +333,10 @@ export function createStormCloud({ makeCanvas }) {
       const rows = 16; const rowH = e.size / rows;
       const phase = Math.floor(o.t / 420), blink = Math.floor(o.t / 140);
       for (let j = 0; j < rows; j++) {
-        if ((hash32(blink, j, e.seed + 5) >>> 9) % 100 < 4) continue; // a row of the picture drops out for a moment
+        const dropped = (hash32(blink, j, e.seed + 5) >>> 9) % 100 < 4; // a row of the picture fades for a moment
         const torn = (hash32(phase, j, e.seed) >>> 9) % 100 < 14;
         const dx = torn ? (((hash32(phase, j, 99) >>> 9) % 7) - 3) * (reach / 60) : 0;
+        ctx.globalAlpha = dropped ? 0.2 : 0.9 + 0.1 * Math.sin(o.t / 410 + (e.seed & 255));
         ctx.drawImage(e.canvas, 0, j * rowH, e.size, rowH, o.sx - reach + dx, o.sy - reach + (j * 2 * reach) / rows, 2 * reach, (2 * reach) / rows);
       }
     } else {
@@ -356,7 +357,7 @@ export function createStormCloud({ makeCanvas }) {
     const path = (pts) => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(o.sx + p[0] * o.R, o.sy + p[1] * o.R) : ctx.moveTo(o.sx + p[0] * o.R, o.sy + p[1] * o.R))); ctx.stroke(); };
     ctx.save();
     ctx.globalCompositeOperation = "lighter"; ctx.lineJoin = "round"; ctx.lineCap = "round";
-    for (const [w, col, al] of [[7, "rgb(140,70,255)", 0.16], [3, "rgb(184,130,255)", 0.55], [1.2, "rgb(246,236,255)", 0.95]]) {
+    for (const [w, col, al] of [[11, "rgb(120,50,255)", 0.28], [4.5, "rgb(160,100,255)", 0.7], [1.6, "rgb(226,204,255)", 0.95]]) {
       ctx.lineWidth = w; ctx.strokeStyle = col; ctx.globalAlpha = al * bolt.a;
       path(bolt.pts); path(bolt.branch);
     }

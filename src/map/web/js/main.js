@@ -21,8 +21,11 @@ const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return nu
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
 
 const PHONE = matchMedia("(max-width: 900px)");
+// A skin the visitor chose before wins; with no choice yet, a dark system scheme starts in Thumper (dark glass), otherwise Survey.
+const DARK = matchMedia("(prefers-color-scheme: dark)");
+const storedSkin = lsGet("arrakisSurvey.skin");
 const view = {
-  skin: lsGet("arrakisSurvey.skin") === "thumper" ? "thumper" : "survey",
+  skin: storedSkin === "thumper" || storedSkin === "survey" ? storedSkin : DARK.matches ? "thumper" : "survey",
   layers: { ...OPT_DEFAULTS }, off: new Set(DEFAULT_OFF), open: new Set(["live", "creatures", "weather", "spice"]), hoverKind: null,
   mine: [], tokens: [], query: "", selectedUid: null, hoverUid: null, followUid: null, origin: null,
   reduced: motion.matches, selectedWorld: null, selectedItem: null
@@ -96,8 +99,8 @@ function writeHash() {
 const scheduleHash = () => { clearTimeout(hashTimer); hashTimer = setTimeout(() => { writeHash(); if (document.activeElement === canvas && stepper.fromKeyboard()) stepper.announceView(); }, 500); };
 
 // ---- skin ------------------------------------------------------------------------------
-function setSkin(skin) {
-  view.skin = skin; lsSet("arrakisSurvey.skin", skin);
+function setSkin(skin, remember = true) {
+  view.skin = skin; if (remember) lsSet("arrakisSurvey.skin", skin); // the starting skin is not a choice: only a click or the S key is remembered
   document.body.classList.toggle("skin-survey", skin === "survey");
   document.body.classList.toggle("skin-thumper", skin === "thumper");
   $("skin-survey").setAttribute("aria-pressed", String(skin === "survey"));
@@ -145,6 +148,7 @@ const TOUCH_SLACK = 13;
 function localXY(e) { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 
 canvas.addEventListener("pointerdown", (e) => {
+  if (!$("hint").hidden) hideHint(); // the first drag, tap or pinch on the map is the answer to "drag the map": the hint is done
   canvas.setPointerCapture(e.pointerId);
   const [x, y] = localXY(e);
   pointers.set(e.pointerId, { x, y });
@@ -203,6 +207,7 @@ canvas.addEventListener("pointercancel", (e) => { clearTimeout(press); pointers.
 canvas.addEventListener("pointerleave", () => { hideTip(); if (view.hoverUid) { view.hoverUid = null; dirty = true; } });
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
+  if (!$("hint").hidden) hideHint();
   const [x, y] = localXY(e);
   cam.zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)), x, y);
   view.followUid = null; dirty = true; scheduleHash();
@@ -547,7 +552,7 @@ async function boot() {
   buildTabs(); buildCompass();
   const hs = readHash();
   if (hs.skin === "thumper" || hs.skin === "survey") view.skin = hs.skin;
-  setSkin(view.skin);
+  setSkin(view.skin, false);
   if (hs.q) { $("q").value = hs.q; view.query = hs.q.slice(0, 60); view.tokens = tokensOf(view.query); syncQueryClear(); }
   new ResizeObserver(resize).observe(document.body);
   const start = cfg.maps.find((m) => m.key === hs.map) ? hs.map : cfg.maps[0].key;

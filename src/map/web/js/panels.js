@@ -440,8 +440,8 @@ export function createPanels(app) {
     const st = s.status;
     const el = $("status");
     el.classList.toggle("live", Boolean(st.connected));
-    el.textContent = st.connected ? `Live · ${st.objects}` : st.reason === "connecting" || st.reason === "reconnecting" ? "Connecting…" : "Live feed paused · known places only";
-    el.title = st.connected ? "Positions are read from the running game servers." : "Fixed places are still shown from the last record.";
+    el.textContent = st.connected ? `Live · ${st.objects} ${st.objects === 1 ? "object" : "objects"}` : st.reason === "connecting" || st.reason === "reconnecting" ? "Connecting…" : "Live feed paused · known places only";
+    el.title = st.connected ? `${st.objects} live objects on the map (worms, storms, events). Positions are read from the running game servers.` : "Fixed places are still shown from the last record.";
   }
 
 

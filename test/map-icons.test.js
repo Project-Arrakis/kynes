@@ -666,11 +666,12 @@ test("chart: the keyboard focus is a ring round the marker, and the view's marke
   assert.equal(sum.places, onScreen(items, cam));
   assert.ok(sum.top[0].n >= sum.top.at(-1).n);
   assert.match(summaryText(sum), /^In view: \d+ places of \d+ kinds\. Most: /);
-  view.focus = { x: first.x, y: first.y };
+  view.focus = { x: first.x, y: first.y, kk: first.kk };
   const before = calls.length;
   renderer.draw(0, Date.now());
   const arcs = calls.slice(before).filter(([n, , , r]) => n === "arc" && r === 21);
   assert.equal(arcs.length, 2, "an outline and the ring");
+  assert.ok(Math.abs(arcs[0][1] - first.sx) < 0.5 && Math.abs(arcs[0][2] - first.sy) < 0.5, "the ring is round the marker as drawn, not the group's true place");
 });
 
 test("chart: with reduced motion two frames at different times are identical (groups and badges are static)", () => {

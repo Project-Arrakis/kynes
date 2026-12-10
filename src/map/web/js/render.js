@@ -628,7 +628,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     lastPlates = flushPlates(S);
     // The keyboard focus: a ring round the marker the visitor stepped to.
     if (view.focus) {
-      const [fx, fy] = cam.toScreen(view.focus.x, view.focus.y);
+      // at the marker as it is drawn (a group on a ring sits off its true place), else at the place itself
+      const at = drawn.find((d) => d.kk === view.focus.kk && Math.abs((d.x ?? d.item?.x) - view.focus.x) < 1 && Math.abs((d.y ?? d.item?.y) - view.focus.y) < 1);
+      const [fx, fy] = at ? [at.sx, at.sy] : cam.toScreen(view.focus.x, view.focus.y);
       ctx.save();
       ctx.lineWidth = 5; ctx.strokeStyle = S.base; ctx.beginPath(); ctx.arc(fx, fy, 21, 0, TAU); ctx.stroke();
       ctx.lineWidth = 2.5; ctx.strokeStyle = S.accent; ctx.beginPath(); ctx.arc(fx, fy, 21, 0, TAU); ctx.stroke();
@@ -945,8 +947,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     for (const d of drawn) {
       if (d.sx < 0 || d.sy < 0 || d.sx > cam.w || d.sy > cam.h) continue;
       const n = d.cluster ? d.n : 1;
-      const name = d.fold ? "other kinds" : d.cluster ? d.label : (d.item.kindLabel || d.item.title);
-      by.set(name, (by.get(name) || 0) + n); places += n;
+      places += n;
+      if (d.fold) continue; // folded kinds count as places but are not named
+      const name = d.cluster ? d.label : (d.item.kindLabel || d.item.title);
+      by.set(name, (by.get(name) || 0) + n);
     }
     const top = [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([label, n]) => ({ label, n }));
     return { places, kinds: by.size, top };

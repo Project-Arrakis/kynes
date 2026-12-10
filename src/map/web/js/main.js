@@ -254,7 +254,7 @@ function clearStep() { stepAt = null; if (view.focus) { view.focus = null; dirty
 function stepTo(stops, i) {
   const s = stops[i];
   stepAt = { x: s.x, y: s.y, kk: s.kk };
-  view.focus = { x: s.x, y: s.y }; dirty = true;
+  view.focus = { x: s.x, y: s.y, kk: s.kk }; dirty = true;
   say(stepText(i, stops.length, s, s.cluster ? nearWords(s.x, s.y) : ""));
 }
 canvas.addEventListener("focus", () => { if (renderer) announceView(); });

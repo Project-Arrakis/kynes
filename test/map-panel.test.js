@@ -267,11 +267,11 @@ test("page: the left panel has the reference map's structure and wording", () =>
   assert.deepEqual(GROUPS.map((g) => g.label).filter((l) => ["Spice", "Resources", "Enemy bases", "Representatives", "Trainers", "Trade & travel", "Hazards", "Other"].includes(l)), ["Spice", "Resources", "Enemy bases", "Representatives", "Trainers", "Trade & travel", "Hazards", "Other"]);
 });
 
-test("page: storms are drawn flat from the server's radius, behind one switch under Weather", () => {
+test("page: storms are a cloud over the server's radius, behind one switch under Weather", () => {
   const render = text("src/map/web/js/render.js");
   assert.match(render, /stormRadiusUu/);
   assert.match(render, /view\.layers\.stormArea === false/);
-  assert.ok(!/createRadialGradient\(sx, sy, R \* 0\.1/.test(render), "no animated cloud");
+  assert.match(render, /createStormCloud/);
   assert.equal(OPT_DEFAULTS.stormArea, true);
 });
 

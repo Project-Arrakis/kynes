@@ -209,7 +209,7 @@ export function createPanels(app) {
         const sub = h("div", { class: "lgroup" }, h("div", { class: "head sub-head" }, chev(layer.key, layer.label), h("span", { class: "name" }, layer.label), groupSwitch(keys, layer.label)));
         if (open) {
           const rows = h("div", { class: "items" }, layer.rows.map((r) => kindRow(r, { live: true })));
-          if (layer.key === "weather") rows.append(prefRow("stormArea", "Show storm area", "Draws the area a storm covers, flat, from the storm radius the server publishes. The game does not report a storm's real shape."));
+          if (layer.key === "weather") rows.append(prefRow("stormArea", "Show storm area", "Draws the storm as a cloud over the area it covers, from the storm radius the server publishes. The game does not report a storm's real shape."));
           sub.append(rows);
         }
         items.append(sub);

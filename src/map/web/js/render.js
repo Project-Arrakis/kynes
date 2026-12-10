@@ -268,6 +268,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   // Sector names (H2, G2, ...) as small chips at the corner of each sector. They are drawn last, so no marker
   // can hide one, and they slide along while a sector is partly off screen so the name stays readable when zoomed in.
+  const EDGE_ONLY_BELOW = 110; // px across one sector below which only the edge labels of the grid are drawn
   function sectorChips(S) {
     const { x0, yTop, cellX, cellY, divisions } = SECTOR_GRID;
     const cellPx = cellX * cam.zoom;
@@ -281,7 +282,12 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         const [left, top] = cam.toScreen(x0 + c * cellX, yTop - (r + 1) * cellY);
         const right = left + cellPx; const bottom = top + cellY * cam.zoom;
         if (right < vl || left > vr || bottom < vt || top > vb) continue;
-        const text = `${String.fromCharCode(65 + r)}${c + 1}`;
+        let text = `${String.fromCharCode(65 + r)}${c + 1}`;
+        if (cellPx < EDGE_ONLY_BELOW) { // a narrow sector (a phone showing a whole map): row letters down the left edge, numbers along the top, like a map's grid reference
+          const onLeft = c === 0; const topRow = r === divisions - 1;
+          if (!onLeft && !topRow) continue;
+          if (!(onLeft && topRow)) text = onLeft ? text[0] : text.slice(1);
+        }
         const w = Math.ceil(ctx.measureText(text).width) + 10; const hgt = 18;
         const px = Math.min(right - w - 3, Math.max(left + 3, vl));
         const py = Math.min(bottom - hgt - 3, Math.max(top + 3, vt));
@@ -296,7 +302,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     ctx.save();
     ctx.font = `700 12px ${S.font}`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
     // A sector is narrow on a phone showing a whole map: the plates are then lighter so the marks and names beside them read.
-    const faint = cam.zoom * SECTOR_GRID.cellX < 100;
+    const faint = cam.zoom * SECTOR_GRID.cellX < 150;
     for (const { text, px, py, w, hgt } of chips) {
       ctx.globalAlpha = faint ? 0.72 : 0.95; ctx.fillStyle = S.chipBg;
       ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(px, py, w, hgt, 4); else ctx.rect(px, py, w, hgt); ctx.fill();

@@ -48,3 +48,11 @@ test("render: live names are drawn after the sector plates, and the plates are l
   assert.ok(src.indexOf("drawSectorLabels(S, chips);\n    drawPlates(S, chips);") > 0);
   assert.match(src, /const faint = cam\.zoom \* SECTOR_GRID\.cellX < 100;/);
 });
+
+test("render: below 110 px a sector, the grid shows only the row letters on the left edge and the numbers along the top", () => {
+  const src = readFileSync(new URL("../src/map/web/js/render.js", import.meta.url), "utf8");
+  assert.match(src, /const EDGE_ONLY_BELOW = 110;/);
+  assert.match(src, /if \(cellPx < EDGE_ONLY_BELOW\) \{/);
+  assert.match(src, /if \(!onLeft && !topRow\) continue;/);
+  assert.match(src, /text = onLeft \? text\[0\] : text\.slice\(1\)/);
+});

@@ -263,51 +263,64 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       ctx.moveTo(ax, ay); ctx.lineTo(bx, sy);
     }
     ctx.stroke();
-    ctx.restore();
-  }
-
-  // Sector names (H2, G2, ...) as small chips at the corner of each sector. They are drawn last, so no marker
-  // can hide one, and they slide along while a sector is partly off screen so the name stays readable when zoomed in.
-  const EDGE_ONLY_BELOW = 110; // px across one sector below which only the edge labels of the grid are drawn
-  function sectorChips(S) {
-    const { x0, yTop, cellX, cellY, divisions } = SECTOR_GRID;
-    const cellPx = cellX * cam.zoom;
-    const chips = [];
-    if (cellPx < 30) return chips;
-    const vl = cam.inset.l + 4; const vt = cam.inset.t + 4; const vr = cam.w - cam.inset.r - 4; const vb = cam.h - cam.inset.b - 4;
-    ctx.save();
-    ctx.font = `700 12px ${S.font}`;
-    for (let r = 0; r < divisions; r += 1) {
-      for (let c = 0; c < divisions; c += 1) {
-        const [left, top] = cam.toScreen(x0 + c * cellX, yTop - (r + 1) * cellY);
-        const right = left + cellPx; const bottom = top + cellY * cam.zoom;
-        if (right < vl || left > vr || bottom < vt || top > vb) continue;
-        let text = `${String.fromCharCode(65 + r)}${c + 1}`;
-        if (cellPx < EDGE_ONLY_BELOW) { // a narrow sector (a phone showing a whole map): row letters down the left edge, numbers along the top, like a map's grid reference
-          const onLeft = c === 0; const topRow = r === divisions - 1;
-          if (!onLeft && !topRow) continue;
-          if (!(onLeft && topRow)) text = onLeft ? text[0] : text.slice(1);
+    // The sector's own name, large and faint in its middle, under every marker; only where a sector is wide enough to carry it.
+    if (view.layers.labels !== false && cellX * cam.zoom >= 70) {
+      const size = Math.min(56, Math.max(18, cellX * cam.zoom * 0.34));
+      ctx.font = `700 ${size}px ${S.font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = S.ink; ctx.globalAlpha = 0.09;
+      for (let r = 0; r < divisions; r += 1) {
+        for (let c = 0; c < divisions; c += 1) {
+          const [sx, sy] = cam.toScreen(x0 + (c + 0.5) * cellX, yTop - (r + 0.5) * cellY);
+          if (sx < -size || sx > cam.w + size || sy < -size || sy > cam.h + size) continue;
+          ctx.fillText(`${String.fromCharCode(65 + r)}${c + 1}`, sx, sy);
         }
-        const w = Math.ceil(ctx.measureText(text).width) + 10; const hgt = 18;
-        const px = Math.min(right - w - 3, Math.max(left + 3, vl));
-        const py = Math.min(bottom - hgt - 3, Math.max(top + 3, vt));
-        chips.push({ text, px, py, w, hgt });
       }
+      ctx.globalAlpha = 1;
     }
     ctx.restore();
-    return chips;
   }
 
-  function drawSectorLabels(S, chips) {
+  // Sector names, in two quiet parts that never sit on the marks (kynes#31):
+  //  - a faint large name in the middle of each sector, drawn with the grid, under every marker (see drawSectorGrid);
+  //  - a ruler: the column numbers along the top and the row letters down the left. At a whole-map view the ruler lies just
+  //    outside the map frame; zoomed in, it stays on the edge of the chart and follows the map, so a place is always readable
+  //    as "H4". The bands it returns are what live names keep clear of.
+  const RULER = 18; // px thick
+  function sectorChips() {
+    const { x0, yTop, cellX, cellY, divisions } = SECTOR_GRID;
+    const cellPx = cellX * cam.zoom;
+    const bands = [];
+    if (cellPx < 24) return bands;
+    const vl = cam.inset.l; const vt = cam.inset.t; const vr = cam.w - cam.inset.r; const vb = cam.h - cam.inset.b;
+    const [mapL, mapT] = cam.toScreen(x0, yTop);
+    const [mapR, mapB] = cam.toScreen(x0 + divisions * cellX, yTop - divisions * cellY);
+    const top = Math.min(Math.max(mapT - RULER, vt), vb - RULER);
+    const left = Math.min(Math.max(mapL - RULER, vl), vr - RULER);
+    const spanL = Math.max(mapL, vl); const spanR = Math.min(mapR, vr);
+    const spanT = Math.max(mapT, vt); const spanB = Math.min(mapB, vb);
+    if (spanR > spanL) bands.push({ kind: "col", px: spanL, py: top, w: spanR - spanL, hgt: RULER });
+    if (spanB > spanT) bands.push({ kind: "row", px: left, py: spanT, w: RULER, hgt: spanB - spanT });
+    return bands;
+  }
+
+  function drawSectorLabels(S, bands) {
+    if (!bands.length) return;
+    const { x0, yTop, cellX, cellY, divisions } = SECTOR_GRID;
+    const cellPx = cellX * cam.zoom;
     ctx.save();
-    ctx.font = `700 12px ${S.font}`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-    // A sector is narrow on a phone showing a whole map: the plates are then lighter so the marks and names beside them read.
-    const faint = cam.zoom * SECTOR_GRID.cellX < 150;
-    for (const { text, px, py, w, hgt } of chips) {
-      ctx.globalAlpha = faint ? 0.72 : 0.95; ctx.fillStyle = S.chipBg;
-      ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(px, py, w, hgt, 4); else ctx.rect(px, py, w, hgt); ctx.fill();
-      ctx.globalAlpha = 1; ctx.strokeStyle = S.chipEdge; ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = S.chipInk; ctx.fillText(text, px + 5, py + hgt / 2 + 0.5);
+    ctx.font = `700 12px ${S.font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (const band of bands) {
+      ctx.globalAlpha = 0.88; ctx.fillStyle = S.chipBg; ctx.fillRect(band.px, band.py, band.w, band.hgt);
+      ctx.globalAlpha = 1; ctx.strokeStyle = S.chipEdge; ctx.lineWidth = 1; ctx.strokeRect(band.px + 0.5, band.py + 0.5, band.w - 1, band.hgt - 1);
+      ctx.fillStyle = S.chipInk;
+      for (let i = 0; i < divisions; i += 1) {
+        if (band.kind === "col") {
+          const [sx] = cam.toScreen(x0 + (i + 0.5) * cellX, 0);
+          if (sx > band.px + 7 && sx < band.px + band.w - 7) ctx.fillText(String(i + 1), sx, band.py + band.hgt / 2 + 0.5);
+        } else {
+          const [, sy] = cam.toScreen(0, yTop - (i + 0.5) * cellY);
+          if (sy > band.py + 8 && sy < band.py + band.hgt - 8) ctx.fillText(String.fromCharCode(65 + (divisions - 1 - i)), band.px + band.w / 2, sy + 0.5);
+        }
+      }
     }
     ctx.restore();
   }

@@ -41,18 +41,15 @@ test("label spot: the name stays inside the free area of the chart", () => {
   assert.ok(s.l >= 0 && s.t >= 0 && s.l + 60 <= 390 && s.t + 15 <= 700);
 });
 
-test("render: live names are drawn after the sector plates, and the plates are lighter when a sector is narrow", () => {
+test("render: live names are drawn after the sector ruler; sector names are a faint watermark under the marks plus an edge ruler, not plates on the marks", () => {
   const src = readFileSync(new URL("../src/map/web/js/render.js", import.meta.url), "utf8");
   assert.match(src, /liveLabels\.push\(\{ text: item\.title/);
   assert.ok(src.indexOf("function drawPlates(S, chips = []) {\n    drawLiveLabels(S, chips);") > 0, "names are drawn first thing in drawPlates, which runs after drawSectorLabels");
   assert.ok(src.indexOf("drawSectorLabels(S, chips);\n    drawPlates(S, chips);") > 0);
-  assert.match(src, /const faint = cam\.zoom \* SECTOR_GRID\.cellX < 100;/);
-});
-
-test("render: below 110 px a sector, the grid shows only the row letters on the left edge and the numbers along the top", () => {
-  const src = readFileSync(new URL("../src/map/web/js/render.js", import.meta.url), "utf8");
-  assert.match(src, /const EDGE_ONLY_BELOW = 110;/);
-  assert.match(src, /if \(cellPx < EDGE_ONLY_BELOW\) \{/);
-  assert.match(src, /if \(!onLeft && !topRow\) continue;/);
-  assert.match(src, /text = onLeft \? text\[0\] : text\.slice\(1\)/);
+  assert.match(src, /const RULER = 18;/);
+  assert.match(src, /bands\.push\(\{ kind: "col"/);
+  assert.match(src, /bands\.push\(\{ kind: "row"/);
+  assert.match(src, /cellX \* cam\.zoom >= 70/, "the watermark only where a sector is wide enough");
+  assert.match(src, /ctx\.globalAlpha = 0\.09;/);
+  assert.doesNotMatch(src, /EDGE_ONLY_BELOW|const faint/, "the per-sector plates are gone");
 });

@@ -51,3 +51,21 @@ test("#36 first skin: a stored choice wins, otherwise a dark system scheme start
   assert.match(main, /function setSkin\(skin, remember = true\) \{\n  view\.skin = skin; if \(remember\) lsSet/);
   assert.match(main, /setSkin\(view\.skin, false\);/, "the starting skin is not stored as a choice");
 });
+
+test("#37 touch targets: on a coarse pointer at any width the tabs, skin buttons, help button and row arrows are 44px", () => {
+  const css = web("map.css");
+  const touch = css.slice(css.indexOf("@media (pointer: coarse)"));
+  assert.match(touch, /--tap: 44px/);
+  for (const sel of [".tabs button", ".seg button", ".icon-btn", ".chev-btn", ".rail-tab"]) {
+    assert.match(touch, new RegExp(`${sel.replace(".", "\\.")} \\{[^}]*(min-height|height): 44px`), sel);
+  }
+});
+
+test("#38 wording: the status pill names its unit, the legend explains L, M and S, the missing picture is said plainly, the layout name is a deliberate second line on a phone", () => {
+  const panels = web("js/panels.js");
+  assert.match(panels, /Live · \$\{st\.objects\} \$\{st\.objects === 1 \? "object" : "objects"\}/);
+  assert.match(web("index.html"), /letters <b>L<\/b>, <b>M<\/b> and <b>S<\/b> beside a spice field are its size/);
+  assert.match(web("js/notice.js"), /Map picture not available/);
+  assert.doesNotMatch(web("js/notice.js"), /No map picture loaded/);
+  assert.match(phoneBlock(web("map.css")), /\.tabs \.tab-layout \{[^}]*display: block/);
+});

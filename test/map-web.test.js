@@ -342,9 +342,9 @@ test("trails: the store hands back timed points, newest last, honouring the limi
 });
 
 test("chart notice: says what is true about the picture and the points, nothing else", () => {
-  assert.equal(chartNotice({ hasPicture: false, points: 12, loaded: true }), "No map picture loaded");
-  assert.equal(chartNotice({ hasPicture: false, points: 0, loaded: true }), "No map picture loaded, no points yet");
-  assert.equal(chartNotice({ hasPicture: false, points: 0, loaded: false }), "No map picture loaded");
+  assert.equal(chartNotice({ hasPicture: false, points: 12, loaded: true }), "Map picture not available");
+  assert.equal(chartNotice({ hasPicture: false, points: 0, loaded: true }), "Map picture not available, no points yet");
+  assert.equal(chartNotice({ hasPicture: false, points: 0, loaded: false }), "Map picture not available");
   assert.equal(chartNotice({ hasPicture: true, points: 0, loaded: true }), "No points yet");
   assert.equal(chartNotice({ hasPicture: true, points: 0, loaded: false }), null);
   assert.equal(chartNotice({ hasPicture: true, points: 3, loaded: true }), null);

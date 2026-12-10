@@ -5,6 +5,6 @@
 // Returns the text, or null when there is nothing to say.
 export function chartNotice({ hasPicture, points, loaded }) {
   const noPoints = Boolean(loaded) && points === 0;
-  if (!hasPicture) return noPoints ? "No map picture loaded, no points yet" : "No map picture loaded";
+  if (!hasPicture) return noPoints ? "Map picture not available, no points yet" : "Map picture not available";
   return noPoints ? "No points yet" : null;
 }

@@ -365,6 +365,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .mobile-nav button[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
   /* A slim card, not a quarter of the screen: one short block of text and the two buttons side by side. */
+  .tabs .tab-layout { display: block; margin-left: 0; line-height: 1.1; } /* the layout name is a small second line under the map name, on purpose */
   .hint { left: 8px; right: 8px; width: auto; top: calc(var(--bar-h) + 8px); padding: 8px 12px; }
   .hint p { margin: 0 0 6px; font-size: 0.8125rem; line-height: 1.35; }
   .hint-actions .btn { min-height: 44px; flex: 1; }
@@ -381,4 +382,16 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 @media (prefers-reduced-motion: reduce) {
   .pill.live::before, .chron-list li.fresh { animation: none; }
   .panel { transition: none !important; }
+}
+
+/* A touch screen of any size (a tablet held wide is over 900px): every control is at least 44 by 44, as on a phone. */
+@media (pointer: coarse) {
+  :root { --tap: 44px; }
+  .tabs button { min-height: 44px; }
+  .seg button { min-height: 44px; padding: 5px 14px; }
+  .icon-btn { width: 44px; height: 44px; }
+  .chev-btn { width: 44px; height: 44px; }
+  .chev-none { width: 44px; }
+  .rail-tab { width: 44px; height: 56px; }
+  .fold > summary { min-height: 44px; display: flex; align-items: center; }
 }

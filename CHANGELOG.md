@@ -7,6 +7,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 ### Changed
 
 - **Plants, water and scrap marks are framed like the ores.** Brittle bush (plant fibre), saguaro, primrose field (water), salvaged plastic and scrap electronics were bare line drawings on a round disc; they are now diamond badges in the same family as the ore marks. The picture notes in the icon manifest say where each comes from.
+- **No size letters on spice fields.** The picture already tells the size (large, medium, small), so the L, M and S beside each field are gone.
 
 ### Fixed
 
@@ -17,7 +18,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **Text size (#35).** Type and the top and bottom bars follow the browser's text-size setting.
 - **Dark system scheme (#36).** With no saved choice, a dark system scheme starts in Thumper; only a click or the S key is remembered.
 - **Touch targets (#37).** Controls are at least 44 by 44 on a touch screen of any size, including a wide tablet.
-- **Wording (#38).** The status pill says "63 objects", the help explains the L, M and S letters on spice fields, a missing map picture reads "Map picture not available", and the layout name is a small second line on a phone.
+- **Wording (#38).** The status pill says "63 objects", a missing map picture reads "Map picture not available", and the layout name is a small second line on a phone.
 
 ## [0.1.0] - 2026-12-09
 

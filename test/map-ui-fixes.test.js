@@ -63,10 +63,10 @@ test("#37 touch targets: on a coarse pointer at any width the tabs, skin buttons
   assert.match(touch, /\.rail-tab \{[^}]*width: 44px/);
 });
 
-test("#38 wording: the status pill names its unit, the legend explains L, M and S, the missing picture is said plainly, the layout name is a deliberate second line on a phone", () => {
+test("#38 wording: the status pill names its unit, the legend says how a spice field shows its size, the missing picture is said plainly, the layout name is a deliberate second line on a phone", () => {
   const panels = web("js/panels.js");
   assert.match(panels, /Live · \$\{st\.objects\} \$\{st\.objects === 1 \? "object" : "objects"\}/);
-  assert.match(web("index.html"), /letters <b>L<\/b>, <b>M<\/b> and <b>S<\/b> beside a spice field are its size/);
+  assert.doesNotMatch(web("index.html"), /<b>L<\/b>, <b>M<\/b>/, "no size letters are explained: there are none");
   assert.match(web("js/notice.js"), /Map picture not available/);
   assert.doesNotMatch(web("js/notice.js"), /No map picture loaded/);
   assert.match(phoneBlock(web("map.css")), /\.tabs \.tab-layout \{[^}]*display: block/);

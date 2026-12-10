@@ -11,7 +11,7 @@
 import { CATEGORIES } from "./names.js";
 import { PAINT, badgeText, dotPaint, isHostile, isLandmark } from "./icons.js";
 import { icons } from "./iconPaint.js";
-import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, createClusterCache, FIELD_LETTER, fanOffset, fieldClass, fieldPx, groupPx, levelIndexFor } from "./cluster.js";
+import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, createClusterCache, fanOffset, fieldPx, groupPx, levelIndexFor } from "./cluster.js";
 import { itemShown } from "./filters.js";
 import { SECTOR_GRID } from "./place.js";
 import { breachLook, breachLabel } from "./breach.js";
@@ -650,7 +650,6 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (on && spotlight && !manyHalos) halo(sx, sy, Math.max(r, 7) * 2.4, CATEGORIES[item.cat].color, perf, reduced);
       ctx.globalAlpha = 1;
       if (item.group === "resource") addPlate("1", 1, sx, sy, level.dots ? 8 : msize, false, alpha);
-      else if (spice) addPlate(FIELD_LETTER[fieldClass(item.sub)] || "L", 1, sx, sy, msize, false, alpha, false, true); // the size class, in a letter, drawn above the counts
       drawn.push({ item, sx, sy, r: Math.max(r, 12) });
       const bigLabel = CATEGORIES[item.cat].landmark;
       const wantLabel = view.layers.labels && labelOk && (((landmark && z >= 1.6) || (bigLabel && z >= 2.6)) || (spotlight && on && z >= 1.2) || view.hoverUid === item.uid || view.selectedUid === item.uid);
@@ -813,7 +812,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         const pic = paint.bitmap(item.kk, view.skin);
         // a spice field by its size class (a flour sand field has its own), the rest at 22 px
         const size = item.cat === "field" ? fieldPx(item.sub, z) : 22;
-        if (pic) { ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size); r = size / 2; if (item.cat === "field") fieldLetter(item, sx, sy, size, on ? 1 : 0.16, S); }
+        if (pic) { ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size); r = size / 2; }
         else {
           ctx.fillStyle = item.sub === "infected" ? "#8fd14f" : CATEGORIES[item.cat].color;
           ctx.strokeStyle = S.ink; ctx.lineWidth = 1;
@@ -840,16 +839,6 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // A spice field in the feed. Bubbling: pulsing rings and a ring that fills
   // toward the eruption (the phase is 302 s). Erupted: a ring that drains with
   // the yield left. Returns the radius the marker takes up.
-  // The size class of a spice field in a letter on the corner of its picture (a flour sand field has none).
-  function fieldLetter(item, sx, sy, size, alpha, S) {
-    const text = FIELD_LETTER[item.sub];
-    if (!text) return;
-    const w = plateWidth(text);
-    ctx.globalAlpha = alpha;
-    ctx.drawImage(plateBitmap(text, false, S), sx + size / 2 + 0 - 6, sy - size / 2 - 2 - PLATE_H / 2, w, PLATE_H);
-    ctx.globalAlpha = 1;
-  }
-
   function fieldMarks(item, sx, sy, S, perf, reduced, rad = 15) {
     // amber means a danger in Thumper, so a spice event there is phosphor-bright, not amber
     const colour = view.skin === "thumper" ? S.accent : CATEGORIES.field.color;

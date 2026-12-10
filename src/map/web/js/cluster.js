@@ -32,7 +32,6 @@ export function groupScale(n) {
 // A spice field is sized by its own size class, not by a count: Large 36 px, Medium 28, Small 20 (a flour sand field 26), at full scale.
 // Zoomed out below the fitted view it shrinks to 60 percent at the least (fieldScale: clamp(0.45 + zoom, 0.6, 1)).
 export const FIELD_PX = Object.freeze({ large: 36, medium: 28, small: 20, flour: 26 });
-export const FIELD_LETTER = Object.freeze({ large: "L", medium: "M", small: "S" });
 export const fieldScale = (z) => (Number.isFinite(z) ? Math.min(1, Math.max(0.6, 0.45 + z)) : 1);
 // `sub` is the lower-case size class of the row ("large", "medium", "small", "flour"); a field of no known size is taken as Large, as its title says.
 export const fieldClass = (sub) => (FIELD_PX[sub] ? sub : "large");

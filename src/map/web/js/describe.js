@@ -42,3 +42,9 @@ export function nextStopIndex(total, at, shift) {
   const next = shift ? (at < 0 ? -1 : at - 1) : at + 1;
   return total > 0 && next >= 0 && next < total ? next : -1;
 }
+
+// The kind whose picture stands for a mark on the hover card: a group's own, a place's own, and for the folded +N plate the largest kind it holds.
+export function markIconKind(mark) {
+  if (mark.fold) return mark.topKk || "fold";
+  return mark.cluster ? mark.kk : mark.item?.kk || mark.kk;
+}

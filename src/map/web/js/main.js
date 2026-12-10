@@ -7,7 +7,7 @@ import { createPanels, fmtDist, h } from "./panels.js";
 import { SPENT_WORDS, tokensOf } from "./names.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { icons } from "./iconPaint.js";
-import { describeMark } from "./describe.js";
+import { describeMark, markIconKind } from "./describe.js";
 import { createStepper } from "./stepper.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
@@ -234,8 +234,8 @@ function hover(x, y, e) {
   if (hit && e.pointerType !== "touch") {
     // The card wears the same picture as the marker and the filter row.
     const d = describeMark(hit, hit.cluster ? nearWords(hit.x, hit.y) : "");
-    if (hit.cluster) tip.replaceChildren(icons().node(hit.fold ? hit.topKk || "fold" : hit.kk, 20), h("div", {}, h("b", {}, d.title), `${d.detail} · click to zoom in`));
-    else tip.replaceChildren(icons().node(hit.item.kk, 20), h("div", {}, h("b", {}, d.title), d.detail, ...(hit.item.spent ? [h("br"), SPENT_WORDS] : [])));
+    if (hit.cluster) tip.replaceChildren(icons().node(markIconKind(hit), 20), h("div", {}, h("b", {}, d.title), `${d.detail} · click to zoom in`));
+    else tip.replaceChildren(icons().node(markIconKind(hit), 20), h("div", {}, h("b", {}, d.title), d.detail, ...(hit.item.spent ? [h("br"), SPENT_WORDS] : [])));
     say(d.spoken);
     tip.hidden = false;
     tip.style.left = `${Math.min(window.innerWidth - 270, e.clientX + 14)}px`;

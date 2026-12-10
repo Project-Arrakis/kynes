@@ -423,6 +423,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   let onscreen = { idx: new Int32Array(1024), sx: new Float32Array(1024), sy: new Float32Array(1024) };
   let lastLevel = -1; // the zoom level and the cell of the last frame: a zoom that hovers on a boundary keeps them (hysteresis)
   let lastCell = 0;
+  let drawnCell = 0; // the cell width of the last frame after the budget grew it (0: no grouping)
 
   // The size of a marker: the same picture and size for every kind, a little larger as the view closes in. A landmark is larger.
   const markerSize = (z) => Math.round(20 + Math.min(10, 2.5 * Math.log2(Math.max(1, z))));
@@ -474,9 +475,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   // `x, y` is the marker's centre and `size` its picture, so the plate follows the picture's corner as it grows; `must` is for the
   // folded "+N" plate, which is never culled.
-  function addPlate(text, n, x, y, size, danger, alpha, must = false) {
+  function addPlate(text, n, x, y, size, danger, alpha, must = false, top = false) {
     const w = plateWidth(text);
-    counts.push({ text, n, w, ax: x, ay: y, cx: x + size / 2 + w / 2 - 6, cy: y - size / 2 - 2, danger, alpha, must });
+    counts.push({ text, n, w, ax: x, ay: y, cx: x + size / 2 + w / 2 - 6, cy: y - size / 2 - 2, danger, alpha, must, top });
   }
 
   function flushPlates(S) {
@@ -506,10 +507,14 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const list = grid.get(key);
       if (list) list.push(p); else grid.set(key, [p]);
     }
-    for (let i = kept.length - 1; i >= 0; i -= 1) { // the biggest last, so it lies on top
-      const p = kept[i];
-      ctx.globalAlpha = p.alpha;
-      ctx.drawImage(plateBitmap(p.text, p.danger, S), p.cx - p.w / 2, p.cy - PLATE_H / 2, p.w, PLATE_H);
+    // the biggest last, so it lies on top; the size letter of a spice field after all of them, so a count never covers it
+    for (const letters of [false, true]) {
+      for (let i = kept.length - 1; i >= 0; i -= 1) {
+        const p = kept[i];
+        if (Boolean(p.top) !== letters) continue;
+        ctx.globalAlpha = p.alpha;
+        ctx.drawImage(plateBitmap(p.text, p.danger, S), p.cx - p.w / 2, p.cy - PLATE_H / 2, p.w, PLATE_H);
+      }
     }
     ctx.globalAlpha = 1;
     return kept;
@@ -539,6 +544,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const size = markerSize(z);
     const { zoom, cx, cy, ox, oy } = cam;
     counts.length = 0;
+    drawnCell = 0;
     let cell = list.length <= FEW_MATCHES && view.tokens.length ? 0 : cellWorld(level.px, zoom, lastCell);
     lastCell = cell;
     // The marks that fall on screen when nothing is grouped (indexes and positions in scratch arrays: nothing is allocated per mark).
@@ -572,7 +578,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (on && spotlight && !manyHalos) halo(sx, sy, Math.max(r, 7) * 2.4, CATEGORIES[item.cat].color, perf, reduced);
       ctx.globalAlpha = 1;
       if (item.group === "resource") addPlate("1", 1, sx, sy, level.dots ? 8 : msize, false, alpha);
-      else if (spice) addPlate(FIELD_LETTER[fieldClass(item.sub)] || "L", 1, sx, sy, msize, false, alpha); // the size class, in a letter
+      else if (spice) addPlate(FIELD_LETTER[fieldClass(item.sub)] || "L", 1, sx, sy, msize, false, alpha, false, true); // the size class, in a letter, drawn above the counts
       drawn.push({ item, sx, sy, r: Math.max(r, 12) });
       const bigLabel = CATEGORIES[item.cat].landmark;
       const wantLabel = view.layers.labels && labelOk && (((landmark && z >= 1.6) || (bigLabel && z >= 2.6)) || (spotlight && on && z >= 1.2) || view.hoverUid === item.uid || view.selectedUid === item.uid);
@@ -589,7 +595,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const b = store.s.mapDef.bounds;
       const share = Math.min(1, (cam.w * cam.h) / (zoom * zoom) / Math.max(1, (b.maxX - b.minX) * (b.maxY - b.minY)));
       // The cell is settled from counts first, so a zoom step builds the groups once, at the width it will use.
-      for (let grow = 0; grow < 3 && clusterCache.markers(list, lists.sig, cell) * share > MAX_MARKERS; grow += 1) cell *= 2;
+      for (let grow = 0; grow < 3 && clusterCache.budget(list, lists.sig, cell) * share > MAX_MARKERS; grow += 1) cell *= 2;
+      drawnCell = cell;
       const entry = clusterCache.get(list, lists.sig, cell);
       const pickedKey = picked && visible(picked) ? Math.floor(picked.x / cell) * 4194304 + Math.floor(picked.y / cell) : null;
       for (const k of buckets) k.length = 0;
@@ -607,7 +614,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       }
       for (const bucket of buckets) {
         // the biggest picture first, so a small one beside it is never hidden under it (the plates are drawn after all of them)
-        bucket.sort((a, b) => markPx(b, size, z) - markPx(a, size, z));
+        for (const g of bucket) g.px = markPx(g, size, z); // once per mark, not per comparison
+        bucket.sort((a, b) => b.px - a.px);
         for (const g of bucket) {
           const { sx, sy } = g;
           const first = g.items[0];
@@ -628,7 +636,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
           if (g.sp === g.n && on) alpha *= SPENT_ALPHA;
           ctx.globalAlpha = alpha;
           // a group is drawn larger the more places it holds, at every zoom
-          const msize = markPx(g, size, z);
+          const msize = g.px;
           const r = drawMark(g.kk, sx, sy, msize, level.dots);
           if (on && view.hoverKind && entry.markers <= 400) halo(sx, sy, Math.max(r, 7) * 2.4, CATEGORIES[first.cat].color, perf, reduced);
           ctx.globalAlpha = 1;
@@ -988,6 +996,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   return {
     resize, draw, pick, stops, summary,
     groupSteps: () => clusterCache.size(),
+    cellWidth: () => drawnCell,
     plates: () => lastPlates.map((p) => ({ text: p.text, n: p.n, danger: p.danger, must: p.must })),
     erupt(x, y, perf) { eruptions.push({ x, y, t0: perf }); if (eruptions.length > 12) eruptions.shift(); },
     animating: () => eruptions.length > 0 || [...store.s.live.values()].some((o) => o.st === "pre" || o.st === "falling" || (o.cat === "breach" && breachLook(o.st, store.serverNow() - o.e).phase !== "none")),

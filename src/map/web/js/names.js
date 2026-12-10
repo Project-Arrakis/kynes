@@ -84,6 +84,7 @@ export function humanize(raw) {
 }
 
 const key = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const titleCase = (w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : "");
 
 function staticCategory(row) {
   const sub = key(row.subtype || row.name);
@@ -113,6 +114,13 @@ function staticCategory(row) {
   }
 }
 
+// The size class of a spice row: its subtype, or when that is empty the size word in its name ("Medium Spice"); "" when truly unknown
+// (the chart then draws the neutral Large, as the title always said).
+export function spiceSize(row) {
+  const m = /\b(large|medium|small)\b/i.exec(`${row.subtype || ""} ${row.name || ""}`);
+  return m ? m[1].toLowerCase() : "";
+}
+
 function staticTitle(row, cat) {
   if (cat === "station") return /^buried/.test(key(row.subtype)) ? "Buried Testing Station" : "Imperial Testing Station";
   const sub = key(row.subtype || row.name);
@@ -120,8 +128,8 @@ function staticTitle(row, cat) {
     const material = Object.keys(MATERIALS).find((m) => sub.startsWith(m));
     if (material) return `${MATERIALS[material]}${/pickup/.test(sub) ? " (loose)" : ""}`;
   }
-  if (cat === "spice") return `${row.subtype || "Large"} spice field`;
-  if (cat === "spice_active") return `Active ${String(row.subtype || "").toLowerCase() || "spice"} blow`.replace("  ", " ");
+  if (cat === "spice") return `${row.subtype || titleCase(spiceSize(row)) || "Large"} spice field`;
+  if (cat === "spice_active") return `Active ${String(row.subtype || spiceSize(row)).toLowerCase() || "spice"} blow`.replace("  ", " ");
   if (cat === "flour") return "Flour sand";
   if (cat === "house") return humanize(row.subtype || row.name).replace(/^House Representative\s*/i, "House ") || "House Representative";
   return row.subtypeLabel && !/^[A-Z][a-z]+[A-Z_]/.test(row.subtypeLabel) ? row.subtypeLabel : humanize(row.subtype || row.name || row.type);
@@ -144,7 +152,7 @@ export function classifyStatic(row) {
     x: row.x, y: row.y, z: row.z,
     sector: row.sector || null,
     subtype: row.subtype || "",
-    sub: key(row.subtype || row.name),
+    sub: cat === "spice" || cat === "spice_active" ? spiceSize(row) : key(row.subtype || row.name),
     confidence: row.confidence || "",
     name: row.name || "",
     step: Number.isInteger(row.journeyStep) ? row.journeyStep : 0,

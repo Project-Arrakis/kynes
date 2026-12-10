@@ -33,7 +33,7 @@ export function groupScale(n) {
 // Zoomed out below the fitted view it shrinks to 60 percent at the least (fieldScale: clamp(0.45 + zoom, 0.6, 1)).
 export const FIELD_PX = Object.freeze({ large: 36, medium: 28, small: 20, flour: 26 });
 export const FIELD_LETTER = Object.freeze({ large: "L", medium: "M", small: "S" });
-export const fieldScale = (z) => Math.min(1, Math.max(0.6, 0.45 + z));
+export const fieldScale = (z) => (Number.isFinite(z) ? Math.min(1, Math.max(0.6, 0.45 + z)) : 1);
 // `sub` is the lower-case size class of the row ("large", "medium", "small", "flour"); a field of no known size is taken as Large, as its title says.
 export const fieldClass = (sub) => (FIELD_PX[sub] ? sub : "large");
 export const fieldPx = (sub, z = 1) => Math.round(FIELD_PX[fieldClass(sub)] * fieldScale(z));
@@ -42,8 +42,7 @@ export const fieldPx = (sub, z = 1) => Math.round(FIELD_PX[fieldClass(sub)] * fi
 // not a number of its own: it is fieldPx("large", z), so the two cannot drift apart (36 px at full scale, 22 px at the smallest).
 export const groupMaxPx = (z = 1) => fieldPx("large", z);
 // The picture of a group of `n` places when a single place is `size` px, at zoom `z` (relative to the fitted view).
-// (A group is never smaller than one place of its kind, so a landmark, whose single place is already larger, keeps that.)
-export const groupPx = (size, n, z = 1) => Math.min(Math.max(groupMaxPx(z), size), Math.round(size * groupScale(n)));
+export const groupPx = (size, n, z = 1) => Math.min(groupMaxPx(z), Math.round(size * groupScale(n)));
 // Groups are told apart by kind. A spice field is never grouped (there are a few hundred, each a landmark of its own size class), so
 // every one has a key of its own and is drawn where it is.
 export const groupKey = (item) => {
@@ -163,7 +162,7 @@ export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, prio
 
 // How many markers layoutCells would give at this cell width, counted without building the groups: one pass, no group objects, so the
 // view can decide how coarse a cell it needs before it pays for building one.
-export function countMarkers(items, cell, { cap = CELL_CAP, exempt = () => false } = {}) {
+function tally(items, cell, exempt) {
   const inv = 1 / cell;
   const kinds = new Map(); // kk -> { keys: Set of cell keys, slot: 0 for dangers and landmarks }
   const cells = new Map(); // cell key -> [dangers and landmarks, the rest]
@@ -181,8 +180,21 @@ export function countMarkers(items, cell, { cap = CELL_CAP, exempt = () => false
     if (!c) cells.set(key, (c = [0, 0]));
     c[k.slot] += 1;
   }
+  return cells;
+}
+
+export function countMarkers(items, cell, { cap = CELL_CAP, exempt = () => false } = {}) {
   let n = 0;
-  for (const [fixed, regular] of cells.values()) n += fixed + Math.min(regular, Math.max(2, cap - fixed));
+  for (const [fixed, regular] of tally(items, cell, exempt).values()) n += fixed + Math.min(regular, Math.max(2, cap - fixed));
+  return n;
+}
+
+// What a cell width costs of the marker budget (MAX_MARKERS): only the markers that can be made coarser. The fixed ones (dangers,
+// landmarks, spice fields: they are never grouped or folded, so a wider cell does not shrink them) are not counted, and neither do
+// they take room from the others here, so a map with hundreds of spice fields settles on the same cell width as one with none.
+export function countBudget(items, cell, { cap = CELL_CAP, exempt = () => false } = {}) {
+  let n = 0;
+  for (const [, regular] of tally(items, cell, exempt).values()) n += Math.min(regular, cap);
   return n;
 }
 
@@ -196,7 +208,8 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
   let sig = "";
   const steps = new Map(); // cell -> { groups, marks, markers }
   const counted = new Map(); // cell -> markers
-  const sync = (items, signature) => { if (items !== list || signature !== sig) { list = items; sig = signature; steps.clear(); counted.clear(); } };
+  const budgets = new Map(); // cell -> markers that count against the budget
+  const sync = (items, signature) => { if (items !== list || signature !== sig) { list = items; sig = signature; steps.clear(); counted.clear(); budgets.clear(); } };
   return {
     get(items, signature, cell) {
       sync(items, signature);
@@ -217,6 +230,16 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
       if (n === undefined) {
         if (counted.size >= 32) counted.clear();
         counted.set(cell, (n = countMarkers(items, cell, layout)));
+      }
+      return n;
+    },
+    // the markers of this cell width that count against the budget (see countBudget), remembered
+    budget(items, signature, cell) {
+      sync(items, signature);
+      let n = budgets.get(cell);
+      if (n === undefined) {
+        if (budgets.size >= 32) budgets.clear();
+        budgets.set(cell, (n = countBudget(items, cell, layout)));
       }
       return n;
     },

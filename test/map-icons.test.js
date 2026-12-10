@@ -8,8 +8,8 @@ import { CANONICAL, GROUPS, LIVE_LAYERS, MATERIALS } from "../src/map/web/js/kin
 import {
   ICON_BASE, ICON_BY_KIND, PAINT, PLAIN_KINDS, badgeText, chronicleKind, dotColor, dotPaint, hasIcon, hexRgb, iconFile, iconUrl, isHostile, isLandmark, paintPlan, remap, styleOf
 } from "../src/map/web/js/icons.js";
-import { CELL_CAP, CLUSTER_STEPS, FIELD_LETTER, FIELD_PX, LEVELS, MAX_MARKERS, buildClusters, cellWorld, countMarkers, createClusterCache, fanOffset, fieldPx, fieldScale, groupKey, groupMaxPx, groupPx, groupScale, layoutCells, levelFor, levelIndexFor } from "../src/map/web/js/cluster.js";
-import { describeMark, nextStopIndex, stepText, summaryText } from "../src/map/web/js/describe.js";
+import { CELL_CAP, CLUSTER_STEPS, FIELD_LETTER, FIELD_PX, LEVELS, MAX_MARKERS, buildClusters, cellWorld, countMarkers, countBudget, createClusterCache, fanOffset, fieldPx, fieldScale, groupKey, groupMaxPx, groupPx, groupScale, layoutCells, levelFor, levelIndexFor } from "../src/map/web/js/cluster.js";
+import { describeMark, markIconKind, nextStopIndex, stepText, summaryText } from "../src/map/web/js/describe.js";
 import { createIconPainter } from "../src/map/web/js/iconPaint.js";
 import { POI, RESOURCE_SUBS } from "../scripts/map-fake-console.js";
 import { SKINS, createRenderer } from "../src/map/web/js/render.js";
@@ -539,14 +539,14 @@ function fakeBrowser({ record = true } = {}) {
   return { ctx, calls, fonts, canvas: makeCanvas() };
 }
 
-function chartAt(items, { z, centre, skin = "survey", hoverKind = null, selectedUid = null, tokens = [], reduced = true, record = true, perf = 0, frames = 1, bounds = { minX: -1270000, maxX: 1168400, minY: -1270000, maxY: 1168400 } }) {
+function chartAt(items, { live = [], z, centre, skin = "survey", hoverKind = null, selectedUid = null, tokens = [], reduced = true, record = true, perf = 0, frames = 1, bounds = { minX: -1270000, maxX: 1168400, minY: -1270000, maxY: 1168400 } }) {
   const { calls, fonts, canvas } = fakeBrowser({ record });
   const cam = createCamera();
   cam.setBounds(bounds);
   cam.resize(1200, 900, { l: 0, t: 0, r: 0, b: 0 });
   const store = {
     s: { config: {}, mapDef: { key: "HaggaBasin", label: "Hagga Basin", bounds, grid: false, image: null }, items, byUid: new Map(items.map((i) => [i.uid, i])), live: new Map(), loadedStaticOnce: true, noStatic: false, scrub: null, followTrails: new Map() },
-    drawable: () => [], serverNow: () => Date.now()
+    drawable: () => live, serverNow: () => Date.now()
   };
   const view = { skin, reduced, layers: { labels: false, grid: false, picture: false, trails: false, rings: false, stormArea: false, iceShelf: false }, off: new Set(), tokens, hoverKind, hoverUid: null, selectedUid, mine: [], origin: null, focus: null };
   const renderer = createRenderer({ canvas, cam, store, view, onNeedFrame() {} });
@@ -1052,4 +1052,84 @@ test("chart: spice fields are drawn by size class (36, 28, 20 px) with an L, M o
   assert.deepEqual(sizes, [36, 28, 20, 20]);
   assert.deepEqual(plates.map((p) => p.text).sort(), ["L", "M", "S", "S"]);
   assert.equal(renderer.stops().filter((s) => s.cluster).length, 0, "four places, four singles");
+});
+
+// ---- review of PR 26: the budget, the absolute cap, spice rows without a size, the letter on top, live fields --------------------------------
+test("budget: spice fields (and other fixed markers) do not coarsen the resource groups; the cell width is the one the resources alone would get", () => {
+  let seed = 3;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const kinds = ["res-azurite", "res-basalt", "res-bauxite", "res-dolomite", "res-erythrite", "res-jasmium", "res-magnetite", "res-rhyolite", "res-stravidium", "res-titanium"];
+  const ore = Array.from({ length: 24000 }, (_, i) => ({ uid: `o${i}`, kk: kinds[i % 10], kindLabel: "Ore", cat: "ore", group: "resource", x: -1200000 + rnd() * 2300000, y: -1200000 + rnd() * 2300000 }));
+  const spice = (n) => Array.from({ length: n }, (_, i) => ({ uid: `sp${i}`, kk: "spice-idle", kindLabel: "Spice", cat: "spice", group: "spice", sub: ["large", "medium", "small"][i % 3], x: -1200000 + rnd() * 2300000, y: -1200000 + rnd() * 2300000 }));
+  for (const z of [0.7, 1, 1.4, 2.2]) {
+    const base = chartAt(ore, { z, centre: [0, 0] }).renderer.cellWidth();
+    assert.ok(base > 0, `z=${z}: grouped`);
+    for (const n of [24, 347, 800]) {
+      const w = chartAt([...ore, ...spice(n)], { z, centre: [0, 0] }).renderer.cellWidth();
+      assert.equal(w, base, `z=${z}: ${n} spice fields leave the cell at ${base}, not ${w}`);
+    }
+  }
+  const exempt = (kk) => kk.startsWith("spice-") || kk.startsWith("enemy-");
+  const layout = { cap: CELL_CAP, exempt };
+  const mix = [...ore.slice(0, 3000), ...spice(500), ...Array.from({ length: 200 }, (_, i) => ({ uid: `e${i}`, kk: "enemy-enemycamp", cat: "enemy", group: "enemy", x: rnd() * 400000, y: rnd() * 400000 }))];
+  for (const cell of [262144, 65536]) {
+    assert.equal(countBudget(mix, cell, layout), countBudget(ore.slice(0, 3000), cell, layout), "fixed markers cost nothing of the budget");
+    assert.ok(countMarkers(mix, cell, layout) > countBudget(mix, cell, layout));
+  }
+  const cache = createClusterCache(CLUSTER_STEPS, layout);
+  assert.equal(cache.budget(mix, "s", 65536), countBudget(mix, 65536, layout));
+  assert.equal(cache.size(), 0, "counting builds nothing");
+});
+
+test("size: the cap is absolute (a landmark's base size does not lift it), and a NaN zoom or count is harmless", () => {
+  for (const base of [20, 26, 32, 36]) for (const z of [0.05, 0.2, 0.35, 1]) assert.ok(groupPx(base, 1e6, z) <= fieldPx("large", z), `base ${base} z=${z}`);
+  assert.ok(groupPx(26, 1e6, 0.05) <= 22);
+  assert.equal(fieldPx("large", NaN), 36);
+  assert.equal(fieldPx("small", undefined), 20);
+  assert.ok(Number.isFinite(groupPx(20, 5, NaN)) && groupPx(20, NaN, 1) === 20);
+});
+
+test("names: a spice row without a subtype takes its size from its name; with neither it is the neutral Large", () => {
+  const row = (o) => classifyStatic({ id: "1", type: "spice", map: "HaggaBasin", x: 0, y: 0, z: 0, ...o });
+  assert.deepEqual([row({ subtype: "Small", name: "x" }).sub, row({ subtype: "Small" }).title], ["small", "Small spice field"]);
+  const named = row({ name: "Medium Spice" });
+  assert.deepEqual([named.sub, named.title], ["medium", "Medium spice field"]);
+  assert.equal(fieldPx(named.sub, 1), 28);
+  const none = row({ name: "Spice" });
+  assert.deepEqual([none.sub, none.title], ["", "Large spice field"]);
+  assert.equal(fieldPx(none.sub, 1), 36);
+  const active = classifyStatic({ id: "2", type: "spice_active", name: "Active Small Spice", map: "HaggaBasin", x: 0, y: 0, z: 0 });
+  assert.deepEqual([active.sub, active.title], ["small", "Active small blow"]);
+});
+
+test("chart: the L, M or S of a spice field is drawn above every count, even a big group's plate beside it", () => {
+  const ore = Array.from({ length: 900 }, (_, i) => ({ uid: `o${i}`, kk: "res-azurite", kindLabel: "Copper", cat: "ore", group: "resource", x: 5000 + (i % 30) * 20, y: 5000 + Math.floor(i / 30) * 20 }));
+  const spice = { uid: "s:a", kk: "spice-idle", kindLabel: "Idle spice fields", cat: "spice", group: "spice", sub: "large", title: "Large spice field", x: 0, y: 0 };
+  const { calls, renderer } = chartAt([spice, ...ore], { z: 1, centre: [2000, 2000] });
+  const texts = calls.filter(([n]) => n === "fillText").map((c) => c[1]).filter((t) => /^(L|\d+)$/.test(String(t)));
+  assert.ok(texts.includes("L") && texts.includes("900"), `${texts}`);
+  assert.ok(texts.lastIndexOf("L") > texts.lastIndexOf("900"), "the letter is painted after the count");
+  assert.ok(renderer.plates().some((p) => p.text === "L"));
+});
+
+test("chart: live spice fields are drawn by size class with a letter, a flour sand field is 26 px with none, and the rings clear the picture", () => {
+  const field = (id, c, x, st = "pre") => ({ item: { ...classifyLive({ i: id, k: "field", c, x, y: 0, z: 0 }), st, e: 0, f: 0.5 }, x, y: 0 });
+  const live = [field("f1", "large", -300000), field("f2", "medium", -100000), field("f3", "small", 100000, "bloom"), field("f4", "flour", 300000, "bloom")];
+  const { renderer, calls, plates } = chartAt([], { z: 1, centre: [0, 0], live });
+  const sizes = markerDraws(calls).map((c) => c[4]).sort((a, b) => b - a);
+  assert.deepEqual(sizes, [36, 28, 26, 20], "Large, Medium, flour sand, Small");
+  const letters = calls.filter(([n, , , , w, h]) => n === "drawImage" && h === 16 && w >= 18);
+  assert.equal(letters.length, 3, "a letter each for the three spice sizes, none for flour sand");
+  const arcs = calls.filter(([n]) => n === "arc").map((c) => c[3]);
+  assert.ok(arcs.includes(36 / 2 + 3), "the ring of a Large field is outside its picture");
+  assert.equal(renderer.pick(...(() => { const s = renderer.stops(); return [s[0].sx, s[0].sy]; })())?.item.sub != null, true);
+  assert.deepEqual(plates, [], "live fields have no count plates");
+});
+
+test("page: the picture on the hover card is the group's, the place's, or for the +N plate the largest kind it holds", () => {
+  assert.equal(markIconKind({ fold: true, cluster: true, kk: "fold", topKk: "res-basalt" }), "res-basalt");
+  assert.equal(markIconKind({ fold: true, cluster: true, kk: "fold" }), "fold");
+  assert.equal(markIconKind({ cluster: true, kk: "res-azurite" }), "res-azurite");
+  assert.equal(markIconKind({ cluster: false, kk: "poi-cave", item: { kk: "poi-cave" } }), "poi-cave");
+  assert.equal(markIconKind({ item: { kk: "spice-live" } }), "spice-live");
 });

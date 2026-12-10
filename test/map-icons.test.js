@@ -928,7 +928,7 @@ test("page: the CSP stays strict and no new module writes an inline style attrib
     assert.ok(!/setAttribute\(\s*["']style["']|cssText/.test(src), `${f} writes an inline style`);
   }
   const css = text("src/map/web/map.css");
-  for (const m of css.matchAll(/font-size:\s*([\d.]+)px/g)) assert.ok(Number(m[1]) >= 12, `map.css has font-size ${m[1]}px`);
+  for (const m of css.matchAll(/font-size:\s*([\d.]+)rem/g)) assert.ok(Number(m[1]) * 16 >= 12, `map.css has font-size ${m[1]}rem`);
   assert.match(text("src/map/web/index.html"), /id="chart-sr"[^>]*aria-live="polite"/, "the live region of the chart exists");
 });
 

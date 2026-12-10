@@ -103,6 +103,7 @@ test("skins: sector label chips meet 4.5:1 contrast in both instruments", () => 
 test("page: nothing is set below 12px, in the stylesheet or on the canvas", () => {
   const css = web("map.css");
   for (const m of css.matchAll(/font-size:\s*([\d.]+)px/g)) assert.ok(Number(m[1]) >= 12, `map.css has font-size ${m[1]}px`);
+  for (const m of css.matchAll(/font-size:\s*([\d.]+)rem/g)) assert.ok(Number(m[1]) * 16 >= 12, `map.css has font-size ${m[1]}rem`); // rem follows the browser's text size; 0.75rem is the 12px floor at the default size
   for (const file of ["render.js", "main.js", "breachDraw.js"]) {
     for (const line of web(`js/${file}`).split("\n").filter((l) => l.includes("font"))) {
       for (const m of line.matchAll(/(\d+(?:\.\d+)?)px/g)) assert.ok(Number(m[1]) >= 12, `${file}: ${line.trim()}`);
@@ -287,7 +288,7 @@ test("breach page: the word under a mark is a plate that keeps clear of the sect
   const rule = /\.chron-latest \{([^}]*)\}/.exec(web("map.css"))[1];
   assert.ok(!/white-space:\s*nowrap/.test(rule) && !/text-overflow:\s*ellipsis/.test(rule), "the folded line is not cut to one line");
   assert.match(rule, /line-clamp:\s*2/);
-  assert.match(rule, /font-size:\s*12px/, "the 12px floor");
+  assert.match(rule, /font-size:\s*0\.75rem/, "the 12px floor (0.75rem)");
 });
 
 // ---- trails and the chart notice (#494) ----

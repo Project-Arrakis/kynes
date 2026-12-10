@@ -12,7 +12,7 @@ test("#32 first-time hint: a slim card on a phone, gone on the first drag, tap o
   assert.match(main, /canvas\.addEventListener\("wheel", \(e\) => \{\n  e\.preventDefault\(\);\n  if \(!\$\("hint"\)\.hidden\) hideHint\(\);/);
   const phone = phoneBlock(web("map.css"));
   assert.match(phone, /\.hint \{[^}]*padding: 8px 12px/);
-  assert.match(phone, /\.hint p \{[^}]*font-size: 13px/);
+  assert.match(phone, /\.hint p \{[^}]*font-size: 0\.8125rem/);
   assert.match(phone, /\.hint-actions \.btn \{[^}]*min-height: 44px/, "the buttons keep a 44px target");
 });
 
@@ -36,4 +36,10 @@ test("#34 count plates: a plate more than a fifth under a bigger one is not draw
   assert.match(src, /const PLATE_HIDE_SHARE = 0\.2;/);
   assert.match(src, /ox \* oy > PLATE_HIDE_SHARE \* Math\.min\(p\.w, o\.w\) \* PLATE_H/);
   assert.match(src, /p\.n === 1 \? Math\.abs\(p\.ax - o\.ax\) < 1/, "the lone-place rule is unchanged");
+});
+
+test("#35 text size: the stylesheet sets type in rem, so the browser's text-size setting applies", () => {
+  const css = web("map.css");
+  assert.doesNotMatch(css, /font-size:\s*[\d.]+px/, "no font-size in px");
+  assert.match(css, /html, body \{[^}]*font: 0\.875rem\/1\.4/);
 });

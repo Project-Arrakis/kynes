@@ -21,9 +21,9 @@ export const LEVELS = Object.freeze([
 
 // ---- picture sizes ------------------------------------------------------------------------------------------------------------------
 // A group is drawn larger the more places it holds, so the rich fields stand out at any zoom, even fully zoomed out. One place (and any
-// count below 2) is 1 times the base size; each doubling adds 0.16, up to SIZE_CAP, and the picture is never wider than GROUP_MAX_PX
-// (the size of a Large spice field): 20 px for one place, 23 for two, 26 for four, 30 for eight, 33 for sixteen, 36 from 32 on.
-export const SIZE_PER_OCTAVE = 0.16;
+// count below 2) is 1 times the base size; each doubling adds 0.12, up to SIZE_CAP, and the picture is never wider than GROUP_MAX_PX
+// (the size of a Large spice field): 20 px for one place, 22 for two, 25 for four, 27 for eight, 30 for sixteen, 32 for 32, 34 for 64, 36 from about 100 on.
+export const SIZE_PER_OCTAVE = 0.12;
 export const SIZE_CAP = 1.8;
 export const GROUP_MAX_PX = 36;
 export function groupScale(n) {

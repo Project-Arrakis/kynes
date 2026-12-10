@@ -172,6 +172,51 @@ export function tilePixels(skin, tbl = table(), size = TEX) {
   return out;
 }
 
+// ---- lightning (Thumper) -----------------------------------------------------------------------------------------------
+// Random purple strikes inside the storm. Nothing is stored: whether a strike is alive at a moment is a pure function of the clock
+// and the storm's seed, so a redraw at any moment lands on the same picture. At most one strike a second (a thin streak, brief and
+// small: no large flash), none under reduced motion.
+export const BOLT_SLOT_MS = 1000; // one chance of a strike per slot
+export const BOLT_CHANCE = 0.3; // so about one a three seconds, and never more than one a second
+export const BOLT_LIFE_MS = 240; // a strike lasts this long, with a second weaker flash part way through
+const unit = (a, b, c) => (hash32(a, b, c) >>> 8) / 16777216;
+// The strike alive at time t for a storm, in units of the storm's radius from its centre, or null. a: how bright it is now, 0..1.
+export function boltAt(t, seed) {
+  const slot = Math.floor(t / BOLT_SLOT_MS);
+  if (unit(slot, seed, 41) >= BOLT_CHANCE) return null;
+  const born = slot * BOLT_SLOT_MS + unit(slot, seed, 42) * (BOLT_SLOT_MS - BOLT_LIFE_MS);
+  const age = t - born;
+  if (age < 0 || age > BOLT_LIFE_MS) return null;
+  const f = age / BOLT_LIFE_MS;
+  const a = Math.pow(1 - f, 1.4) * (f > 0.4 && f < 0.55 ? 0.35 : 1); // a dip, then the weaker second flash
+  const ang = unit(slot, seed, 43) * Math.PI * 2, r0 = 0.15 + 0.65 * unit(slot, seed, 44);
+  const dir = ang + Math.PI * (0.55 + 0.9 * unit(slot, seed, 45)), len = 0.5 + 0.5 * unit(slot, seed, 46);
+  const N = 8;
+  const pts = [];
+  for (let i = 0; i <= N; i++) {
+    const k = i / N, jit = i === 0 ? 0 : (unit(slot, seed, 50 + i) - 0.5) * 0.2;
+    pts.push([Math.cos(ang) * r0 + Math.cos(dir) * len * k - Math.sin(dir) * jit, Math.sin(ang) * r0 + Math.sin(dir) * len * k + Math.cos(dir) * jit]);
+  }
+  const from = pts[3 + (hash32(slot, seed, 47) >>> 9) % 3], bdir = dir + (unit(slot, seed, 48) < 0.5 ? -1 : 1) * (0.5 + 0.4 * unit(slot, seed, 49));
+  const branch = [from];
+  for (let i = 1; i <= 4; i++) branch.push([from[0] + Math.cos(bdir) * len * 0.09 * i + (unit(slot, seed, 70 + i) - 0.5) * 0.08, from[1] + Math.sin(bdir) * len * 0.09 * i + (unit(slot, seed, 80 + i) - 0.5) * 0.08]);
+  const clampP = (p) => { const d = Math.hypot(p[0], p[1]); return d > 1.15 ? [p[0] * 1.15 / d, p[1] * 1.15 / d] : p; };
+  return { a, pts: pts.map(clampP), branch: branch.map(clampP) };
+}
+
+// ---- static (Thumper): fine specks that change every rebuild, like snow on a screen ----------------------------------------------
+const SNOW = 64;
+const SNOW_VARIANTS = 4;
+function snowPixels(variant) {
+  const out = new Uint8ClampedArray(SNOW * SNOW * 4);
+  for (let i = 0; i < SNOW * SNOW; i++) {
+    const v = (hash32(i, variant, 77) >>> 8) / 16777216;
+    const a = v > 0.62 ? (v - 0.62) * 2.4 : 0;
+    out[i * 4] = 255; out[i * 4 + 1] = 226; out[i * 4 + 2] = 160; out[i * 4 + 3] = Math.round(255 * Math.min(1, a));
+  }
+  return out;
+}
+
 // ---- the cloud ----------------------------------------------------------------------------------------------------------
 // createStormCloud({ makeCanvas }) -> { draw(ctx, o), clear() }. makeCanvas(w, h) returns a canvas-like object with a 2D
 // context; the page passes one that makes an offscreen canvas. draw(ctx, { key, sx, sy, R, t, skin, reduced, compact }):
@@ -180,6 +225,7 @@ export function createStormCloud({ makeCanvas }) {
   const tiles = new Map(); // skin -> canvas of the texture
   const clouds = new Map(); // key -> { canvas, made, size, skin }
   let scan = null;
+  const snow = [];
 
   function tile(skin) {
     let c = tiles.get(skin);
@@ -191,6 +237,16 @@ export function createStormCloud({ makeCanvas }) {
     img.data.set(data);
     if (g.putImageData) g.putImageData(img, 0, 0);
     tiles.set(skin, c);
+    return c;
+  }
+  function snowTile(i) {
+    if (snow[i]) return snow[i];
+    const c = makeCanvas(SNOW, SNOW);
+    const g = c.getContext("2d");
+    const img = g.createImageData ? g.createImageData(SNOW, SNOW) : { data: new Uint8ClampedArray(SNOW * SNOW * 4) };
+    img.data.set(snowPixels(i));
+    if (g.putImageData) g.putImageData(img, 0, 0);
+    snow[i] = c;
     return c;
   }
   function scanPattern() { // faint dark rows, one pixel in four, laid over the storm at screen resolution (not scaled with the picture)
@@ -236,6 +292,17 @@ export function createStormCloud({ makeCanvas }) {
       for (let iy = 0; iy < span; iy++) for (let ix = 0; ix < span; ix++) g.drawImage(tl, ox + ix * ts, oy + iy * ts, ts + 1, ts + 1);
       g.restore();
     }
+    if (skin === "thumper" && !reduced) { // static: specks at screen size, a different set (and place) every rebuild, only where there is dust
+      const frame = Math.floor(o.t / RENDER_MS[o.compact ? "compact" : "full"]);
+      const ts = Math.max(16, SNOW * px);
+      const ox = unit(frame, entry.seed, 61) * ts, oy = unit(frame, entry.seed, 62) * ts;
+      g.save();
+      g.globalCompositeOperation = "source-atop";
+      g.globalAlpha = 0.55;
+      const tile = snowTile(frame % SNOW_VARIANTS);
+      for (let y = -oy; y < D; y += ts) for (let x = -ox; x < D; x += ts) g.drawImage(tile, x, y, ts + 1, ts + 1);
+      g.restore();
+    }
     // The cut: dense to the radius, a soft tail beyond it.
     g.globalAlpha = 1;
     g.globalCompositeOperation = "destination-in";
@@ -263,9 +330,10 @@ export function createStormCloud({ makeCanvas }) {
     if (o.skin === "thumper") ctx.globalCompositeOperation = "lighter"; // phosphor glows: it adds light to the dark glass
     if (o.skin === "thumper" && !o.reduced) { // a slow flicker, and now and then a row torn sideways
       ctx.globalAlpha = 0.9 + 0.1 * Math.sin(o.t / 410 + (e.seed & 255));
-      const rows = 8; const rowH = e.size / rows;
-      const phase = Math.floor(o.t / 420);
+      const rows = 16; const rowH = e.size / rows;
+      const phase = Math.floor(o.t / 420), blink = Math.floor(o.t / 140);
       for (let j = 0; j < rows; j++) {
+        if ((hash32(blink, j, e.seed + 5) >>> 9) % 100 < 4) continue; // a row of the picture drops out for a moment
         const torn = (hash32(phase, j, e.seed) >>> 9) % 100 < 14;
         const dx = torn ? (((hash32(phase, j, 99) >>> 9) % 7) - 3) * (reach / 60) : 0;
         ctx.drawImage(e.canvas, 0, j * rowH, e.size, rowH, o.sx - reach + dx, o.sy - reach + (j * 2 * reach) / rows, 2 * reach, (2 * reach) / rows);
@@ -280,7 +348,19 @@ export function createStormCloud({ makeCanvas }) {
       ctx.fillStyle = ctx.createPattern(scanPattern(), "repeat") || "rgba(0,0,0,0.2)";
       ctx.fillRect(o.sx - o.R * 1.15, o.sy - o.R * 1.15, o.R * 2.3, o.R * 2.3);
       ctx.restore();
+      const bolt = o.reduced ? null : boltAt(o.t, e.seed);
+      if (bolt) strike(ctx, o, bolt);
     }
+  }
+  function strike(ctx, o, bolt) { // purple, added to the glass; a wide soft glow, a bright line, a white-hot core
+    const path = (pts) => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(o.sx + p[0] * o.R, o.sy + p[1] * o.R) : ctx.moveTo(o.sx + p[0] * o.R, o.sy + p[1] * o.R))); ctx.stroke(); };
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter"; ctx.lineJoin = "round"; ctx.lineCap = "round";
+    for (const [w, col, al] of [[7, "rgb(140,70,255)", 0.16], [3, "rgb(184,130,255)", 0.55], [1.2, "rgb(246,236,255)", 0.95]]) {
+      ctx.lineWidth = w; ctx.strokeStyle = col; ctx.globalAlpha = al * bolt.a;
+      path(bolt.pts); path(bolt.branch);
+    }
+    ctx.restore();
   }
   function forget(keep) { for (const k of [...clouds.keys()]) if (!keep.has(k)) clouds.delete(k); }
   return { draw, forget, size: () => clouds.size };

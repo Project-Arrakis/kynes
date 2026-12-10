@@ -21,16 +21,13 @@ export const LEVELS = Object.freeze([
 
 // ---- picture sizes ------------------------------------------------------------------------------------------------------------------
 // A group is drawn larger the more places it holds, so the rich fields stand out at any zoom, even fully zoomed out. One place (and any
-// count below 2) is 1 times the base size; each doubling adds 0.12, up to SIZE_CAP, and the picture is never wider than GROUP_MAX_PX
-// (the size of a Large spice field): 20 px for one place, 22 for two, 25 for four, 27 for eight, 30 for sixteen, 32 for 32, 34 for 64, 36 from about 100 on.
+// count below 2) is 1 times the base size; each doubling adds 0.12, up to SIZE_CAP, and the picture is never wider than a Large spice
+// field (groupMaxPx): 20 px for one place, 22 for two, 25 for four, 27 for eight, 30 for sixteen, 32 for 32, 34 for 64, 36 from about 100 on.
 export const SIZE_PER_OCTAVE = 0.12;
 export const SIZE_CAP = 1.8;
-export const GROUP_MAX_PX = 36;
 export function groupScale(n) {
   return n > 1 && Number.isFinite(n) ? Math.min(SIZE_CAP, 1 + SIZE_PER_OCTAVE * Math.log2(n)) : 1;
 }
-// The picture of a group of `n` places when a single place is `size` px.
-export const groupPx = (size, n) => Math.min(GROUP_MAX_PX, Math.round(size * groupScale(n)));
 
 // A spice field is sized by its own size class, not by a count: Large 36 px, Medium 28, Small 20 (a flour sand field 26), at full scale.
 // Zoomed out below the fitted view it shrinks to 60 percent at the least (fieldScale), the rule of the maintainer's public Tau project.
@@ -40,6 +37,13 @@ export const fieldScale = (z) => Math.min(1, Math.max(0.6, 0.45 + z));
 // `sub` is the lower-case size class of the row ("large", "medium", "small", "flour"); a field of no known size is taken as Large, as its title says.
 export const fieldClass = (sub) => (FIELD_PX[sub] ? sub : "large");
 export const fieldPx = (sub, z = 1) => Math.round(FIELD_PX[fieldClass(sub)] * fieldScale(z));
+
+// THE RULE: the picture of a group is never larger than a Large spice field is at that zoom, whatever its count or the skin. The cap is
+// not a number of its own: it is fieldPx("large", z), so the two cannot drift apart (36 px at full scale, 22 px at the smallest).
+export const groupMaxPx = (z = 1) => fieldPx("large", z);
+// The picture of a group of `n` places when a single place is `size` px, at zoom `z` (relative to the fitted view).
+// (A group is never smaller than one place of its kind, so a landmark, whose single place is already larger, keeps that.)
+export const groupPx = (size, n, z = 1) => Math.min(Math.max(groupMaxPx(z), size), Math.round(size * groupScale(n)));
 // Groups are told apart by kind. A spice field is never grouped (there are a few hundred, each a landmark of its own size class), so
 // every one has a key of its own and is drawn where it is.
 export const groupKey = (item) => {

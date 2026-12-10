@@ -429,7 +429,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   const LANDMARK_PLUS = 6;
   const isSpice = (kk) => kk.startsWith("spice-");
   // The picture of a mark, in px: a spice field by its size class; a group by its count (a lone place is the base size, a landmark larger).
-  const markPx = (g, size, z) => (g.fold ? size : isSpice(g.kk) ? fieldPx(g.sub, z) : groupPx(isLandmark(g.kk) ? size + LANDMARK_PLUS : size, g.shown ?? g.n));
+  const markPx = (g, size, z) => (g.fold ? size : isSpice(g.kk) ? fieldPx(g.sub, z) : groupPx(isLandmark(g.kk) ? size + LANDMARK_PLUS : size, g.shown ?? g.n, z));
   const sideFor = (size) => (size * dpr > 64 ? 128 : 64);
 
   // One marker: the registry's picture of the kind in this skin, or a dot (see dotPaint) when the kind has none or the view is too
@@ -595,7 +595,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       for (const k of buckets) k.length = 0;
       for (const g of entry.marks) {
         // the pictures of a ring are as big as its biggest group, so they sit that far apart (and still inside the cell)
-        const ringSize = Math.max(groupPx(size, g.ringN), isSpice(g.kk) ? markPx(g, size, z) : 0);
+        const ringSize = Math.max(groupPx(size, g.ringN, z), isSpice(g.kk) ? markPx(g, size, z) : 0);
         const [fx, fy] = g.slots > 1 ? fanOffset(g.slot, g.slots, Math.max(22, ringSize * 0.9), Math.max(6, (cell * zoom) / 2 - ringSize / 2)) : [0, 0];
         const sx = (g.mx - cx) * zoom + ox + fx; const sy = (g.my - cy) * zoom + oy + fy;
         if (!(sx >= rect.l && sy >= rect.t && sx <= rect.r && sy <= rect.b)) continue;

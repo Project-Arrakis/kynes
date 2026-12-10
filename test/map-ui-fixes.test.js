@@ -75,6 +75,7 @@ test("#38 wording: the status pill names its unit, the legend explains L, M and 
 test("#35 text size: the bars grow with the text (heights in rem), so a larger setting is not clipped", () => {
   const css = web("map.css");
   assert.match(css, /:root \{ --bar-h: 3\.25rem; --dock-h: 3\.875rem;/);
+  assert.match(phoneBlock(css), /#status \{[^}]*white-space: normal/, "the status pill wraps instead of being cut");
   assert.match(phoneBlock(css), /:root \{ --bar-h: 6\.25rem; --dock-h: calc\(6\.75rem/);
 });
 test("#31 ruler: world y runs up the page, so the ruler's top edge is the smaller screen y and A is the bottom row", () => {

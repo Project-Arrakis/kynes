@@ -496,8 +496,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // of a frame are collected, then drawn largest last; one that would lie mostly under a bigger one is not drawn, except the "1" of a lone place, which is dropped only when another plate sits on exactly the same spot (the larger count stays). A plate is
   // painted once per text and skin and then copied.
   const PLATE_H = 16;
-  // A plate that would lie more than this share under a bigger one is not drawn (it was a half, and plates stacked a third deep read as noise).
-  const PLATE_HIDE_SHARE = 0.2;
+  // A plate more than this share under a bigger one moves to another corner of its marker; it is dropped only if it still lies half under one.
+  const PLATE_NUDGE_SHARE = 0.2;
   const plateCache = new Map();
   const counts = [];
   const plateWidth = (text) => Math.max(18, Math.round(text.length * 7.4 + 8));
@@ -533,26 +533,41 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     counts.sort((a, b) => (a.must === b.must ? b.n - a.n : a.must ? -1 : 1)); // the plates that must show, then the biggest counts, first
     const kept = [];
     const grid = new Map();
-    for (const p of counts) {
+    // Does plate p lie more than `share` of its area under a plate already kept? A lone place's "1" is never lost to a neighbour's
+    // plate: only a plate on the very same spot (the larger count is kept) clashes with it.
+    const clashes = (p, share) => {
       const gx = Math.floor(p.cx / 32); const gy = Math.floor(p.cy / 16);
-      let hide = false;
-      if (!p.must) {
-        for (let ix = gx - 2; ix <= gx + 2 && !hide; ix += 1) {
-          for (let iy = gy - 1; iy <= gy + 1 && !hide; iy += 1) {
-            const list = grid.get(ix * 65536 + iy);
-            if (!list) continue;
-            for (const o of list) {
-              const ox = Math.min(p.cx + p.w / 2, o.cx + o.w / 2) - Math.max(p.cx - p.w / 2, o.cx - o.w / 2);
-              const oy = Math.min(p.cy + PLATE_H / 2, o.cy + PLATE_H / 2) - Math.max(p.cy - PLATE_H / 2, o.cy - PLATE_H / 2);
-              // A lone place's "1" is never lost to a neighbour's plate; only a plate on the very same spot (the larger count is kept) hides it.
-              if (p.n === 1 ? Math.abs(p.ax - o.ax) < 1 && Math.abs(p.ay - o.ay) < 1 : ox > 0 && oy > 0 && ox * oy > PLATE_HIDE_SHARE * Math.min(p.w, o.w) * PLATE_H) { hide = true; break; }
-            }
+      for (let ix = gx - 2; ix <= gx + 2; ix += 1) {
+        for (let iy = gy - 1; iy <= gy + 1; iy += 1) {
+          const list = grid.get(ix * 65536 + iy);
+          if (!list) continue;
+          for (const o of list) {
+            const ox = Math.min(p.cx + p.w / 2, o.cx + o.w / 2) - Math.max(p.cx - p.w / 2, o.cx - o.w / 2);
+            const oy = Math.min(p.cy + PLATE_H / 2, o.cy + PLATE_H / 2) - Math.max(p.cy - PLATE_H / 2, o.cy - PLATE_H / 2);
+            if (p.n === 1 ? Math.abs(p.ax - o.ax) < 1 && Math.abs(p.ay - o.ay) < 1 : ox > 0 && oy > 0 && ox * oy > share * Math.min(p.w, o.w) * PLATE_H) return true;
           }
         }
       }
+      return false;
+    };
+    for (const p of counts) {
+      let hide = false;
+      if (!p.must && clashes(p, PLATE_NUDGE_SHARE)) {
+        // Collision: the plate tries the marker's other three corners before it gives up its place. A count is only dropped when it
+        // would lie mostly under a bigger one wherever it goes (the counts of the plates drawn still add up).
+        const home = [p.cx, p.cy];
+        const size = (p.cx - p.ax - p.w / 2 + 6) * 2;
+        let placed = false;
+        for (const [sx, sy] of [[-1, -1], [1, 1], [-1, 1]]) {
+          p.cx = sx < 0 ? p.ax - size / 2 - p.w / 2 + 6 : home[0];
+          p.cy = sy < 0 ? home[1] : p.ay + size / 2 + 2;
+          if (!clashes(p, PLATE_NUDGE_SHARE)) { placed = true; break; }
+        }
+        if (!placed) { p.cx = home[0]; p.cy = home[1]; hide = clashes(p, 0.5); }
+      }
       if (hide) continue;
       kept.push(p);
-      const key = gx * 65536 + gy;
+      const key = Math.floor(p.cx / 32) * 65536 + Math.floor(p.cy / 16);
       const list = grid.get(key);
       if (list) list.push(p); else grid.set(key, [p]);
     }

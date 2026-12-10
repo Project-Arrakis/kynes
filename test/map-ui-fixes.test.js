@@ -31,10 +31,11 @@ test("#33 Survey skin: the muted ink, the layout note, the zero-count row and th
   assert.doesNotMatch(css, /\.layers \.sub\.empty \.name[^{]*\{[^}]*opacity/, "a zero-count name is not faded");
 });
 
-test("#34 count plates: a plate more than a fifth under a bigger one is not drawn; a lone place's 1 keeps its rule", () => {
+test("#34 count plates: a plate more than a fifth under a bigger one moves to another corner of its marker; it is dropped only if it would lie half under one wherever it goes", () => {
   const src = web("js/render.js");
-  assert.match(src, /const PLATE_HIDE_SHARE = 0\.2;/);
-  assert.match(src, /ox \* oy > PLATE_HIDE_SHARE \* Math\.min\(p\.w, o\.w\) \* PLATE_H/);
+  assert.match(src, /const PLATE_NUDGE_SHARE = 0\.2;/);
+  assert.match(src, /for \(const \[sx, sy\] of \[\[-1, -1\], \[1, 1\], \[-1, 1\]\]\)/);
+  assert.match(src, /hide = clashes\(p, 0\.5\)/, "the old drop rule is the last resort");
   assert.match(src, /p\.n === 1 \? Math\.abs\(p\.ax - o\.ax\) < 1/, "the lone-place rule is unchanged");
 });
 
@@ -56,9 +57,10 @@ test("#37 touch targets: on a coarse pointer at any width the tabs, skin buttons
   const css = web("map.css");
   const touch = css.slice(css.indexOf("@media (pointer: coarse)"));
   assert.match(touch, /--tap: 44px/);
-  for (const sel of [".tabs button", ".seg button", ".icon-btn", ".chev-btn", ".rail-tab"]) {
+  for (const sel of [".tabs button", ".seg button", ".icon-btn", ".chev-btn"]) {
     assert.match(touch, new RegExp(`${sel.replace(".", "\\.")} \\{[^}]*(min-height|height): 44px`), sel);
   }
+  assert.match(touch, /\.rail-tab \{[^}]*width: 44px/);
 });
 
 test("#38 wording: the status pill names its unit, the legend explains L, M and S, the missing picture is said plainly, the layout name is a deliberate second line on a phone", () => {

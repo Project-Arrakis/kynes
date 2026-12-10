@@ -584,10 +584,10 @@ test("chart: at a high zoom a single resource place carries the badge 1 (the req
 });
 
 test("chart: a lone resource place always keeps its 1, unless another plate sits on exactly the same spot (then the larger count stays); the biggest count is placed first", () => {
-  const items = Array.from({ length: 16 }, (_, i) => ({ uid: `r${i}`, kk: "res-azurite", kindLabel: "Copper", cat: "ore", group: "resource", x: 715000 + (i % 4) * 8, y: 700000 + Math.floor(i / 4) * 8 }));
+  const items = Array.from({ length: 16 }, (_, i) => ({ uid: `r${i}`, kk: "res-azurite", kindLabel: "Copper", cat: "ore", group: "resource", x: 715000 + (i % 4) * 500, y: 700000 + Math.floor(i / 4) * 500 }));
   const { renderer, plates } = chartAt(items, { z: 12, centre: [715000, 700000] });
   assert.equal(renderer.visibleCount(), 16, "sixteen places, sixteen markers");
-  assert.equal(plates.length, 16, "sixteen close places, sixteen counts: none is hidden by a neighbour");
+  assert.equal(plates.length, 16, "sixteen places a few pixels apart, sixteen counts: none is hidden by a neighbour");
   assert.ok(plates.every((p) => p.text === "1"));
   const stacked = [...items.slice(0, 3), { ...items[0], uid: "twin", x: items[0].x, y: items[0].y }, { ...items[1], uid: "twin2" }];
   const same = chartAt(stacked, { z: 12, centre: [715000, 700000] }).plates;

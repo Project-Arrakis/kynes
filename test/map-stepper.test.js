@@ -15,7 +15,7 @@ function rig({ stops = STOPS } = {}) {
   const view = { focus: null };
   const r = {
     stops: () => state.stops,
-    summary: () => ({ places: 41, kinds: 3, top: [{ label: "Copper", n: 38 }] }),
+    summary: () => (state.stops.length ? { places: 41, kinds: 3, top: [{ label: "Copper", n: 38 }] } : { places: 0, kinds: 0, top: [] }),
   };
   const s = createStepper({
     renderer: () => r, view, cam: { zoom: 1, fitZoom: 1 },

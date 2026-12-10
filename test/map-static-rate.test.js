@@ -51,7 +51,7 @@ async function start(config, clock, extra = {}) {
   return { get, stop };
 }
 
-const CASES = [["a page script", "/js/main.js"], ["a picture", "/assets/a.png"], ["/healthz", "/healthz"], ["the page", "/"]];
+const CASES = [["a page script", "/js/main.js"], ["a marker icon", "/icons/cave.webp"], ["a picture", "/assets/a.png"], ["/healthz", "/healthz"], ["the page", "/"]];
 
 for (const [label, path] of CASES) {
   test(`static budget: ${label} answers 429 with Retry-After 30 over the budget, and the window resets after 60 s`, async () => {
@@ -289,4 +289,22 @@ test("isLocalSocket: loopback, mapped loopback and a connection to the machine's
     ["::ffff:203.0.113.7", "10.0.0.5"], ["10.0.0.6", "10.0.0.5"],
     ["203.0.113.7", undefined], [undefined, undefined], [undefined, "10.0.0.5"], ["", ""], ["unknown", "unknown"], ["127.0.0.1.evil", undefined], ["localhost", undefined]
   ]) assert.equal(isLocalSocket(remote, local), false, `${remote} / ${local}`);
+});
+
+test("the marker icons are served by the page itself: 200 with an image type, the strict image rule of the CSP, and a manifest next to them", async () => {
+  const s = await start(baseConfig({ staticRate: 100 }), { t: 100_000 });
+  try {
+    const icon = await s.get("/icons/cave.webp");
+    assert.equal(icon.status, 200);
+    assert.equal(icon.headers.get("content-type"), "image/webp");
+    assert.match(icon.headers.get("content-security-policy") || "", /img-src 'self'/);
+    assert.equal(icon.headers.get("x-content-type-options"), "nosniff");
+    const glyph = await s.get("/icons/hazard_fire.png");
+    assert.equal(glyph.headers.get("content-type"), "image/png");
+    const manifest = await s.get("/icons/MANIFEST.json");
+    assert.equal(manifest.status, 200);
+    assert.ok(JSON.parse(manifest.text).files.length >= 60);
+    assert.equal((await s.get("/icons/nothing-here.png")).status, 404);
+    assert.equal((await s.get("/icons/../server.js")).status, 400, "a path with .. is refused");
+  } finally { s.stop(); }
 });

@@ -196,47 +196,7 @@ export function classifyLive(o) {
   };
 }
 
-// The picture of a kind, in the order to try. The names are the game's own map-marker pictures as the Console keeps them
-// (lower-case file name without the extension); a kind with no entry here, or whose picture is not installed, falls back to
-// the picture named like its subtype and then to a coloured dot. These are the roles the reference map gives the same kinds.
-// Sandworms, storms, hazards and ships use the game's own marker textures (named like the reference map names them), drawn on
-// a ring in the Console's style. Kinds with NO game picture found (they keep their dot or glyph): bank, control points,
-// checkpoints, loot containers, the tax collector, fire and poison hazards, and six House representatives. scripts/map-icons.txt
-// lists the files to copy; the test suite keeps the two in step.
-export const ICON_BY_KIND = Object.freeze({
-  "res-azurite": ["azuriteore"], "res-basalt": ["basaltore"], "res-bauxite": ["bauxiteore"], "res-dolomite": ["dolomiterock"],
-  "res-erythrite": ["erythriteore"], "res-jasmium": ["jasmiumore"], "res-magnetite": ["magnetiteore"], "res-rhyolite": ["rhyoliteore"],
-  "res-stravidium": ["stravidiumore"], "res-titanium": ["titaniumore"],
-  "res-scrapmetal": ["scrapmetalwreckage"], "res-fuelcell": ["fuelcellwreckage"],
-  "res-primrose": ["primrosefield"], "res-brittlebush": ["plantfiber"], "res-saguaro": ["resourcesaguarorawr"], "res-plantfiber": ["plantfiber"],
-  "res-flour": ["floursand"],
-  "spice-active": ["spicefieldlarge"], "spice-idle": ["spicefieldlarge"], "spice-live": ["spicefieldlarge"],
-  "poi-station": ["ecolab"], "poi-buriedstation": ["ecolab"], "poi-aql": ["explorationpointofinterest"],
-  "obj-pentashieldkey": ["objective"], "obj-secretdoor": ["objective"], "intel-intel": ["intel"],
-  "poi-cave": ["cave"], "poi-dungeon": ["dungeon"], "poi-sietch": ["sietch"], "poi-wreck": ["shipwreck"],
-  "live-ship": ["smallshipwreck", "shipwreck"],
-  "live-worm": ["mapsandworm"], "live-storm": ["mapsandstorm"],
-  "hazard-hazardquicksand": ["hazard_quicksand"], "hazard-hazarddrumsand": ["hazard_drumsand"], "hazard-hazardradiation": ["hazard_radiation"]
-});
-
-// Pictures by item category when the kind has none and the subtype names no picture.
-const ICON_BY_CAT = { enemy: "enemycamp", poi: "explorationpointofinterest" };
-
-export function iconFor(item, available) {
-  if (item.live && item.cat === "field") return [item.sub === "flour" ? "floursand" : `spicefield${item.sub}`, "spicefieldlarge"].find((c) => available.has(c)) || null;
-  const byKind = ICON_BY_KIND[item.kk];
-  if (byKind) { const hit = byKind.find((c) => available.has(c)); if (hit) return hit; }
-  if (item.live) return null;
-  const sub = item.sub;
-  for (const c of [sub, sub.replace(/pickup$/, "ore"), sub.replace(/pickup$/, "rock"), ICON_BY_CAT[item.cat]]) if (c && available.has(c)) return c;
-  return null;
-}
-
-// The picture of a row of the panel: from an item of the kind if there is one, else from the kind alone.
-export function iconForKind(kk, sampleItem, available) {
-  if (sampleItem) return iconFor(sampleItem, available);
-  return (ICON_BY_KIND[kk] || []).find((c) => available.has(c)) || null;
-}
+// The picture of a kind is the icon registry's business (icons.js): one picture per kind, drawn the same on the chart and in the panels.
 
 export function matchesQuery(item, tokens) {
   for (const t of tokens) if (!item.hay.includes(t)) return false;

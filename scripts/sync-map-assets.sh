@@ -1,34 +1,18 @@
 #!/usr/bin/env bash
-# Copies the map and icon pictures from a Dune Docker Console install into the
-# folder the map service serves (KYNES_ASSETS_DIR).
+# Copies the map pictures from a Dune Docker Console install into the folder the map service serves (KYNES_ASSETS_DIR).
 #
-# The pictures are the game's art. They are NOT stored in this repository: each
-# operator copies them from their own Console install, so nothing is
-# redistributed from here.
+# The map pictures are the game's art. They are NOT stored in this repository: each operator copies them from their own
+# Console install, so nothing is redistributed from here. (The small marker icons are different: they ship with the page, in
+# src/map/web/icons/, and need no copying.)
 #
 #   scripts/sync-map-assets.sh <console-images-dir> <assets-dir>
 #   e.g. scripts/sync-map-assets.sh <dune-docker>/console/web/public/images/maps /var/lib/kynes/assets
-#
-# Only the icons the page draws (the names in scripts/map-icons.txt), into a staging folder with a SHA256SUMS list,
-# ready to copy to the service's assets folder:
-#
-#   scripts/sync-map-assets.sh --icons <console-images-dir> <stage-dir> [<extra-dir>]
-#
-# The optional extra folder holds game map-marker textures converted to the same size (see docs/map.md); a name not found
-# in the Console folder is taken from there.
 set -euo pipefail
 
-mode=all
-if [[ "${1:-}" == "--icons" ]]; then
-  mode=icons
-  shift
-fi
 src="${1:-}"
-extra=""
 dst="${2:-}"
-if [[ "$mode" == "icons" ]]; then extra="${3:-}"; fi
 if [[ -z "$src" || -z "$dst" ]]; then
-  echo "usage: $0 [--icons] <console-images-dir> <target-dir> [<extra-dir> with --icons]" >&2
+  echo "usage: $0 <console-images-dir> <target-dir>" >&2
   exit 2
 fi
 if [[ ! -d "$src" ]]; then
@@ -39,32 +23,6 @@ fi
 mkdir -p "$dst"
 count=0
 shopt -s nullglob
-
-if [[ "$mode" == "icons" ]]; then
-  list="$(dirname "${BASH_SOURCE[0]}")/map-icons.txt"
-  missing=0
-  while IFS= read -r name || [[ -n "$name" ]]; do
-    [[ -z "$name" || "$name" == \#* ]] && continue
-    # Only plain file names; nothing else is copied.
-    [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "skipped an unsafe name in $list" >&2; continue; }
-    if [[ -f "$src/$name" ]]; then
-      install -m 0644 "$src/$name" "$dst/$name"
-      count=$((count + 1))
-    elif [[ -n "$extra" && -f "$extra/$name" ]]; then
-      install -m 0644 "$extra/$name" "$dst/$name"
-      count=$((count + 1))
-    else
-      echo "warning: $name is not in $src or the extra folder; the page will draw a dot for it" >&2
-      missing=$((missing + 1))
-    fi
-  done < "$list"
-  # A checksum list of exactly what was copied, so the folder can be checked after it is moved.
-  # The folder holds only plain file names this script copied (checked above), so ls | grep is safe here.
-  # shellcheck disable=SC2010
-  (cd "$dst" && LC_ALL=C ls -1 | grep -v '^SHA256SUMS$' | xargs -r sha256sum > SHA256SUMS)
-  echo "staged $count icons in $dst ($missing missing); checksums in $dst/SHA256SUMS"
-  exit 0
-fi
 
 for f in "$src"/*.webp "$src"/*.png; do
   name="$(basename "$f")"

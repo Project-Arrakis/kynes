@@ -1,0 +1,189 @@
+// icons.js -- the one icon registry. Pure: no DOM, no network, no imports but the kinds.
+//
+// An icon belongs to a KIND (the key of a row of the left panel: "res-azurite", "poi-cave", ...). The marker on the chart, the
+// row of the filter panel, the hover card, the dossier, the search results and the Chronicle all ask this module which picture a
+// kind has, so a visitor learns one picture for one thing. A skin never changes the picture, only its paint (see PAINT).
+//
+// A kind with no entry here keeps a plain marker: a dot in the colour of its group (travel destinations, dungeons, unknown
+// kinds). PLAIN_KINDS lists the ones that are plain on purpose; the tests fail for a kind that has neither an icon nor a place
+// in that list.
+//
+// The files are in src/map/web/icons/ and are listed, with their source and SHA-256, in MANIFEST.json there. One picture per
+// kind; spice has ONE picture for every blow state (the state is drawn as a ring and a badge, never as another picture).
+
+import { GROUPS } from "./kinds.js";
+
+export const ICON_BASE = "/icons/";
+
+// kind key -> file. A .png is a white glyph (the game tints it at run time); a .webp is a coloured badge with its own frame.
+const HOUSES = ["alexin", "argosaz", "dyvetz", "ecaz", "hagal", "hurata", "imota", "kenola", "lindaren", "maros", "mikarrol", "moritani", "mutelli", "novebruns", "richese", "sor", "spinette", "taligari", "thorvald", "tseida", "varota", "vernius", "wallach", "wayku", "wydras"];
+const HOUSE_PNG = new Set(["alexin", "mutelli", "spinette", "tseida", "varota", "wallach"]);
+
+export const ICON_BY_KIND = Object.freeze({
+  // resources: ores by material, scrap, plants, flour sand
+  "res-azurite": "azuriteore.webp", "res-basalt": "basaltore.webp", "res-bauxite": "bauxiteore.webp", "res-dolomite": "dolomiterock.webp",
+  "res-erythrite": "erythriteore.webp", "res-jasmium": "jasmiumore.webp", "res-magnetite": "magnetiteore.webp", "res-rhyolite": "rhyoliteore.webp",
+  "res-stravidium": "stravidiumore.webp", "res-titanium": "titaniumore.webp",
+  "res-scrapmetal": "scrapmetalwreckage.webp", "res-fuelcell": "fuelcellwreckage.webp",
+  "res-scrapelectronics": "scrapelectronicswreckage.png", "res-salvagedplastic": "salvagedplastic.png",
+  "res-plantfiber": "brittlebush.png", "res-primrose": "primrosefield.png", "res-brittlebush": "brittlebush.png", "res-saguaro": "saguaroseed.png", "res-flour": "floursand.webp",
+  // spice: one picture for every blow state
+  "spice-active": "spicefieldlarge.webp", "spice-idle": "spicefieldlarge.webp", "spice-live": "spicefieldlarge.webp",
+  // points of interest
+  "poi-cave": "cave.webp", "poi-sietch": "sietch.webp", "poi-station": "ecolab.webp", "poi-buriedstation": "ecolab.webp", "poi-wreck": "shipwreck.webp",
+  "poi-aql": "explorationpointofinterest.png",
+  // objectives and intel
+  "obj-explorationpointofinterest": "explorationpointofinterest.png", "obj-pentashieldkey": "objective.png", "obj-secretdoor": "objective.png", "intel-intel": "intel.png",
+  // enemy bases
+  "enemy-enemycamp": "enemycamp.webp", "enemy-enemyoutpost": "enemyoutpost.webp", "enemy-enemylaboroutpost": "enemylaboroutpost.webp",
+  "enemy-atreidesfortress": "atreidesfortress.webp", "enemy-harkonnenfortress": "harkonnenfortress.webp",
+  // trainers, by role
+  "trainer-trainerbenegesserit": "trainerbenegesserit.webp", "trainer-trainermentat": "trainermentat.webp", "trainer-trainerplanetologist": "trainerplanetologist.webp",
+  "trainer-trainerswordmaster": "trainerswordmaster.webp", "trainer-trainertrooper": "trainertrooper.webp",
+  // trade
+  "trade-tradingpost": "tradingpost.webp", "trade-taxiservice": "taxiservice.webp", "trade-taxi": "taxiservice.webp",
+  // hazards
+  "hazard-hazardquicksand": "Hazard_Quicksand.png", "hazard-hazarddrumsand": "Hazard_Drumsand.png", "hazard-hazardradiation": "Hazard_Radiation.png",
+  "hazard-hazardfire": "hazard_fire.png", "hazard-hazardpoison": "hazard_poison.png",
+  // live layers
+  "live-worm": "mapsandworm.png", "live-storm": "mapsandstorm.png",
+  // House representatives, one picture per house
+  ...Object.fromEntries(HOUSES.map((h) => [`rep-houserepresentative${h}`, `houserepresentative${h}.${HOUSE_PNG.has(h) ? "png" : "webp"}`]))
+});
+
+// Kinds that keep a plain marker on purpose, and why. (A kind the table does not know, such as a new subtype, also keeps a plain
+// marker; these are the ones that are known and decided.)
+export const PLAIN_KINDS = Object.freeze({
+  "poi-dungeon": "dungeons keep a plain marker",
+  "trade-landing": "travel destinations keep a plain marker",
+  "obj-surveypoint": "the game's own map has no picture for a survey point",
+  "res-ore-other": "ice, core fragments and other ore have no picture",
+  "live-ship": "fallen ships are not published in the beta, so there is no row"
+});
+
+// Kinds the page draws as a danger: Thumper paints them amber instead of phosphor, Survey rings them in oxblood red.
+export function isHostile(kk) {
+  return /^(enemy|hazard)-/.test(kk) || kk === "live-worm" || kk === "live-storm";
+}
+
+// Places that are landmarks: drawn larger and last, never folded into a "+N" plate, named from a lower zoom.
+const LANDMARKS = new Set(["poi-cave", "poi-sietch", "poi-station", "poi-buriedstation", "poi-wreck"]);
+export const isLandmark = (kk) => LANDMARKS.has(kk);
+
+export const styleOf = (file) => (file.endsWith(".png") ? "glyph" : "badge");
+
+// The file of a kind's picture, or null (a plain marker is drawn).
+export function iconFile(kk) {
+  if (typeof kk !== "string") return null;
+  if (Object.hasOwn(ICON_BY_KIND, kk)) return ICON_BY_KIND[kk];
+  // an enemy base the page has no name for yet still wears the enemy-camp picture: it must read as a danger
+  if (kk.startsWith("enemy-")) return ICON_BY_KIND["enemy-enemycamp"];
+  return null;
+}
+export const iconUrl = (file) => `${ICON_BASE}${file}`;
+export const hasIcon = (kk) => iconFile(kk) !== null;
+
+// The colour of a plain marker: the colour of the kind's group.
+const GROUP_OF_PREFIX = { spice: "spice", res: "resource", poi: "poi", obj: "objective", intel: "intel", enemy: "enemy", rep: "rep", trainer: "trainer", trade: "trade", hazard: "hazard", other: "other" };
+export function dotColor(kk) {
+  const prefix = String(kk || "").split("-")[0];
+  const group = GROUPS.find((g) => g.key === GROUP_OF_PREFIX[prefix]);
+  return group ? group.color : "#9aa4b2";
+}
+
+// The kind a Chronicle line is about (its `type`), so the line wears the same picture as the filter row.
+export function chronicleKind(type) {
+  const t = String(type || "");
+  if (t.startsWith("worm-")) return "live-worm";
+  if (t.startsWith("storm-") || t.startsWith("coriolis-")) return "live-storm";
+  if (t.startsWith("spice-")) return "spice-live";
+  if (t.startsWith("ship-")) return "live-ship"; // no picture of its own: the group-coloured dot, on purpose (PLAIN_KINDS)
+  return null;
+}
+
+// ---- paint -----------------------------------------------------------------------------------------------------------------
+// What a skin does to a picture. `lo` and `hi` are the colours a black and a white pixel become; `backing` is the disc a glyph sits on;
+// `ring` its rim; `hostile` the colour of the rim (Survey) or of the glyph (Thumper) for a danger. Survey keeps a badge as it is
+// (colour); Thumper turns every picture into one phosphor colour (amber for a danger). The values are the skins' own chip colours
+// (render.js SKINS), and the tests keep the two in step and check the contrast.
+export const PAINT = Object.freeze({
+  survey: Object.freeze({ backing: "#f0e4c2", ink: "#3a2a14", ring: "#3a2a14", hostile: "#7d2410", mono: false }),
+  thumper: Object.freeze({ backing: "#021a12", ink: "#7dffd0", ring: "#37ffa8", hostile: "#ffb347", mono: true })
+});
+
+export function hexRgb(hex) {
+  const n = Number.parseInt(String(hex).replace("#", ""), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+// Re-colours RGBA pixels in place: a pixel's brightness picks a colour between `lo` (black) and `hi` (white); alpha is kept.
+// With `levels`, the brightness range actually used by the picture (its 5th to 95th percentile) is stretched to the full range
+// first, so a dark badge still shows its glyph. Returns the data.
+export function remap(data, lo, hi, { levels = false } = {}) {
+  const n = data.length / 4;
+  let a = 0;
+  let b = 1;
+  if (levels) {
+    const hist = new Uint32Array(256);
+    let total = 0;
+    for (let i = 0; i < n; i += 1) {
+      if (data[i * 4 + 3] < 128) continue;
+      hist[Math.round(0.2126 * data[i * 4] + 0.7152 * data[i * 4 + 1] + 0.0722 * data[i * 4 + 2])] += 1;
+      total += 1;
+    }
+    if (total) {
+      let seen = 0;
+      let p5 = 0;
+      let p95 = 255;
+      for (let v = 0; v < 256; v += 1) { seen += hist[v]; if (seen >= total * 0.05) { p5 = v; break; } }
+      seen = 0;
+      for (let v = 0; v < 256; v += 1) { seen += hist[v]; if (seen >= total * 0.95) { p95 = v; break; } }
+      if (p95 - p5 >= 8) { a = p5 / 255; b = p95 / 255; }
+    }
+  }
+  const span = b - a || 1;
+  for (let i = 0; i < n; i += 1) {
+    const o = i * 4;
+    const luma = (0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2]) / 255;
+    const t = Math.min(1, Math.max(0, (luma - a) / span));
+    data[o] = Math.round(lo[0] + (hi[0] - lo[0]) * t);
+    data[o + 1] = Math.round(lo[1] + (hi[1] - lo[1]) * t);
+    data[o + 2] = Math.round(lo[2] + (hi[2] - lo[2]) * t);
+  }
+  return data;
+}
+
+// How one picture is painted for one skin: the plan the painter follows (pure, so a test can check it).
+// A danger is not told by its colour alone: it gets a thick ring (a glyph) or a ring round the badge, a shape cue that survives
+// colour blindness. In Thumper the Sietch, which shares its glyph with the Cave, gets a double thin ring.
+export function paintPlan(kk, skin) {
+  const file = iconFile(kk);
+  if (!file) return null;
+  const P = PAINT[skin] || PAINT.survey;
+  const style = styleOf(file);
+  const hostile = isHostile(kk);
+  const hi = hostile && P.mono ? P.hostile : P.ink;
+  const ring = hostile ? P.hostile : P.ring;
+  if (style === "glyph") return { file, style, backing: P.backing, ring, ringW: hostile ? 7 : 4, frame: null, lo: P.backing, hi, levels: false, recolour: true };
+  // a badge: Survey keeps its colours; Thumper makes it one colour
+  let frame = null;
+  if (hostile) frame = { color: P.hostile, w: 5, double: false, scale: 0.84 };
+  else if (kk === "poi-sietch" && P.mono) frame = { color: P.ring, w: 2.5, double: true, scale: 0.84 };
+  return { file, style, backing: null, ring: null, ringW: 0, frame, lo: P.backing, hi, levels: true, recolour: P.mono };
+}
+
+// A kind with no picture: a dot. Survey fills it with the colour of its group; Thumper is monochrome, so it is an outline ring in
+// phosphor (amber for a danger) and the group colour is not used.
+export function dotPaint(kk, skin) {
+  const P = PAINT[skin] || PAINT.survey;
+  if (P.mono) return { fill: P.backing, stroke: isHostile(kk) ? P.hostile : P.ring, width: 2 };
+  return { fill: dotColor(kk), stroke: P.ink, width: 1 };
+}
+
+// ---- the badge of a cluster ----------------------------------------------------------------------------------------------
+// "1,240" does not fit in a small badge; "1.2k" does. Under 1,000 the number is written out.
+export function badgeText(n) {
+  if (n < 1000) return String(n);
+  if (n < 10000) return `${(Math.floor(n / 100) / 10).toFixed(1).replace(/\.0$/, "")}k`;
+  return `${Math.floor(n / 1000)}k`;
+}

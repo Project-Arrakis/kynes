@@ -63,6 +63,8 @@ export function staticKind(cat, sub, title) {
     case "scrap":
       if (s.startsWith("scrapmetal")) return row("res-scrapmetal", "resource", "Scrap metal");
       if (s.startsWith("fuelcell")) return row("res-fuelcell", "resource", "Fuel cell");
+      if (s.startsWith("scrapelectronics")) return row("res-scrapelectronics", "resource", title); // "ScrapElectronics", "ScrapElectronicsWreckage"
+      if (s.startsWith("salvagedplastic")) return row("res-salvagedplastic", "resource", title);
       return row(`res-${s || "scrap"}`, "resource", title);
     case "flora":
       if (s.startsWith("primrose")) return row("res-primrose", "resource", "Primrose");

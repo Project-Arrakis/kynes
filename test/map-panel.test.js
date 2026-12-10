@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { classifyLive, classifyStatic, iconFor, iconForKind, ICON_BY_KIND } from "../src/map/web/js/names.js";
+import { classifyLive, classifyStatic } from "../src/map/web/js/names.js";
 import { BETA_HIDDEN, CANONICAL, DEFAULT_OFF, EMPTY_WORDS, GROUPS, KIND_KEY, LIVE_LAYERS, staticKind } from "../src/map/web/js/kinds.js";
 import {
   OPT_DEFAULTS, allKinds, buildTree, decodeFilters, defaultState, encodeFilters, hideAll, itemShown, loadRemembered, loadSets, openingState,
@@ -248,51 +248,7 @@ test("memory: filters and saved sets are kept per map, and bad stored values are
   assert.equal(sets.list.length, 12);
 });
 
-// ---- icons ---------------------------------------------------------------------------------------------------------------------------
-const listed = () => new Set(text("scripts/map-icons.txt").split("\n").filter((l) => l && !l.startsWith("#")).map((l) => l.replace(/\.[a-z]+$/i, "").toLowerCase()));
-
-test("icons: every picture the code names is in the copy list, and the list holds plain names only", () => {
-  const names = listed();
-  for (const [kind, list] of Object.entries(ICON_BY_KIND)) for (const n of list) assert.ok(names.has(n), `${kind} -> ${n} is not in scripts/map-icons.txt`);
-  assert.ok(names.has("shipwreck"));
-  for (const line of text("scripts/map-icons.txt").split("\n").filter((l) => l && !l.startsWith("#"))) assert.match(line, /^[A-Za-z0-9._-]+\.(webp|png)$/);
-});
-
-test("icons: a kind takes its own picture, then the one named like its subtype, else none (a dot is drawn)", () => {
-  const avail = new Set(["scrapmetalwreckage", "azuriteore", "cave", "trainermentat", "floursand", "spicefieldlarge", "shipwreck", "houserepresentativewayku"]);
-  assert.equal(iconFor(stat("scrap", "ScrapMetalPart", 1), avail), "scrapmetalwreckage");
-  assert.equal(iconFor(stat("ore", "AzuritePickup", 2), avail), "azuriteore");
-  assert.equal(iconFor(stat("poi", "Cave", 3), avail), "cave");
-  assert.equal(iconFor(stat("trainer", "TrainerMentat", 4), avail), "trainermentat");
-  assert.equal(iconFor(stat("house_representative", "HouseRepresentativeWayku", 5), avail), "houserepresentativewayku");
-  assert.equal(iconFor(stat("spice", "Large", 6), avail), "spicefieldlarge");
-  assert.equal(iconFor(classifyLive({ i: "s:1", k: "ship", c: "x", x: 0, y: 0, z: 0 }), avail), "shipwreck", "ready for the ship feed");
-  assert.equal(iconFor(stat("hazard", "Hazard_Quicksand", 7), avail), null, "no picture is installed for it: a dot is drawn");
-  assert.equal(iconFor(classifyLive({ i: "w:1", k: "worm", x: 0, y: 0, z: 0 }), avail), null);
-  const twins = new Set([...avail, "mapsandworm", "mapsandstorm", "hazard_quicksand", "hazard_drumsand", "hazard_radiation", "smallshipwreck"]);
-  assert.equal(iconFor(classifyLive({ i: "w:1", k: "worm", x: 0, y: 0, z: 0 }), twins), "mapsandworm");
-  assert.equal(iconFor(classifyLive({ i: "w:2", k: "breach", x: 0, y: 0, z: 0 }), twins), "mapsandworm");
-  assert.equal(iconFor(classifyLive({ i: "s:1", k: "storm", x: 0, y: 0, z: 0 }), twins), "mapsandstorm");
-  assert.equal(iconFor(classifyLive({ i: "s:2", k: "coriolis", x: 0, y: 0, z: 0 }), twins), "mapsandstorm");
-  assert.equal(iconFor(stat("hazard", "Hazard_Quicksand", 7), twins), "hazard_quicksand");
-  assert.equal(iconFor(stat("hazard", "Hazard_Drumsand", 8), twins), "hazard_drumsand");
-  assert.equal(iconFor(stat("hazard", "Hazard_Radiation", 9), twins), "hazard_radiation");
-  assert.equal(iconFor(classifyLive({ i: "x:1", k: "ship", c: "x", x: 0, y: 0, z: 0 }), twins), "smallshipwreck", "the game's salvage-ship picture first, the Console's shipwreck otherwise");
-  assert.equal(iconForKind("live-worm", null, twins), "mapsandworm");
-  assert.equal(iconForKind("live-storm", null, new Set()), null, "no file: the row keeps its dot");
-  assert.equal(iconFor(stat("scrap", "ScrapMetalPart", 1), new Set()), null, "the page works with no pictures at all");
-  assert.equal(iconForKind("res-saguaro", null, new Set(["resourcesaguarorawr"])), "resourcesaguarorawr");
-  assert.equal(iconForKind("res-saguaro", null, new Set()), null);
-});
-
-test("icons: the sync script can stage just the icons, with checksums, and no picture is in the repository", () => {
-  const sh = text("scripts/sync-map-assets.sh");
-  assert.match(sh, /--icons/);
-  assert.match(sh, /SHA256SUMS/);
-  assert.match(sh, /map-icons\.txt/);
-  const doc = text("docs/map.md");
-  assert.match(doc, /sync-map-assets\.sh --icons/);
-});
+// The icon registry, its files and its paint are tested in map-icons.test.js.
 
 // ---- the page ---------------------------------------------------------------------------------------------------------------------------
 test("page: the left panel has the reference map's structure and wording", () => {

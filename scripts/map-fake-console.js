@@ -31,7 +31,7 @@ function rng(seed) {
   };
 }
 
-const POI = {
+export const POI = {
   ore: ["AzuriteOre", "BasaltOre", "BauxiteOre", "DolomiteRock", "ErythriteOre", "JasmiumOre", "MagnetiteOre", "RhyoliteOre", "StravidiumOre", "TitaniumOre", "AzuritePickup"],
   scrap: ["ScrapMetalWreckage", "FuelCellWreckage"],
   flora: ["PlantFiber", "SaguaroSeed"],
@@ -152,7 +152,7 @@ export function feedSnap(at = Date.now()) {
 
 // A stand-in for the feed reader's live resource list (docs/map.md "Resource nodes"): invented ore, scrap and plant nodes
 // spread over the map, about one in seven spent, the spent ones changing every minute. `count` rows per map.
-const RESOURCE_SUBS = {
+export const RESOURCE_SUBS = {
   ore: ["AzuriteOre", "BasaltOre", "BauxiteOre", "DolomiteOre", "ErythriteOre", "JasmiumOre", "MagnetiteOre", "RhyoliteOre", "GlacialIce"],
   scrap: ["ScrapMetal", "ScrapElectronics", "FuelCellWreckage", "SalvagedPlastic"],
   flora: ["PrimroseField", "BrittleBush", "Saguaro"]

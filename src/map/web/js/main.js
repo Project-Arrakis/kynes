@@ -5,7 +5,10 @@ import { createCamera } from "./camera.js";
 import { createRenderer } from "./render.js";
 import { createPanels, fmtDist, h } from "./panels.js";
 import { SPENT_WORDS, tokensOf } from "./names.js";
-import { sectorForWorldPoint } from "./place.js";
+import { compassWord, sectorForWorldPoint } from "./place.js";
+import { icons } from "./iconPaint.js";
+import { describeMark } from "./describe.js";
+import { createStepper } from "./stepper.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
 
@@ -89,7 +92,8 @@ function writeHash() {
   for (const [k, v] of Object.entries(encodeFilters({ off: view.off, opts: view.layers }))) p.set(k, v);
   history.replaceState(null, "", `#${p}`);
 }
-const scheduleHash = () => { clearTimeout(hashTimer); hashTimer = setTimeout(writeHash, 500); };
+// After the view stops changing: the link is written and, if the map has keyboard focus, the view is described to a screen reader.
+const scheduleHash = () => { clearTimeout(hashTimer); hashTimer = setTimeout(() => { writeHash(); if (document.activeElement === canvas && stepper.fromKeyboard()) stepper.announceView(); }, 500); };
 
 // ---- skin ------------------------------------------------------------------------------
 function setSkin(skin) {
@@ -99,6 +103,7 @@ function setSkin(skin) {
   $("skin-survey").setAttribute("aria-pressed", String(skin === "survey"));
   $("skin-thumper").setAttribute("aria-pressed", String(skin === "thumper"));
   document.querySelector('meta[name="theme-color"]').content = skin === "survey" ? "#cdb685" : "#03100c";
+  icons().setSkin(skin); // every picture of the page is repainted: the skin changes the paint, never the shape
   dirty = true; scheduleHash();
 }
 
@@ -134,6 +139,9 @@ let drag = null;
 let pinch = null;
 let press = null;
 
+// A fingertip is about 44 px across; a marker is 20 to 36 px. A touch counts as on a marker 8 px further out than a pointer does.
+const TOUCH_SLACK = 13;
+
 function localXY(e) { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 
 canvas.addEventListener("pointerdown", (e) => {
@@ -148,6 +156,7 @@ canvas.addEventListener("pointerdown", (e) => {
     const [a, b] = [...pointers.values()];
     pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) };
   }
+  stepper.pointer();
   canvas.focus({ preventScroll: true });
   hideHint();
 });
@@ -179,9 +188,13 @@ function endPointer(e) {
   if (pointers.size < 2) pinch = null;
   canvas.classList.remove("dragging");
   if (wasClick) {
-    const hit = renderer.pick(x, y);
-    if (hit?.cluster) { app.flyTo(hit.x, hit.y, null, { zoomBoost: Math.max(cam.zoom / cam.fitZoom * 2.2, 2.6) }); hideHint(); }
-    else if (hit) app.selectItem(hit.item); else if (view.selectedUid) app.select(null);
+    const touch = e.pointerType === "touch";
+    const hit = renderer.pick(x, y, touch ? TOUCH_SLACK : 5);
+    if (hit?.cluster) {
+      // A finger has no hover: say what the group was, then zoom into it.
+      if (touch) app.toast(describeMark(hit, nearWords(hit.x, hit.y)).spoken);
+      app.flyTo(hit.x, hit.y, null, { zoomBoost: Math.max(cam.zoom / cam.fitZoom * 2.2, 2.6) }); hideHint();
+    } else if (hit) app.selectItem(hit.item); else if (view.selectedUid) app.select(null);
   }
   drag = pointers.size === 1 ? { ...[...pointers.values()][0], sx: 0, sy: 0, moved: true } : null;
 }
@@ -200,24 +213,47 @@ canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); const [x, y]
 // ---- hover, tooltip, readout ---------------------------------------------------------------------
 const tip = $("tip");
 function hideTip() { tip.hidden = true; }
+// Where a group of places is, in words: its grid square when the map has one, else a point of the compass.
+function nearWords(wx, wy) {
+  const def = store.s.mapDef;
+  const sector = def?.grid ? sectorForWorldPoint(wx, wy) : null;
+  if (sector) return `around sector ${sector}`;
+  const w = def?.bounds ? compassWord(def.bounds, wx, wy) : "";
+  return w ? `in the ${w} of ${def.label}` : `near the centre of ${def?.label || "the map"}`;
+}
 function hover(x, y, e) {
   const [wx, wy] = cam.toWorld(x, y);
   const b = store.s.mapDef?.bounds;
   const inside = b && wx >= b.minX && wx <= b.maxX && wy >= b.minY && wy <= b.maxY;
   const sector = store.s.mapDef?.grid ? sectorForWorldPoint(wx, wy) : null;
   $("readout").textContent = inside ? `${sector ? `${sector} · ` : ""}${Math.round(wx / 100)} m, ${Math.round(wy / 100)} m` : "—";
-  const hit = renderer?.pick(x, y);
+  const hit = renderer?.pick(x, y, e.pointerType === "touch" ? TOUCH_SLACK : 5);
   const uid = hit?.item?.uid || null;
   if (uid !== view.hoverUid) { view.hoverUid = uid; dirty = true; }
   canvas.classList.toggle("pick", Boolean(hit));
   if (hit && e.pointerType !== "touch") {
-    if (hit.cluster) tip.replaceChildren(h("b", {}, `${hit.n} places`), "Click to zoom in");
-    else tip.replaceChildren(h("b", {}, hit.item.title), hit.item.kind + (hit.item.sector ? ` · ${hit.item.sector}` : ""), ...(hit.item.spent ? [h("br"), SPENT_WORDS] : []));
+    // The card wears the same picture as the marker and the filter row.
+    const d = describeMark(hit, hit.cluster ? nearWords(hit.x, hit.y) : "");
+    if (hit.cluster) tip.replaceChildren(icons().node(hit.fold ? "fold" : hit.kk, 20), h("div", {}, h("b", {}, d.title), `${d.detail} · click to zoom in`));
+    else tip.replaceChildren(icons().node(hit.item.kk, 20), h("div", {}, h("b", {}, d.title), d.detail, ...(hit.item.spent ? [h("br"), SPENT_WORDS] : [])));
+    say(d.spoken);
     tip.hidden = false;
     tip.style.left = `${Math.min(window.innerWidth - 270, e.clientX + 14)}px`;
     tip.style.top = `${Math.min(window.innerHeight - 60, e.clientY + 14)}px`;
   } else hideTip();
 }
+
+// ---- the map for a keyboard or a screen reader ------------------------------------------------------------
+// The chart is one canvas, so its markers have no elements of their own. Instead (js/stepper.js): Tab leaves the map as it does any
+// control; Enter on the map starts stepping through the markers in view (nearest the centre first), Tab and Shift+Tab step, a ring marks
+// the one the keyboard is on, a hidden live region says what it is ("38 x Azurite, around sector E4"), Enter zooms to a group or opens a
+// place, and Escape leaves for the search box. The same region describes the view when it stops changing, for the keyboard only.
+const chartSr = $("chart-sr");
+function say(text) { if (chartSr.textContent !== text) chartSr.textContent = text; }
+const stepper = createStepper({ renderer: () => renderer, view, cam, app, say, where: nearWords, markDirty: () => { dirty = true; }, leave: () => $("q").focus() });
+canvas.addEventListener("focus", stepper.focus);
+canvas.addEventListener("blur", stepper.blur);
+canvas.addEventListener("keydown", stepper.keydown);
 
 // ---- keyboard ---------------------------------------------------------------------------------------
 document.addEventListener("keydown", (e) => {

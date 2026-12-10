@@ -9,7 +9,8 @@
 <link rel="stylesheet" href="/map.css">
 </head>
 <body class="skin-survey">
-<canvas id="table" tabindex="0" role="application" aria-label="Interactive map of Arrakis. Arrow keys pan, plus and minus zoom, slash searches."></canvas>
+<canvas id="table" tabindex="0" role="application" aria-label="Interactive map of Arrakis. Arrow keys pan, plus and minus zoom, slash searches. Enter steps through the places in view: Tab for the next, Enter again opens or zooms to one, Escape leaves."></canvas>
+<div class="sr" id="chart-sr" role="status" aria-live="polite"></div>
 
 <header class="bar" id="bar">
   <a class="home" id="home" href="#" hidden>&larr; Home</a>
@@ -139,6 +140,7 @@
     <dl class="keys">
       <div><dt><kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd></dt><dd>Pan</dd></div>
       <div><dt><kbd>+</kbd><kbd>&minus;</kbd></dt><dd>Zoom</dd></div>
+      <div><dt><kbd>Enter</kbd></dt><dd>On the map: start stepping through the places and groups in view, nearest the centre first. <kbd>Tab</kbd> steps to the next (Shift+Tab, the one before), <kbd>Enter</kbd> zooms to a group or opens a place, <kbd>Esc</kbd> leaves to the search box. Without stepping, Tab moves on as usual</dd></div>
       <div><dt><kbd>0</kbd></dt><dd>Fit the whole map</dd></div>
       <div><dt><kbd>/</kbd></dt><dd>Search</dd></div>
       <div><dt><kbd>S</kbd></dt><dd>Swap instrument</dd></div>

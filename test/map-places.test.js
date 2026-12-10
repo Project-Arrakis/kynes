@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 
 import { sanitizeRow, createStaticStore, createPlacesLoader, parsePlacesFile, placesForMap, mergePlaces } from "../src/map/staticStore.js";
 import { STATIC_TYPES } from "../src/map/config.js";
-import { classifyStatic, iconFor, positionWords } from "../src/map/web/js/names.js";
+import { classifyStatic, positionWords } from "../src/map/web/js/names.js";
+import { hasIcon, iconFile } from "../src/map/web/js/icons.js";
 import { GROUPS } from "../src/map/web/js/kinds.js";
 import { convertRow, convertList, convertExport, run, ExportError } from "../scripts/places-from-export.js";
 
@@ -122,7 +123,7 @@ test("page: a subtype the page does not know is an ordinary dot under Other, nev
   const item = classifyStatic({ id: "1", type: "poi", subtype: "SomethingFromAFutureUpdate", x: 0, y: 0 });
   assert.equal(item.group, "other");
   assert.match(item.kk, /^other-/);
-  assert.equal(iconFor(item, new Set(["cave"])), null);
+  assert.equal(hasIcon(item.kk), false, "an unknown kind keeps the plain dot of its group");
 });
 
 // ---- the loader --------------------------------------------------------------------------------------------------
@@ -263,27 +264,26 @@ test("store: the Trial of Aql's step number reaches the page, other unknown fiel
 
 // ---- the page --------------------------------------------------------------------------------------------------
 test("page: every new kind has a name, a group, a filter row and an existing picture", () => {
-  const all = new Set(["ecolab", "explorationpointofinterest", "objective", "intel", "hazard_drumsand", "cave", "sietch", "shipwreck"]);
   const cls = (type, subtype, extra = {}) => classifyStatic({ id: "1", type, subtype, x: 1, y: 2, ...extra });
   const cases = [
     [cls("poi", "OvermapLanding", { subtypeLabel: "Overmap landing" }), "trade-landing", "trade", "Overmap landing", null],
-    [cls("hazard", "Hazard_Drumsand", { subtypeLabel: "Drumsand zone" }), "hazard-hazarddrumsand", "hazard", "Drumsand zone", "hazard_drumsand"],
-    [cls("poi", "PentashieldKey", { subtypeLabel: "Pentashield key" }), "obj-pentashieldkey", "objective", "Pentashield key", "objective"],
-    [cls("poi", "SecretDoor", { subtypeLabel: "Secret door" }), "obj-secretdoor", "objective", "Secret door", "objective"],
-    [cls("poi", "Intel", { subtypeLabel: "Intel pickup" }), "intel-intel", "intel", "Intel pickup", "intel"],
-    [cls("poi", "BuriedEcolab"), "poi-buriedstation", "poi", "Buried Testing Station", "ecolab"],
-    [cls("poi", "Ecolab"), "poi-station", "poi", "Imperial Testing Station", "ecolab"],
-    [cls("poi", "AqlTrialAltar", { subtypeLabel: "Trial of Aql 3: altar", journeyStep: 3 }), "poi-aql", "poi", "Trial of Aql", "explorationpointofinterest"],
-    [cls("poi", "AqlTrialEntrance"), "poi-aql", "poi", "Trial of Aql", "explorationpointofinterest"],
-    [cls("poi", "AqlSietchDoor"), "poi-aql", "poi", "Trial of Aql", "explorationpointofinterest"],
-    [cls("enemy", "EnemyOutpost"), "enemy-enemyoutpost", "enemy", "Enemy Outpost", null],
-    [cls("enemy", "EnemyLaborOutpost"), "enemy-enemylaboroutpost", "enemy", "Enemy Labor Outpost", null]
+    [cls("hazard", "Hazard_Drumsand", { subtypeLabel: "Drumsand zone" }), "hazard-hazarddrumsand", "hazard", "Drumsand zone", "Hazard_Drumsand.png"],
+    [cls("poi", "PentashieldKey", { subtypeLabel: "Pentashield key" }), "obj-pentashieldkey", "objective", "Pentashield key", "objective.png"],
+    [cls("poi", "SecretDoor", { subtypeLabel: "Secret door" }), "obj-secretdoor", "objective", "Secret door", "objective.png"],
+    [cls("poi", "Intel", { subtypeLabel: "Intel pickup" }), "intel-intel", "intel", "Intel pickup", "intel.png"],
+    [cls("poi", "BuriedEcolab"), "poi-buriedstation", "poi", "Buried Testing Station", "ecolab.webp"],
+    [cls("poi", "Ecolab"), "poi-station", "poi", "Imperial Testing Station", "ecolab.webp"],
+    [cls("poi", "AqlTrialAltar", { subtypeLabel: "Trial of Aql 3: altar", journeyStep: 3 }), "poi-aql", "poi", "Trial of Aql", "explorationpointofinterest.png"],
+    [cls("poi", "AqlTrialEntrance"), "poi-aql", "poi", "Trial of Aql", "explorationpointofinterest.png"],
+    [cls("poi", "AqlSietchDoor"), "poi-aql", "poi", "Trial of Aql", "explorationpointofinterest.png"],
+    [cls("enemy", "EnemyOutpost"), "enemy-enemyoutpost", "enemy", "Enemy Outpost", "enemyoutpost.webp"],
+    [cls("enemy", "EnemyLaborOutpost"), "enemy-enemylaboroutpost", "enemy", "Enemy Labor Outpost", "enemylaboroutpost.webp"]
   ];
   for (const [item, kk, group, label, icon] of cases) {
     assert.equal(item.kk, kk, item.title);
     assert.equal(item.group, group, item.title);
     assert.equal(item.kindLabel, label, item.title);
-    assert.equal(iconFor(item, all), icon, item.title);
+    assert.equal(iconFile(item.kk), icon, item.title);
     assert.match(item.kk, /^[a-z0-9_-]{1,48}$/);
     assert.ok(GROUPS.some((g) => g.key === item.group));
   }

@@ -1,0 +1,192 @@
+// iconPaint.js -- paints the registry's pictures for the current skin, once, and hands the same bitmap to the chart and to the
+// page. This is the only place that draws an icon, so a marker and its filter row cannot differ. Browser only (canvas); the
+// choices it makes (which file, which colours) come from icons.js and are tested there.
+//
+// A picture that does not load (a blocked or refused request, a flaky network) is asked for once more a few seconds later; until
+// it arrives, every place that would show it shows the dot of its kind instead, never a blank gap.
+
+import { PAINT, dotPaint, hasIcon, hexRgb, iconFile, iconUrl, paintPlan, remap } from "./icons.js";
+
+const SIDE = 64; // the bitmap every icon is painted at; a sharper one (2 x) is painted for a high-density screen or a big picture
+const RETRY_MS = 4000;
+
+const later = (fn) => (typeof globalThis.requestAnimationFrame === "function" ? globalThis.requestAnimationFrame(fn) : setTimeout(fn, 16));
+
+export function createIconPainter({ doc = document } = {}) {
+  const images = new Map(); // file -> HTMLImageElement
+  const failed = new Set(); // files that did not load (and have not loaded since)
+  const retried = new Set();
+  const bitmaps = new Map(); // `${kk}|${skin}|${side}` -> canvas
+  const listeners = new Set();
+  let skin = "survey";
+  let pending = false;
+
+  // Every load or failure repaints, but once per frame however many pictures arrive together (about 70 on a first visit).
+  function changed() {
+    if (pending) return;
+    pending = true;
+    later(() => { pending = false; bitmaps.clear(); for (const cb of listeners) cb(); });
+  }
+
+  function load(file) {
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => { failed.delete(file); changed(); };
+    img.onerror = () => {
+      failed.add(file);
+      if (!retried.has(file)) {
+        retried.add(file);
+        setTimeout(() => { images.set(file, load(file)); }, RETRY_MS);
+      }
+      changed();
+    };
+    img.src = iconUrl(file);
+    return img;
+  }
+
+  function image(file) {
+    let img = images.get(file);
+    if (!img) { img = load(file); images.set(file, img); }
+    return img.complete && img.naturalWidth ? img : null;
+  }
+
+  function fit(g, img, box, at) {
+    const k = Math.min(box / img.naturalWidth, box / img.naturalHeight);
+    const w = img.naturalWidth * k; const h = img.naturalHeight * k;
+    g.drawImage(img, at + (box - w) / 2, at + (box - h) / 2, w, h);
+  }
+
+  function recoloured(img, box, plan) {
+    const t = doc.createElement("canvas");
+    t.width = box; t.height = box;
+    const tg = t.getContext("2d", { willReadFrequently: true });
+    tg.imageSmoothingQuality = "high";
+    fit(tg, img, box, 0);
+    if (plan.recolour) {
+      const px = tg.getImageData(0, 0, box, box);
+      remap(px.data, hexRgb(plan.lo), hexRgb(plan.hi), { levels: plan.levels });
+      tg.putImageData(px, 0, 0);
+    }
+    return t;
+  }
+
+  function ring(g, side, radius, width, colour) {
+    g.strokeStyle = colour; g.lineWidth = width;
+    g.beginPath(); g.arc(side / 2, side / 2, radius, 0, Math.PI * 2); g.stroke();
+  }
+
+  function paint(kk, forSkin, side) {
+    const plan = paintPlan(kk, forSkin);
+    if (!plan) return null;
+    const img = image(plan.file);
+    if (!img) return null;
+    const u = side / SIDE; // everything below is laid out for 64 and scaled
+    const c = doc.createElement("canvas");
+    c.width = side; c.height = side;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.imageSmoothingQuality = "high";
+    if (plan.style === "glyph") {
+      // a white glyph on a round backing: ink (or phosphor) where it is white, the backing where it is black
+      g.fillStyle = plan.backing;
+      g.beginPath(); g.arc(side / 2, side / 2, side / 2 - 2 * u, 0, Math.PI * 2); g.fill();
+      ring(g, side, side / 2 - (plan.ringW / 2 + 0.5) * u, plan.ringW * u, plan.ring);
+      const inner = Math.round(side * 0.6);
+      g.drawImage(recoloured(img, inner, plan), (side - inner) / 2, (side - inner) / 2);
+    } else if (plan.frame) {
+      // a badge inside a ring: a danger (thick ring) or the Sietch of Thumper (double thin ring)
+      const f = plan.frame;
+      const inner = Math.round(side * f.scale);
+      g.drawImage(recoloured(img, inner, plan), (side - inner) / 2, (side - inner) / 2);
+      ring(g, side, side / 2 - (f.w / 2 + 0.5) * u, f.w * u, f.color);
+      if (f.double) ring(g, side, side / 2 - (f.w * 2 + 3.5) * u, f.w * u, f.color);
+    } else {
+      g.drawImage(recoloured(img, side, plan), 0, 0);
+    }
+    return c;
+  }
+
+  // The bitmap of a kind for a skin (64 px, or 128 for a sharp screen), or null when the kind has no picture or it has not
+  // arrived (it is asked for again when it does: every listener is told).
+  function bitmap(kk, forSkin = skin, side = SIDE) {
+    const s = side > SIDE ? SIDE * 2 : SIDE;
+    const key = `${kk}|${forSkin}|${s}`;
+    let b = bitmaps.get(key);
+    if (b === undefined) {
+      b = paint(kk, forSkin, s);
+      if (b) bitmaps.set(key, b);
+    }
+    return b || null;
+  }
+
+  const ratio = () => Math.min(3, Math.max(1, globalThis.devicePixelRatio || 1));
+
+  // A dot on a canvas: what a picture that failed to load shows.
+  function drawDot(g, w, kk) {
+    const d = dotPaint(kk, skin);
+    g.fillStyle = d.fill; g.strokeStyle = d.stroke; g.lineWidth = d.width * (w / 20);
+    g.beginPath(); g.arc(w / 2, w / 2, w * 0.28, 0, Math.PI * 2); g.fill(); g.stroke();
+  }
+
+  function drawOn(el) {
+    const kk = el.dataset.icon;
+    const want = Math.round((Number(el.dataset.px) || 20) * ratio());
+    if (el.width !== want) { el.width = want; el.height = want; } // the screen's density is read at every repaint
+    const g = el.getContext("2d");
+    g.clearRect(0, 0, el.width, el.height);
+    const b = bitmap(kk, skin, want);
+    if (b) { g.imageSmoothingQuality = "high"; g.drawImage(b, 0, 0, el.width, el.height); } else if (failed.has(iconFile(kk))) drawDot(g, el.width, kk);
+  }
+
+  function styleDot(el, kk) {
+    const d = dotPaint(kk, skin);
+    el.style.setProperty("--dot", d.fill);
+    el.style.setProperty("--dot-edge", d.stroke);
+    el.style.setProperty("--dot-w", `${d.width}px`);
+  }
+
+  return {
+    setSkin(next) {
+      skin = PAINT[next] ? next : "survey";
+      bitmaps.clear();
+      this.repaint();
+    },
+    get skin() { return skin; },
+    bitmap,
+    failed: (file) => failed.has(file),
+    on(cb) { listeners.add(cb); },
+    // The element of the page for a kind: a canvas of the same picture (css pixels `px`), or a dot when the kind has none. The page
+    // changes its look through repaint(), which every such element answers to.
+    node(kk, px, { big = false } = {}) {
+      if (!hasIcon(kk)) {
+        const dot = doc.createElement("span");
+        dot.className = `ico dot${big ? " big" : ""}`;
+        dot.setAttribute("aria-hidden", "true");
+        styleDot(dot, kk);
+        dot.dataset.dot = kk || "";
+        return dot;
+      }
+      const el = doc.createElement("canvas");
+      el.className = `ico${big ? " big" : ""}`;
+      el.setAttribute("aria-hidden", "true");
+      el.dataset.icon = kk;
+      el.dataset.px = String(px);
+      drawOn(el);
+      return el;
+    },
+    repaint() {
+      for (const el of doc.querySelectorAll("canvas.ico[data-icon]")) drawOn(el);
+      for (const el of doc.querySelectorAll(".ico.dot[data-dot]")) styleDot(el, el.dataset.dot);
+    },
+    file: iconFile
+  };
+}
+
+let shared = null;
+// The painter the whole page shares.
+export function icons() {
+  if (!shared) {
+    shared = createIconPainter();
+    shared.on(() => shared.repaint());
+  }
+  return shared;
+}

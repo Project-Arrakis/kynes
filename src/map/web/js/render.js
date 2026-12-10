@@ -8,7 +8,10 @@
 // Motion (sand streaming through a storm, ripples from worms, eruptions) is
 // drawn from real positions; under prefers-reduced-motion it becomes static.
 
-import { CATEGORIES, iconFor } from "./names.js";
+import { CATEGORIES } from "./names.js";
+import { PAINT, badgeText, dotPaint, isHostile, isLandmark } from "./icons.js";
+import { icons } from "./iconPaint.js";
+import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, createClusterCache, fanOffset, levelIndexFor } from "./cluster.js";
 import { itemShown } from "./filters.js";
 import { SECTOR_GRID } from "./place.js";
 import { breachLook, breachLabel } from "./breach.js";
@@ -25,7 +28,7 @@ export const SKINS = {
   thumper: {
     base: "#03100c", ink: "#7dffd0", faint: "rgba(80,255,190,.22)", accent: "#37ffa8", label: "#c9ffee", labelHalo: "rgba(2,14,10,.9)",
     gridLine: "rgba(80,255,190,.15)", chipBg: "#021a12", chipInk: "#c9ffee", chipEdge: "rgba(80,255,190,.5)", font: "ui-monospace, monospace",
-    wash: "rgba(40,255,170,.38)", stormA: "rgba(255,196,90,.30)", stormB: "rgba(255,196,90,0)", sand: "rgba(255,214,140,.8)", worm: "#ff6a3d", ripple: "rgba(255,106,61,"
+    wash: "rgba(40,255,170,.38)", stormA: "rgba(255,196,90,.30)", stormB: "rgba(255,196,90,0)", sand: "rgba(255,214,140,.8)", worm: "#ffb347", ripple: "rgba(255,179,71,"
   }
 };
 
@@ -36,10 +39,12 @@ const hash = (n) => { let x = Math.imul(n | 0, 0x9e3779b1) ^ 0x85ebca6b; x = Mat
 export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   const ctx = canvas.getContext("2d", { alpha: false });
   const imgs = new Map(); // url -> HTMLImageElement
-  const tinted = new Map(); // `${key}|${skin}` -> canvas
+  const paint = icons(); // the one painter of the page: the chart and the panels draw the same pictures
+  paint.on(() => onNeedFrame?.());
   const bgCache = new Map(); // `${map}|${skin}` -> canvas
   const eruptions = [];
   let drawn = [];
+  let lastPlates = [];
   let grain = null;
   let scan = null;
   let dpr = 1;
@@ -56,28 +61,6 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       imgs.set(url, img);
     }
     return img.complete && img.naturalWidth ? img : null;
-  }
-
-  function icon(key, skin) {
-    const file = store.s.config?.icons?.[key];
-    if (!file) return null;
-    const cacheKey = `${key}|${skin}`;
-    let t = tinted.get(cacheKey);
-    if (t) return t;
-    const img = image(`/assets/${file}`);
-    if (!img) return null;
-    t = document.createElement("canvas");
-    const side = 64;
-    t.width = side; t.height = side;
-    const c = t.getContext("2d");
-    const ratio = Math.min(side / img.naturalWidth, side / img.naturalHeight);
-    const w = img.naturalWidth * ratio; const h = img.naturalHeight * ratio;
-    c.drawImage(img, (side - w) / 2, (side - h) / 2, w, h);
-    c.globalCompositeOperation = "source-atop";
-    c.fillStyle = SKINS[skin].wash;
-    c.fillRect(0, 0, side, side);
-    tinted.set(cacheKey, t);
-    return t;
   }
 
   function noise(size, alpha, tone) {
@@ -418,138 +401,243 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   function labelFor(item) { return item.spent ? `${item.title} (spent)` : item.title; }
 
-  // The static places that are switched on and match the search, split into landmarks and small dots. Rebuilt only when
-  // the places, the switched-off kinds or the search words change, so a frame never walks 25,000 hidden ones.
-  let shownCache = { list: null, sig: "", landmarks: [], small: [] };
+  // The static places that are switched on and match the search. Rebuilt only when the places, the switched-off kinds or the
+  // search words change, so a frame never walks 25,000 hidden ones.
+  let shownCache = { list: null, sig: "", all: [] };
   function shownLists() {
     const list = store.s.items;
     const sig = `${view.off.size}|${[...view.off].join(",")}|${view.tokens.join(" ")}`;
     if (shownCache.list !== list || shownCache.sig !== sig) {
-      const landmarks = []; const small = [];
-      for (const item of list) {
-        if (!visible(item)) continue;
-        (CATEGORIES[item.cat].landmark ? landmarks : small).push(item);
-      }
-      shownCache = { list, sig, landmarks, small };
+      const all = [];
+      for (const item of list) if (visible(item)) all.push(item);
+      shownCache = { list, sig, all };
     }
     return shownCache;
   }
 
-  // More small marks than this on screen are grouped into counted bubbles at any zoom (and under a search), so a map with
-  // tens of thousands of nodes still draws in a few milliseconds. Fewer are drawn one by one, as before.
+  // More marks than this on screen are grouped into counted markers at any zoom, so a map with tens of thousands of nodes still
+  // draws in a few milliseconds. A search with only a few matches is never grouped: each match is drawn where it is.
   const MAX_SINGLE_MARKS = 2500;
+  const FEW_MATCHES = 150;
+  const clusterCache = createClusterCache(CLUSTER_STEPS, { cap: CELL_CAP, exempt: (kk) => isHostile(kk) || isLandmark(kk), priority: (kk) => (kk.startsWith("spice-") ? 0 : 1) });
   let onscreen = { idx: new Int32Array(1024), sx: new Float32Array(1024), sy: new Float32Array(1024) };
+  let lastLevel = -1; // the zoom level and the cell of the last frame: a zoom that hovers on a boundary keeps them (hysteresis)
+  let lastCell = 0;
+
+  // The size of a marker: the same picture and size for every kind, a little larger as the view closes in. A landmark is larger.
+  const markerSize = (z) => Math.round(20 + Math.min(10, 2.5 * Math.log2(Math.max(1, z))));
+  const LANDMARK_PLUS = 6;
+  const sideFor = (size) => (size * dpr > 64 ? 128 : 64);
+
+  // One marker: the registry's picture of the kind in this skin, or a dot (see dotPaint) when the kind has none or the view is too
+  // wide for pictures. Returns the radius it takes up.
+  function drawMark(kk, sx, sy, size, dot) {
+    const pic = dot ? null : paint.bitmap(kk, view.skin, sideFor(size));
+    if (pic) { ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size); return size / 2; }
+    const r = dot ? 4 : size * 0.3;
+    const d = dotPaint(kk, view.skin);
+    ctx.fillStyle = d.fill; ctx.strokeStyle = d.stroke; ctx.lineWidth = d.width;
+    ctx.beginPath(); ctx.arc(sx, sy, r, 0, TAU); ctx.fill(); ctx.stroke();
+    return r;
+  }
+
+  // ---- the count plates --------------------------------------------------------------------------------------------------------
+  // A plate hangs off the top right corner of its marker, so it covers about a quarter of the picture, never the glyph. The plates
+  // of a frame are collected, then drawn largest last; one that would lie mostly under a bigger one is not drawn, except the "1" of a lone place, which is dropped only when another plate sits on exactly the same spot (the larger count stays). A plate is
+  // painted once per text and skin and then copied.
+  const PLATE_H = 16;
+  const plateCache = new Map();
+  const counts = [];
+  const plateWidth = (text) => Math.max(18, Math.round(text.length * 7.4 + 8));
+
+  function plateBitmap(text, danger, S) {
+    const key = `${view.skin}|${dpr}|${danger ? 1 : 0}|${text}`;
+    let c = plateCache.get(key);
+    if (c) return c;
+    if (plateCache.size > 600) plateCache.clear();
+    const w = plateWidth(text);
+    c = document.createElement("canvas");
+    c.width = Math.ceil(w * dpr); c.height = Math.ceil(PLATE_H * dpr);
+    const g = c.getContext("2d");
+    g.scale(dpr, dpr);
+    g.font = `700 12px ${S.font}`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = S.chipBg;
+    g.beginPath(); if (g.roundRect) g.roundRect(0.75, 0.75, w - 1.5, PLATE_H - 1.5, 5); else g.rect(0.75, 0.75, w - 1.5, PLATE_H - 1.5); g.fill();
+    g.lineWidth = 1.5; g.strokeStyle = danger ? PAINT[view.skin].hostile : S.ink; g.stroke();
+    g.fillStyle = S.chipInk; g.fillText(text, w / 2, PLATE_H / 2 + 0.5);
+    plateCache.set(key, c);
+    return c;
+  }
+
+  // `x, y` is the marker's centre and `size` its picture; `own` puts the plate itself at x, y (a folded "+N" plate).
+  function addPlate(text, n, x, y, size, danger, alpha, own = false) {
+    const w = plateWidth(text);
+    counts.push({ text, n, w, ax: x, ay: y, cx: own ? x : x + size / 2 + w / 2 - 6, cy: own ? y : y - size / 2 - 2, danger, alpha, must: own });
+  }
+
+  function flushPlates(S) {
+    counts.sort((a, b) => (a.must === b.must ? b.n - a.n : a.must ? -1 : 1)); // the plates that must show, then the biggest counts, first
+    const kept = [];
+    const grid = new Map();
+    for (const p of counts) {
+      const gx = Math.floor(p.cx / 32); const gy = Math.floor(p.cy / 16);
+      let hide = false;
+      if (!p.must) {
+        for (let ix = gx - 2; ix <= gx + 2 && !hide; ix += 1) {
+          for (let iy = gy - 1; iy <= gy + 1 && !hide; iy += 1) {
+            const list = grid.get(ix * 65536 + iy);
+            if (!list) continue;
+            for (const o of list) {
+              const ox = Math.min(p.cx + p.w / 2, o.cx + o.w / 2) - Math.max(p.cx - p.w / 2, o.cx - o.w / 2);
+              const oy = Math.min(p.cy + PLATE_H / 2, o.cy + PLATE_H / 2) - Math.max(p.cy - PLATE_H / 2, o.cy - PLATE_H / 2);
+              // A lone place's "1" is never lost to a neighbour's plate; only a plate on the very same spot (the larger count is kept) hides it.
+              if (p.n === 1 ? Math.abs(p.ax - o.ax) < 1 && Math.abs(p.ay - o.ay) < 1 : ox > 0 && oy > 0 && ox * oy > 0.5 * Math.min(p.w, o.w) * PLATE_H) { hide = true; break; }
+            }
+          }
+        }
+      }
+      if (hide) continue;
+      kept.push(p);
+      const key = gx * 65536 + gy;
+      const list = grid.get(key);
+      if (list) list.push(p); else grid.set(key, [p]);
+    }
+    for (let i = kept.length - 1; i >= 0; i -= 1) { // the biggest last, so it lies on top
+      const p = kept[i];
+      ctx.globalAlpha = p.alpha;
+      ctx.drawImage(plateBitmap(p.text, p.danger, S), p.cx - p.w / 2, p.cy - PLATE_H / 2, p.w, PLATE_H);
+    }
+    ctx.globalAlpha = 1;
+    return kept;
+  }
+
+  // Storms dim and flicker what lies under them.
+  function stormFade(x, y, uid, perf, reduced, storms) {
+    let a = 1;
+    for (const st of storms) {
+      const R = (store.s.config?.stormRadiusUu || 60000);
+      if (Math.hypot(x - st.x, y - st.y) < R) a *= reduced ? 0.6 : 0.55 + 0.25 * Math.sin(perf / 90 + hashStr(uid));
+    }
+    return a;
+  }
+
+  const buckets = [[], [], [], [], [], []]; // regular, danger, landmark; groups before lone places in each
 
   function drawStatic(S, perf, storms, reduced) {
     const z = cam.zoom / cam.fitZoom;
-    const avail = new Set(Object.keys(store.s.config?.icons || {}));
     const rect = { l: -40, t: -40, r: cam.w + 40, b: cam.h + 40 };
     const labelBoxes = [];
     const spotlight = spotlightOn();
     const lists = shownLists();
-    // Hierarchy: places of interest are always drawn. The small dots are grouped into counted bubbles while the view is
-    // wide, and appear one by one only when it is close enough to tell them apart.
-    const pass = (landmarks) => {
-      const list = landmarks ? lists.landmarks : lists.small;
-      // The marks that fall on screen (indexes and positions in scratch arrays: nothing is allocated per mark).
+    const list = lists.all;
+    lastLevel = levelIndexFor(z, lastLevel);
+    const level = LEVELS[lastLevel];
+    const size = markerSize(z);
+    const { zoom, cx, cy, ox, oy } = cam;
+    counts.length = 0;
+    let cell = list.length <= FEW_MATCHES && view.tokens.length ? 0 : cellWorld(level.px, zoom, lastCell);
+    lastCell = cell;
+    // The marks that fall on screen when nothing is grouped (indexes and positions in scratch arrays: nothing is allocated per mark).
+    let count = 0;
+    if (!cell) {
       if (onscreen.idx.length < list.length) onscreen = { idx: new Int32Array(list.length), sx: new Float32Array(list.length), sy: new Float32Array(list.length) };
       const { idx, sx: xs, sy: ys } = onscreen;
-      const { zoom, cx, cy, ox, oy } = cam;
-      let count = 0;
       for (let i = 0; i < list.length; i += 1) {
         const item = list[i];
         const px = (item.x - cx) * zoom + ox; const py = (item.y - cy) * zoom + oy;
-        if (px < rect.l || py < rect.t || px > rect.r || py > rect.b) continue;
+        if (!(px >= rect.l && py >= rect.t && px <= rect.r && py <= rect.b)) continue;
         idx[count] = i; xs[count] = px; ys[count] = py; count += 1;
       }
-      const grouping = !landmarks && (count > MAX_SINGLE_MARKS || (!spotlight && z < 2.2));
-      const span = Math.min(cam.fw, cam.fh);
-      const cell = z < 1.5 ? Math.max(56, span * 0.15) : Math.max(36, span * 0.07);
-      const cells = grouping ? new Map() : null;
-      const manyHalos = count > 400; // a halo per mark is for a handful, not for hundreds
-      for (let n = 0; n < count; n += 1) {
-        const item = list[idx[n]];
-        const sx = xs[n]; const sy = ys[n];
-        const info = CATEGORIES[item.cat];
-        if (grouping && view.selectedUid !== item.uid && view.hoverUid !== item.uid) {
-          // Pointing at a kind of the panel rings that kind and dims the rest; in a grouped view the rest is left out.
-          if (view.hoverKind && !lit(item)) continue;
-          const key = Math.floor(sx / cell) * 8192 + Math.floor(sy / cell) + 64;
-          let c = cells.get(key);
-          if (!c) { c = { n: 0, sx: 0, sy: 0, x: 0, y: 0, first: item, items: [] }; cells.set(key, c); }
-          if (c.items.length < 3) c.items.push(item);
-          c.n += 1; c.sx += sx; c.sy += sy; c.x += item.x; c.y += item.y;
-          continue;
-        }
-        const on = !spotlight || lit(item);
-        const iconKey = iconFor(item, avail);
-        const asIcon = landmarks || z >= 2.2 || (spotlight && on);
-        const size = landmarks ? 22 + Math.min(14, 5 * Math.log2(z + 1)) : 13 + Math.min(14, 4 * Math.log2(z / 2.2 + 1));
-        let alpha = on ? 1 : 0.16;
-        for (const st of storms) {
-          const R = (store.s.config?.stormRadiusUu || 60000);
-          if (Math.hypot(item.x - st.x, item.y - st.y) < R) alpha *= reduced ? 0.6 : 0.55 + 0.25 * Math.sin(perf / 90 + hashStr(item.uid));
-        }
-        const labelOk = alpha > 0.5;
-        // A spent resource node is drawn dim: it is there, and back in a while.
-        if (item.spent && on) alpha *= SPENT_ALPHA;
-        ctx.globalAlpha = alpha;
-        let r;
-        if (asIcon && iconKey) {
-          const pic = icon(iconKey, view.skin);
-          if (pic) {
-            if (on && spotlight && !manyHalos) halo(sx, sy, size, info.color, perf, reduced);
-            ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size);
-            r = size / 2;
-          }
-        }
-        if (r === undefined) {
-          r = asIcon ? 5.5 : 3.2;
-          ctx.fillStyle = info.color; ctx.strokeStyle = S.ink; ctx.lineWidth = 1;
-          ctx.beginPath(); ctx.arc(sx, sy, r, 0, TAU); ctx.fill();
-          if (asIcon) ctx.stroke();
-          if (on && spotlight && !manyHalos) halo(sx, sy, r * 2.4, info.color, perf, reduced);
-        }
-        ctx.globalAlpha = 1;
-        drawn.push({ item, sx, sy, r: Math.max(r, 7) });
-        const wantLabel = view.layers.labels && labelOk && ((landmarks && z >= 2.6) || (spotlight && on && z >= 1.2) || view.hoverUid === item.uid || view.selectedUid === item.uid);
-        if (wantLabel) label(labelFor(item), sx, sy + r + 3, S, labelBoxes);
-      }
-      if (cells) drawClusters(cells, S, z);
-    };
-    pass(false);
-    pass(true);
-  }
-
-  function drawClusters(cells, S, z) {
-    ctx.save();
-    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = `700 12px ${S.font}`;
-    for (const c of cells.values()) {
-      const sx = c.sx / c.n; const sy = c.sy / c.n;
-      if (c.n < 3) {
-        if (z < 1.5) continue; // a few small dots are not worth a mark in a wide view; zoom in and they appear
-        if (c.n === 2) { // two together: draw both where they are
-          for (const it of c.items) {
-            const [ix, iy] = cam.toScreen(it.x, it.y);
-            ctx.fillStyle = CATEGORIES[it.cat].color; ctx.strokeStyle = S.ink; ctx.lineWidth = 1;
-            ctx.beginPath(); ctx.arc(ix, iy, 3.2, 0, TAU); ctx.fill();
-            drawn.push({ item: it, sx: ix, sy: iy, r: 7 });
-          }
-          continue;
-        }
-        ctx.fillStyle = CATEGORIES[c.first.cat].color; ctx.strokeStyle = S.ink; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.arc(sx, sy, 3.2, 0, TAU); ctx.fill();
-        drawn.push({ item: c.first, sx, sy, r: 7 });
-        continue;
-      }
-      const r = 9 + Math.min(6, Math.log2(c.n) * 1.6);
-      ctx.globalAlpha = 0.94; ctx.fillStyle = S.chipBg; ctx.strokeStyle = S.ink; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(sx, sy, r, 0, TAU); ctx.fill(); ctx.stroke();
-      ctx.globalAlpha = 1; ctx.fillStyle = S.chipInk;
-      ctx.fillText(String(c.n), sx, sy + 0.5);
-      drawn.push({ cluster: true, n: c.n, sx, sy, r, x: c.x / c.n, y: c.y / c.n });
+      if (count > MAX_SINGLE_MARKS) { cell = cellWorld(44, zoom); lastCell = 0; }
     }
-    ctx.restore();
+    const manyHalos = (cell ? 0 : count) > 400; // a halo per mark is for a handful, not for hundreds
+
+    // One place on its own, at its exact position. A resource node carries its count, 1, like any group.
+    const single = (item, sx, sy) => {
+      const on = !spotlight || lit(item);
+      let alpha = on ? 1 : 0.16;
+      alpha *= stormFade(item.x, item.y, item.uid, perf, reduced, storms);
+      const labelOk = alpha > 0.5;
+      // A spent resource node is drawn dim: it is there, and back in a while.
+      if (item.spent && on) alpha *= SPENT_ALPHA;
+      ctx.globalAlpha = alpha;
+      const landmark = isLandmark(item.kk);
+      const msize = landmark ? size + LANDMARK_PLUS : size;
+      const r = drawMark(item.kk, sx, sy, msize, level.dots);
+      if (on && spotlight && !manyHalos) halo(sx, sy, Math.max(r, 7) * 2.4, CATEGORIES[item.cat].color, perf, reduced);
+      ctx.globalAlpha = 1;
+      if (item.group === "resource") addPlate("1", 1, sx, sy, level.dots ? 8 : msize, false, alpha);
+      drawn.push({ item, sx, sy, r: Math.max(r, 12) });
+      const bigLabel = CATEGORIES[item.cat].landmark;
+      const wantLabel = view.layers.labels && labelOk && (((landmark && z >= 1.6) || (bigLabel && z >= 2.6)) || (spotlight && on && z >= 1.2) || view.hoverUid === item.uid || view.selectedUid === item.uid);
+      if (wantLabel) label(labelFor(item), sx, sy + r + 3, S, labelBoxes);
+    };
+
+    if (!cell) {
+      for (let n = 0; n < count; n += 1) single(list[onscreen.idx[n]], onscreen.sx[n], onscreen.sy[n]);
+    } else {
+      // The place picked (or searched for) is drawn on its own, so its group does not count it twice.
+      const picked = view.selectedUid && store.s.byUid.get(view.selectedUid);
+      // The cell grows while the view would hold more markers than it can show (decided from the whole map's markers and the part of
+      // the map in view, so it depends on the zoom and never on where the view is panned).
+      const b = store.s.mapDef.bounds;
+      const share = Math.min(1, (cam.w * cam.h) / (zoom * zoom) / Math.max(1, (b.maxX - b.minX) * (b.maxY - b.minY)));
+      // The cell is settled from counts first, so a zoom step builds the groups once, at the width it will use.
+      for (let grow = 0; grow < 3 && clusterCache.markers(list, lists.sig, cell) * share > MAX_MARKERS; grow += 1) cell *= 2;
+      const entry = clusterCache.get(list, lists.sig, cell);
+      const pickedKey = picked && visible(picked) ? Math.floor(picked.x / cell) * 4194304 + Math.floor(picked.y / cell) : null;
+      const ringMax = Math.max(6, (cell * zoom) / 2 - size / 2); // a ring never spills out of its cell
+      for (const k of buckets) k.length = 0;
+      for (const g of entry.marks) {
+        const [fx, fy] = g.slots > 1 ? fanOffset(g.slot, g.slots, 22, ringMax) : [0, 0];
+        const sx = (g.mx - cx) * zoom + ox + fx; const sy = (g.my - cy) * zoom + oy + fy;
+        if (!(sx >= rect.l && sy >= rect.t && sx <= rect.r && sy <= rect.b)) continue;
+        g.sx = sx; g.sy = sy;
+        g.shown = g.n - (pickedKey !== null && g.cell === pickedKey && g.kk === picked.kk ? 1 : 0);
+        if (g.shown < 1) continue;
+        const pass = g.fold ? 0 : isLandmark(g.kk) ? 2 : isHostile(g.kk) ? 1 : 0;
+        buckets[pass * 2 + (g.shown > 1 ? 0 : 1)].push(g); // groups of two or more first, so a lone place is never hidden under a group
+      }
+      for (const bucket of buckets) {
+        for (const g of bucket) {
+          const { sx, sy } = g;
+          const first = g.items[0];
+          if (g.fold) {
+            const on = !view.hoverKind;
+            addPlate(`+${badgeText(g.shown)}`, 0, sx, sy, 0, false, on ? 1 : 0.16, true);
+            drawn.push({ cluster: true, fold: true, kk: "fold", n: g.n, kinds: g.kinds, label: `${g.kinds} more kinds`, items: [], sx, sy, r: 14, x: g.x, y: g.y });
+            continue;
+          }
+          if (g.n === 1) { single(first, sx, sy); continue; }
+          const on = !view.hoverKind || g.kk === view.hoverKind;
+          let alpha = on ? 1 : 0.16;
+          alpha *= stormFade(g.x, g.y, g.kk, perf, reduced, storms);
+          if (g.sp === g.n && on) alpha *= SPENT_ALPHA;
+          ctx.globalAlpha = alpha;
+          const msize = isLandmark(g.kk) ? size + LANDMARK_PLUS : size;
+          const r = drawMark(g.kk, sx, sy, msize, level.dots);
+          if (on && view.hoverKind && entry.markers <= 400) halo(sx, sy, Math.max(r, 7) * 2.4, CATEGORIES[first.cat].color, perf, reduced);
+          ctx.globalAlpha = 1;
+          addPlate(badgeText(g.shown), g.shown, sx, sy, level.dots ? 8 : msize, isHostile(g.kk), alpha);
+          drawn.push({ cluster: true, kk: g.kk, n: g.shown, sp: g.sp, label: first.kindLabel || first.title, group: first.group, items: g.items, sx, sy, r: Math.max(r + 6, 14), x: g.x, y: g.y });
+        }
+      }
+      if (picked && visible(picked) && !drawn.some((d) => d.item === picked)) {
+        const [px, py] = cam.toScreen(picked.x, picked.y);
+        if (px >= rect.l && py >= rect.t && px <= rect.r && py <= rect.b) single(picked, px, py);
+      }
+    }
+    lastPlates = flushPlates(S);
+    // The keyboard focus: a ring round the marker the visitor stepped to.
+    if (view.focus) {
+      // at the marker as it is drawn (a group on a ring sits off its true place), else at the place itself
+      const at = drawn.find((d) => d.kk === view.focus.kk && Math.abs((d.x ?? d.item?.x) - view.focus.x) < 1 && Math.abs((d.y ?? d.item?.y) - view.focus.y) < 1);
+      const [fx, fy] = at ? [at.sx, at.sy] : cam.toScreen(view.focus.x, view.focus.y);
+      ctx.save();
+      ctx.lineWidth = 5; ctx.strokeStyle = S.base; ctx.beginPath(); ctx.arc(fx, fy, 21, 0, TAU); ctx.stroke();
+      ctx.lineWidth = 2.5; ctx.strokeStyle = S.accent; ctx.beginPath(); ctx.arc(fx, fy, 21, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
   }
 
   function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i += 1) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return (h >>> 0) % 628 / 100; }
@@ -573,21 +661,21 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     ctx.fillStyle = S.label; ctx.fillText(text, sx, sy + 1);
   }
 
-  function wormGlyph(sx, sy, size, S, heading) {
+  // A worm is the registry's picture of the kind with a small arrowhead on the side it is heading to.
+  function wormMark(sx, sy, size, S, heading) {
+    const pic = paint.bitmap("live-worm", view.skin);
+    if (pic) ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size);
+    else { ctx.fillStyle = S.worm; ctx.beginPath(); ctx.arc(sx, sy, size * 0.28, 0, TAU); ctx.fill(); }
     ctx.save();
     ctx.translate(sx, sy); ctx.rotate(heading);
-    ctx.fillStyle = S.worm; ctx.strokeStyle = S.ink; ctx.lineWidth = 1;
-    // a segmented body trailing behind a toothed mouth
-    for (let i = 4; i >= 1; i -= 1) { ctx.beginPath(); ctx.arc(-i * size * 0.2, Math.sin(i * 1.3) * size * 0.12, size * (0.17 - i * 0.012), 0, TAU); ctx.fill(); }
-    ctx.beginPath(); ctx.arc(0, 0, size * 0.28, 0, TAU); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#fff4d6";
-    for (let i = 0; i < 6; i += 1) { const a = (i / 6) * TAU; ctx.beginPath(); ctx.moveTo(Math.cos(a) * size * 0.2, Math.sin(a) * size * 0.2); ctx.lineTo(Math.cos(a + 0.18) * size * 0.34, Math.sin(a + 0.18) * size * 0.34); ctx.lineTo(Math.cos(a - 0.18) * size * 0.34, Math.sin(a - 0.18) * size * 0.34); ctx.fill(); }
+    const d = size / 2 + 3;
+    ctx.fillStyle = S.worm; ctx.strokeStyle = S.chipBg; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(d + 7, 0); ctx.lineTo(d, -5); ctx.lineTo(d, 5); ctx.closePath(); ctx.stroke(); ctx.fill();
     ctx.restore();
   }
 
   function drawLive(objects, S, perf, wall, storms, reduced, chips = []) {
     const z = cam.zoom / cam.fitZoom;
-    const avail = new Set(Object.keys(store.s.config?.icons || {}));
     const sweep = view.skin === "thumper" && !reduced ? ((perf / 7000) % 1) * TAU : null;
     const spotlight = spotlightOn();
     const boxes = [];
@@ -596,9 +684,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (!visible(item)) continue;
       if (item.cat === "storm" || item.cat === "coriolis") {
         const [sx, sy] = cam.toScreen(d.x, d.y);
-        const stormKey = iconFor(item, avail);
-        const stormPic = stormKey && icon(stormKey, view.skin);
-        if (stormPic) ctx.drawImage(stormPic, sx - 11, sy - 11, 22, 22);
+        const stormPic = paint.bitmap(item.kk, view.skin);
+        if (stormPic) ctx.drawImage(stormPic, sx - 12, sy - 12, 24, 24);
         else { ctx.fillStyle = S.sand; ctx.beginPath(); ctx.arc(sx, sy, 4, 0, TAU); ctx.fill(); }
         drawn.push({ item, sx, sy, r: 14, x: d.x, y: d.y });
         if (view.layers.labels) label(item.title, sx, sy + 8, S, boxes);
@@ -625,12 +712,11 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         let heading = 0;
         if (trail.length > 1) { const a = trail[Math.max(0, trail.length - 4)]; heading = Math.atan2(sy - cam.toScreen(a[0], a[1])[1], sx - cam.toScreen(a[0], a[1])[0]); }
         if (view.layers.rings) ripples(d, sx, sy, S, perf, reduced);
-        wormGlyph(sx, sy, size, S, heading);
+        wormMark(sx, sy, size, S, heading);
         r = size / 2;
       } else {
-        const key = iconFor(item, avail);
-        const pic = key && icon(key, view.skin);
-        if (pic) { const size = item.cat === "player" ? 22 : 18; ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size); r = size / 2; }
+        const pic = paint.bitmap(item.kk, view.skin);
+        if (pic) { const size = 22; ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size); r = size / 2; }
         else {
           ctx.fillStyle = item.sub === "infected" ? "#8fd14f" : CATEGORIES[item.cat].color;
           ctx.strokeStyle = S.ink; ctx.lineWidth = 1;
@@ -658,7 +744,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // toward the eruption (the phase is 302 s). Erupted: a ring that drains with
   // the yield left. Returns the radius the marker takes up.
   function fieldMarks(item, sx, sy, S, perf, reduced) {
-    const colour = CATEGORIES.field.color;
+    // amber means a danger in Thumper, so a spice event there is phosphor-bright, not amber
+    const colour = view.skin === "thumper" ? S.accent : CATEGORIES.field.color;
     ctx.save();
     ctx.lineWidth = 2.4; ctx.strokeStyle = colour;
     if (item.st === "pre") {
@@ -831,19 +918,50 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     ctx.restore();
   }
 
-  // Nearest drawn thing to a screen point, or null.
-  function pick(sx, sy) {
+  // Nearest drawn thing to a screen point, or null. A finger is less exact than a pointer: `slack` (pixels beyond the marker) is 5 for a
+  // mouse and 13 for touch.
+  function pick(sx, sy, slack = 5) {
     let best = null; let bestD = Infinity;
     for (let i = drawn.length - 1; i >= 0; i -= 1) {
       const d = drawn[i];
       const dist = Math.hypot(d.sx - sx, d.sy - sy);
-      if (dist <= d.r + 5 && dist < bestD) { best = d; bestD = dist; }
+      if (dist <= d.r + slack && dist < bestD) { best = d; bestD = dist; }
     }
     return best;
   }
 
+  // What is on screen, for a keyboard or screen-reader visitor: the markers in view nearest the centre first (at most 60), and a
+  // summary of the view. Built on request from the last frame, never per frame.
+  function stops() {
+    const out = [];
+    for (const d of drawn) {
+      if (d.sx < 0 || d.sy < 0 || d.sx > cam.w || d.sy > cam.h) continue;
+      const wx = d.x ?? d.item?.x; const wy = d.y ?? d.item?.y;
+      if (!Number.isFinite(wx) || !Number.isFinite(wy)) continue;
+      out.push({ cluster: Boolean(d.cluster), fold: Boolean(d.fold), kk: d.kk || d.item?.kk || "", n: d.cluster ? d.n : 1, sp: d.sp || 0, kinds: d.kinds || 0, label: d.cluster ? d.label : d.item.title, kindLabel: d.cluster ? d.label : (d.item.kindLabel || d.item.kind || ""), item: d.item || null, x: wx, y: wy, sx: d.sx, sy: d.sy, dist: Math.hypot(d.sx - cam.w / 2, d.sy - cam.h / 2) });
+    }
+    out.sort((a, b) => a.dist - b.dist);
+    return out.slice(0, 60);
+  }
+  function summary() {
+    const by = new Map();
+    let places = 0;
+    for (const d of drawn) {
+      if (d.sx < 0 || d.sy < 0 || d.sx > cam.w || d.sy > cam.h) continue;
+      const n = d.cluster ? d.n : 1;
+      places += n;
+      if (d.fold) continue; // folded kinds count as places but are not named
+      const name = d.cluster ? d.label : (d.item.kindLabel || d.item.title);
+      by.set(name, (by.get(name) || 0) + n);
+    }
+    const top = [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([label, n]) => ({ label, n }));
+    return { places, kinds: by.size, top };
+  }
+
   return {
-    resize, draw, pick,
+    resize, draw, pick, stops, summary,
+    groupSteps: () => clusterCache.size(),
+    plates: () => lastPlates.map((p) => ({ text: p.text, n: p.n, danger: p.danger, must: p.must })),
     erupt(x, y, perf) { eruptions.push({ x, y, t0: perf }); if (eruptions.length > 12) eruptions.shift(); },
     animating: () => eruptions.length > 0 || [...store.s.live.values()].some((o) => o.st === "pre" || o.st === "falling" || (o.cat === "breach" && breachLook(o.st, store.serverNow() - o.e).phase !== "none")),
     visibleCount: () => drawn.length

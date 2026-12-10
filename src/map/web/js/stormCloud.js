@@ -25,15 +25,15 @@ const WIND = -0.35; // the way the dust runs, radians from the screen's x axis (
 // The layers, from the one under (big, nearly still) to the one over (small, faster). f: tile size against the main one;
 // v: tiles a second; rot: turned this many radians against the wind; alpha: how much of the picture the layer lays down.
 export const LAYERS = [
-  { f: 1.9, v: 0.012, rot: 0.32, alpha: 0.95, warp: 0.07, wv: 0.13 },
-  { f: 1.15, v: 0.06, rot: 0.0, alpha: 0.85, warp: 0.09, wv: 0.19 },
-  { f: 0.7, v: 0.15, rot: -0.46, alpha: 0.5, warp: 0.1, wv: 0.27 }
+  { f: 1.9, v: 0.03, rot: 0.32, alpha: 0.95, warp: 0.07, wv: 0.3 },
+  { f: 1.15, v: 0.16, rot: 0.0, alpha: 0.85, warp: 0.09, wv: 0.45 },
+  { f: 0.7, v: 0.4, rot: -0.46, alpha: 0.5, warp: 0.1, wv: 0.6 }
 ];
 
 // How opaque the cloud is at a distance from its centre, in radii: dense out to the radius, then a long soft tail.
 export const FEATHER = {
   survey: [[0, 0.9], [0.5, 0.9], [0.8, 0.84], [1, 0.66], [1.22, 0.26], [1.5, 0]],
-  thumper: [[0, 0.8], [0.5, 0.8], [0.8, 0.74], [1, 0.58], [1.22, 0.24], [1.5, 0]]
+  thumper: [[0, 0.66], [0.5, 0.66], [0.8, 0.6], [1, 0.46], [1.22, 0.2], [1.5, 0]]
 };
 export function featherAlpha(skin, rho) {
   const st = FEATHER[skin] || FEATHER.survey;
@@ -46,8 +46,8 @@ export function featherAlpha(skin, rho) {
 
 // The colours. haze: thin dust at the rim of a puff; core: the body; dark: the shaded side; pale: the lit side.
 export const PALETTE = {
-  survey: { haze: [240, 218, 176], core: [190, 142, 92], dark: [96, 66, 40], pale: [251, 240, 212] },
-  thumper: { dark: [120, 66, 6], core: [255, 176, 64], haze: [255, 214, 140], pale: [255, 238, 190] }
+  survey: { haze: [236, 212, 168], core: [176, 124, 76], dark: [80, 52, 30], pale: [251, 240, 212] },
+  thumper: { dark: [110, 54, 0], core: [255, 170, 40], haze: [255, 206, 120], pale: [255, 236, 180] }
 };
 
 // ---- numbers ---------------------------------------------------------------------------------------------------------
@@ -155,8 +155,10 @@ export function tilePixels(skin, tbl = table(), size = TEX) {
       let c; let a;
       if (skin === "thumper") {
         const grain = (hash32(x, y, 11) >>> 8) / 16777216;
-        c = mix(pal.dark, pal.haze, clamp(d * 0.8 + grain * 0.35, 0, 1));
-        a = Math.pow(d, 0.9) * (0.7 + 0.3 * grain);
+        const dd = Math.pow(d, 1.3);
+        c = mix(pal.dark, pal.core, dd);
+        if (grain > 0.82) c = mix(c, pal.pale, (grain - 0.82) * 4); // a few bright specks, the way clutter glitters
+        a = dd * (0.5 + 0.5 * grain);
       } else {
         c = mix(pal.haze, pal.core, d);
         c = slope >= 0 ? mix(c, pal.pale, slope * 0.55) : mix(c, pal.dark, -slope * 0.7);
@@ -191,9 +193,9 @@ export function createStormCloud({ makeCanvas }) {
   }
   function scanPattern() { // faint dark rows, every third pixel, to cut out of the cloud
     if (scan) return scan;
-    const c = makeCanvas(4, 3);
+    const c = makeCanvas(4, 4);
     const g = c.getContext("2d");
-    g.fillStyle = "rgba(0,0,0,0.38)";
+    g.fillStyle = "rgba(0,0,0,0.3)";
     g.fillRect(0, 0, 4, 1);
     scan = c;
     return scan;
@@ -206,7 +208,7 @@ export function createStormCloud({ makeCanvas }) {
     const half = D / 2;
     const px = D / (2 * EDGE * o.R); // picture pixels per screen pixel
     const tl = tile(skin);
-    const base = Math.max(TILE_MIN, (2 * o.R * px) / 3); // the main tile: a third of the storm's width, as the game tiles its own
+    const base = Math.max(TILE_MIN, 2 * o.R * px * 0.9); // the main tile: about the storm's width, so a puff is a good part of a radius
     const t = reduced ? 0 : o.t;
     const seedOff = (hash32(entry.seed, 3, 5) >>> 8) / 16777216; // each storm's own phase, so two storms are not the same cloud
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -256,6 +258,7 @@ export function createStormCloud({ makeCanvas }) {
       render(e, o);
     }
     ctx.save();
+    if (o.skin === "thumper") ctx.globalCompositeOperation = "lighter"; // phosphor glows: it adds light to the dark glass
     if (o.skin === "thumper" && !o.reduced) { // a slow flicker, and now and then a row torn sideways
       ctx.globalAlpha = 0.9 + 0.1 * Math.sin(o.t / 410 + (e.seed & 255));
       const rows = 8; const rowH = e.size / rows;

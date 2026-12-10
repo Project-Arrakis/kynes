@@ -100,7 +100,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ico { display: block; width: 28px; height: 28px; border-radius: 50%; flex: none; }
 canvas.ico { border-radius: 0; } /* a picture of the registry, painted for the skin; a dot is the round one */
 .dossier .ico { width: 28px; height: 28px; }
-.dot { background-color: var(--dot); border: 1px solid var(--ink); transform: scale(.5); }
+.dot { background-color: var(--dot); border: var(--dot-w, 1px) solid var(--dot-edge, var(--ink)); transform: scale(.5); }
 .results .t, .results .s { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .results .t { font-weight: 600; }
 .results .s { font-size: 12px; color: var(--ink-2); }
@@ -119,6 +119,9 @@ canvas.ico { border-radius: 0; } /* a picture of the registry, painted for the s
 .layers .head .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .layers .head .n, .layers .sub .n { flex: none; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .layers .head > .dot { width: 14px; height: 14px; border-radius: 50%; transform: none; background: var(--dot); flex: none; }
+/* Thumper is one phosphor colour, amber only for a danger: a group's dot is an outline, not the group's own colour */
+.skin-thumper .layers .head > .dot { background: transparent; border: 2px solid var(--accent); }
+.skin-thumper .layers .head > .dot[data-hostile] { border-color: #ffb347; }
 .layers .livedot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
 .layers .sub-head .name { font-weight: 500; }
 .chev-btn { flex: none; width: 24px; height: 28px; background: none; border: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; }

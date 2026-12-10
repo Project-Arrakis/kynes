@@ -225,6 +225,7 @@ export function createPanels(app) {
       const count = shownText(g.v, g.n, g.key === "resource" ? "none yet" : "none");
       const head = h("div", { class: "head" }, g.rows.length > 1 ? chev(g.key, g.label) : h("span", { class: "chev-none" }), h("span", { class: "dot", style: null }), h("span", { class: "name", title: g.label }, g.label), h("span", { class: "n", title: shownTitle(g.v, g.n, g.emptyWords) + (g.sp ? `. ${spentText(g.n, g.sp)}` : "") + (g.key === "resource" && s.resourcesOmitted ? `. Plants are thinned to keep the map light: ${s.resourcesOmitted} more nodes are not shown` : "") }, count), groupSwitch(keys, g.label));
       head.querySelector(".dot").style.setProperty("--dot", g.color);
+      if (g.key === "enemy" || g.key === "hazard") head.querySelector(".dot").dataset.hostile = "1";
       const grp = h("div", { class: "grp" }, head);
       if (open && g.rows.length > 1) grp.append(h("div", { class: "items" }, g.rows.map((r) => kindRow(r, { emptyWords: g.emptyWords, color: g.color }))));
       body.push(grp);

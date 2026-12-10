@@ -7,6 +7,7 @@ import { createPanels, fmtDist, h } from "./panels.js";
 import { SPENT_WORDS, tokensOf } from "./names.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { icons } from "./iconPaint.js";
+import { describeMark, nextStopIndex, stepText, summaryText } from "./describe.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
 
@@ -90,7 +91,8 @@ function writeHash() {
   for (const [k, v] of Object.entries(encodeFilters({ off: view.off, opts: view.layers }))) p.set(k, v);
   history.replaceState(null, "", `#${p}`);
 }
-const scheduleHash = () => { clearTimeout(hashTimer); hashTimer = setTimeout(writeHash, 500); };
+// After the view stops changing: the link is written and, if the map has keyboard focus, the view is described to a screen reader.
+const scheduleHash = () => { clearTimeout(hashTimer); hashTimer = setTimeout(() => { writeHash(); if (document.activeElement === canvas) announceView(); }, 500); };
 
 // ---- skin ------------------------------------------------------------------------------
 function setSkin(skin) {
@@ -135,6 +137,9 @@ const pointers = new Map();
 let drag = null;
 let pinch = null;
 let press = null;
+
+// A fingertip is about 44 px across; a marker is 20 to 36 px. A touch counts as on a marker 8 px further out than a pointer does.
+const TOUCH_SLACK = 13;
 
 function localXY(e) { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 
@@ -181,9 +186,13 @@ function endPointer(e) {
   if (pointers.size < 2) pinch = null;
   canvas.classList.remove("dragging");
   if (wasClick) {
-    const hit = renderer.pick(x, y);
-    if (hit?.cluster) { app.flyTo(hit.x, hit.y, null, { zoomBoost: Math.max(cam.zoom / cam.fitZoom * 2.2, 2.6) }); hideHint(); }
-    else if (hit) app.selectItem(hit.item); else if (view.selectedUid) app.select(null);
+    const touch = e.pointerType === "touch";
+    const hit = renderer.pick(x, y, touch ? TOUCH_SLACK : 5);
+    if (hit?.cluster) {
+      // A finger has no hover: say what the group was, then zoom into it.
+      if (touch) app.toast(describeMark(hit, nearWords(hit.x, hit.y)).spoken);
+      app.flyTo(hit.x, hit.y, null, { zoomBoost: Math.max(cam.zoom / cam.fitZoom * 2.2, 2.6) }); hideHint();
+    } else if (hit) app.selectItem(hit.item); else if (view.selectedUid) app.select(null);
   }
   drag = pointers.size === 1 ? { ...[...pointers.values()][0], sx: 0, sy: 0, moved: true } : null;
 }
@@ -216,19 +225,59 @@ function hover(x, y, e) {
   const inside = b && wx >= b.minX && wx <= b.maxX && wy >= b.minY && wy <= b.maxY;
   const sector = store.s.mapDef?.grid ? sectorForWorldPoint(wx, wy) : null;
   $("readout").textContent = inside ? `${sector ? `${sector} · ` : ""}${Math.round(wx / 100)} m, ${Math.round(wy / 100)} m` : "—";
-  const hit = renderer?.pick(x, y);
+  const hit = renderer?.pick(x, y, e.pointerType === "touch" ? TOUCH_SLACK : 5);
   const uid = hit?.item?.uid || null;
   if (uid !== view.hoverUid) { view.hoverUid = uid; dirty = true; }
   canvas.classList.toggle("pick", Boolean(hit));
   if (hit && e.pointerType !== "touch") {
     // The card wears the same picture as the marker and the filter row.
-    if (hit.cluster) tip.replaceChildren(icons().node(hit.kk, 20), h("div", {}, h("b", {}, `${hit.n.toLocaleString("en-US")} x ${hit.label}`), `${nearWords(hit.x, hit.y)} · click to zoom in`));
-    else tip.replaceChildren(icons().node(hit.item.kk, 20), h("div", {}, h("b", {}, hit.item.title), hit.item.kind + (hit.item.sector ? ` · ${hit.item.sector}` : ""), ...(hit.item.spent ? [h("br"), SPENT_WORDS] : [])));
+    const d = describeMark(hit, hit.cluster ? nearWords(hit.x, hit.y) : "");
+    if (hit.cluster) tip.replaceChildren(icons().node(hit.fold ? "fold" : hit.kk, 20), h("div", {}, h("b", {}, d.title), `${d.detail} · click to zoom in`));
+    else tip.replaceChildren(icons().node(hit.item.kk, 20), h("div", {}, h("b", {}, d.title), d.detail, ...(hit.item.spent ? [h("br"), SPENT_WORDS] : [])));
+    say(d.spoken);
     tip.hidden = false;
     tip.style.left = `${Math.min(window.innerWidth - 270, e.clientX + 14)}px`;
     tip.style.top = `${Math.min(window.innerHeight - 60, e.clientY + 14)}px`;
   } else hideTip();
 }
+
+// ---- the map for a keyboard or a screen reader ------------------------------------------------------------
+// The chart is one canvas, so its markers have no elements of their own. Instead: Tab on the map steps through the markers in view
+// (nearest the centre first), a ring marks the one the keyboard is on, a hidden live region says what it is ("38 x Azurite,
+// around sector E4"), and Enter zooms to a group or opens a place. The same region describes the view when it stops changing.
+const chartSr = $("chart-sr");
+function say(text) { if (chartSr.textContent !== text) chartSr.textContent = text; }
+function announceView() { say(summaryText(renderer?.summary())); }
+let stepAt = null; // the marker the keyboard is on: { x, y, kk }
+const sameStop = (a, b) => Boolean(a && b) && a.kk === b.kk && Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1;
+function clearStep() { stepAt = null; if (view.focus) { view.focus = null; dirty = true; } }
+function stepTo(stops, i) {
+  const s = stops[i];
+  stepAt = { x: s.x, y: s.y, kk: s.kk };
+  view.focus = { x: s.x, y: s.y }; dirty = true;
+  say(stepText(i, stops.length, s, s.cluster ? nearWords(s.x, s.y) : ""));
+}
+canvas.addEventListener("focus", () => { if (renderer) announceView(); });
+canvas.addEventListener("blur", clearStep);
+canvas.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || !renderer) return;
+  if (e.key === "Tab") {
+    const stops = renderer.stops();
+    let at = stepAt ? stops.findIndex((x) => sameStop(x, stepAt)) : -1;
+    if (stepAt && at < 0) at = e.shiftKey ? stops.length : -1; // the marker scrolled away: start again from the end we came from
+    const next = nextStopIndex(stops.length, at, e.shiftKey);
+    if (next < 0) { clearStep(); return; } // past either end: Tab leaves the map as usual
+    e.preventDefault();
+    stepTo(stops, next);
+  } else if (e.key === "Enter" && stepAt) {
+    const hit = renderer.stops().find((x) => sameStop(x, stepAt));
+    e.preventDefault();
+    clearStep();
+    if (!hit) return;
+    if (hit.cluster) app.flyTo(hit.x, hit.y, null, { zoomBoost: Math.max(cam.zoom / cam.fitZoom * 2.2, 2.6) });
+    else app.selectItem(hit.item);
+  } else if (e.key === "Escape") clearStep();
+});
 
 // ---- keyboard ---------------------------------------------------------------------------------------
 document.addEventListener("keydown", (e) => {

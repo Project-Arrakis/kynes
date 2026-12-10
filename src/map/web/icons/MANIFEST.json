@@ -1,8 +1,8 @@
 {
-  "notice": "These pictures are Funcom's artwork from Dune: Awakening. They are not covered by this project's licence and are removed on request (open an issue). Game map-marker pictures only; no picture from any third-party map or companion site.",
+  "notice": "These pictures are Funcom's artwork from Dune: Awakening. They are not covered by this project's licence and are removed on request (open an issue). Game map-marker pictures only.",
   "sources": {
-    "game-texture": "the game's own map-marker texture named in the texture field, read from the installed game's files by the maintainer's map tools (white glyph, tinted by the game at run time)",
-    "console-marker-set": "the marker picture set of the Dune Docker Console (extracted from the game's client textures by that project); the texture name is not recorded"
+    "game-texture": "the game's own map-marker texture named in the texture field (a white glyph, tinted by the game at run time)",
+    "console-marker-set": "copied unchanged from console/web/public/images/maps/ of https://github.com/Red-Blink/dune-awakening-selfhost-docker (the Dune Docker Console, which draws them as its map markers); the game texture name is not recorded. The same files are published, under the same notice, by the maintainer's public Tau project"
   },
   "files": [
     {

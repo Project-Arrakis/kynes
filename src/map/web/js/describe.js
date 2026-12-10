@@ -1,0 +1,43 @@
+// describe.js -- what a marker on the chart is, in words. Pure: no DOM. The hover card, the toast a tap shows, and the live region a
+// screen reader listens to all use these, so they never say different things.
+
+const num = (n) => Number(n).toLocaleString("en-US");
+
+// `mark` is a stop of the chart (renderer.stops()) or a hit of renderer.pick(); `where` says where it is ("around sector E4").
+// Returns { title, detail, spoken }: the bold line, the second line, and one sentence for a screen reader.
+export function describeMark(mark, where) {
+  if (mark.fold) {
+    const title = `+${num(mark.n)} more places`;
+    const detail = `${num(mark.kinds)} more kinds, ${where}`;
+    return { title, detail, spoken: `${title} of ${detail}` };
+  }
+  if (mark.cluster) {
+    const title = `${num(mark.n)} x ${mark.label}${mark.sp ? ` (${num(mark.sp)} spent)` : ""}`;
+    return { title, detail: where, spoken: `${title}, ${where}` };
+  }
+  const item = mark.item;
+  const title = item.title;
+  const sector = item.sector ? ` · ${item.sector}` : "";
+  const detail = `${item.kind}${sector}`;
+  return { title, detail, spoken: `${title}, ${detail}${item.spent ? ", spent" : ""}` };
+}
+
+// The sentence for a view: "In view: 412 places of 9 kinds. Most: Copper 90, Titanium 61."
+export function summaryText(sum) {
+  if (!sum || !sum.places) return "Nothing in view. Zoom out or pan to find places.";
+  const top = sum.top.map((t) => `${t.label} ${num(t.n)}`).join(", ");
+  return `In view: ${num(sum.places)} place${sum.places === 1 ? "" : "s"} of ${num(sum.kinds)} kind${sum.kinds === 1 ? "" : "s"}. Most: ${top}.`;
+}
+
+// What the visitor hears when they step to a marker with the keyboard.
+export function stepText(index, total, mark, where) {
+  const d = describeMark(mark, where);
+  return `${index + 1} of ${total}: ${d.spoken}. Press Enter to ${mark.cluster ? "zoom in" : "open it"}.`;
+}
+
+// Which stop Tab (or Shift+Tab) goes to. `at` is the index of the stop the keyboard is on, or -1 for none; the result is an index, or
+// -1 when Tab should leave the map (past either end).
+export function nextStopIndex(total, at, shift) {
+  const next = shift ? (at < 0 ? -1 : at - 1) : at + 1;
+  return total > 0 && next >= 0 && next < total ? next : -1;
+}

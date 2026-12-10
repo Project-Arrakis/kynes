@@ -50,6 +50,6 @@ test("render: live names are drawn after the sector ruler; sector names are a fa
   assert.match(src, /bands\.push\(\{ kind: "col"/);
   assert.match(src, /bands\.push\(\{ kind: "row"/);
   assert.match(src, /cellX \* cam\.zoom >= 70/, "the watermark only where a sector is wide enough");
-  assert.match(src, /ctx\.globalAlpha = 0\.09;/);
+  assert.match(src, /ctx\.globalAlpha = 0\.13;/);
   assert.doesNotMatch(src, /EDGE_ONLY_BELOW|const faint/, "the per-sector plates are gone");
 });

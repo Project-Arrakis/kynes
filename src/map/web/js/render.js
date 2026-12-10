@@ -272,7 +272,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     // The sector's own name, large and faint in its middle, under every marker; only where a sector is wide enough to carry it.
     if (view.layers.labels !== false && cellX * cam.zoom >= 70) {
       const size = Math.min(56, Math.max(18, cellX * cam.zoom * 0.34));
-      ctx.font = `700 ${size}px ${S.font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = S.ink; ctx.globalAlpha = 0.09;
+      ctx.font = `700 ${size}px ${S.font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = S.ink; ctx.globalAlpha = 0.13;
       for (let r = 0; r < divisions; r += 1) {
         for (let c = 0; c < divisions; c += 1) {
           const [sx, sy] = cam.toScreen(x0 + (c + 0.5) * cellX, yTop - (r + 0.5) * cellY);

@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+- **Worm and storm names stay readable over the sector plates (#31).** On a phone showing a whole Deep Desert, the lettered sector plates were drawn over the names beside live marks ("Sandworm" read "Sa G6 orm"). The names are now drawn after the plates, at the spot beside the mark that covers the fewest plates, and the plates are lighter when a sector is narrow. Nothing else about the chart changes.
+
 ## [0.1.0] - 2026-12-09
 
 Kynes starts as its own project. The live map was the `src/map` part of the Mentat repository; it was moved here with its history so it can be run, and added to other tools such as the Dune Docker Console, on its own.

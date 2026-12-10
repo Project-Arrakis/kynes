@@ -18,6 +18,7 @@ import { breachLook, breachLabel } from "./breach.js";
 import { drawBreach } from "./breachDraw.js";
 import { fadeTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
 import { chartNotice } from "./notice.js";
+import { pickLabelSpot } from "./labelSpot.js";
 
 export const SKINS = {
   survey: {
@@ -169,6 +170,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     drawn = [];
     drawStatic(S, perf, storms, reduced);
     plates = [];
+    liveLabels = [];
     const chips = def.grid && view.layers.grid && view.layers.labels !== false ? sectorChips(S) : [];
     drawLive(objects, S, perf, wall, storms, reduced, chips);
     drawMine(S);
@@ -177,7 +179,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     drawOrigin(S);
     if (skin === "survey") drawVignette(S, perf, reduced, "over");
     if (chips.length) drawSectorLabels(S, chips);
-    drawPlates(S);
+    drawPlates(S, chips);
     const notice = chartNotice({ hasPicture: Boolean(def.image), points: store.s.items.length + store.s.live.size, loaded: store.s.loadedStaticOnce || store.s.noStatic });
     if (notice) drawNotice(S, x0, x1, y0, notice);
   }
@@ -293,8 +295,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   function drawSectorLabels(S, chips) {
     ctx.save();
     ctx.font = `700 12px ${S.font}`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    // A sector is narrow on a phone showing a whole map: the plates are then lighter so the marks and names beside them read.
+    const faint = cam.zoom * SECTOR_GRID.cellX < 100;
     for (const { text, px, py, w, hgt } of chips) {
-      ctx.globalAlpha = 0.95; ctx.fillStyle = S.chipBg;
+      ctx.globalAlpha = faint ? 0.72 : 0.95; ctx.fillStyle = S.chipBg;
       ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(px, py, w, hgt, 4); else ctx.rect(px, py, w, hgt); ctx.fill();
       ctx.globalAlpha = 1; ctx.strokeStyle = S.chipEdge; ctx.lineWidth = 1; ctx.stroke();
       ctx.fillStyle = S.chipInk; ctx.fillText(text, px + 5, py + hgt / 2 + 0.5);
@@ -308,6 +312,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // sector is narrower than the plate), it takes the spot with the least overlap. Plates are drawn after the chips, so a plate is
   // never hidden under one.
   let plates = [];
+  let liveLabels = []; // names of worms and of the hovered or selected mark, drawn after the sector plates (see drawLiveLabels)
   function breachPlate(text, sx, sy, r, S, boxes, chips, alpha) {
     ctx.save();
     ctx.font = `700 12px ${S.font}`;
@@ -331,7 +336,29 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     plates.push({ text, px: best.px, py: best.py, w, hgt, a: ctx.globalAlpha * alpha });
   }
 
-  function drawPlates(S) {
+  // The names beside live marks go on top of the sector plates: a plate hid half of "Sandworm" on a phone showing a whole map.
+  // chips is what the plates cover (the spot that covers least wins); another label in the way still suppresses a name.
+  function drawLiveLabels(S, chips) {
+    if (!liveLabels.length) return;
+    ctx.save();
+    ctx.font = `600 12px ${S.font}`;
+    const bounds = { l: cam.inset.l + 2, t: cam.inset.t + 2, r: cam.w - cam.inset.r - 2, b: cam.h - cam.inset.b - 2 };
+    const covered = chips.map((c) => ({ l: c.px, t: c.py, r: c.px + c.w, b: c.py + c.hgt }));
+    for (const { text, sx, sy, r, boxes } of liveLabels) {
+      const w = ctx.measureText(text).width + 6; const h = 15;
+      const spot = pickLabelSpot({ w, h, sx, sy, r, labels: boxes, plates: covered, bounds });
+      if (!spot) continue;
+      boxes.push({ l: spot.l, t: spot.t, r: spot.l + w, b: spot.t + h });
+      ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.lineWidth = 3; ctx.strokeStyle = S.labelHalo; ctx.strokeText(text, spot.l + w / 2, spot.t + 1);
+      ctx.fillStyle = S.label; ctx.fillText(text, spot.l + w / 2, spot.t + 1);
+    }
+    ctx.restore();
+    liveLabels = [];
+  }
+
+  function drawPlates(S, chips = []) {
+    drawLiveLabels(S, chips);
     ctx.save();
     ctx.font = `700 12px ${S.font}`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
     for (const { text, px, py, w, hgt, a } of plates) {
@@ -762,7 +789,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       ctx.globalAlpha = 1;
       if (on && spotlight && item.cat !== "worm") halo(sx, sy, r * 2.4, CATEGORIES[item.cat].color, perf, reduced);
       drawn.push({ item, sx, sy, r: Math.max(r, 9), x: d.x, y: d.y });
-      if (view.layers.labels && (item.cat === "worm" || view.hoverUid === item.uid || view.selectedUid === item.uid)) label(item.title, sx, sy + r + 3, S, boxes);
+      if (view.layers.labels && (item.cat === "worm" || view.hoverUid === item.uid || view.selectedUid === item.uid)) liveLabels.push({ text: item.title, sx, sy, r, boxes });
     }
   }
 

@@ -23,12 +23,12 @@ import { pickLabelSpot } from "./labelSpot.js";
 export const SKINS = {
   survey: {
     base: "#cdb685", ink: "#3a2a14", faint: "rgba(58,42,20,.34)", accent: "#a85d14", label: "#2c1f0e", labelHalo: "rgba(236,220,180,.9)",
-    gridLine: "rgba(58,42,20,.16)", chipBg: "#f0e4c2", chipInk: "#2c1f0e", chipEdge: "rgba(58,42,20,.55)", font: "Georgia, serif",
+    gridLine: "rgba(58,42,20,.16)", gridMajor: "rgba(58,42,20,.5)", chipBg: "#f0e4c2", chipInk: "#2c1f0e", chipEdge: "rgba(58,42,20,.55)", font: "Georgia, serif",
     wash: "rgba(96,60,22,.26)", stormA: "rgba(196,140,70,.46)", stormB: "rgba(196,140,70,0)", sand: "rgba(120,78,30,.75)", worm: "#7d2410", ripple: "rgba(125,36,16,"
   },
   thumper: {
     base: "#03100c", ink: "#7dffd0", faint: "rgba(80,255,190,.22)", accent: "#37ffa8", label: "#c9ffee", labelHalo: "rgba(2,14,10,.9)",
-    gridLine: "rgba(80,255,190,.15)", chipBg: "#021a12", chipInk: "#c9ffee", chipEdge: "rgba(80,255,190,.5)", font: "ui-monospace, monospace",
+    gridLine: "rgba(80,255,190,.15)", gridMajor: "rgba(80,255,190,.45)", chipBg: "#021a12", chipInk: "#c9ffee", chipEdge: "rgba(80,255,190,.5)", font: "ui-monospace, monospace",
     wash: "rgba(40,255,170,.38)", stormA: "rgba(255,196,90,.30)", stormB: "rgba(255,196,90,0)", sand: "rgba(255,214,140,.8)", worm: "#ffb347", ripple: "rgba(255,179,71,"
   }
 };
@@ -250,19 +250,25 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const { x0, yTop, cellX, cellY, divisions } = SECTOR_GRID;
     const yBottom = yTop - divisions * cellY;
     ctx.save();
-    ctx.strokeStyle = S.gridLine; ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let i = 0; i <= divisions; i += 1) {
-      const [sx] = cam.toScreen(x0 + i * cellX, 0);
-      const [, sy] = cam.toScreen(0, yBottom + i * cellY);
-      const [ax, ay] = cam.toScreen(x0, yBottom + i * cellY);
-      const [bx] = cam.toScreen(x0 + divisions * cellX, 0);
-      const [, ty] = cam.toScreen(0, yBottom);
-      const [, by] = cam.toScreen(0, yTop);
-      ctx.moveTo(sx, ty); ctx.lineTo(sx, by);
-      ctx.moveTo(ax, ay); ctx.lineTo(bx, sy);
-    }
-    ctx.stroke();
+    // The 9 by 9 sectors fall into nine blocks of 3 by 3: the block edges are drawn darker and a little heavier than the sector lines.
+    const lines = (pick) => {
+      ctx.beginPath();
+      for (let i = 0; i <= divisions; i += 1) {
+        if (!pick(i)) continue;
+        const [sx] = cam.toScreen(x0 + i * cellX, 0);
+        const [, sy] = cam.toScreen(0, yBottom + i * cellY);
+        const [ax, ay] = cam.toScreen(x0, yBottom + i * cellY);
+        const [bx] = cam.toScreen(x0 + divisions * cellX, 0);
+        const [, ty] = cam.toScreen(0, yBottom);
+        const [, by] = cam.toScreen(0, yTop);
+        ctx.moveTo(sx, ty); ctx.lineTo(sx, by);
+        ctx.moveTo(ax, ay); ctx.lineTo(bx, sy);
+      }
+      ctx.stroke();
+    };
+    const block = (i) => divisions % 3 === 0 && i % 3 === 0;
+    ctx.strokeStyle = S.gridLine; ctx.lineWidth = 1; lines((i) => !block(i));
+    ctx.strokeStyle = S.gridMajor; ctx.lineWidth = 2; lines(block);
     // The sector's own name, large and faint in its middle, under every marker; only where a sector is wide enough to carry it.
     if (view.layers.labels !== false && cellX * cam.zoom >= 70) {
       const size = Math.min(56, Math.max(18, cellX * cam.zoom * 0.34));
@@ -291,8 +297,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const bands = [];
     if (cellPx < 24) return bands;
     const vl = cam.inset.l; const vt = cam.inset.t; const vr = cam.w - cam.inset.r; const vb = cam.h - cam.inset.b;
-    const [mapL, mapT] = cam.toScreen(x0, yTop);
-    const [mapR, mapB] = cam.toScreen(x0 + divisions * cellX, yTop - divisions * cellY);
+    const [mapL, sy0] = cam.toScreen(x0, yTop);
+    const [mapR, sy1] = cam.toScreen(x0 + divisions * cellX, yTop - divisions * cellY);
+    const mapT = Math.min(sy0, sy1); const mapB = Math.max(sy0, sy1); // world y runs up the page: A is the bottom row
     const top = Math.min(Math.max(mapT - RULER, vt), vb - RULER);
     const left = Math.min(Math.max(mapL - RULER, vl), vr - RULER);
     const spanL = Math.max(mapL, vl); const spanR = Math.min(mapR, vr);
@@ -318,7 +325,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
           if (sx > band.px + 7 && sx < band.px + band.w - 7) ctx.fillText(String(i + 1), sx, band.py + band.hgt / 2 + 0.5);
         } else {
           const [, sy] = cam.toScreen(0, yTop - (i + 0.5) * cellY);
-          if (sy > band.py + 8 && sy < band.py + band.hgt - 8) ctx.fillText(String.fromCharCode(65 + (divisions - 1 - i)), band.px + band.w / 2, sy + 0.5);
+          if (sy > band.py + 8 && sy < band.py + band.hgt - 8) ctx.fillText(String.fromCharCode(65 + i), band.px + band.w / 2, sy + 0.5);
         }
       }
     }
@@ -552,7 +559,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     };
     for (const p of counts) {
       let hide = false;
-      if (!p.must && clashes(p, PLATE_NUDGE_SHARE)) {
+      if (!p.must && p.n === 1) hide = clashes(p, 0.5);
+      else if (!p.must && clashes(p, PLATE_NUDGE_SHARE)) {
         // Collision: the plate tries the marker's other three corners before it gives up its place. A count is only dropped when it
         // would lie mostly under a bigger one wherever it goes (the counts of the plates drawn still add up).
         const home = [p.cx, p.cy];

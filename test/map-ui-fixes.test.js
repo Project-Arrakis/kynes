@@ -71,3 +71,22 @@ test("#38 wording: the status pill names its unit, the legend explains L, M and 
   assert.doesNotMatch(web("js/notice.js"), /No map picture loaded/);
   assert.match(phoneBlock(web("map.css")), /\.tabs \.tab-layout \{[^}]*display: block/);
 });
+
+test("#35 text size: the bars grow with the text (heights in rem), so a larger setting is not clipped", () => {
+  const css = web("map.css");
+  assert.match(css, /:root \{ --bar-h: 3\.25rem; --dock-h: 3\.875rem;/);
+  assert.match(phoneBlock(css), /:root \{ --bar-h: 6\.25rem; --dock-h: calc\(6\.75rem/);
+});
+test("#31 ruler: world y runs up the page, so the ruler's top edge is the smaller screen y and A is the bottom row", () => {
+  const src = web("js/render.js");
+  assert.match(src, /const mapT = Math\.min\(sy0, sy1\); const mapB = Math\.max\(sy0, sy1\);/);
+  assert.match(src, /String\.fromCharCode\(65 \+ i\), band\.px/);
+});
+
+test("#31 grid: the nine blocks of 3 by 3 sectors have darker, heavier edges than the sector lines, in both skins", () => {
+  const src = web("js/render.js");
+  assert.match(src, /gridMajor: "rgba\(58,42,20,\.5\)"/);
+  assert.match(src, /gridMajor: "rgba\(80,255,190,\.45\)"/);
+  assert.match(src, /const block = \(i\) => divisions % 3 === 0 && i % 3 === 0;/);
+  assert.match(src, /ctx\.strokeStyle = S\.gridMajor; ctx\.lineWidth = 2; lines\(block\);/);
+});

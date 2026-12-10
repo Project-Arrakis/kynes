@@ -3,7 +3,7 @@
    .skin-thumper: a seismic radar (dark glass, phosphor)
    Text floor: nothing is set below 12px. Narrow screens reflow instead of shrinking type. */
 
-:root { --bar-h: 52px; --dock-h: 62px; --gap: 12px; --radius: 10px; --tap: 36px; --side-w: 340px; }
+:root { --bar-h: 3.25rem; --dock-h: 3.875rem; --gap: 12px; --radius: 10px; --tap: 36px; --side-w: 340px; }
 
 .skin-survey {
   --bg: #cdb685; --card: rgba(236, 222, 184, .93); --card-2: rgba(222, 204, 160, .95); --solid: #ecdeb8; --solid-2: #decca0;
@@ -279,20 +279,21 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 
 /* ---- small screens: panels become sheets above one opaque dock ---- */
 @media (max-width: 900px) {
-  :root { --bar-h: 100px; --dock-h: calc(108px + env(safe-area-inset-bottom, 0px)); --tap: 44px; --gap: 8px; }
+  :root { --bar-h: 6.25rem; --dock-h: calc(6.75rem + env(safe-area-inset-bottom, 0px)); --tap: 44px; --gap: 8px; }
   .home, .brand-sub, .future, .slash, .readout { display: none; }
   .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .sigil { width: 28px; height: 28px; }
   .sigil::after { inset: 6px; }
 
   /* top bar: row 1 brand, status, instrument, help; row 2 the maps (and sign-in when the server offers it) */
-  .bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: 44px 44px; gap: 4px 8px; padding: 4px 8px; align-items: center; }
+  .bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: minmax(2.75rem, 1fr) minmax(2.75rem, 1fr); gap: 4px 8px; padding: 4px 8px; align-items: center; }
   .brand { grid-area: 1 / 1; }
   .bar-end { display: contents; }
   #status { grid-area: 1 / 2; justify-self: start; min-height: 32px; display: inline-flex; align-items: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .seg { grid-area: 1 / 3; }
   .seg { margin: 1px; }
-  .seg button { min-height: 44px; padding: 0 12px; }
+  .seg button { min-height: 44px; padding: 0 8px; letter-spacing: .04em; }
+  #status { letter-spacing: .02em; padding: 3px 8px; }
   .icon-btn { grid-area: 1 / 4; width: 44px; height: 44px; font-size: 1.125rem; }
   /* the three maps share the row; a long name wraps instead of being cut off or pushed out of reach */
   .tabs { grid-area: 2 / 1 / 3 / 5; gap: 6px; }

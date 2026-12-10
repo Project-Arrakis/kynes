@@ -8,9 +8,8 @@
 // kinds). PLAIN_KINDS lists the ones that are plain on purpose; the tests fail for a kind that has neither an icon nor a place
 // in that list.
 //
-// The files are in src/map/web/icons/ and are listed, with their source and SHA-256, in MANIFEST.json there. The mapping
-// follows the maintainer's other map tools: one picture per kind, spice with ONE picture for every blow state (the state is
-// drawn as a ring and a badge, never as another picture).
+// The files are in src/map/web/icons/ and are listed, with their source and SHA-256, in MANIFEST.json there. One picture per
+// kind; spice has ONE picture for every blow state (the state is drawn as a ring and a badge, never as another picture).
 
 import { GROUPS } from "./kinds.js";
 
@@ -27,7 +26,7 @@ export const ICON_BY_KIND = Object.freeze({
   "res-stravidium": "stravidiumore.webp", "res-titanium": "titaniumore.webp",
   "res-scrapmetal": "scrapmetalwreckage.webp", "res-fuelcell": "fuelcellwreckage.webp",
   "res-scrapelectronics": "scrapelectronicswreckage.png", "res-salvagedplastic": "salvagedplastic.png",
-  "res-primrose": "primrosefield.png", "res-brittlebush": "brittlebush.png", "res-saguaro": "saguaroseed.png", "res-flour": "floursand.webp",
+  "res-plantfiber": "brittlebush.png", "res-primrose": "primrosefield.png", "res-brittlebush": "brittlebush.png", "res-saguaro": "saguaroseed.png", "res-flour": "floursand.webp",
   // spice: one picture for every blow state
   "spice-active": "spicefieldlarge.webp", "spice-idle": "spicefieldlarge.webp", "spice-live": "spicefieldlarge.webp",
   // points of interest
@@ -57,7 +56,7 @@ export const ICON_BY_KIND = Object.freeze({
 export const PLAIN_KINDS = Object.freeze({
   "poi-dungeon": "dungeons keep a plain marker",
   "trade-landing": "travel destinations keep a plain marker",
-  "obj-surveypoint": "the maintainer's map tools have no picture for it",
+  "obj-surveypoint": "the game's own map has no picture for a survey point",
   "res-ore-other": "ice, core fragments and other ore have no picture",
   "live-ship": "fallen ships are not published in the beta, so there is no row"
 });
@@ -67,11 +66,19 @@ export function isHostile(kk) {
   return /^(enemy|hazard)-/.test(kk) || kk === "live-worm" || kk === "live-storm";
 }
 
+// Places that are landmarks: drawn larger and last, never folded into a "+N" plate, named from a lower zoom.
+const LANDMARKS = new Set(["poi-cave", "poi-sietch", "poi-station", "poi-buriedstation", "poi-wreck"]);
+export const isLandmark = (kk) => LANDMARKS.has(kk);
+
 export const styleOf = (file) => (file.endsWith(".png") ? "glyph" : "badge");
 
 // The file of a kind's picture, or null (a plain marker is drawn).
 export function iconFile(kk) {
-  return typeof kk === "string" && Object.hasOwn(ICON_BY_KIND, kk) ? ICON_BY_KIND[kk] : null;
+  if (typeof kk !== "string") return null;
+  if (Object.hasOwn(ICON_BY_KIND, kk)) return ICON_BY_KIND[kk];
+  // an enemy base the page has no name for yet still wears the enemy-camp picture: it must read as a danger
+  if (kk.startsWith("enemy-")) return ICON_BY_KIND["enemy-enemycamp"];
+  return null;
 }
 export const iconUrl = (file) => `${ICON_BASE}${file}`;
 export const hasIcon = (kk) => iconFile(kk) !== null;
@@ -90,6 +97,7 @@ export function chronicleKind(type) {
   if (t.startsWith("worm-")) return "live-worm";
   if (t.startsWith("storm-") || t.startsWith("coriolis-")) return "live-storm";
   if (t.startsWith("spice-")) return "spice-live";
+  if (t.startsWith("ship-")) return "live-ship"; // no picture of its own: the group-coloured dot, on purpose (PLAIN_KINDS)
   return null;
 }
 
@@ -146,6 +154,8 @@ export function remap(data, lo, hi, { levels = false } = {}) {
 }
 
 // How one picture is painted for one skin: the plan the painter follows (pure, so a test can check it).
+// A danger is not told by its colour alone: it gets a thick ring (a glyph) or a ring round the badge, a shape cue that survives
+// colour blindness. In Thumper the Sietch, which shares its glyph with the Cave, gets a double thin ring.
 export function paintPlan(kk, skin) {
   const file = iconFile(kk);
   if (!file) return null;
@@ -154,9 +164,20 @@ export function paintPlan(kk, skin) {
   const hostile = isHostile(kk);
   const hi = hostile && P.mono ? P.hostile : P.ink;
   const ring = hostile ? P.hostile : P.ring;
-  if (style === "glyph") return { file, style, backing: P.backing, ring, lo: P.backing, hi, levels: false, recolour: true };
+  if (style === "glyph") return { file, style, backing: P.backing, ring, ringW: hostile ? 7 : 4, frame: null, lo: P.backing, hi, levels: false, recolour: true };
   // a badge: Survey keeps its colours; Thumper makes it one colour
-  return { file, style, backing: null, ring: null, lo: P.backing, hi, levels: true, recolour: P.mono };
+  let frame = null;
+  if (hostile) frame = { color: P.hostile, w: 5, double: false, scale: 0.84 };
+  else if (kk === "poi-sietch" && P.mono) frame = { color: P.ring, w: 2.5, double: true, scale: 0.84 };
+  return { file, style, backing: null, ring: null, ringW: 0, frame, lo: P.backing, hi, levels: true, recolour: P.mono };
+}
+
+// A kind with no picture: a dot. Survey fills it with the colour of its group; Thumper is monochrome, so it is an outline ring in
+// phosphor (amber for a danger) and the group colour is not used.
+export function dotPaint(kk, skin) {
+  const P = PAINT[skin] || PAINT.survey;
+  if (P.mono) return { fill: P.backing, stroke: isHostile(kk) ? P.hostile : P.ring, width: 2 };
+  return { fill: dotColor(kk), stroke: P.ink, width: 1 };
 }
 
 // ---- the badge of a cluster ----------------------------------------------------------------------------------------------

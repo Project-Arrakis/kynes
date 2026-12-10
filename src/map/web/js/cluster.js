@@ -30,7 +30,7 @@ export function groupScale(n) {
 }
 
 // A spice field is sized by its own size class, not by a count: Large 36 px, Medium 28, Small 20 (a flour sand field 26), at full scale.
-// Zoomed out below the fitted view it shrinks to 60 percent at the least (fieldScale), the rule of the maintainer's public Tau project.
+// Zoomed out below the fitted view it shrinks to 60 percent at the least (fieldScale: clamp(0.45 + zoom, 0.6, 1)).
 export const FIELD_PX = Object.freeze({ large: 36, medium: 28, small: 20, flour: 26 });
 export const FIELD_LETTER = Object.freeze({ large: "L", medium: "M", small: "S" });
 export const fieldScale = (z) => Math.min(1, Math.max(0.6, 0.45 + z));

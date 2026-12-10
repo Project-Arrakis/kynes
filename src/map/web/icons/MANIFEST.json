@@ -336,6 +336,18 @@
       "sha256": "82152a367056698b09138c6d31fcc96deddb1518a87a03767817828448702a63"
     },
     {
+      "file": "salvagedplastic.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconMapMarkerSalvagedPlastic_D",
+      "sha256": "0024622ae0698afe30d5c907c96909d429b58c9d7e57f80f9b414becff785ef0"
+    },
+    {
+      "file": "scrapelectronicswreckage.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconRescourceElektronics_D",
+      "sha256": "94361e8d5fe1331831c0776867c9460b71b1eb0da54519431f82a421dc676e6b"
+    },
+    {
       "file": "scrapmetalwreckage.webp",
       "source": "console-marker-set",
       "texture": null,

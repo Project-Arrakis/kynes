@@ -124,9 +124,9 @@ test("icons: the manifest records each file's SHA-256 and a source, and every fi
 test("icons: the notice says Funcom's art, not covered by the project licence, removed on request; the manifest carries it too", () => {
   const notice = text("NOTICE");
   assert.match(notice, /src\/map\/web\/icons\//);
-  assert.match(notice, /Funcom art/);
-  assert.match(notice, /not covered by\s+this project's licence/);
-  assert.match(notice, /removed on request/);
+  assert.match(notice, /Funcom\s+art/);
+  assert.match(notice, /not\s+covered\s+by\s+this\s+project's\s+licence/);
+  assert.match(notice, /removed\s+on\s+request/);
   assert.match(MANIFEST.notice, /Funcom/);
   assert.match(MANIFEST.notice, /removed on request/);
   assert.match(MANIFEST.notice, /no picture from any third-party map or companion site/i);
@@ -214,7 +214,7 @@ test("skins: Thumper's recolouring stretches a dark badge so its glyph still sho
 function field() {
   const items = [];
   let id = 0;
-  const clump = (kk, n, x, y, spread) => { for (let i = 0; i < n; i += 1) items.push({ uid: `s:${id++}`, kk, cat: "ore", x: x + ((i * 37) % 11) * spread / 11, y: y + ((i * 53) % 13) * spread / 13 }); };
+  const clump = (kk, n, x, y, spread) => { for (let i = 0; i < n; i += 1) items.push({ uid: `s:${id++}`, kk, kindLabel: kk === "res-azurite" ? "Copper" : kk, cat: "ore", x: x + ((i * 37) % 11) * spread / 11, y: y + ((i * 53) % 13) * spread / 13 }); };
   clump("res-azurite", 40, 200000, 200000, 3000);
   clump("res-basalt", 25, 201000, 201000, 3000);
   clump("res-azurite", 10, 700000, 700000, 2000);
@@ -366,8 +366,6 @@ function chartAt(items, { z, centre, skin = "survey", hoverKind = null }) {
   const bounds = { minX: -1270000, maxX: 1168400, minY: -1270000, maxY: 1168400 };
   cam.setBounds(bounds);
   cam.resize(1200, 900, { l: 0, t: 0, r: 0, b: 0 });
-  cam.zoom = cam.fitZoom * z;
-  [cam.cx, cam.cy] = centre;
   const store = {
     s: { config: {}, mapDef: { key: "HaggaBasin", label: "Hagga Basin", bounds, grid: false, image: null }, items, byUid: new Map(items.map((i) => [i.uid, i])), live: new Map(), loadedStaticOnce: true, noStatic: false, scrub: null, followTrails: new Map() },
     drawable: () => [], serverNow: () => Date.now()
@@ -375,6 +373,9 @@ function chartAt(items, { z, centre, skin = "survey", hoverKind = null }) {
   const view = { skin, reduced: true, layers: { labels: false, grid: false, picture: false, trails: false, rings: false, stormArea: false, iceShelf: false }, off: new Set(), tokens: [], hoverKind, hoverUid: null, selectedUid: null, mine: [], origin: null };
   const renderer = createRenderer({ canvas, cam, store, view, onNeedFrame() {} });
   renderer.resize(1200, 900, 1, { l: 0, t: 0, r: 0, b: 0 });
+  cam.zoom = cam.fitZoom * z; // after the resize: an automatic fit would put it back
+  cam.fitted = false;
+  [cam.cx, cam.cy] = centre;
   renderer.draw(0, Date.now());
   const badges = calls.filter(([n, s]) => n === "fillText" && /^\d+(\.\d)?k?$/.test(String(s))).map(([, s]) => String(s));
   return { renderer, badges, calls, cam };

@@ -8,7 +8,7 @@ import { CANONICAL, GROUPS, LIVE_LAYERS, MATERIALS } from "../src/map/web/js/kin
 import {
   ICON_BASE, ICON_BY_KIND, PAINT, PLAIN_KINDS, badgeText, chronicleKind, dotColor, dotPaint, hasIcon, hexRgb, iconFile, iconUrl, isHostile, isLandmark, paintPlan, remap, styleOf
 } from "../src/map/web/js/icons.js";
-import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, buildClusters, cellWorld, countMarkers, createClusterCache, fanOffset, layoutCells, levelFor, levelIndexFor } from "../src/map/web/js/cluster.js";
+import { CELL_CAP, CLUSTER_STEPS, FIELD_LETTER, FIELD_PX, LEVELS, MAX_MARKERS, buildClusters, cellWorld, countMarkers, createClusterCache, fanOffset, fieldPx, fieldScale, groupKey, groupMaxPx, groupPx, groupScale, layoutCells, levelFor, levelIndexFor } from "../src/map/web/js/cluster.js";
 import { describeMark, nextStopIndex, stepText, summaryText } from "../src/map/web/js/describe.js";
 import { createIconPainter } from "../src/map/web/js/iconPaint.js";
 import { POI, RESOURCE_SUBS } from "../scripts/map-fake-console.js";
@@ -288,8 +288,7 @@ test("groups: the cell is a power of two, 44 to 90 screen pixels wide, and there
   }
   assert.equal(levelFor(4).px, 0);
   assert.equal(levelFor(30).px, 0);
-  assert.equal(levelFor(0.4).dots, true, "wider than the fitted view: plain dots");
-  assert.equal(levelFor(1).dots, false);
+  for (const z of [0.1, 0.4, 1, 3]) assert.equal(levelFor(z).dots, false, "every zoom keeps the pictures: a group is never a plain circle");
   assert.deepEqual(LEVELS.map((l) => l.px), [90, 90, 64, 44, 0]);
   for (const fit of [0.0004, 0.0009]) {
     for (let z = 0.35; z < 4; z *= 1.07) {
@@ -406,21 +405,23 @@ function crowd(extra = []) {
   return items;
 }
 
-test("groups: a cell shows at most four markers; the rest fold into one '+N' plate that says how many places", () => {
+test("groups: a cell shows at most six markers; the rest fold into one '+N' plate that says how many places", () => {
   const items = crowd();
   const { marks, markers } = layoutCells(buildClusters(items, 262144), { cap: CELL_CAP });
-  assert.equal(CELL_CAP, 4);
-  assert.equal(markers, 4);
+  assert.equal(CELL_CAP, 6);
+  assert.equal(markers, CELL_CAP);
   const fold = marks.find((m) => m.fold);
   assert.ok(fold, "a '+N' plate");
   assert.equal(marks.filter((m) => m.fold).length, 1, "one plate, not one per kind");
   assert.equal(marks.reduce((a, m) => a + m.n, 0), items.length, "nothing is lost: the shown groups and the plate add up to every place");
-  assert.equal(fold.kinds, 12 - 3);
+  assert.equal(fold.kinds, 12 - (CELL_CAP - 1));
+  assert.ok(fold.topKk && fold.topN >= 2 && fold.topItem, "the plate knows the largest kind it holds, so it can wear its picture");
   // the biggest groups keep their own marker
   const kept = marks.filter((m) => !m.fold).map((m) => m.n);
   assert.ok(Math.min(...kept) >= 3, `the kept groups are the large ones: ${kept}`);
+  assert.ok(fold.topN <= Math.min(...kept), "the plate's largest kind is no larger than the smallest kept");
   // a cell with exactly the cap folds nothing, and one over it folds at least two (a plate for one group would only hide it)
-  assert.equal(layoutCells(buildClusters(crowd().filter((i) => !/res-(?:jasmium|magnetite|rhyolite|stravidium|titanium|primrose|brittlebush|erythrite)/.test(i.kk)), 262144), { cap: 4 }).marks.some((m) => m.fold), false);
+  assert.equal(layoutCells(buildClusters(crowd().filter((i) => !/res-(?:jasmium|magnetite|rhyolite|stravidium|titanium|primrose)/.test(i.kk)), 262144), { cap: CELL_CAP }).marks.some((m) => m.fold), false);
 });
 
 test("groups: a danger, a landmark and spice are never folded; the rest of the cell is", () => {
@@ -713,8 +714,9 @@ test("chart: the keyboard focus is a ring round the marker, and the view's marke
   view.focus = { x: first.x, y: first.y, kk: first.kk };
   const before = calls.length;
   renderer.draw(0, Date.now());
-  const arcs = calls.slice(before).filter(([n, , , r]) => n === "arc" && r === 21);
+  const arcs = calls.slice(before).filter(([n, , , r]) => n === "arc" && r >= 21);
   assert.equal(arcs.length, 2, "an outline and the ring");
+  assert.ok(arcs[0][3] > 18, "clear of the picture of a big group");
   assert.ok(Math.abs(arcs[0][1] - first.sx) < 0.5 && Math.abs(arcs[0][2] - first.sy) < 0.5, "the ring is round the marker as drawn, not the group's true place");
 });
 
@@ -932,4 +934,122 @@ test("page: the CSP stays strict and no new module writes an inline style attrib
 test("page: no animation or timer was added by the group and icon modules (reduced motion has nothing to switch off)", () => {
   for (const f of ["cluster.js", "icons.js", "describe.js"]) assert.ok(!/requestAnimationFrame|setInterval|setTimeout|transition|animation/i.test(text(`src/map/web/js/${f}`)), f);
   assert.ok(!/@keyframes\s+(?:badge|cluster|icon)/i.test(text("src/map/web/map.css")));
+});
+
+// ---- issue #25: the picture of a group grows with its count; spice fields by size; nothing is an anonymous circle ----------------------------------
+test("size: a group's picture grows with its count (monotone), a lone place keeps the base size, and the cap is the Large spice field", () => {
+  assert.equal(groupScale(1), 1);
+  assert.equal(groupScale(0), 1);
+  assert.equal(groupScale(NaN), 1);
+  let prev = 0;
+  for (let n = 1; n <= 5000; n += 1) {
+    const g = groupScale(n);
+    assert.ok(g >= prev, `monotone at ${n}`);
+    prev = g;
+  }
+  for (const z of [0.05, 0.3, 0.6, 1, 2, 3.9, 8]) {
+    let last = 0;
+    for (const n of [1, 2, 3, 5, 9, 17, 33, 65, 129, 513, 1e4, 1e6, Infinity]) {
+      const px = groupPx(20, n, z);
+      assert.ok(px >= last, `z=${z} n=${n}: ${px} follows ${last}`);
+      assert.ok(px <= groupMaxPx(z), `THE RULE: no resource group is larger than a Large spice field (z=${z} n=${n}: ${px} vs ${groupMaxPx(z)})`);
+      assert.ok(px <= fieldPx("large", z));
+      last = px;
+    }
+    assert.equal(groupPx(20, 1, z), 20, "a lone place is the base size");
+  }
+  assert.equal(groupPx(20, 1e6, 1), 36, "the richest group is a Large field's size at full scale");
+  assert.ok(groupPx(20, 2, 1) > 20 && groupPx(20, 8, 1) > groupPx(20, 2, 1), "visibly graded");
+  assert.ok(groupPx(20, 100, 1) >= 35, "reached by a rich field of about a hundred");
+  assert.equal(groupMaxPx(1), FIELD_PX.large);
+});
+
+test("size: a spice field is sized by its class, 36 / 28 / 20 px (a flour sand field 26), shrinking to 60 percent when zoomed far out", () => {
+  assert.deepEqual({ ...FIELD_PX }, { large: 36, medium: 28, small: 20, flour: 26 });
+  assert.deepEqual([fieldScale(0), fieldScale(0.1), fieldScale(0.55), fieldScale(1), fieldScale(9)], [0.6, 0.6, 1, 1, 1]);
+  assert.deepEqual(["large", "medium", "small", "flour", "huh", undefined].map((s) => fieldPx(s, 1)), [36, 28, 20, 26, 36, 36], "an unknown size is taken as Large, as its title says");
+  assert.equal(fieldPx("large", 0.05), 22);
+  assert.ok(fieldPx("small", 1) >= 20 && fieldPx("small", 0.05) < fieldPx("large", 0.05));
+  assert.deepEqual({ ...FIELD_LETTER }, { large: "L", medium: "M", small: "S" });
+});
+
+test("groups: a spice field is never grouped (each keeps its own place and size), a group of resources is", () => {
+  const spice = Array.from({ length: 30 }, (_, i) => ({ uid: `sp${i}`, kk: "spice-idle", group: "spice", sub: i < 3 ? "large" : i % 2 ? "medium" : "small", x: 1000 + i * 10, y: 1000 }));
+  const groups = buildClusters(spice, 262144);
+  assert.equal(groups.length, 30);
+  assert.ok(groups.every((g) => g.n === 1 && g.kk === "spice-idle"));
+  assert.notEqual(groupKey(spice[0]), groupKey(spice[1]));
+  const ore = spice.map((s, i) => ({ ...s, uid: `o${i}`, kk: "res-azurite", group: "resource" }));
+  assert.equal(buildClusters(ore, 262144).length, 1);
+  assert.equal(layoutCells(groups, { cap: CELL_CAP, exempt: (kk) => kk.startsWith("spice-") }).marks.length, 30, "none folded");
+  assert.equal(countMarkers(spice, 262144, { cap: CELL_CAP, exempt: (kk) => kk.startsWith("spice-") }), 30);
+});
+
+test("chart: richer groups are drawn larger at the overview, never above a Large spice field, and the plate follows the picture's corner", () => {
+  const grp = (kk, n, x, y, spread) => Array.from({ length: n }, (_, i) => ({ uid: `${kk}:${i}`, kk, kindLabel: kk, cat: "ore", group: "resource", x: x + (i % 10) * spread, y: y + Math.floor(i / 10) * spread }));
+  const items = [...grp("res-azurite", 3, -300000, -300000, 40), ...grp("res-basalt", 9, 300000, -300000, 40), ...grp("res-bauxite", 40, -300000, 300000, 40), ...grp("res-dolomite", 900, 300000, 300000, 30)];
+  const { renderer, calls, plates, cam } = chartAt(items, { z: 1, centre: [0, 0] });
+  const hits = renderer.stops().filter((s) => s.cluster);
+  const sizeOf = (kk) => { const s = hits.find((h) => h.kk === kk); return { s, px: Math.round(2 * renderer.pick(s.sx, s.sy).r - 12) }; };
+  const px = ["res-azurite", "res-basalt", "res-bauxite", "res-dolomite"].map((k) => sizeOf(k).px);
+  assert.ok(px[0] < px[1] && px[1] < px[2] && px[2] <= px[3], `sizes follow the counts: ${px}`);
+  assert.ok(px[3] <= FIELD_PX.large, `${px[3]} is no larger than a Large spice field`);
+  assert.equal(px[3], FIELD_PX.large, "900 places: the cap");
+  assert.ok(px[0] > 20 && px[0] < 28, "a group of three is a little larger than a place");
+  const draws = markerDraws(calls).map((c) => c[4]);
+  assert.ok(Math.max(...draws) <= FIELD_PX.large && draws.includes(FIELD_PX.large));
+  // the plate hangs off the corner of the picture as drawn: the bigger the picture, the further out
+  const big = hits.find((h) => h.kk === "res-dolomite"); const small = hits.find((h) => h.kk === "res-azurite");
+  const plateOf = (h) => calls.filter(([n, , , , w, hh]) => n === "drawImage" && hh === 16 && w >= 18).map(([, , x, y, w]) => ({ cx: x + w / 2, cy: y + 8 })).find((p) => Math.abs(p.cx - h.sx) < 40 && Math.abs(p.cy - h.sy) < 30);
+  const pb = plateOf(big); const ps = plateOf(small);
+  assert.ok(pb && ps, "both have a plate");
+  assert.ok(pb.cx - big.sx > ps.cx - small.sx - 4 && pb.cy - big.sy < ps.cy - small.sy, "the plate sits further out and up on the bigger picture");
+  assert.ok(plates.every((p) => p.text), "no plate is empty");
+});
+
+test("chart: the hit area is the picture's real size (a big group is easier to hit, a small one is not widened)", () => {
+  const grp = (kk, n, x) => Array.from({ length: n }, (_, i) => ({ uid: `${kk}:${i}`, kk, kindLabel: kk, cat: "ore", group: "resource", x: x + (i % 10) * 30, y: Math.floor(i / 10) * 30 }));
+  const { renderer } = chartAt([...grp("res-azurite", 3, -300000), ...grp("res-basalt", 700, 300000)], { z: 1, centre: [0, 0] });
+  const [a, b] = ["res-azurite", "res-basalt"].map((k) => renderer.stops().find((s) => s.kk === k));
+  assert.ok(renderer.pick(b.sx + 24, b.sy)?.kk === "res-basalt", "24 px out is still on the 36 px picture (and its margin)");
+  assert.equal(renderer.pick(a.sx + 24, a.sy), null, "24 px out is off the small one");
+  assert.ok(renderer.pick(a.sx + 10, a.sy)?.kk === "res-azurite");
+});
+
+test("chart: the '+N' plate wears the picture of the largest kind it holds, with the +N on its corner, and says so on hover", () => {
+  const items = crowd();
+  const { renderer, calls, plates } = chartAt(items, { z: 1, centre: [24000, 31000] });
+  const fold = renderer.stops().find((s) => s.fold);
+  assert.ok(fold, "a crowded cell folds");
+  assert.ok(fold.topKk && hasIcon(fold.topKk), "the plate has a picture");
+  assert.ok(fold.topLabel && fold.topN >= 2);
+  assert.ok(plates.some((p) => p.must && /^\+\d+$/.test(p.text)), "the +N plate");
+  const d = describeMark(fold, "around sector E4");
+  assert.match(d.spoken, /^\+\d+ more places of \d+ more kinds, largest: .+ \(\d+\), around sector E4$/);
+  assert.ok(markerDraws(calls).length >= CELL_CAP, "the plate's picture is drawn like any marker");
+});
+
+test("chart: no group is a circle or a number alone at any zoom: every kind of a dense field draws a picture", () => {
+  const kinds = [...Object.keys(ICON_BY_KIND)].filter((k) => k.startsWith("res-"));
+  assert.ok(kinds.length >= 10);
+  const items = kinds.flatMap((kk, k) => Array.from({ length: 30 }, (_, i) => ({ uid: `${kk}:${i}`, kk, kindLabel: kk, cat: "ore", group: "resource", x: -400000 + k * 70000 + (i % 6) * 60, y: -20000 + Math.floor(i / 6) * 60 })));
+  for (const skin of ["survey", "thumper"]) {
+    for (const z of [0.3, 1, 2.5]) {
+      const { renderer, calls } = chartAt(items, { z, centre: [-100000, 0], skin });
+      const marks = renderer.stops().filter((s) => s.cluster);
+      assert.ok(marks.length > 0);
+      assert.ok(markerDraws(calls).length >= marks.length, `${skin} z=${z}: a picture for each of the ${marks.length} groups`);
+      assert.ok(!calls.some(([n, , , r]) => n === "arc" && r === 4), `${skin} z=${z}: no plain dot`);
+    }
+  }
+});
+
+test("chart: spice fields are drawn by size class (36, 28, 20 px) with an L, M or S on the corner, and are never grouped", () => {
+  const sp = (id, sub, x) => ({ uid: `s:${id}`, kk: "spice-idle", kindLabel: "Idle spice fields", cat: "spice", group: "spice", sub, title: `${sub} spice field`, x, y: 0 });
+  const items = [sp("a", "large", -300000), sp("b", "medium", 0), sp("c", "small", 300000), sp("d", "small", 300040)];
+  const { renderer, calls, plates } = chartAt(items, { z: 1, centre: [0, 0] });
+  const sizes = markerDraws(calls).map((c) => c[4]).sort((a, b) => b - a);
+  assert.deepEqual(sizes, [36, 28, 20, 20]);
+  assert.deepEqual(plates.map((p) => p.text).sort(), ["L", "M", "S", "S"]);
+  assert.equal(renderer.stops().filter((s) => s.cluster).length, 0, "four places, four singles");
 });

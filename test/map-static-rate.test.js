@@ -297,7 +297,7 @@ test("the marker icons are served by the page itself: 200 with an image type, th
     const icon = await s.get("/icons/cave.webp");
     assert.equal(icon.status, 200);
     assert.equal(icon.headers.get("content-type"), "image/webp");
-    assert.match(icon.headers.get("content-security-policy") || "", /img-src self/);
+    assert.match(icon.headers.get("content-security-policy") || "", /img-src 'self'/);
     assert.equal(icon.headers.get("x-content-type-options"), "nosniff");
     const glyph = await s.get("/icons/hazard_fire.png");
     assert.equal(glyph.headers.get("content-type"), "image/png");

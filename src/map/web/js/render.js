@@ -447,7 +447,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // painted once per text and skin and then copied.
   const PLATE_H = 16;
   const plateCache = new Map();
-  const plates = [];
+  const counts = [];
   const plateWidth = (text) => Math.max(18, Math.round(text.length * 7.4 + 8));
 
   function plateBitmap(text, danger, S) {
@@ -472,14 +472,14 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // `x, y` is the marker's centre and `size` its picture; `own` puts the plate itself at x, y (a folded "+N" plate).
   function addPlate(text, n, x, y, size, danger, alpha, own = false) {
     const w = plateWidth(text);
-    plates.push({ text, n, w, cx: own ? x : x + size / 2 + w / 2 - 6, cy: own ? y : y - size / 2 - 2, danger, alpha, must: own });
+    counts.push({ text, n, w, cx: own ? x : x + size / 2 + w / 2 - 6, cy: own ? y : y - size / 2 - 2, danger, alpha, must: own });
   }
 
   function flushPlates(S) {
-    plates.sort((a, b) => (a.must === b.must ? b.n - a.n : a.must ? -1 : 1)); // the plates that must show, then the biggest counts, first
+    counts.sort((a, b) => (a.must === b.must ? b.n - a.n : a.must ? -1 : 1)); // the plates that must show, then the biggest counts, first
     const kept = [];
     const grid = new Map();
-    for (const p of plates) {
+    for (const p of counts) {
       const gx = Math.floor(p.cx / 32); const gy = Math.floor(p.cy / 16);
       let hide = false;
       if (!p.must) {
@@ -533,7 +533,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const level = LEVELS[lastLevel];
     const size = markerSize(z);
     const { zoom, cx, cy, ox, oy } = cam;
-    plates.length = 0;
+    counts.length = 0;
     let cell = list.length <= FEW_MATCHES && view.tokens.length ? 0 : cellWorld(level.px, zoom, lastCell);
     lastCell = cell;
     // The marks that fall on screen when nothing is grouped (indexes and positions in scratch arrays: nothing is allocated per mark).

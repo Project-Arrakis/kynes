@@ -309,4 +309,4 @@ Subtypes the page knows: ore `AzuriteOre`, `RhyoliteOre`, `BasaltOre`, `BauxiteO
 - **Coordinates.** Console rows and the realtime stream share a coordinate space on the evidence of the Console's own map, but this has to be confirmed on the live servers (a worm known to be at a place should draw there). Fix any offset in one place, `src/map/realtimeHub.js`.
 - **Storm and worm radii** are visual aids; the game does not report them.
 - **History** (the "Prescience" scrubber) is in memory for the last hour and resets when the service restarts.
-- **Art** is not in this repository (see `scripts/sync-map-assets.sh` and "Per-layout Deep Desert pictures"); without it the map draws on a plain survey grid.
+- **Map pictures** are not in this repository (the marker icons in `src/map/web/icons/` are, see `NOTICE`; for the pictures see `scripts/sync-map-assets.sh` and "Per-layout Deep Desert pictures"); without it the map draws on a plain survey grid.

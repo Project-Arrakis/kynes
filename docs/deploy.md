@@ -20,7 +20,7 @@ cp deploy/docker-compose.example.yml docker-compose.yml
 docker compose up -d --build
 ```
 
-The image holds the code only: no key, no pictures. The compose example mounts the key as a file and the pictures read-only, runs as an unprivileged user, drops all capabilities, and publishes the port on loopback only. The image has a health check on `/healthz`.
+The image holds the code only: no key and no map pictures (it does carry the small marker icons in `src/map/web/icons/`, which are part of the page; see `NOTICE`). The compose example mounts the key as a file and the pictures read-only, runs as an unprivileged user, drops all capabilities, and publishes the port on loopback only. The image has a health check on `/healthz`.
 
 ### systemd
 

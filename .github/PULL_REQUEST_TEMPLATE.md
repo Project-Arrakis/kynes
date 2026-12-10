@@ -17,7 +17,7 @@ What operators or visitors will notice.
 
 - [ ] `npm test`
 - [ ] `npm audit --audit-level=high --omit=dev`
-- [ ] No pictures or other game content added (see `NOTICE`)
+- [ ] No pictures or other game content added, except marker icons listed in `src/map/web/icons/MANIFEST.json` (see `NOTICE`)
 - [ ] No real host names, addresses, paths or keys in the change
 - [ ] Commit messages have no co-author or AI trailer
 - [ ] CHANGELOG updated for a user-visible change

@@ -1,4 +1,4 @@
-# Kynes: the public live map. One process, one port, no secrets and no pictures inside the image.
+# Kynes: the public live map. One process, one port, no secrets, and no map pictures inside the image (the marker icons in src/map/web/icons/ are part of the code, see NOTICE).
 #
 #   docker build -t kynes .
 #   docker run --rm -p 127.0.0.1:3102:3102 \

@@ -13,7 +13,8 @@ logs/
 .cache_ggshield
 
 # Game pictures are the game owner's content. The service serves them from a folder filled by
-# scripts/sync-map-assets.sh from an operator's own Console install. Never commit them.
+# scripts/sync-map-assets.sh from an operator's own Console install. Never commit them (the marker
+# icons in src/map/web/icons/ are the one exception, see NOTICE).
 map-assets/
 assets/
 *.webp

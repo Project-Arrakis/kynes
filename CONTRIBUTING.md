@@ -25,7 +25,7 @@ Kynes is a small project: one Node.js service and the web page it serves. Issues
 
 ## Rules that CI enforces
 
-- **No pictures or game content in git.** The picture-size guard rejects big pictures, and `.gitignore` excludes the assets folder. Map pictures are the game owner's content; operators copy them from their own Console install (see `NOTICE`).
+- **No pictures or game content in git, except the marker icons.** The picture-size guard rejects big pictures, and `.gitignore` excludes the assets folder. Map pictures are the game owner's content; operators copy them from their own Console install (see `NOTICE`). The one exception is `src/map/web/icons/`: small marker icons listed, with their source and SHA-256, in its `MANIFEST.json` (a test keeps the two in step). Do not add a picture there without a manifest row, and never a picture from a third-party map or fan site.
 - **No personal identifiers.** No real host names, public or LAN addresses, local paths, account names or keys, in code, docs, tests or commit messages. Use `example.org`, `10.0.0.x` and `<placeholders>`. `tests/no-personal-identifiers.sh` checks the tracked files.
 - **No co-author or AI trailers** in commit messages (`scripts/check-commit-messages.sh`, run on the commits of a pull request).
 - **Pinned actions.** GitHub Actions are pinned to a commit SHA with the version in a comment.

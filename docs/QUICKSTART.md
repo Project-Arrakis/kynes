@@ -57,18 +57,13 @@ Check it: `curl -s http://127.0.0.1:3102/healthz` answers `{"ok":true}`, and the
 
 ## 4. Copy the pictures (optional but recommended)
 
-Without pictures the map draws on a plain survey grid with coloured dots. The pictures are the game's art, so they are **not** in this repository and not in the Docker image: copy them from your own Console install.
+Without map pictures the map draws on a plain survey grid. (The small marker icons ship with the page and need no copying.) The map pictures are the game's art, so they are **not** in this repository and not in the Docker image: copy them from your own Console install.
 
 ```
 scripts/sync-map-assets.sh <dune-docker>/console/web/public/images/maps ./assets
 ```
 
-`<dune-docker>` is your Dune Docker checkout (the Console lives in its `console` folder). Then set `KYNES_ASSETS_DIR=./assets` (in Docker the compose example already mounts `./assets` at `/assets`) and restart. To stage only the icons the page draws, with a checksum list:
-
-```
-scripts/sync-map-assets.sh --icons <dune-docker>/console/web/public/images/maps ./assets
-```
-
+`<dune-docker>` is your Dune Docker checkout (the Console lives in its `console` folder). Then set `KYNES_ASSETS_DIR=./assets` (in Docker the compose example already mounts `./assets` at `/assets`) and restart.
 The per-layout Deep Desert pictures (`deep-desert-L00.webp` to `deep-desert-L11.webp`) are not in a Console install; if you make them yourself, put them in the same folder and set `KYNES_DD_LAYOUT` (see [map.md](map.md#per-layout-deep-desert-pictures)).
 
 ## 5. Publish it

@@ -97,7 +97,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .results li.off .t, .results li.off .s { opacity: .72; }
 .results button { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; background: none; border: 0; text-align: left; padding: 7px 4px; border-radius: 6px; }
 .results button:hover, .results button:focus-visible { background: var(--chip); }
-.ico { width: 28px; height: 28px; background-size: contain; background-repeat: no-repeat; background-position: center; border-radius: 50%; flex: none; }
+.ico { display: block; width: 28px; height: 28px; border-radius: 50%; flex: none; }
+canvas.ico { border-radius: 0; } /* a picture of the registry, painted for the skin; a dot is the round one */
 .dossier .ico { width: 28px; height: 28px; }
 .dot { background-color: var(--dot); border: 1px solid var(--ink); transform: scale(.5); }
 .results .t, .results .s { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -132,7 +133,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .layers .sub:has(input:not(:checked)) .ico { opacity: .55; }
 .layers .sub.empty .name, .layers .sub.empty .ico { color: var(--ink-2); opacity: .7; }
 .layers .sub .name, .items > label .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.layers .sub .ico { width: 22px; height: 22px; }
+.layers .sub .ico { width: 20px; height: 20px; }
 .layers .sub.empty .n { font-style: italic; white-space: normal; text-align: right; max-width: 55%; line-height: 1.2; }
 .items > label.disabled { opacity: .72; cursor: default; }
 .sub-note { display: block; font-size: 12px; color: var(--ink-2); font-weight: 400; }
@@ -194,8 +195,9 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 
 /* ---- chronicle ---- */
 .chron-list { list-style: none; margin: 0; padding: 0; }
-.chron-list li button { display: grid; grid-template-columns: 48px 1fr; gap: 8px; width: 100%; background: none; border: 0; text-align: left; padding: 5px 2px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.chron-list li button { display: grid; grid-template-columns: 48px 20px 1fr; gap: 8px; width: 100%; background: none; border: 0; text-align: left; padding: 5px 2px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .chron-list li button:hover { color: var(--accent); }
+.chron-list .ico { width: 20px; height: 20px; margin-top: 1px; }
 .chron-list time { font-family: var(--mono); font-size: 12px; color: var(--ink-2); padding-top: 1px; }
 .chron-list li.fresh { animation: fresh 2.4s ease-out; }
 @keyframes fresh { from { background: var(--glow); } }
@@ -235,7 +237,7 @@ body.replaying #scrub-now::after { content: " · replaying"; color: var(--accent
 .hint p { margin: 0 0 10px; font-size: 13px; }
 .hint-actions { display: flex; gap: 8px; justify-content: flex-end; }
 
-.tip { position: fixed; z-index: 9; pointer-events: none; padding: 5px 9px; border-radius: 6px; background: var(--card-2); border: 1px solid var(--accent); box-shadow: var(--shadow); font-size: 13px; max-width: 260px; }
+.tip { display: flex; align-items: center; gap: 8px; position: fixed; z-index: 9; pointer-events: none; padding: 5px 9px; border-radius: 6px; background: var(--card-2); border: 1px solid var(--accent); box-shadow: var(--shadow); font-size: 13px; max-width: 260px; }
 .tip b { display: block; }
 .toast { position: fixed; z-index: 9; left: 50%; bottom: calc(var(--dock-h) + 24px); transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow); max-width: calc(100vw - 24px); text-align: center; }
 

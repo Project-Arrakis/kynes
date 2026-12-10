@@ -1,7 +1,9 @@
 // panels.js -- the DOM around the table: Atlas, Dossier, Chronicle, Prescience.
 // Everything from the server is placed with textContent, never as markup.
 
-import { CATEGORIES, SPENT_WORDS, iconFor, iconForKind, positionWords } from "./names.js";
+import { CATEGORIES, SPENT_WORDS, positionWords } from "./names.js";
+import { chronicleKind } from "./icons.js";
+import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { allKinds, buildTree, hideAll, loadRemembered, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
@@ -61,14 +63,9 @@ export function createPanels(app) {
   }
   const refPoint = () => view.origin || { x: cam.cx, y: cam.cy };
 
+  // The picture of an item: the registry's, the same one the marker on the chart wears.
   function iconEl(item, big) {
-    const avail = new Set(Object.keys(s.config.icons || {}));
-    const key = iconFor(item, avail);
-    const el = h("span", { class: `ico${key ? "" : " dot"}`, "aria-hidden": "true" });
-    if (key) el.style.backgroundImage = `url(/assets/${s.config.icons[key]})`;
-    else el.style.setProperty("--dot", CATEGORIES[item.cat].color);
-    if (big) el.classList.add("big");
-    return el;
+    return icons().node(item.kk, big ? 52 : 28, { big });
   }
 
   // ---- candidate list -------------------------------------------------------------
@@ -81,7 +78,6 @@ export function createPanels(app) {
 
   const storage = (() => { try { return window.localStorage; } catch { return null; } })();
   const mapKey = () => s.mapKey;
-  const avail = () => new Set(Object.keys(s.config?.icons || {}));
   let tree = buildTree({});
   let treeSig = "";
   let pickedSet = "";
@@ -153,13 +149,8 @@ export function createPanels(app) {
   if (typeof ResizeObserver === "function") new ResizeObserver(updateFade).observe($("results"));
 
   // ---- the filter tree --------------------------------------------------------------------
-  function kindIcon(kk, sample, color) {
-    const key = iconForKind(kk, sample, avail());
-    const el = h("span", { class: `ico${key ? "" : " dot"}`, "aria-hidden": "true" });
-    if (key) el.style.backgroundImage = `url(/assets/${s.config.icons[key]})`;
-    else el.style.setProperty("--dot", color || "#9aa4b2");
-    return el;
-  }
+  // The row's picture: the registry's picture of the kind at 20 px, or a dot in its group's colour when the kind has none.
+  const kindIcon = (kk) => icons().node(kk, 20);
 
   function toggleFold(key) {
     if (view.open.has(key)) view.open.delete(key); else view.open.add(key);
@@ -184,7 +175,7 @@ export function createPanels(app) {
     const count = (live ? String(row.n) : shownText(row.v, row.n, emptyWords)) + (sp ? ` · ${sp} spent` : "");
     const title = (live ? (row.n ? shownTitle(row.v, row.n) : "None reported right now") : shownTitle(row.v, row.n, emptyWords)) + (sp ? `. ${spentText(row.n, sp)}; spent nodes are back in about 40 to 50 minutes` : "");
     const label = h("label", { class: `sub${empty ? " empty" : ""}`, title: row.title || title },
-      kindIcon(row.key, row.sample, color),
+      kindIcon(row.key),
       h("span", { class: "name" }, row.label),
       h("span", { class: "n", title }, count),
       cb);
@@ -199,7 +190,7 @@ export function createPanels(app) {
 
   function refreshLayers(force = false) {
     tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off });
-    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, Object.keys(s.config?.icons || {}).length, s.resourcesOmitted]);
+    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted]);
     if (!force && sig === treeSig) { refreshFcount(); return; }
     treeSig = sig;
     const host = $("layers");
@@ -380,10 +371,12 @@ export function createPanels(app) {
   }
 
   // ---- chronicle ---------------------------------------------------------------------------
+  // A line wears the picture of the kind it is about, the same as the filter row and the marker.
+  const chronicleIcon = (e) => icons().node(chronicleKind(e.type), 20);
   function refreshChronicle(fresh) {
     const list = $("chron-list");
     const rows = s.chronicle.slice(0, 40).map((e, i) => h("li", { class: fresh && i === 0 ? "fresh" : "" },
-      h("button", { type: "button", onclick: () => { if (e.x || e.y) app.flyTo(e.x, e.y, null, { zoomBoost: 4 }); } }, h("time", {}, ago(Date.now() - e.t)), h("span", {}, e.text))));
+      h("button", { type: "button", onclick: () => { if (e.x || e.y) app.flyTo(e.x, e.y, null, { zoomBoost: 4 }); } }, h("time", {}, ago(Date.now() - e.t)), chronicleIcon(e), h("span", {}, e.text))));
     list.replaceChildren(...rows);
     $("chron-empty").hidden = rows.length > 0;
     const top = s.chronicle[0];

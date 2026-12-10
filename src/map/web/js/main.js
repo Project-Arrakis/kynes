@@ -5,7 +5,8 @@ import { createCamera } from "./camera.js";
 import { createRenderer } from "./render.js";
 import { createPanels, fmtDist, h } from "./panels.js";
 import { SPENT_WORDS, tokensOf } from "./names.js";
-import { sectorForWorldPoint } from "./place.js";
+import { compassWord, sectorForWorldPoint } from "./place.js";
+import { icons } from "./iconPaint.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
 
@@ -99,6 +100,7 @@ function setSkin(skin) {
   $("skin-survey").setAttribute("aria-pressed", String(skin === "survey"));
   $("skin-thumper").setAttribute("aria-pressed", String(skin === "thumper"));
   document.querySelector('meta[name="theme-color"]').content = skin === "survey" ? "#cdb685" : "#03100c";
+  icons().setSkin(skin); // every picture of the page is repainted: the skin changes the paint, never the shape
   dirty = true; scheduleHash();
 }
 
@@ -200,6 +202,14 @@ canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); const [x, y]
 // ---- hover, tooltip, readout ---------------------------------------------------------------------
 const tip = $("tip");
 function hideTip() { tip.hidden = true; }
+// Where a group of places is, in words: its grid square when the map has one, else a point of the compass.
+function nearWords(wx, wy) {
+  const def = store.s.mapDef;
+  const sector = def?.grid ? sectorForWorldPoint(wx, wy) : null;
+  if (sector) return `around sector ${sector}`;
+  const w = def?.bounds ? compassWord(def.bounds, wx, wy) : "";
+  return w ? `in the ${w} of ${def.label}` : `near the centre of ${def?.label || "the map"}`;
+}
 function hover(x, y, e) {
   const [wx, wy] = cam.toWorld(x, y);
   const b = store.s.mapDef?.bounds;
@@ -211,8 +221,9 @@ function hover(x, y, e) {
   if (uid !== view.hoverUid) { view.hoverUid = uid; dirty = true; }
   canvas.classList.toggle("pick", Boolean(hit));
   if (hit && e.pointerType !== "touch") {
-    if (hit.cluster) tip.replaceChildren(h("b", {}, `${hit.n} places`), "Click to zoom in");
-    else tip.replaceChildren(h("b", {}, hit.item.title), hit.item.kind + (hit.item.sector ? ` · ${hit.item.sector}` : ""), ...(hit.item.spent ? [h("br"), SPENT_WORDS] : []));
+    // The card wears the same picture as the marker and the filter row.
+    if (hit.cluster) tip.replaceChildren(icons().node(hit.kk, 20), h("div", {}, h("b", {}, `${hit.n.toLocaleString("en-US")} x ${hit.label}`), `${nearWords(hit.x, hit.y)} · click to zoom in`));
+    else tip.replaceChildren(icons().node(hit.item.kk, 20), h("div", {}, h("b", {}, hit.item.title), hit.item.kind + (hit.item.sector ? ` · ${hit.item.sector}` : ""), ...(hit.item.spent ? [h("br"), SPENT_WORDS] : [])));
     tip.hidden = false;
     tip.style.left = `${Math.min(window.innerWidth - 270, e.clientX + 14)}px`;
     tip.style.top = `${Math.min(window.innerHeight - 60, e.clientY + 14)}px`;

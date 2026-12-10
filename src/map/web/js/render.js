@@ -8,7 +8,10 @@
 // Motion (sand streaming through a storm, ripples from worms, eruptions) is
 // drawn from real positions; under prefers-reduced-motion it becomes static.
 
-import { CATEGORIES, iconFor } from "./names.js";
+import { CATEGORIES } from "./names.js";
+import { PAINT, badgeText, dotColor, isHostile } from "./icons.js";
+import { icons } from "./iconPaint.js";
+import { cellWorld, createClusterCache, fanOffset, levelFor } from "./cluster.js";
 import { itemShown } from "./filters.js";
 import { SECTOR_GRID } from "./place.js";
 import { breachLook, breachLabel } from "./breach.js";
@@ -36,7 +39,8 @@ const hash = (n) => { let x = Math.imul(n | 0, 0x9e3779b1) ^ 0x85ebca6b; x = Mat
 export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   const ctx = canvas.getContext("2d", { alpha: false });
   const imgs = new Map(); // url -> HTMLImageElement
-  const tinted = new Map(); // `${key}|${skin}` -> canvas
+  const paint = icons(); // the one painter of the page: the chart and the panels draw the same pictures
+  paint.on(() => onNeedFrame?.());
   const bgCache = new Map(); // `${map}|${skin}` -> canvas
   const eruptions = [];
   let drawn = [];
@@ -56,28 +60,6 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       imgs.set(url, img);
     }
     return img.complete && img.naturalWidth ? img : null;
-  }
-
-  function icon(key, skin) {
-    const file = store.s.config?.icons?.[key];
-    if (!file) return null;
-    const cacheKey = `${key}|${skin}`;
-    let t = tinted.get(cacheKey);
-    if (t) return t;
-    const img = image(`/assets/${file}`);
-    if (!img) return null;
-    t = document.createElement("canvas");
-    const side = 64;
-    t.width = side; t.height = side;
-    const c = t.getContext("2d");
-    const ratio = Math.min(side / img.naturalWidth, side / img.naturalHeight);
-    const w = img.naturalWidth * ratio; const h = img.naturalHeight * ratio;
-    c.drawImage(img, (side - w) / 2, (side - h) / 2, w, h);
-    c.globalCompositeOperation = "source-atop";
-    c.fillStyle = SKINS[skin].wash;
-    c.fillRect(0, 0, side, side);
-    tinted.set(cacheKey, t);
-    return t;
   }
 
   function noise(size, alpha, tone) {
@@ -418,138 +400,142 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   function labelFor(item) { return item.spent ? `${item.title} (spent)` : item.title; }
 
-  // The static places that are switched on and match the search, split into landmarks and small dots. Rebuilt only when
-  // the places, the switched-off kinds or the search words change, so a frame never walks 25,000 hidden ones.
-  let shownCache = { list: null, sig: "", landmarks: [], small: [] };
+  // The static places that are switched on and match the search. Rebuilt only when the places, the switched-off kinds or the
+  // search words change, so a frame never walks 25,000 hidden ones.
+  let shownCache = { list: null, sig: "", all: [] };
   function shownLists() {
     const list = store.s.items;
     const sig = `${view.off.size}|${[...view.off].join(",")}|${view.tokens.join(" ")}`;
     if (shownCache.list !== list || shownCache.sig !== sig) {
-      const landmarks = []; const small = [];
-      for (const item of list) {
-        if (!visible(item)) continue;
-        (CATEGORIES[item.cat].landmark ? landmarks : small).push(item);
-      }
-      shownCache = { list, sig, landmarks, small };
+      const all = [];
+      for (const item of list) if (visible(item)) all.push(item);
+      shownCache = { list, sig, all };
     }
     return shownCache;
   }
 
-  // More small marks than this on screen are grouped into counted bubbles at any zoom (and under a search), so a map with
-  // tens of thousands of nodes still draws in a few milliseconds. Fewer are drawn one by one, as before.
+  // More marks than this on screen are grouped into counted markers at any zoom, so a map with tens of thousands of nodes still
+  // draws in a few milliseconds. A search with only a few matches is never grouped: each match is drawn where it is.
   const MAX_SINGLE_MARKS = 2500;
+  const FEW_MATCHES = 150;
+  const clusterCache = createClusterCache();
   let onscreen = { idx: new Int32Array(1024), sx: new Float32Array(1024), sy: new Float32Array(1024) };
+
+  // The size of a marker: the same picture and size for every kind, a little larger as the view closes in.
+  const markerSize = (z) => Math.round(20 + Math.min(10, 2.5 * Math.log2(Math.max(1, z))));
+
+  // One marker: the registry's picture for the kind in this skin, or a plain dot in the colour of its group (Thumper: amber for a
+  // danger). `dot` forces the dot (a view so wide that the pictures would be unreadable). Returns the radius it takes up.
+  function drawMark(kk, sx, sy, size, dot, color) {
+    const pic = dot ? null : paint.bitmap(kk, view.skin);
+    if (pic) { ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size); return size / 2; }
+    const r = dot ? 4 : size * 0.3;
+    ctx.fillStyle = view.skin === "thumper" && isHostile(kk) ? PAINT.thumper.hostile : (color || dotColor(kk));
+    ctx.strokeStyle = SKINS[view.skin].ink; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(sx, sy, r, 0, TAU); ctx.fill(); ctx.stroke();
+    return r;
+  }
+
+  // The count of a group, always on the marker: a small plate at its top right corner, in the plates' own colours.
+  function drawBadge(n, sx, sy, size, kk, S) {
+    const text = badgeText(n);
+    const w = Math.max(18, Math.round(text.length * 7.4 + 8)); const hgt = 16;
+    const x = Math.round(sx + size / 2 - w / 2 + 3); const y = Math.round(sy - size / 2 - hgt / 2 + 4);
+    ctx.save();
+    ctx.font = `700 12px ${S.font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = S.chipBg;
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, y - hgt / 2, w, hgt, 5); else ctx.rect(x - w / 2, y - hgt / 2, w, hgt); ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = isHostile(kk) ? PAINT[view.skin].hostile : S.ink; ctx.stroke();
+    ctx.fillStyle = S.chipInk; ctx.fillText(text, x, y + 0.5);
+    ctx.restore();
+  }
+
+  // Storms dim and flicker what lies under them.
+  function stormFade(x, y, uid, perf, reduced, storms) {
+    let a = 1;
+    for (const st of storms) {
+      const R = (store.s.config?.stormRadiusUu || 60000);
+      if (Math.hypot(x - st.x, y - st.y) < R) a *= reduced ? 0.6 : 0.55 + 0.25 * Math.sin(perf / 90 + hashStr(uid));
+    }
+    return a;
+  }
 
   function drawStatic(S, perf, storms, reduced) {
     const z = cam.zoom / cam.fitZoom;
-    const avail = new Set(Object.keys(store.s.config?.icons || {}));
     const rect = { l: -40, t: -40, r: cam.w + 40, b: cam.h + 40 };
     const labelBoxes = [];
     const spotlight = spotlightOn();
     const lists = shownLists();
-    // Hierarchy: places of interest are always drawn. The small dots are grouped into counted bubbles while the view is
-    // wide, and appear one by one only when it is close enough to tell them apart.
-    const pass = (landmarks) => {
-      const list = landmarks ? lists.landmarks : lists.small;
-      // The marks that fall on screen (indexes and positions in scratch arrays: nothing is allocated per mark).
+    const list = lists.all;
+    const level = levelFor(z);
+    const size = markerSize(z);
+    const { zoom, cx, cy, ox, oy } = cam;
+    let cell = list.length <= FEW_MATCHES && view.tokens.length ? 0 : cellWorld(level.px, zoom);
+    // The marks that fall on screen when nothing is grouped (indexes and positions in scratch arrays: nothing is allocated per mark).
+    let count = 0;
+    if (!cell) {
       if (onscreen.idx.length < list.length) onscreen = { idx: new Int32Array(list.length), sx: new Float32Array(list.length), sy: new Float32Array(list.length) };
       const { idx, sx: xs, sy: ys } = onscreen;
-      const { zoom, cx, cy, ox, oy } = cam;
-      let count = 0;
       for (let i = 0; i < list.length; i += 1) {
         const item = list[i];
         const px = (item.x - cx) * zoom + ox; const py = (item.y - cy) * zoom + oy;
         if (px < rect.l || py < rect.t || px > rect.r || py > rect.b) continue;
         idx[count] = i; xs[count] = px; ys[count] = py; count += 1;
       }
-      const grouping = !landmarks && (count > MAX_SINGLE_MARKS || (!spotlight && z < 2.2));
-      const span = Math.min(cam.fw, cam.fh);
-      const cell = z < 1.5 ? Math.max(56, span * 0.15) : Math.max(36, span * 0.07);
-      const cells = grouping ? new Map() : null;
-      const manyHalos = count > 400; // a halo per mark is for a handful, not for hundreds
-      for (let n = 0; n < count; n += 1) {
-        const item = list[idx[n]];
-        const sx = xs[n]; const sy = ys[n];
-        const info = CATEGORIES[item.cat];
-        if (grouping && view.selectedUid !== item.uid && view.hoverUid !== item.uid) {
-          // Pointing at a kind of the panel rings that kind and dims the rest; in a grouped view the rest is left out.
-          if (view.hoverKind && !lit(item)) continue;
-          const key = Math.floor(sx / cell) * 8192 + Math.floor(sy / cell) + 64;
-          let c = cells.get(key);
-          if (!c) { c = { n: 0, sx: 0, sy: 0, x: 0, y: 0, first: item, items: [] }; cells.set(key, c); }
-          if (c.items.length < 3) c.items.push(item);
-          c.n += 1; c.sx += sx; c.sy += sy; c.x += item.x; c.y += item.y;
-          continue;
-        }
-        const on = !spotlight || lit(item);
-        const iconKey = iconFor(item, avail);
-        const asIcon = landmarks || z >= 2.2 || (spotlight && on);
-        const size = landmarks ? 22 + Math.min(14, 5 * Math.log2(z + 1)) : 13 + Math.min(14, 4 * Math.log2(z / 2.2 + 1));
-        let alpha = on ? 1 : 0.16;
-        for (const st of storms) {
-          const R = (store.s.config?.stormRadiusUu || 60000);
-          if (Math.hypot(item.x - st.x, item.y - st.y) < R) alpha *= reduced ? 0.6 : 0.55 + 0.25 * Math.sin(perf / 90 + hashStr(item.uid));
-        }
-        const labelOk = alpha > 0.5;
-        // A spent resource node is drawn dim: it is there, and back in a while.
-        if (item.spent && on) alpha *= SPENT_ALPHA;
-        ctx.globalAlpha = alpha;
-        let r;
-        if (asIcon && iconKey) {
-          const pic = icon(iconKey, view.skin);
-          if (pic) {
-            if (on && spotlight && !manyHalos) halo(sx, sy, size, info.color, perf, reduced);
-            ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size);
-            r = size / 2;
-          }
-        }
-        if (r === undefined) {
-          r = asIcon ? 5.5 : 3.2;
-          ctx.fillStyle = info.color; ctx.strokeStyle = S.ink; ctx.lineWidth = 1;
-          ctx.beginPath(); ctx.arc(sx, sy, r, 0, TAU); ctx.fill();
-          if (asIcon) ctx.stroke();
-          if (on && spotlight && !manyHalos) halo(sx, sy, r * 2.4, info.color, perf, reduced);
-        }
-        ctx.globalAlpha = 1;
-        drawn.push({ item, sx, sy, r: Math.max(r, 7) });
-        const wantLabel = view.layers.labels && labelOk && ((landmarks && z >= 2.6) || (spotlight && on && z >= 1.2) || view.hoverUid === item.uid || view.selectedUid === item.uid);
-        if (wantLabel) label(labelFor(item), sx, sy + r + 3, S, labelBoxes);
-      }
-      if (cells) drawClusters(cells, S, z);
-    };
-    pass(false);
-    pass(true);
-  }
-
-  function drawClusters(cells, S, z) {
-    ctx.save();
-    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = `700 12px ${S.font}`;
-    for (const c of cells.values()) {
-      const sx = c.sx / c.n; const sy = c.sy / c.n;
-      if (c.n < 3) {
-        if (z < 1.5) continue; // a few small dots are not worth a mark in a wide view; zoom in and they appear
-        if (c.n === 2) { // two together: draw both where they are
-          for (const it of c.items) {
-            const [ix, iy] = cam.toScreen(it.x, it.y);
-            ctx.fillStyle = CATEGORIES[it.cat].color; ctx.strokeStyle = S.ink; ctx.lineWidth = 1;
-            ctx.beginPath(); ctx.arc(ix, iy, 3.2, 0, TAU); ctx.fill();
-            drawn.push({ item: it, sx: ix, sy: iy, r: 7 });
-          }
-          continue;
-        }
-        ctx.fillStyle = CATEGORIES[c.first.cat].color; ctx.strokeStyle = S.ink; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.arc(sx, sy, 3.2, 0, TAU); ctx.fill();
-        drawn.push({ item: c.first, sx, sy, r: 7 });
-        continue;
-      }
-      const r = 9 + Math.min(6, Math.log2(c.n) * 1.6);
-      ctx.globalAlpha = 0.94; ctx.fillStyle = S.chipBg; ctx.strokeStyle = S.ink; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(sx, sy, r, 0, TAU); ctx.fill(); ctx.stroke();
-      ctx.globalAlpha = 1; ctx.fillStyle = S.chipInk;
-      ctx.fillText(String(c.n), sx, sy + 0.5);
-      drawn.push({ cluster: true, n: c.n, sx, sy, r, x: c.x / c.n, y: c.y / c.n });
+      if (count > MAX_SINGLE_MARKS) cell = cellWorld(44, zoom);
     }
-    ctx.restore();
+    const manyHalos = (cell ? 0 : count) > 400; // a halo per mark is for a handful, not for hundreds
+
+    // One place on its own, at its exact position.
+    const single = (item, sx, sy) => {
+      const on = !spotlight || lit(item);
+      let alpha = on ? 1 : 0.16;
+      alpha *= stormFade(item.x, item.y, item.uid, perf, reduced, storms);
+      const labelOk = alpha > 0.5;
+      // A spent resource node is drawn dim: it is there, and back in a while.
+      if (item.spent && on) alpha *= SPENT_ALPHA;
+      ctx.globalAlpha = alpha;
+      const r = drawMark(item.kk, sx, sy, size, level.dots, CATEGORIES[item.cat].color);
+      if (on && spotlight && !manyHalos) halo(sx, sy, Math.max(r, 7) * 2.4, CATEGORIES[item.cat].color, perf, reduced);
+      ctx.globalAlpha = 1;
+      drawn.push({ item, sx, sy, r: Math.max(r, 12) });
+      const landmark = CATEGORIES[item.cat].landmark;
+      const wantLabel = view.layers.labels && labelOk && ((landmark && z >= 2.6) || (spotlight && on && z >= 1.2) || view.hoverUid === item.uid || view.selectedUid === item.uid);
+      if (wantLabel) label(labelFor(item), sx, sy + r + 3, S, labelBoxes);
+    };
+
+    if (!cell) {
+      for (let n = 0; n < count; n += 1) single(list[onscreen.idx[n]], onscreen.sx[n], onscreen.sy[n]);
+    } else {
+      const groups = clusterCache.get(list, lists.sig, cell);
+      // Groups of two or more first, so a lone place is never hidden under a group.
+      for (let pass = 0; pass < 2; pass += 1) {
+        for (const g of groups) {
+          if ((g.n > 1) === (pass === 1)) continue;
+          const [fx, fy] = g.slots > 1 ? fanOffset(g.slot, g.slots) : [0, 0];
+          const sx = ((g.slots > 1 ? g.mx : g.x) - cx) * zoom + ox + fx; const sy = ((g.slots > 1 ? g.my : g.y) - cy) * zoom + oy + fy;
+          if (sx < rect.l || sy < rect.t || sx > rect.r || sy > rect.b) continue;
+          if (g.n === 1) { single(g.items[0], sx, sy); continue; }
+          const first = g.items[0];
+          const on = !view.hoverKind || g.kk === view.hoverKind;
+          let alpha = on ? 1 : 0.16;
+          alpha *= stormFade(g.x, g.y, g.kk, perf, reduced, storms);
+          if (g.sp === g.n && on) alpha *= SPENT_ALPHA;
+          ctx.globalAlpha = alpha;
+          const r = drawMark(g.kk, sx, sy, size, level.dots, CATEGORIES[first.cat].color);
+          if (on && view.hoverKind && groups.length <= 400) halo(sx, sy, Math.max(r, 7) * 2.4, CATEGORIES[first.cat].color, perf, reduced);
+          drawBadge(g.n, sx, sy, level.dots ? 8 : size, g.kk, S);
+          ctx.globalAlpha = 1;
+          drawn.push({ cluster: true, kk: g.kk, n: g.n, label: first.kindLabel || first.title, group: first.group, items: g.items, sx, sy, r: Math.max(r + 6, 14), x: g.x, y: g.y });
+        }
+      }
+    }
+    // The place picked (or searched for) always shows on its own, even when its group is drawn as one marker.
+    const picked = view.selectedUid && store.s.byUid.get(view.selectedUid);
+    if (picked && visible(picked) && !drawn.some((d) => d.item === picked)) {
+      const [px, py] = cam.toScreen(picked.x, picked.y);
+      if (px >= rect.l && py >= rect.t && px <= rect.r && py <= rect.b) single(picked, px, py);
+    }
   }
 
   function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i += 1) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return (h >>> 0) % 628 / 100; }
@@ -573,21 +559,21 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     ctx.fillStyle = S.label; ctx.fillText(text, sx, sy + 1);
   }
 
-  function wormGlyph(sx, sy, size, S, heading) {
+  // A worm is the registry's picture of the kind with a small arrowhead on the side it is heading to.
+  function wormMark(sx, sy, size, S, heading) {
+    const pic = paint.bitmap("live-worm", view.skin);
+    if (pic) ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size);
+    else { ctx.fillStyle = S.worm; ctx.beginPath(); ctx.arc(sx, sy, size * 0.28, 0, TAU); ctx.fill(); }
     ctx.save();
     ctx.translate(sx, sy); ctx.rotate(heading);
-    ctx.fillStyle = S.worm; ctx.strokeStyle = S.ink; ctx.lineWidth = 1;
-    // a segmented body trailing behind a toothed mouth
-    for (let i = 4; i >= 1; i -= 1) { ctx.beginPath(); ctx.arc(-i * size * 0.2, Math.sin(i * 1.3) * size * 0.12, size * (0.17 - i * 0.012), 0, TAU); ctx.fill(); }
-    ctx.beginPath(); ctx.arc(0, 0, size * 0.28, 0, TAU); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#fff4d6";
-    for (let i = 0; i < 6; i += 1) { const a = (i / 6) * TAU; ctx.beginPath(); ctx.moveTo(Math.cos(a) * size * 0.2, Math.sin(a) * size * 0.2); ctx.lineTo(Math.cos(a + 0.18) * size * 0.34, Math.sin(a + 0.18) * size * 0.34); ctx.lineTo(Math.cos(a - 0.18) * size * 0.34, Math.sin(a - 0.18) * size * 0.34); ctx.fill(); }
+    const d = size / 2 + 3;
+    ctx.fillStyle = S.worm; ctx.strokeStyle = S.chipBg; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(d + 7, 0); ctx.lineTo(d, -5); ctx.lineTo(d, 5); ctx.closePath(); ctx.stroke(); ctx.fill();
     ctx.restore();
   }
 
   function drawLive(objects, S, perf, wall, storms, reduced, chips = []) {
     const z = cam.zoom / cam.fitZoom;
-    const avail = new Set(Object.keys(store.s.config?.icons || {}));
     const sweep = view.skin === "thumper" && !reduced ? ((perf / 7000) % 1) * TAU : null;
     const spotlight = spotlightOn();
     const boxes = [];
@@ -596,9 +582,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (!visible(item)) continue;
       if (item.cat === "storm" || item.cat === "coriolis") {
         const [sx, sy] = cam.toScreen(d.x, d.y);
-        const stormKey = iconFor(item, avail);
-        const stormPic = stormKey && icon(stormKey, view.skin);
-        if (stormPic) ctx.drawImage(stormPic, sx - 11, sy - 11, 22, 22);
+        const stormPic = paint.bitmap(item.kk, view.skin);
+        if (stormPic) ctx.drawImage(stormPic, sx - 12, sy - 12, 24, 24);
         else { ctx.fillStyle = S.sand; ctx.beginPath(); ctx.arc(sx, sy, 4, 0, TAU); ctx.fill(); }
         drawn.push({ item, sx, sy, r: 14, x: d.x, y: d.y });
         if (view.layers.labels) label(item.title, sx, sy + 8, S, boxes);
@@ -625,12 +610,11 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         let heading = 0;
         if (trail.length > 1) { const a = trail[Math.max(0, trail.length - 4)]; heading = Math.atan2(sy - cam.toScreen(a[0], a[1])[1], sx - cam.toScreen(a[0], a[1])[0]); }
         if (view.layers.rings) ripples(d, sx, sy, S, perf, reduced);
-        wormGlyph(sx, sy, size, S, heading);
+        wormMark(sx, sy, size, S, heading);
         r = size / 2;
       } else {
-        const key = iconFor(item, avail);
-        const pic = key && icon(key, view.skin);
-        if (pic) { const size = item.cat === "player" ? 22 : 18; ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size); r = size / 2; }
+        const pic = paint.bitmap(item.kk, view.skin);
+        if (pic) { const size = 22; ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size); r = size / 2; }
         else {
           ctx.fillStyle = item.sub === "infected" ? "#8fd14f" : CATEGORIES[item.cat].color;
           ctx.strokeStyle = S.ink; ctx.lineWidth = 1;

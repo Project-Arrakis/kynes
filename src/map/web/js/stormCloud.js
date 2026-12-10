@@ -191,7 +191,7 @@ export function createStormCloud({ makeCanvas }) {
     tiles.set(skin, c);
     return c;
   }
-  function scanPattern() { // faint dark rows, every third pixel, to cut out of the cloud
+  function scanPattern() { // faint dark rows, one pixel in four, laid over the storm at screen resolution (not scaled with the picture)
     if (scan) return scan;
     const c = makeCanvas(4, 4);
     const g = c.getContext("2d");
@@ -237,11 +237,6 @@ export function createStormCloud({ makeCanvas }) {
     for (let k = 0; k <= steps; k++) { const rho = (k / steps) * EDGE; grad.addColorStop(k / steps, rgba([0, 0, 0], featherAlpha(skin, rho))); }
     g.fillStyle = grad;
     g.fillRect(0, 0, D, D);
-    if (skin === "thumper") { // scan lines cut out of the amber
-      g.globalCompositeOperation = "destination-out";
-      g.fillStyle = g.createPattern(scanPattern(), "repeat") || "rgba(0,0,0,0.3)";
-      g.fillRect(0, 0, D, D);
-    }
     g.globalCompositeOperation = "source-over";
   }
 
@@ -266,12 +261,19 @@ export function createStormCloud({ makeCanvas }) {
       for (let j = 0; j < rows; j++) {
         const torn = (hash32(phase, j, e.seed) >>> 9) % 100 < 14;
         const dx = torn ? (((hash32(phase, j, 99) >>> 9) % 7) - 3) * (reach / 60) : 0;
-        ctx.drawImage(e.canvas, 0, j * rowH, e.size, rowH + 1, o.sx - reach + dx, o.sy - reach + (j * 2 * reach) / rows, 2 * reach, (2 * reach) / rows + 1);
+        ctx.drawImage(e.canvas, 0, j * rowH, e.size, rowH, o.sx - reach + dx, o.sy - reach + (j * 2 * reach) / rows, 2 * reach, (2 * reach) / rows);
       }
     } else {
       ctx.drawImage(e.canvas, o.sx - reach, o.sy - reach, 2 * reach, 2 * reach);
     }
     ctx.restore();
+    if (o.skin === "thumper") { // scan lines over the storm area, in screen pixels
+      ctx.save();
+      ctx.beginPath(); ctx.arc(o.sx, o.sy, o.R * 1.15, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = ctx.createPattern(scanPattern(), "repeat") || "rgba(0,0,0,0.2)";
+      ctx.fillRect(o.sx - o.R * 1.15, o.sy - o.R * 1.15, o.R * 2.3, o.R * 2.3);
+      ctx.restore();
+    }
   }
   function forget(keep) { for (const k of [...clouds.keys()]) if (!keep.has(k)) clouds.delete(k); }
   return { draw, forget, size: () => clouds.size };

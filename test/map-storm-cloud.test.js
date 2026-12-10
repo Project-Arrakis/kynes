@@ -12,7 +12,7 @@ function fakeCanvas(w, h, log) {
   const g = {
     calls, canvas: { width: w, height: h },
     globalAlpha: 1, globalCompositeOperation: "source-over", fillStyle: null,
-    setTransform() {}, save() {}, restore() {}, translate() {}, rotate() {}, clearRect() {}, fillRect(...a) { calls.push(["fillRect", this.globalCompositeOperation, ...a]); },
+    setTransform() {}, save() {}, restore() {}, beginPath() {}, arc() {}, clip() {}, translate() {}, rotate() {}, clearRect() {}, fillRect(...a) { calls.push(["fillRect", this.globalCompositeOperation, ...a]); },
     drawImage(...a) { calls.push(["drawImage", this.globalAlpha, a.length]); },
     createRadialGradient() { return { stops: [], addColorStop(p, c) { this.stops.push([p, c]); } }; },
     createPattern() { return "pattern"; },

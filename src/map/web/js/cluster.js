@@ -9,15 +9,46 @@
 // are rebuilt only when the zoom crosses a step, not per frame. The cell is chosen so that it is 44 to 90 screen pixels wide
 // (about the size of the marker and its badge); from a high zoom on there is no grouping at all.
 
-// z is the zoom relative to the fitted view (1 = the whole map). `px` is the target width of a cell on screen; `dots` marks a view
-// so wide that the marks are plain dots (with their count, still).
+// z is the zoom relative to the fitted view (1 = the whole map). `px` is the target width of a cell on screen; `dots` would mark a view
+// so wide that the marks are plain dots. None is: every group keeps its picture at any zoom (it is the picture that says what it is).
 export const LEVELS = Object.freeze([
-  Object.freeze({ below: 0.6, px: 90, dots: true }),
+  Object.freeze({ below: 0.6, px: 90, dots: false }),
   Object.freeze({ below: 1.5, px: 90, dots: false }),
   Object.freeze({ below: 2.5, px: 64, dots: false }),
   Object.freeze({ below: 4, px: 44, dots: false }),
   Object.freeze({ below: Infinity, px: 0, dots: false })
 ]);
+
+// ---- picture sizes ------------------------------------------------------------------------------------------------------------------
+// A group is drawn larger the more places it holds, so the rich fields stand out at any zoom, even fully zoomed out. One place (and any
+// count below 2) is 1 times the base size; each doubling adds 0.12, up to SIZE_CAP, and the picture is never wider than a Large spice
+// field (groupMaxPx): 20 px for one place, 22 for two, 25 for four, 27 for eight, 30 for sixteen, 32 for 32, 34 for 64, 36 from about 100 on.
+export const SIZE_PER_OCTAVE = 0.12;
+export const SIZE_CAP = 1.8;
+export function groupScale(n) {
+  return n > 1 ? Math.min(SIZE_CAP, 1 + SIZE_PER_OCTAVE * Math.log2(n)) : 1;
+}
+
+// A spice field is sized by its own size class, not by a count: Large 36 px, Medium 28, Small 20 (a flour sand field 26), at full scale.
+// Zoomed out below the fitted view it shrinks to 60 percent at the least (fieldScale: clamp(0.45 + zoom, 0.6, 1)).
+export const FIELD_PX = Object.freeze({ large: 36, medium: 28, small: 20, flour: 26 });
+export const FIELD_LETTER = Object.freeze({ large: "L", medium: "M", small: "S" });
+export const fieldScale = (z) => (Number.isFinite(z) ? Math.min(1, Math.max(0.6, 0.45 + z)) : 1);
+// `sub` is the lower-case size class of the row ("large", "medium", "small", "flour"); a field of no known size is taken as Large, as its title says.
+export const fieldClass = (sub) => (FIELD_PX[sub] ? sub : "large");
+export const fieldPx = (sub, z = 1) => Math.round(FIELD_PX[fieldClass(sub)] * fieldScale(z));
+
+// THE RULE: the picture of a group is never larger than a Large spice field is at that zoom, whatever its count or the skin. The cap is
+// not a number of its own: it is fieldPx("large", z), so the two cannot drift apart (36 px at full scale, 22 px at the smallest).
+export const groupMaxPx = (z = 1) => fieldPx("large", z);
+// The picture of a group of `n` places when a single place is `size` px, at zoom `z` (relative to the fitted view).
+export const groupPx = (size, n, z = 1) => Math.min(groupMaxPx(z), Math.round(size * groupScale(n)));
+// Groups are told apart by kind. A spice field is never grouped (there are a few hundred, each a landmark of its own size class), so
+// every one has a key of its own and is drawn where it is.
+export const groupKey = (item) => {
+  const kk = item.kk || item.cat || "";
+  return item.group === "spice" && item.uid ? `${kk}|${item.uid}` : kk;
+};
 
 export function levelFor(z) {
   return LEVELS.find((l) => z < l.below);
@@ -63,13 +94,14 @@ export function buildClusters(items, cell) {
     const item = items[i];
     if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
     const kk = item.kk || item.cat || "";
+    const gk = groupKey(item);
     const cx = Math.floor(item.x * inv);
     const cy = Math.floor(item.y * inv);
-    let cells = byKind.get(kk);
-    if (!cells) byKind.set(kk, (cells = new Map()));
+    let cells = byKind.get(gk);
+    if (!cells) byKind.set(gk, (cells = new Map()));
     const key = cx * 4194304 + cy; // cx, cy are whole numbers well inside +-2,000,000, so this is unique
     let g = cells.get(key);
-    if (!g) cells.set(key, (g = { kk, n: 0, sp: 0, x: 0, y: 0, items: [], cell: key, slot: 0, slots: 1, mx: 0, my: 0, fold: false }));
+    if (!g) cells.set(key, (g = { kk, sub: item.group === "spice" ? item.sub || "" : "", n: 0, sp: 0, x: 0, y: 0, items: [], cell: key, slot: 0, slots: 1, mx: 0, my: 0, fold: false }));
     g.n += 1; g.x += item.x; g.y += item.y; g.items.push(item);
     if (item.spent) g.sp += 1;
   }
@@ -81,13 +113,14 @@ export function buildClusters(items, cell) {
 }
 
 // How many markers one cell may show, and how many the view may show before the cell grows.
-export const CELL_CAP = 4;
+export const CELL_CAP = 6;
 export const MAX_MARKERS = 350;
 
 // Decides what each cell shows. At most `cap` markers per cell: dangers and landmarks (`exempt(kk)`) always keep their own marker,
 // and what does not fit of the rest (the smallest groups, spice first kept) is folded into ONE plate that says "+N". The groups of
 // a cell with two or more places sit on a ring round their common centre; a lone place sits where it is.
 // Returns { marks, markers }: the groups to draw (the folded plates are { fold: true, kk: "fold", n, sp, kinds, x, y }).
+const cmpKey = (a, b) => { const x = `${a.kk}|${a.sub}`; const y = `${b.kk}|${b.sub}`; return x < y ? -1 : x > y ? 1 : 0; };
 export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, priority = () => 1 } = {}) {
   const byCell = new Map();
   for (const g of groups) {
@@ -99,23 +132,27 @@ export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, prio
     const fixed = [];
     const regular = [];
     for (const g of list) (exempt(g.kk) ? fixed : regular).push(g);
-    regular.sort((a, b) => priority(a.kk) - priority(b.kk) || b.n - a.n || (a.kk < b.kk ? -1 : a.kk > b.kk ? 1 : 0));
+    regular.sort((a, b) => priority(a.kk) - priority(b.kk) || b.n - a.n || cmpKey(a, b));
     const allowed = Math.max(2, cap - fixed.length);
     let fold = null;
     if (regular.length > allowed) {
       const rest = regular.splice(allowed - 1);
       let n = 0; let sp = 0; let x = 0; let y = 0;
-      for (const g of rest) { n += g.n; sp += g.sp; x += g.x * g.n; y += g.y * g.n; }
-      fold = { fold: true, kk: "fold", n, sp, kinds: rest.length, x: x / n, y: y / n, items: [], cell: rest[0].cell, slot: 0, slots: 1, mx: x / n, my: y / n };
+      let top = rest[0];
+      for (const g of rest) { n += g.n; sp += g.sp; x += g.x * g.n; y += g.y * g.n; if (g.n > top.n) top = g; }
+      // the plate wears the picture of the largest kind it holds, so it never stands for nothing
+      fold = { fold: true, kk: "fold", n, sp, kinds: rest.length, topKk: top.kk, topN: top.n, topItem: top.items[0] || null, x: x / n, y: y / n, items: [], cell: rest[0].cell, slot: 0, slots: 1, mx: x / n, my: y / n };
     }
     const members = [...fixed, ...regular];
     const ring = members.filter((g) => g.n > 1);
     if (fold) ring.push(fold);
-    ring.sort((a, b) => (a.fold ? 1 : b.fold ? -1 : a.kk < b.kk ? -1 : a.kk > b.kk ? 1 : 0));
+    ring.sort((a, b) => (a.fold ? 1 : b.fold ? -1 : cmpKey(a, b)));
     let mx = 0; let my = 0;
     for (const g of ring) { mx += g.x; my += g.y; }
     if (ring.length) { mx /= ring.length; my /= ring.length; }
-    ring.forEach((g, slot) => { g.slot = slot; g.slots = ring.length; g.mx = ring.length > 1 ? mx : g.x; g.my = ring.length > 1 ? my : g.y; });
+    let ringN = 1; // the biggest group of the ring sets how far apart the pictures must sit
+    for (const g of ring) if (!g.fold && g.n > ringN) ringN = g.n;
+    ring.forEach((g, slot) => { g.slot = slot; g.slots = ring.length; g.ringN = ringN; g.mx = ring.length > 1 ? mx : g.x; g.my = ring.length > 1 ? my : g.y; });
     for (const g of members) if (g.n === 1) { g.slot = 0; g.slots = 1; g.mx = g.x; g.my = g.y; }
     for (const g of members) marks.push(g);
     if (fold) marks.push(fold);
@@ -125,7 +162,7 @@ export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, prio
 
 // How many markers layoutCells would give at this cell width, counted without building the groups: one pass, no group objects, so the
 // view can decide how coarse a cell it needs before it pays for building one.
-export function countMarkers(items, cell, { cap = CELL_CAP, exempt = () => false } = {}) {
+function tally(items, cell, exempt) {
   const inv = 1 / cell;
   const kinds = new Map(); // kk -> { keys: Set of cell keys, slot: 0 for dangers and landmarks }
   const cells = new Map(); // cell key -> [dangers and landmarks, the rest]
@@ -133,8 +170,9 @@ export function countMarkers(items, cell, { cap = CELL_CAP, exempt = () => false
     const item = items[i];
     if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
     const kk = item.kk || item.cat || "";
-    let k = kinds.get(kk);
-    if (!k) kinds.set(kk, (k = { keys: new Set(), slot: exempt(kk) ? 0 : 1 }));
+    const gk = groupKey(item);
+    let k = kinds.get(gk);
+    if (!k) kinds.set(gk, (k = { keys: new Set(), slot: exempt(kk) ? 0 : 1 }));
     const key = Math.floor(item.x * inv) * 4194304 + Math.floor(item.y * inv);
     if (k.keys.has(key)) continue;
     k.keys.add(key);
@@ -142,8 +180,21 @@ export function countMarkers(items, cell, { cap = CELL_CAP, exempt = () => false
     if (!c) cells.set(key, (c = [0, 0]));
     c[k.slot] += 1;
   }
+  return cells;
+}
+
+export function countMarkers(items, cell, { cap = CELL_CAP, exempt = () => false } = {}) {
   let n = 0;
-  for (const [fixed, regular] of cells.values()) n += fixed + Math.min(regular, Math.max(2, cap - fixed));
+  for (const [fixed, regular] of tally(items, cell, exempt).values()) n += fixed + Math.min(regular, Math.max(2, cap - fixed));
+  return n;
+}
+
+// What a cell width costs of the marker budget (MAX_MARKERS): only the markers that can be made coarser. The fixed ones (dangers,
+// landmarks, spice fields: they are never grouped or folded, so a wider cell does not shrink them) are not counted, and neither do
+// they take room from the others here, so a map with hundreds of spice fields settles on the same cell width as one with none.
+export function countBudget(items, cell, { cap = CELL_CAP, exempt = () => false } = {}) {
+  let n = 0;
+  for (const [, regular] of tally(items, cell, exempt).values()) n += Math.min(regular, cap);
   return n;
 }
 
@@ -157,7 +208,8 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
   let sig = "";
   const steps = new Map(); // cell -> { groups, marks, markers }
   const counted = new Map(); // cell -> markers
-  const sync = (items, signature) => { if (items !== list || signature !== sig) { list = items; sig = signature; steps.clear(); counted.clear(); } };
+  const budgets = new Map(); // cell -> markers that count against the budget
+  const sync = (items, signature) => { if (items !== list || signature !== sig) { list = items; sig = signature; steps.clear(); counted.clear(); budgets.clear(); } };
   return {
     get(items, signature, cell) {
       sync(items, signature);
@@ -178,6 +230,16 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
       if (n === undefined) {
         if (counted.size >= 32) counted.clear();
         counted.set(cell, (n = countMarkers(items, cell, layout)));
+      }
+      return n;
+    },
+    // the markers of this cell width that count against the budget (see countBudget), remembered
+    budget(items, signature, cell) {
+      sync(items, signature);
+      let n = budgets.get(cell);
+      if (n === undefined) {
+        if (budgets.size >= 32) budgets.clear();
+        budgets.set(cell, (n = countBudget(items, cell, layout)));
       }
       return n;
     },

@@ -34,7 +34,7 @@ export const LAYERS = [
 
 // How opaque the cloud is at a distance from its centre, in radii: dense out to the radius, then a long soft tail.
 export const FEATHER = {
-  survey: [[0, 0.985], [0.5, 0.955], [0.8, 0.79], [1, 0.49], [1.22, 0.2], [1.5, 0]], // the Trainer map's storm: near opaque in the middle, half way down at the radius, a long thin tail
+  survey: [[0, 0.985], [0.5, 0.955], [0.8, 0.79], [1, 0.49], [1.22, 0.2], [1.5, 0]], // near opaque in the middle, half way down at the radius, a long thin tail
   thumper: [[0, 0.66], [0.5, 0.66], [0.8, 0.6], [1, 0.46], [1.22, 0.2], [1.5, 0]]
 };
 export function featherAlpha(skin, rho) {
@@ -48,7 +48,7 @@ export function featherAlpha(skin, rho) {
 
 // The colours. haze: thin dust at the rim of a puff; core: the body; dark: the shaded side; pale: the lit side.
 export const PALETTE = {
-  survey: { haze: [240, 218, 176], core: [214, 172, 124], dark: [124, 96, 68], pale: [251, 240, 212] }, // the Trainer map's storm colours: light warm cream-tan with a brown shaded side
+  survey: { haze: [240, 218, 176], core: [214, 172, 124], dark: [124, 96, 68], pale: [251, 240, 212] }, // light warm cream-tan with a brown shaded side
   thumper: { dark: [110, 54, 0], core: [255, 170, 40], haze: [255, 206, 120], pale: [255, 236, 180] }
 };
 
@@ -216,7 +216,7 @@ export function createStormCloud({ makeCanvas }) {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalCompositeOperation = "source-over";
     g.clearRect(0, 0, D, D);
-    if (skin === "survey") { // a solid body of the core colour under the dust, so the middle of the storm has no holes (as on the Trainer map)
+    if (skin === "survey") { // a solid body of the core colour under the dust, so the middle of the storm has no holes
       const body = g.createRadialGradient(half, half, 0, half, half, half);
       body.addColorStop(0, rgba(PALETTE.survey.core, 0.94)); body.addColorStop(0.45, rgba(PALETTE.survey.core, 0.8)); body.addColorStop(0.633, rgba(PALETTE.survey.core, 0));
       g.fillStyle = body; g.fillRect(0, 0, D, D);

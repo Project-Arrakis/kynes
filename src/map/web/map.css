@@ -45,7 +45,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tabs button { background: transparent; border: 1px solid transparent; padding: 6px 12px; border-radius: 999px; white-space: nowrap; color: var(--ink-2); }
 .tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); box-shadow: 0 0 14px var(--glow); }
 .tabs button:hover:not([aria-selected="true"]) { border-color: var(--line); color: var(--ink); }
-.tabs .tab-layout { margin-left: 8px; font-size: 12px; opacity: .85; }
+.tabs .tab-layout { margin-left: 8px; font-size: 12px; }
 .bar-end { display: flex; align-items: center; gap: 10px; }
 .pill { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; white-space: nowrap; background: var(--chip); }
 .pill.live { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 10px var(--glow); }
@@ -134,7 +134,8 @@ canvas.ico { border-radius: 0; } /* a picture of the registry, painted for the s
 .layers .sub:hover, .items > label:hover { border-color: var(--line); }
 .layers .sub:has(input:not(:checked)) .name { color: var(--ink-2); }
 .layers .sub:has(input:not(:checked)) .ico { opacity: .55; }
-.layers .sub.empty .name, .layers .sub.empty .ico { color: var(--ink-2); opacity: .7; }
+.layers .sub.empty .name { color: var(--ink-2); } /* a zero-count row is quieter by colour and by its picture, never by text that falls under 4.5:1 */
+.layers .sub.empty .ico { color: var(--ink-2); opacity: .7; }
 .layers .sub .name, .items > label .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layers .sub .ico { width: 20px; height: 20px; }
 .layers .sub.empty .n { font-style: italic; white-space: normal; text-align: right; max-width: 55%; line-height: 1.2; }
@@ -232,7 +233,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .scrub-ticks span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .future { font-family: var(--mono); font-size: 13px; color: var(--ink-2); white-space: nowrap; padding-left: 12px; border-left: 1px solid var(--line); }
 .future b { color: var(--accent); }
-.skin-survey .future b { color: #7a3f08; }
+.skin-survey .future b { color: #6e3706; }
 body.replaying #scrub-now::after { content: " · replaying"; color: var(--accent); }
 
 /* ---- first-visit hint ---- */

@@ -15,3 +15,18 @@ test("#32 first-time hint: a slim card on a phone, gone on the first drag, tap o
   assert.match(phone, /\.hint p \{[^}]*font-size: 13px/);
   assert.match(phone, /\.hint-actions \.btn \{[^}]*min-height: 44px/, "the buttons keep a 44px target");
 });
+
+const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255); };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+test("#33 Survey skin: the muted ink, the layout note, the zero-count row and the countdown meet 4.5:1 on the darkest Survey background", () => {
+  const css = web("map.css");
+  const ink2 = /\.skin-survey \{[^}]*--ink-2: (#[0-9a-f]{6})/s.exec(css)[1];
+  const bg = /\.skin-survey \{[^}]*--bg: (#[0-9a-f]{6})/s.exec(css)[1];
+  assert.ok(ratio(ink2, bg) >= 4.5, "muted ink on the page background: " + ratio(ink2, bg).toFixed(2));
+  const count = /\.skin-survey \.future b \{ color: (#[0-9a-f]{6})/.exec(css)[1];
+  assert.ok(ratio(count, bg) >= 4.5, "the countdown: " + ratio(count, bg).toFixed(2));
+  assert.doesNotMatch(css, /\.tab-layout \{[^}]*opacity/, "the layout note is not faded");
+  assert.doesNotMatch(css, /\.layers \.sub\.empty \.name[^{]*\{[^}]*opacity/, "a zero-count name is not faded");
+});

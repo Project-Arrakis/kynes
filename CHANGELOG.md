@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+- **Plants, water and scrap marks are framed like the ores.** Brittle bush (plant fibre), saguaro, primrose field (water), salvaged plastic and scrap electronics were bare line drawings on a round disc; they are now diamond badges in the same family as the ore marks. The picture notes in the icon manifest say where each comes from.
+
 ### Fixed
 
 - **Sector names no longer cover worm and storm names (#31).** On a phone showing a whole Deep Desert, the lettered sector plates hid half of "Sandworm". Sector names are now a faint large name in the middle of each sector, under every mark, plus a ruler along the top and left edge (stays on the edge of the chart as you pan and zoom). The nine 3 by 3 blocks of the Deep Desert grid have darker edges. Worm and storm names are drawn on top.

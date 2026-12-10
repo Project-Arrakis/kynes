@@ -2,7 +2,8 @@
   "notice": "These pictures are Funcom's artwork from Dune: Awakening. They are not covered by this project's licence and are removed on request (open an issue). Game map-marker pictures only.",
   "sources": {
     "game-texture": "the game's own map-marker texture named in the texture field (a white glyph, tinted by the game at run time)",
-    "console-marker-set": "copied unchanged from console/web/public/images/maps/ of https://github.com/Red-Blink/dune-awakening-selfhost-docker (the Dune Docker Console, which draws them as its map markers); the game texture name is not recorded. The same files are published, under the same notice, by the maintainer's public Tau project"
+    "console-marker-set": "copied unchanged from console/web/public/images/maps/ of https://github.com/Red-Blink/dune-awakening-selfhost-docker (the Dune Docker Console, which draws them as its map markers); the game texture name is not recorded. The same files are published, under the same notice, by the maintainer's public Tau project",
+    "framed-game-texture": "a diamond frame drawn by this project round the game's own map-marker glyph (the texture named in the texture field), so that a plant or water mark has the same shape as the ore marks beside it; the frame colours are this project's own"
   },
   "files": [
     {
@@ -28,12 +29,6 @@
       "source": "console-marker-set",
       "texture": null,
       "sha256": "7dea2604a6ef9d40017b46bfe6083f504434315ec4ae2857c0fbce1d8db60384"
-    },
-    {
-      "file": "brittlebush.png",
-      "source": "game-texture",
-      "texture": "T_UI_IconMapPlantFiber_D",
-      "sha256": "a46890fbffb68b359561533e9eaf59f34c97ba743f4657e4215694c80625ba3c"
     },
     {
       "file": "cave.webp",
@@ -318,10 +313,16 @@
       "sha256": "19d1bcd3f3aa1a210935e3af50ad902cddecd6de340e636d6b3c6a230a58f7e2"
     },
     {
-      "file": "primrosefield.png",
-      "source": "game-texture",
+      "file": "plantfiber.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "dfad67e879e438307754b99f1e123f1a1e5da90a5515d68b813bd0ad3d40acb5"
+    },
+    {
+      "file": "primrosefield.webp",
+      "source": "framed-game-texture",
       "texture": "T_UI_IconRescourceWater_D",
-      "sha256": "956a5b4003e4cd246fda808edc9e4a1335ed8f6493bd33c5370a7f833d823303"
+      "sha256": "59360b6d2bc6fcf09497789f6f7b37a219911913aa5bbfd70a7b0205d4422357"
     },
     {
       "file": "rhyoliteore.webp",
@@ -330,22 +331,22 @@
       "sha256": "11124eacb407cbdf8709774b16a2e7dd394650b4b22eb8631d565c31bd4aa432"
     },
     {
-      "file": "saguaroseed.png",
-      "source": "game-texture",
+      "file": "saguaroseed.webp",
+      "source": "framed-game-texture",
       "texture": "T_UI_IconMapMarkerSaguaro_D",
-      "sha256": "82152a367056698b09138c6d31fcc96deddb1518a87a03767817828448702a63"
+      "sha256": "30b1c123a7447809376e66b7f32d818d1868a39502cc56b30b4f35b8ca614587"
     },
     {
-      "file": "salvagedplastic.png",
-      "source": "game-texture",
-      "texture": "T_UI_IconMapMarkerSalvagedPlastic_D",
-      "sha256": "0024622ae0698afe30d5c907c96909d429b58c9d7e57f80f9b414becff785ef0"
+      "file": "salvagedplastic.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "3faf67e1564e045e1c26c8d16286771b60a549642d6e6ccb7149b9056663d2a4"
     },
     {
-      "file": "scrapelectronicswreckage.png",
-      "source": "game-texture",
-      "texture": "T_UI_IconRescourceElektronics_D",
-      "sha256": "94361e8d5fe1331831c0776867c9460b71b1eb0da54519431f82a421dc676e6b"
+      "file": "scrapelectronicswreckage.webp",
+      "source": "console-marker-set",
+      "texture": null,
+      "sha256": "fc46548342155769f92f89bf4daa708f87c88a0bfd92d04d61a761f1bdbdf9bf"
     },
     {
       "file": "scrapmetalwreckage.webp",

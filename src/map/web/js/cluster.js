@@ -123,15 +123,44 @@ export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, prio
   return { marks, markers: marks.length };
 }
 
-// A zoom step is identified by its cell width; the groups (and their layout) of a list are cached per step and dropped when the
-// list or the filter changes.
-export function createClusterCache(maxSteps = 6, layout = {}) {
+// How many markers layoutCells would give at this cell width, counted without building the groups: one pass, no group objects, so the
+// view can decide how coarse a cell it needs before it pays for building one.
+export function countMarkers(items, cell, { cap = CELL_CAP, exempt = () => false } = {}) {
+  const inv = 1 / cell;
+  const kinds = new Map(); // kk -> { keys: Set of cell keys, slot: 0 for dangers and landmarks }
+  const cells = new Map(); // cell key -> [dangers and landmarks, the rest]
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
+    const kk = item.kk || item.cat || "";
+    let k = kinds.get(kk);
+    if (!k) kinds.set(kk, (k = { keys: new Set(), slot: exempt(kk) ? 0 : 1 }));
+    const key = Math.floor(item.x * inv) * 4194304 + Math.floor(item.y * inv);
+    if (k.keys.has(key)) continue;
+    k.keys.add(key);
+    let c = cells.get(key);
+    if (!c) cells.set(key, (c = [0, 0]));
+    c[k.slot] += 1;
+  }
+  let n = 0;
+  for (const [fixed, regular] of cells.values()) n += fixed + Math.min(regular, Math.max(2, cap - fixed));
+  return n;
+}
+
+// The groups of a list are cached per zoom step (a step is identified by its cell width) and dropped when the list or the filter
+// changes. The view asks markers(...) for the cell widths it is considering (cheap, remembered) and builds only the one it settles on.
+// CLUSTER_STEPS covers the zoom range: the four levels reach about three octaves of cell width, a crowded view grows the cell by up to
+// three more, and the finest forced cell is one more; an oscillation across one step needs two.
+export const CLUSTER_STEPS = 8;
+export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
   let list = null;
   let sig = "";
   const steps = new Map(); // cell -> { groups, marks, markers }
+  const counted = new Map(); // cell -> markers
+  const sync = (items, signature) => { if (items !== list || signature !== sig) { list = items; sig = signature; steps.clear(); counted.clear(); } };
   return {
     get(items, signature, cell) {
-      if (items !== list || signature !== sig) { list = items; sig = signature; steps.clear(); }
+      sync(items, signature);
       if (!steps.has(cell)) {
         if (steps.size >= maxSteps) steps.delete(steps.keys().next().value);
         const groups = buildClusters(items, cell) || [];
@@ -140,6 +169,17 @@ export function createClusterCache(maxSteps = 6, layout = {}) {
       const entry = steps.get(cell);
       steps.delete(cell); steps.set(cell, entry); // the step in use is the last to be dropped
       return entry;
+    },
+    markers(items, signature, cell) {
+      sync(items, signature);
+      const built = steps.get(cell);
+      if (built) return built.markers;
+      let n = counted.get(cell);
+      if (n === undefined) {
+        if (counted.size >= 32) counted.clear();
+        counted.set(cell, (n = countMarkers(items, cell, layout)));
+      }
+      return n;
     },
     size: () => steps.size
   };

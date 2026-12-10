@@ -8,7 +8,7 @@ import { CANONICAL, GROUPS, LIVE_LAYERS, MATERIALS } from "../src/map/web/js/kin
 import {
   ICON_BASE, ICON_BY_KIND, PAINT, PLAIN_KINDS, badgeText, chronicleKind, dotColor, dotPaint, hasIcon, hexRgb, iconFile, iconUrl, isHostile, isLandmark, paintPlan, remap, styleOf
 } from "../src/map/web/js/icons.js";
-import { CELL_CAP, LEVELS, MAX_MARKERS, buildClusters, cellWorld, createClusterCache, fanOffset, layoutCells, levelFor, levelIndexFor } from "../src/map/web/js/cluster.js";
+import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, buildClusters, cellWorld, countMarkers, createClusterCache, fanOffset, layoutCells, levelFor, levelIndexFor } from "../src/map/web/js/cluster.js";
 import { describeMark, nextStopIndex, stepText, summaryText } from "../src/map/web/js/describe.js";
 import { createIconPainter } from "../src/map/web/js/iconPaint.js";
 import { POI, RESOURCE_SUBS } from "../scripts/map-fake-console.js";
@@ -451,6 +451,46 @@ test("groups: the groups are rebuilt only when the zoom step or the list changes
   assert.ok(Array.isArray(b.marks) && b.markers === b.marks.length);
 });
 
+test("groups: the markers of a cell width are counted without building it, and the count matches the layout", () => {
+  const kinds = ["res-azurite", "res-basalt", "res-scrapmetal", "res-primrose", "poi-cave", "enemy-enemycamp", "res-titanium", "spice-idle"];
+  let seed = 11;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const items = Array.from({ length: 4000 }, (_, i) => ({ uid: `c:${i}`, kk: kinds[i % kinds.length], cat: "ore", x: -300000 + rnd() * 600000, y: -300000 + rnd() * 600000 }));
+  items.push({ uid: "bad", kk: "res-azurite", x: NaN, y: 0 });
+  const layout = { cap: CELL_CAP, exempt: (kk) => kk.startsWith("enemy-") || kk === "poi-cave", priority: (kk) => (kk.startsWith("spice-") ? 0 : 1) };
+  for (const cell of [524288, 131072, 32768, 4096, 512]) {
+    assert.equal(countMarkers(items, cell, layout), layoutCells(buildClusters(items, cell), layout).markers, `cell ${cell}`);
+  }
+  const cache = createClusterCache(CLUSTER_STEPS, layout);
+  assert.equal(cache.markers(items, "s", 32768), layoutCells(buildClusters(items, 32768), layout).markers);
+  assert.equal(cache.size(), 0, "counting builds nothing");
+  const built = cache.get(items, "s", 32768);
+  assert.equal(cache.markers(items, "s", 32768), built.markers, "a built step answers from its own layout");
+  assert.equal(cache.markers(items, "other", 32768), countMarkers(items, 32768, layout));
+  assert.equal(cache.size(), 0, "a changed filter drops what was built");
+});
+
+test("chart: a crowded view settles its cell width from counts and builds the groups once, not once per width it tried", () => {
+  const kinds = Array.from({ length: 20 }, (_, i) => `res-kind${i}`);
+  let seed = 5;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const items = Array.from({ length: 8000 }, (_, i) => ({ uid: `d:${i}`, kk: kinds[i % kinds.length], kindLabel: "Kind", cat: "ore", group: "resource", x: -1200000 + rnd() * 2300000, y: -1200000 + rnd() * 2300000 }));
+  const { renderer } = chartAt(items, { z: 1, centre: [0, 0] });
+  assert.equal(renderer.groupSteps(), 1, "one zoom step, one build");
+  assert.ok(renderer.visibleCount() > 0);
+  assert.ok(renderer.visibleCount() <= MAX_MARKERS * 1.5, `${renderer.visibleCount()} markers in a crowded view`);
+});
+
+test("groups: the cache holds the zoom range, so going back and forth across a step builds nothing again", () => {
+  const items = field();
+  const cache = createClusterCache();
+  const cells = [131072, 65536, 32768, 16384, 8192, 4096, 2048, 1024].slice(0, CLUSTER_STEPS);
+  const built = cells.map((c) => cache.get(items, "z", c));
+  assert.equal(cache.size(), cells.length, "one step for each cell width of the range");
+  for (let i = 0; i < 20; i += 1) for (const c of [cells[3], cells[4]]) assert.equal(cache.get(items, "z", c), built[cells.indexOf(c)], "no rebuild while crossing a step");
+  assert.equal(cache.get(items, "z", cells[0]), built[0], "the whole range is still there");
+});
+
 test("groups: the badge always carries the total, short enough for a small plate", () => {
   assert.deepEqual([1, 2, 9, 90, 999].map(badgeText), ["1", "2", "9", "90", "999"]);
   assert.deepEqual([1000, 1234, 9999, 10000, 25400].map(badgeText), ["1k", "1.2k", "9.9k", "10k", "25k"]);
@@ -543,11 +583,15 @@ test("chart: at a high zoom a single resource place carries the badge 1 (the req
   assert.deepEqual(plates.map((p) => p.text), ["1", "1", "1", "1", "1"], "five resources, five badges; the cave has none");
 });
 
-test("chart: badges that would lie mostly under a bigger one are not drawn (nothing is a smudge), and the biggest count is placed first", () => {
+test("chart: a lone resource place always keeps its 1, unless another plate sits on exactly the same spot (then the larger count stays); the biggest count is placed first", () => {
   const items = Array.from({ length: 16 }, (_, i) => ({ uid: `r${i}`, kk: "res-azurite", kindLabel: "Copper", cat: "ore", group: "resource", x: 715000 + (i % 4) * 8, y: 700000 + Math.floor(i / 4) * 8 }));
   const { renderer, plates } = chartAt(items, { z: 12, centre: [715000, 700000] });
   assert.equal(renderer.visibleCount(), 16, "sixteen places, sixteen markers");
-  assert.ok(plates.length < 16 && plates.length >= 1, `${plates.length} badges for places on top of each other`);
+  assert.equal(plates.length, 16, "sixteen close places, sixteen counts: none is hidden by a neighbour");
+  assert.ok(plates.every((p) => p.text === "1"));
+  const stacked = [...items.slice(0, 3), { ...items[0], uid: "twin", x: items[0].x, y: items[0].y }, { ...items[1], uid: "twin2" }];
+  const same = chartAt(stacked, { z: 12, centre: [715000, 700000] }).plates;
+  assert.equal(same.length, 3, "two places on exactly one spot share one plate: five places, three plates");
   const mixed = [...items.slice(0, 5).map((i, k) => ({ ...i, uid: `m${k}`, kk: "res-basalt", x: i.x + 2000 })), ...items];
   const big = chartAt(mixed, { z: 1, centre: [715000, 700000] }).plates;
   assert.deepEqual(big.map((p) => p.n), [...big.map((p) => p.n)].sort((a, b) => b - a), "the biggest counts are placed first (and so drawn last)");

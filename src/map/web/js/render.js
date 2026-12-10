@@ -11,7 +11,7 @@
 import { CATEGORIES } from "./names.js";
 import { PAINT, badgeText, dotPaint, isHostile, isLandmark } from "./icons.js";
 import { icons } from "./iconPaint.js";
-import { CELL_CAP, LEVELS, MAX_MARKERS, cellWorld, createClusterCache, fanOffset, levelIndexFor } from "./cluster.js";
+import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, createClusterCache, fanOffset, levelIndexFor } from "./cluster.js";
 import { itemShown } from "./filters.js";
 import { SECTOR_GRID } from "./place.js";
 import { breachLook, breachLabel } from "./breach.js";
@@ -419,7 +419,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // draws in a few milliseconds. A search with only a few matches is never grouped: each match is drawn where it is.
   const MAX_SINGLE_MARKS = 2500;
   const FEW_MATCHES = 150;
-  const clusterCache = createClusterCache(6, { cap: CELL_CAP, exempt: (kk) => isHostile(kk) || isLandmark(kk), priority: (kk) => (kk.startsWith("spice-") ? 0 : 1) });
+  const clusterCache = createClusterCache(CLUSTER_STEPS, { cap: CELL_CAP, exempt: (kk) => isHostile(kk) || isLandmark(kk), priority: (kk) => (kk.startsWith("spice-") ? 0 : 1) });
   let onscreen = { idx: new Int32Array(1024), sx: new Float32Array(1024), sy: new Float32Array(1024) };
   let lastLevel = -1; // the zoom level and the cell of the last frame: a zoom that hovers on a boundary keeps them (hysteresis)
   let lastCell = 0;
@@ -443,7 +443,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   // ---- the count plates --------------------------------------------------------------------------------------------------------
   // A plate hangs off the top right corner of its marker, so it covers about a quarter of the picture, never the glyph. The plates
-  // of a frame are collected, then drawn largest last; one that would lie mostly under a bigger one is not drawn. A plate is
+  // of a frame are collected, then drawn largest last; one that would lie mostly under a bigger one is not drawn, except the "1" of a lone place, which is dropped only when another plate sits on exactly the same spot (the larger count stays). A plate is
   // painted once per text and skin and then copied.
   const PLATE_H = 16;
   const plateCache = new Map();
@@ -472,7 +472,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // `x, y` is the marker's centre and `size` its picture; `own` puts the plate itself at x, y (a folded "+N" plate).
   function addPlate(text, n, x, y, size, danger, alpha, own = false) {
     const w = plateWidth(text);
-    counts.push({ text, n, w, cx: own ? x : x + size / 2 + w / 2 - 6, cy: own ? y : y - size / 2 - 2, danger, alpha, must: own });
+    counts.push({ text, n, w, ax: x, ay: y, cx: own ? x : x + size / 2 + w / 2 - 6, cy: own ? y : y - size / 2 - 2, danger, alpha, must: own });
   }
 
   function flushPlates(S) {
@@ -490,7 +490,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
             for (const o of list) {
               const ox = Math.min(p.cx + p.w / 2, o.cx + o.w / 2) - Math.max(p.cx - p.w / 2, o.cx - o.w / 2);
               const oy = Math.min(p.cy + PLATE_H / 2, o.cy + PLATE_H / 2) - Math.max(p.cy - PLATE_H / 2, o.cy - PLATE_H / 2);
-              if (ox > 0 && oy > 0 && ox * oy > 0.5 * Math.min(p.w, o.w) * PLATE_H) { hide = true; break; }
+              // A lone place's "1" is never lost to a neighbour's plate; only a plate on the very same spot (the larger count is kept) hides it.
+              if (p.n === 1 ? Math.abs(p.ax - o.ax) < 1 && Math.abs(p.ay - o.ay) < 1 : ox > 0 && oy > 0 && ox * oy > 0.5 * Math.min(p.w, o.w) * PLATE_H) { hide = true; break; }
             }
           }
         }
@@ -581,8 +582,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       // the map in view, so it depends on the zoom and never on where the view is panned).
       const b = store.s.mapDef.bounds;
       const share = Math.min(1, (cam.w * cam.h) / (zoom * zoom) / Math.max(1, (b.maxX - b.minX) * (b.maxY - b.minY)));
-      let entry = clusterCache.get(list, lists.sig, cell);
-      for (let grow = 0; grow < 3 && entry.markers * share > MAX_MARKERS; grow += 1) { cell *= 2; entry = clusterCache.get(list, lists.sig, cell); }
+      // The cell is settled from counts first, so a zoom step builds the groups once, at the width it will use.
+      for (let grow = 0; grow < 3 && clusterCache.markers(list, lists.sig, cell) * share > MAX_MARKERS; grow += 1) cell *= 2;
+      const entry = clusterCache.get(list, lists.sig, cell);
       const pickedKey = picked && visible(picked) ? Math.floor(picked.x / cell) * 4194304 + Math.floor(picked.y / cell) : null;
       const ringMax = Math.max(6, (cell * zoom) / 2 - size / 2); // a ring never spills out of its cell
       for (const k of buckets) k.length = 0;
@@ -958,6 +960,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   return {
     resize, draw, pick, stops, summary,
+    groupSteps: () => clusterCache.size(),
     plates: () => lastPlates.map((p) => ({ text: p.text, n: p.n, danger: p.danger, must: p.must })),
     erupt(x, y, perf) { eruptions.push({ x, y, t0: perf }); if (eruptions.length > 12) eruptions.shift(); },
     animating: () => eruptions.length > 0 || [...store.s.live.values()].some((o) => o.st === "pre" || o.st === "falling" || (o.cat === "breach" && breachLook(o.st, store.serverNow() - o.e).phase !== "none")),

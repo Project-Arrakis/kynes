@@ -30,3 +30,10 @@ test("#33 Survey skin: the muted ink, the layout note, the zero-count row and th
   assert.doesNotMatch(css, /\.tab-layout \{[^}]*opacity/, "the layout note is not faded");
   assert.doesNotMatch(css, /\.layers \.sub\.empty \.name[^{]*\{[^}]*opacity/, "a zero-count name is not faded");
 });
+
+test("#34 count plates: a plate more than a fifth under a bigger one is not drawn; a lone place's 1 keeps its rule", () => {
+  const src = web("js/render.js");
+  assert.match(src, /const PLATE_HIDE_SHARE = 0\.2;/);
+  assert.match(src, /ox \* oy > PLATE_HIDE_SHARE \* Math\.min\(p\.w, o\.w\) \* PLATE_H/);
+  assert.match(src, /p\.n === 1 \? Math\.abs\(p\.ax - o\.ax\) < 1/, "the lone-place rule is unchanged");
+});

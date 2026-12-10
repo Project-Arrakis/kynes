@@ -477,6 +477,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // of a frame are collected, then drawn largest last; one that would lie mostly under a bigger one is not drawn, except the "1" of a lone place, which is dropped only when another plate sits on exactly the same spot (the larger count stays). A plate is
   // painted once per text and skin and then copied.
   const PLATE_H = 16;
+  // A plate that would lie more than this share under a bigger one is not drawn (it was a half, and plates stacked a third deep read as noise).
+  const PLATE_HIDE_SHARE = 0.2;
   const plateCache = new Map();
   const counts = [];
   const plateWidth = (text) => Math.max(18, Math.round(text.length * 7.4 + 8));
@@ -524,7 +526,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
               const ox = Math.min(p.cx + p.w / 2, o.cx + o.w / 2) - Math.max(p.cx - p.w / 2, o.cx - o.w / 2);
               const oy = Math.min(p.cy + PLATE_H / 2, o.cy + PLATE_H / 2) - Math.max(p.cy - PLATE_H / 2, o.cy - PLATE_H / 2);
               // A lone place's "1" is never lost to a neighbour's plate; only a plate on the very same spot (the larger count is kept) hides it.
-              if (p.n === 1 ? Math.abs(p.ax - o.ax) < 1 && Math.abs(p.ay - o.ay) < 1 : ox > 0 && oy > 0 && ox * oy > 0.5 * Math.min(p.w, o.w) * PLATE_H) { hide = true; break; }
+              if (p.n === 1 ? Math.abs(p.ax - o.ax) < 1 && Math.abs(p.ay - o.ay) < 1 : ox > 0 && oy > 0 && ox * oy > PLATE_HIDE_SHARE * Math.min(p.w, o.w) * PLATE_H) { hide = true; break; }
             }
           }
         }

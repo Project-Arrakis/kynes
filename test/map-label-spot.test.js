@@ -41,18 +41,16 @@ test("label spot: the name stays inside the free area of the chart", () => {
   assert.ok(s.l >= 0 && s.t >= 0 && s.l + 60 <= 390 && s.t + 15 <= 700);
 });
 
-test("render: live names are drawn after the sector ruler; sector names are a faint watermark under the marks plus an edge ruler, not plates on the marks", () => {
+test("render: live names are drawn on top; the sector names are small chips in each square's corner, drawn with the grid under every mark, with no ruler and no faint big letters", () => {
   const src = readFileSync(new URL("../src/map/web/js/render.js", import.meta.url), "utf8");
   assert.match(src, /liveLabels\.push\(\{ text: item\.title/);
   assert.ok(!/item\.cat === "worm" \|\| view\.hoverUid/.test(src), "a worm has no permanent name: only hover or select");
   assert.match(src, /view\.hoverUid === item\.uid \|\| view\.selectedUid === item\.uid\)\) liveLabels\.push\(\{ text: item\.title, sx, sy, r: 14/, "a storm shows its name on hover or select only");
   assert.match(src, /item\.st === "breaching"\) breachPlate\(/, "only 'Breaching' is written beside a breach");
-  assert.ok(src.indexOf("function drawPlates(S, chips = []) {\n    drawLiveLabels(S, chips);") > 0, "names are drawn first thing in drawPlates, which runs after drawSectorLabels");
-  assert.ok(src.indexOf("drawSectorLabels(S, chips);\n    drawPlates(S, chips);") > 0);
-  assert.match(src, /const RULER = 18;/);
-  assert.match(src, /bands\.push\(\{ kind: "col"/);
-  assert.match(src, /bands\.push\(\{ kind: "row"/);
-  assert.match(src, /cellX \* cam\.zoom >= 70/, "the watermark only where a sector is wide enough");
-  assert.match(src, /ctx\.globalAlpha = 0\.13;/);
-  assert.doesNotMatch(src, /EDGE_ONLY_BELOW|const faint/, "the per-sector plates are gone");
+  assert.ok(src.indexOf("function drawPlates(S, chips = []) {\n    drawLiveLabels(S, chips);") > 0, "names are drawn first thing in drawPlates, which runs after the marks");
+  assert.match(src, /drawSelection\(S, perf, objects, wall, reduced\);\n    drawOrigin\(S\);\n(    if \(skin === "survey"\) drawVignette\(S, perf, reduced, "over"\);\n)?    drawPlates\(S, chips\);/);
+  assert.doesNotMatch(src, /const RULER|drawSectorLabels|sectorChips|bands\.push/, "the edge ruler is gone");
+  assert.doesNotMatch(src, /ctx\.globalAlpha = 0\.13;/, "the big faint sector letters are gone");
+  assert.match(src, /function cellChips\(S\)/);
+  assert.match(src, /    cellChips\(S\);\n    ctx\.restore\(\);/, "the chips are drawn with the grid, before every marker");
 });

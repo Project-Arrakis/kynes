@@ -7,7 +7,7 @@
 
 import { BETA_HIDDEN, CANONICAL, DEFAULT_OFF, EMPTY_WORDS, GROUPS, KIND_KEY, LIVE_LAYERS } from "./kinds.js";
 
-export const OPT_DEFAULTS = Object.freeze({ grid: true, trails: true, rings: true, labels: true, iceShelf: true, picture: true, hover: false, stormArea: true, counts: false });
+export const OPT_DEFAULTS = Object.freeze({ grid: true, trails: true, rings: true, labels: false, iceShelf: true, picture: true, hover: false, stormArea: true, counts: false });
 export const OPT_KEYS = Object.freeze(Object.keys(OPT_DEFAULTS));
 export const GROUP_KEYS = Object.freeze([...GROUPS.map((g) => g.key), "live", "creatures", "weather", "display", "sets"]);
 

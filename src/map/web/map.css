@@ -209,8 +209,10 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 /* ---- HUD + dock ---- */
 .hud { position: fixed; z-index: 3; left: calc(var(--side-w) + 2 * var(--gap)); bottom: calc(var(--dock-h) + var(--gap)); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 8px;
   background: var(--solid); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
-.compass { width: 52px; height: 52px; flex: none; position: relative; }
-.compass::after { content: "N"; position: absolute; top: -3px; left: 50%; transform: translateX(-50%); padding: 0 4px; background: var(--solid); color: var(--ink); font: 700 12px/1 var(--mono); }
+.compass { width: 76px; height: 76px; flex: none; position: relative; }
+.compass svg { display: block; }
+.compass .pt { font: 700 13px var(--mono); }
+.compass .pt.north { font-weight: 800; }
 .hud-main { display: grid; gap: 4px; justify-items: start; }
 .zoomctl { display: flex; gap: 4px; }
 .zoomctl button { width: var(--tap); height: var(--tap); padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--chip); font-size: 1.25rem; line-height: 1; }
@@ -347,7 +349,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 
   /* HUD: a small card over the map, above the dock */
   .hud { left: 8px; bottom: calc(var(--dock-h) + 8px); flex-direction: row; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; }
-  .compass { width: 44px; height: 44px; }
+  .compass { width: 68px; height: 68px; }
   .zoomctl button.fit { min-width: 44px; }
   .dossier .actions .primary { min-height: 44px; }
   body.sheet-atlas .hud, body.sheet-chron .hud, body.sheet-dossier .hud { visibility: hidden; }

@@ -172,14 +172,14 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     drawStatic(S, perf, storms, reduced);
     plates = [];
     liveLabels = [];
-    const chips = def.grid && view.layers.grid && view.layers.labels !== false ? sectorChips(S) : [];
+    const chips = []; // nothing keeps names clear of the cell chips: they lie under every mark and every name
     drawLive(objects, S, perf, wall, storms, reduced, chips);
+    if (!view.layers.labels) hoverNames();
     drawMine(S);
     drawEruptions(S, perf, reduced);
     drawSelection(S, perf, objects, wall, reduced);
     drawOrigin(S);
     if (skin === "survey") drawVignette(S, perf, reduced, "over");
-    if (chips.length) drawSectorLabels(S, chips);
     drawPlates(S, chips);
     const notice = chartNotice({ hasPicture: Boolean(def.image), points: store.s.items.length + store.s.live.size, loaded: store.s.loadedStaticOnce || store.s.noStatic });
     if (notice) drawNotice(S, x0, x1, y0, notice);
@@ -270,64 +270,41 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const block = (i) => divisions % 3 === 0 && i % 3 === 0;
     ctx.strokeStyle = S.gridLine; ctx.lineWidth = 1; lines((i) => !block(i));
     ctx.strokeStyle = S.gridMajor; ctx.lineWidth = 2; lines(block);
-    // The sector's own name, large and faint in its middle, under every marker; only where a sector is wide enough to carry it.
-    if (view.layers.labels !== false && cellX * cam.zoom >= 70) {
-      const size = Math.min(56, Math.max(18, cellX * cam.zoom * 0.34));
-      ctx.font = `700 ${size}px ${S.font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = S.ink; ctx.globalAlpha = 0.13;
-      for (let r = 0; r < divisions; r += 1) {
-        for (let c = 0; c < divisions; c += 1) {
-          const [sx, sy] = cam.toScreen(x0 + (c + 0.5) * cellX, yTop - (r + 0.5) * cellY);
-          if (sx < -size || sx > cam.w + size || sy < -size || sy > cam.h + size) continue;
-          ctx.fillText(`${String.fromCharCode(65 + r)}${c + 1}`, sx, sy);
-        }
-      }
-      ctx.globalAlpha = 1;
-    }
+    cellChips(S);
     ctx.restore();
   }
 
-  // Sector names, in two quiet parts that never sit on the marks (kynes#31):
-  //  - a faint large name in the middle of each sector, drawn with the grid, under every marker (see drawSectorGrid);
-  //  - a ruler: the column numbers along the top and the row letters down the left. At a whole-map view the ruler lies just
-  //    outside the map frame; zoomed in, it stays on the edge of the chart and follows the map, so a place is always readable
-  //    as "H4". The bands it returns are what live names keep clear of.
-  const RULER = 18; // px thick
-  function sectorChips() {
+  // Grid squares: a small notched chip in the top left corner of every square names it (H4), drawn with the grid so every marker
+  // and every name lies on top of it, and the sector text belongs to the grid switch, not to Labels. Where the whole map is in
+  // view on a small screen (a square narrower than 64 px) only the first square of each block of nine wears one, and the rest
+  // appear as you zoom in. A chip stays on screen while any of its square does: it slides along the square's top and left edges
+  // (never out of the square), so a square is readable at any zoom. At the edge of the grid the squares are named from the map's
+  // own frame: world y runs up the page here, so A is the bottom row.
+  const CHIP_W = 30; const CHIP_H = 16;
+  function cellChips(S) {
     const { x0, yTop, cellX, cellY, divisions } = SECTOR_GRID;
     const cellPx = cellX * cam.zoom;
-    const bands = [];
-    if (cellPx < 24) return bands;
+    if (cellPx < 34) return;
+    const all = cellPx >= 64;
     const vl = cam.inset.l; const vt = cam.inset.t; const vr = cam.w - cam.inset.r; const vb = cam.h - cam.inset.b;
-    const [mapL, sy0] = cam.toScreen(x0, yTop);
-    const [mapR, sy1] = cam.toScreen(x0 + divisions * cellX, yTop - divisions * cellY);
-    const mapT = Math.min(sy0, sy1); const mapB = Math.max(sy0, sy1); // world y runs up the page: A is the bottom row
-    const top = Math.min(Math.max(mapT - RULER, vt), vb - RULER);
-    const left = Math.min(Math.max(mapL - RULER, vl), vr - RULER);
-    const spanL = Math.max(mapL, vl); const spanR = Math.min(mapR, vr);
-    const spanT = Math.max(mapT, vt); const spanB = Math.min(mapB, vb);
-    if (spanR > spanL) bands.push({ kind: "col", px: spanL, py: top, w: spanR - spanL, hgt: RULER });
-    if (spanB > spanT) bands.push({ kind: "row", px: left, py: spanT, w: RULER, hgt: spanB - spanT });
-    return bands;
-  }
-
-  function drawSectorLabels(S, bands) {
-    if (!bands.length) return;
-    const { x0, yTop, cellX, cellY, divisions } = SECTOR_GRID;
-    const cellPx = cellX * cam.zoom;
     ctx.save();
-    ctx.font = `700 12px ${S.font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    for (const band of bands) {
-      ctx.globalAlpha = 0.88; ctx.fillStyle = S.chipBg; ctx.fillRect(band.px, band.py, band.w, band.hgt);
-      ctx.globalAlpha = 1; ctx.strokeStyle = S.chipEdge; ctx.lineWidth = 1; ctx.strokeRect(band.px + 0.5, band.py + 0.5, band.w - 1, band.hgt - 1);
-      ctx.fillStyle = S.chipInk;
-      for (let i = 0; i < divisions; i += 1) {
-        if (band.kind === "col") {
-          const [sx] = cam.toScreen(x0 + (i + 0.5) * cellX, 0);
-          if (sx > band.px + 7 && sx < band.px + band.w - 7) ctx.fillText(String(i + 1), sx, band.py + band.hgt / 2 + 0.5);
-        } else {
-          const [, sy] = cam.toScreen(0, yTop - (i + 0.5) * cellY);
-          if (sy > band.py + 8 && sy < band.py + band.hgt - 8) ctx.fillText(String.fromCharCode(65 + i), band.px + band.w / 2, sy + 0.5);
-        }
+    ctx.font = `700 12px ${S.font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineWidth = 1; ctx.strokeStyle = S.chipEdge;
+    for (let r = 0; r < divisions; r += 1) {
+      for (let c = 0; c < divisions; c += 1) {
+        if (!all && (r % 3 !== 0 || c % 3 !== 0)) continue;
+        const [ax, ay] = cam.toScreen(x0 + c * cellX, yTop - r * cellY);
+        const [bx, by] = cam.toScreen(x0 + (c + 1) * cellX, yTop - (r + 1) * cellY);
+        const l = Math.min(ax, bx); const rr = Math.max(ax, bx); const t = Math.min(ay, by); const bb = Math.max(ay, by);
+        if (rr < vl || l > vr || bb < vt || t > vb) continue;
+        const x = Math.round(Math.min(Math.max(l, vl) + 1, rr - CHIP_W - 1));
+        const y = Math.round(Math.min(Math.max(t, vt) + 1, bb - CHIP_H - 1));
+        ctx.beginPath();
+        ctx.moveTo(x + 0.5, y + 0.5); ctx.lineTo(x + CHIP_W + 0.5, y + 0.5); ctx.lineTo(x + CHIP_W + 0.5, y + CHIP_H - 4.5); ctx.lineTo(x + CHIP_W - 3.5, y + CHIP_H + 0.5); ctx.lineTo(x + 0.5, y + CHIP_H + 0.5);
+        ctx.closePath();
+        ctx.globalAlpha = 0.92; ctx.fillStyle = S.chipBg; ctx.fill();
+        ctx.globalAlpha = 1; ctx.stroke();
+        ctx.fillStyle = S.chipInk;
+        ctx.fillText(`${String.fromCharCode(65 + r)}${c + 1}`, x + CHIP_W / 2 - 1, y + CHIP_H / 2 + 1);
       }
     }
     ctx.restore();
@@ -365,6 +342,16 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   // The names beside live marks go on top of the sector plates: a plate hid half of "Sandworm" on a phone showing a whole map.
   // chips is what the plates cover (the spot that covers least wins); another label in the way still suppresses a name.
+  // Labels is off to start. The hovered or selected mark still gets its name, drawn with the live names (with Labels on, the
+  // ordinary rules draw it, so nothing is drawn twice).
+  function hoverNames() {
+    for (const d of drawn) {
+      const it = d.item;
+      if (!it || d.cluster || (view.hoverUid !== it.uid && view.selectedUid !== it.uid)) continue;
+      liveLabels.push({ text: labelFor(it), sx: d.sx, sy: d.sy, r: d.r, boxes: [] });
+    }
+  }
+
   function drawLiveLabels(S, chips) {
     if (!liveLabels.length) return;
     ctx.save();
@@ -802,7 +789,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         const look = breachLook(item.st, store.breachAge(item, wall));
         if (look.phase === "none") continue;
         r = drawBreach(ctx, S, look, sx, sy, perf, reduced, on ? 1 : 0.16);
-        if (view.layers.labels && item.st === "breaching") breachPlate(breachLabel(item.st), sx, sy, r, S, boxes, chips, Math.min(1, look.alpha * 2)); // only "Breaching" is written; once it has breached the mark speaks for itself
+        if (item.st === "breaching") breachPlate(breachLabel(item.st), sx, sy, r, S, boxes, chips, Math.min(1, look.alpha * 2)); // only "Breaching" is written; once it has breached the mark speaks for itself
         drawn.push({ item, sx, sy, r: 22, x: d.x, y: d.y });
         ctx.globalAlpha = 1;
         continue;

@@ -1,8 +1,9 @@
 // The storm cloud: the ported base cloud for both looks, Thumper's layers, the one strike clock of the view (test/map-storm-cloud.test.js).
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { BURST, CH_ENVELOPE, GLOW_ENVELOPE, LIGHTNING, RENDER_MS, STRIKE_SEED, STORM_SPEED, boltShape, circleShape, createStormCloud, hazeAt, hazePatch, lightningAt, loadStormSheets, stormBase, strikeSite } from "../src/map/web/js/stormCloud.js";
+import { BURST, CH_ENVELOPE, GLOW_ENVELOPE, LIGHTNING, RENDER_MS, STRIKE_SEED, STORM_SPEED, boltShape, circleShape, createStormCloud, hazeAt, hazePatch, lightningAt, loadStormSheets, STORM_SHEETS, stormBase, strikeSite } from "../src/map/web/js/stormCloud.js";
 import { OPT_DEFAULTS, decodeFilters, defaultState, encodeFilters } from "../src/map/web/js/filters.js";
 
 const text = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -206,18 +207,40 @@ test("lightning: extreme sizes, positions and clocks never throw, on a context t
   }
 });
 
-test("storm sheets: loaded only when the server lists them, a sheet that does not load is left out, none loaded means the cloud keeps its own layers", async () => {
+test("storm sheets: a sheet that does not load is left out; none loaded means the cloud keeps its own layers; only paths under /storm/ are fetched", async () => {
   let given = null; const real = stormBase.setSheets; stormBase.setSheets = (s) => { given = s; };
   try {
     const mk = (w, h) => ({ width: w, height: h, getContext: () => ({ drawImage() {}, getImageData: (x, y, a, b) => ({ data: new Uint8ClampedArray(a * b * 4) }) }) });
-    const ok = async () => ({});
-    assert.equal(await loadStormSheets("", {}, { makeImage: ok, makeCanvas: mk }), false); assert.equal(given, null);
-    assert.equal(await loadStormSheets("", { stormroll: "stormroll.webp", stormwall: "../x.webp" }, { makeImage: ok, makeCanvas: mk }), true);
-    assert.deepEqual(Object.keys(given), ["roll"], "a name that is not a plain file name is never fetched");
+    const asked = []; const ok = async (u) => { asked.push(u); return {}; };
+    assert.equal(await loadStormSheets({ makeImage: ok, makeCanvas: mk, urls: {} }), false); assert.equal(given, null);
+    assert.equal(await loadStormSheets({ makeImage: ok, makeCanvas: mk, urls: { roll: "/storm/stormroll.webp", wall: "https://elsewhere.example/x.webp" } }), true);
+    assert.deepEqual(asked, ["/storm/stormroll.webp"], "nothing outside /storm/ is ever fetched");
+    assert.deepEqual(Object.keys(given), ["roll"]);
     assert.equal(given.roll.cols, 6); assert.equal(given.roll.w, 768); assert.equal(given.roll.density, "a");
     given = null;
-    assert.equal(await loadStormSheets("", { stormroll: "stormroll.webp" }, { makeImage: async () => { throw new Error("404"); }, makeCanvas: mk }), false); assert.equal(given, null);
+    assert.equal(await loadStormSheets({ makeImage: async () => { throw new Error("404"); }, makeCanvas: mk }), false); assert.equal(given, null);
+    assert.deepEqual(STORM_SHEETS, { roll: "/storm/stormroll.webp", wall: "/storm/stormwall.webp" });
   } finally { stormBase.setSheets = real; }
+});
+
+test("storm sheets: the two files in src/map/web/storm/ are exactly the ones the manifest lists, small, the right size, and named in NOTICE", () => {
+  const dir = new URL("../src/map/web/storm/", import.meta.url);
+  const man = JSON.parse(readFileSync(new URL("MANIFEST.json", dir), "utf8"));
+  assert.match(man.notice, /removed on request/);
+  assert.deepEqual(man.files.map((f) => f.file).sort(), ["stormroll.webp", "stormwall.webp"]);
+  const want = { "stormroll.webp": [768, 768], "stormwall.webp": [800, 400] };
+  let total = 0;
+  for (const f of man.files) {
+    const b = readFileSync(new URL(f.file, dir)); total += b.length;
+    assert.equal(createHash("sha256").update(b).digest("hex"), f.sha256, f.file + " matches its manifest entry"); assert.equal(b.length, f.bytes);
+    assert.equal(b.subarray(0, 4).toString(), "RIFF"); assert.equal(b.subarray(8, 12).toString(), "WEBP");
+    // the canvas size of a WebP: VP8X holds it at bytes 24..29, a plain lossy VP8 at 26..29 (14 bits each)
+    const fmt = b.subarray(12, 16).toString();
+    const [w, h] = fmt === "VP8X" ? [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)] : [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+    assert.deepEqual([w, h], want[f.file], f.file + " is the size the cloud expects");
+  }
+  assert.ok(total < 600 * 1024 && man.total_bytes === total, "small: " + total + " bytes");
+  assert.match(text("NOTICE"), /src\/map\/web\/storm\//);
 });
 
 test("static: Thumper lays specks and an amber wash over the cloud; Survey does not", () => {

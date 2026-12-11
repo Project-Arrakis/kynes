@@ -11,8 +11,8 @@
 // as o.Ruu). WHERE THE HEADING AND THE ZONES PLUG IN LATER: circleShape() below is the only place that builds the shape the base draws; when the feed carries a
 // storm's heading and its zone ellipses, build the same object ({ zones: [{ cx, cy, halfLength, halfWidth }], ux, uy, vx, vy, speed }) from them instead.
 //
-// Optional pictures: the game's own storm sheets, if the server has them (stormroll.webp and stormwall.webp, see loadStormSheets); without them the cloud
-// is drawn from its own layers and looks the same in kind.
+// Pictures: the game's own storm sheets (src/map/web/storm/, two small WebP files listed in its MANIFEST.json; see loadStormSheets) are laid over the cloud's own
+// layers. If a sheet does not load the cloud is drawn from its layers alone and looks the same in kind.
 
 import base from "./stormCloudBase.js";
 
@@ -20,6 +20,7 @@ export { base as stormBase };
 export const RENDER_MS = 50; // the Thumper picture (static, tint) is made again at most this often; frames between show the last one
 export const SHEET_CELL = { roll: [128, 128], wall: [160, 80] }; // a cell of the flipbook in a baked sheet, in pixels
 export const SHEET_GRID = { roll: [6, 6], wall: [5, 5] }; // columns and rows of each flipbook
+export const STORM_SHEETS = Object.freeze({ roll: "/storm/stormroll.webp", wall: "/storm/stormwall.webp" }); // where the page finds them
 
 // ---- numbers ---------------------------------------------------------------------------------------------------------
 function hash32(a, b, c) {
@@ -207,16 +208,16 @@ export function strikeSite(slot, storms, w, h) {
 }
 
 // ---- the game's storm sheets ------------------------------------------------------------------------------------------------------
-// loadStormSheets(base, icons, makeImage, makeCanvas) -> true when at least one sheet loaded and was handed to the cloud. icons: the server's list of pictures
-// (name -> file); the sheets are stormroll and stormwall (webp with an alpha, the flipbook cells already at the size the cloud uses). A sheet that is
-// missing or does not load is left out and the cloud is drawn from its layers alone.
-export async function loadStormSheets(baseUrl, icons, { makeImage, makeCanvas }) {
+// loadStormSheets({ makeImage, makeCanvas, urls }) -> true when at least one sheet loaded and was handed to the cloud. urls: where each sheet is (STORM_SHEETS);
+// they are WebP with an alpha, the flipbook cells already at the size the cloud uses. A sheet that does not load is left out and the cloud is drawn from
+// its layers alone.
+export async function loadStormSheets({ makeImage, makeCanvas, urls = STORM_SHEETS }) {
   const out = {};
   for (const key of ["roll", "wall"]) {
-    const file = icons && icons["storm" + key];
-    if (!file || !/^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}\.(png|webp)$/.test(file)) continue;
+    const url = urls && urls[key];
+    if (typeof url !== "string" || !url.startsWith("/storm/")) continue;
     try {
-      const img = await makeImage(baseUrl + "/assets/" + file);
+      const img = await makeImage(url);
       const [cols, rows] = SHEET_GRID[key], [cw, ch] = SHEET_CELL[key];
       const cv = makeCanvas(cols * cw, rows * ch), g = cv.getContext("2d");
       g.drawImage(img, 0, 0, cols * cw, rows * ch);

@@ -398,7 +398,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const makeCanvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
       stormCloud = createStormCloud({ makeCanvas });
       // The game's own storm sheets, when the server has them (the cloud is complete without them).
-      loadStormSheets("", store.s.config?.icons, { makeCanvas, makeImage: (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("a storm sheet did not load")); i.src = src; }) }).catch(() => {});
+      loadStormSheets({ makeCanvas, makeImage: (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("a storm sheet did not load")); i.src = src; }) }).catch(() => {});
     }
     const Ruu = stormRadiusUu();
     const R = Ruu * cam.zoom;

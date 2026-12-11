@@ -11,8 +11,12 @@ intellectual property. Users are responsible for following Funcom's applicable
 terms, EULA, rules, and self-hosting requirements.
 
 Do not redistribute Funcom game files, Docker image tarballs, tokens, secrets,
-or proprietary assets with this project (the marker icons named below are the
-one exception, and are removed on request).
+or proprietary assets with this project (the marker icons and the storm sheets
+named below are the exceptions, and are removed on request).
+
+Storm sheets: src/map/web/storm/ holds two small, downscaled copies of the game's own sandstorm sprite sheets (479 KB together), which the page lays over the
+storm cloud it draws. They are Funcom art from Dune: Awakening, not covered by this project's licence, and are removed on request (open an issue). MANIFEST.json
+there lists each file with its game texture name and SHA-256. The cloud is complete without them.
 
 Game content: the map pictures that the map service serves are the game's own
 art (or renders of the game's own map meshes, re-shaded by the operator). They

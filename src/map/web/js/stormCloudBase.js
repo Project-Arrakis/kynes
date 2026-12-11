@@ -12,7 +12,7 @@
 // How it is drawn, and why: the game draws its own storm on its map as a ray-marched volume of two scales of inverted Voronoi noise, a big one that
 // stands still and a smaller one that drifts, in a tan with a dark brown shadow. This is the same idea in two dimensions: cell-like puffs (the texture),
 // three layers of them at different scales that slide over each other, a darker shaded side, and a soft edge.
-const TrainerStorm = (function () {
+const StormBase = (function () {
   'use strict';
   const MARGIN = 0.12; // the cloud overflows the zone's ellipse by this fraction of its half extents, fading to nothing at the end of it
   const EDGE = 1 + MARGIN; // the limit of everything drawn, in half extents of the zone
@@ -1206,4 +1206,4 @@ const TrainerStorm = (function () {
   return api;
 })();
 
-export default TrainerStorm;
+export default StormBase;

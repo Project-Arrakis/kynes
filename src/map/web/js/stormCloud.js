@@ -174,35 +174,121 @@ export function tilePixels(skin, tbl = table(), size = TEX) {
 
 // ---- lightning (Thumper) -----------------------------------------------------------------------------------------------
 // Random purple strikes inside the storm. Nothing is stored: whether a strike is alive at a moment is a pure function of the clock
-// and the storm's seed, so a redraw at any moment lands on the same picture. At most one strike a second (a thin streak, brief and
-// small: no large flash), none under reduced motion.
-export const BOLT_SLOT_MS = 1000; // one chance of a strike per slot
-export const BOLT_CHANCE = 0.3; // so about one a three seconds, and never more than one a second
-export const BOLT_LIFE_MS = 240; // a strike lasts this long, with a second weaker flash part way through
+// and the storm's seed, so a redraw at any moment lands on the same picture.
+//
+// Built for people who are sensitive to flashing (WCAG 2.3.1), as properties of the clock function and of the drawing, not luck:
+// a strike is two flashes (the strike and one re-strike) and two strikes are never less than slotMs - jitterMs apart, so no
+// second ever holds more than 2 flashes (the limit is 3); a strike's light is gone endMs after it starts, which leaves at least
+// minGapMs before the next; every rise and fall takes at least rampMs; the lit haze fits in a small disc and is faint; the colour
+// is violet, never red. None under reduced motion and none with the Storm lightning switch off. test/map-storm-cloud.test.js scans
+// a long clock range for all of it.
+export const LIGHTNING = Object.freeze({
+  slotMs: 1350, // one chance of a strike per slot ...
+  chance: 0.4, // ... so about one every 3.4 seconds
+  jitterMs: 250, // a strike starts at most this late into its slot: two are always at least slotMs - jitterMs = 1100 ms apart
+  endMs: 700, // a strike's light is gone by then: a short flicker, then a long straight fade
+  flashesPerStrike: 2,
+  maxFlashesPerSecond: 3, // the limit the tests hold it to
+  minGapMs: 400, // the least gap between the end of one strike and the start of the next
+  rampMs: 60, // the shortest rise or fall in brightness
+  patchMaxPx: 48, // the lit haze fits in a disc of this radius: about a third of the general-flash area of WCAG 2.3.1
+  hazeMaxAlpha: 0.4, // and no pixel of it is lit by more than this much violet
+  boltMaxR: 150 // the channel is drawn as if the storm were no bigger than this many pixels, however far the map is zoomed in
+});
+// Brightness of the channel (the line) and of the haze, by milliseconds since the strike began (linear between the points).
+const CH_KEYS = [[0, 0], [60, 1], [120, 0.3], [180, 0.75], [320, 0]];
+const GLOW_KEYS = [[0, 0], [60, 0.9], [120, 0.55], [180, 0.8], [320, 0.45], [700, 0]];
+export const CH_ENVELOPE = CH_KEYS, GLOW_ENVELOPE = GLOW_KEYS;
 const unit = (a, b, c) => (hash32(a, b, c) >>> 8) / 16777216;
-// The strike alive at time t for a storm, in units of the storm's radius from its centre, or null. a: how bright it is now, 0..1.
-export function boltAt(t, seed) {
-  const slot = Math.floor(t / BOLT_SLOT_MS);
-  if (unit(slot, seed, 41) >= BOLT_CHANCE) return null;
-  const born = slot * BOLT_SLOT_MS + unit(slot, seed, 42) * (BOLT_SLOT_MS - BOLT_LIFE_MS);
-  const age = t - born;
-  if (age < 0 || age > BOLT_LIFE_MS) return null;
-  const f = age / BOLT_LIFE_MS;
-  const a = Math.pow(1 - f, 1.4) * (f > 0.4 && f < 0.55 ? 0.35 : 1); // a dip, then the weaker second flash
-  const ang = unit(slot, seed, 43) * Math.PI * 2, r0 = 0.15 + 0.65 * unit(slot, seed, 44);
-  const dir = ang + Math.PI * (0.55 + 0.9 * unit(slot, seed, 45)), len = 0.9 + 0.8 * unit(slot, seed, 46);
-  const N = 8;
-  const pts = [];
-  for (let i = 0; i <= N; i++) {
-    const k = i / N, jit = i === 0 ? 0 : (unit(slot, seed, 50 + i) - 0.5) * 0.3;
-    pts.push([Math.cos(ang) * r0 + Math.cos(dir) * len * k - Math.sin(dir) * jit, Math.sin(ang) * r0 + Math.sin(dir) * len * k + Math.cos(dir) * jit]);
-  }
-  const from = pts[3 + (hash32(slot, seed, 47) >>> 9) % 3], bdir = dir + (unit(slot, seed, 48) < 0.5 ? -1 : 1) * (0.5 + 0.4 * unit(slot, seed, 49));
-  const branch = [from];
-  for (let i = 1; i <= 4; i++) branch.push([from[0] + Math.cos(bdir) * len * 0.09 * i + (unit(slot, seed, 70 + i) - 0.5) * 0.08, from[1] + Math.sin(bdir) * len * 0.09 * i + (unit(slot, seed, 80 + i) - 0.5) * 0.08]);
-  const clampP = (p) => { const d = Math.hypot(p[0], p[1]); return d > 1.15 ? [p[0] * 1.15 / d, p[1] * 1.15 / d] : p; };
-  return { a, pts: pts.map(clampP), branch: branch.map(clampP) };
+function keyed(keys, x) {
+  if (x <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) if (x <= keys[i][0]) { const [x0, y0] = keys[i - 1], [x1, y1] = keys[i]; return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0); }
+  return keys[keys.length - 1][1];
 }
+// The strike alive at time t for a storm, or null: which one (slot), how long since it began (age, ms), and how bright its channel (ch)
+// and the haze around it (glow) are, 0..1.
+export function lightningAt(t, seed) {
+  if (!Number.isFinite(t)) return null;
+  const slot = Math.floor(t / LIGHTNING.slotMs);
+  if (unit(slot, seed, 41) >= LIGHTNING.chance) return null;
+  const age = t - (slot * LIGHTNING.slotMs + unit(slot, seed, 42) * LIGHTNING.jitterMs);
+  if (age < 0 || age >= LIGHTNING.endMs) return null;
+  return { slot, age, ch: keyed(CH_KEYS, age), glow: keyed(GLOW_KEYS, age) };
+}
+
+// The shape of a strike, in storm radii from the centre: a line that wanders instead of zig-zagging (each point pulled toward its neighbour's
+// offset and drawn in to the far end), and forks that leave at about 30 degrees, alternate sides, stop part way and are dimmer than the channel.
+// Origin: our own implementation of well-known techniques (midpoint displacement with damped offsets, additive glow, linear fade); the ideas
+// were read from public tutorials and no code was copied.
+const shapes = new Map();
+export function boltShape(slot, seed) {
+  const key = slot + ":" + seed;
+  if (shapes.has(key)) return shapes.get(key);
+  const r = rng(hash32(slot, seed, 97));
+  const ang = r() * Math.PI * 2, r0 = 0.1 + 0.5 * r();
+  const a0 = [Math.cos(ang) * r0, Math.sin(ang) * r0];
+  const dir = ang + Math.PI * (0.6 + 0.8 * r()), len = 0.8 + 0.6 * r();
+  let b0 = [a0[0] + Math.cos(dir) * len, a0[1] + Math.sin(dir) * len];
+  const d0 = Math.hypot(b0[0], b0[1]); if (d0 > 1.05) b0 = [(b0[0] * 1.05) / d0, (b0[1] * 1.05) / d0];
+  const wander = (a, b, n, sway, jitter) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+    const pos = [0]; for (let i = 1; i < n; i++) pos.push(r()); pos.sort((p, q) => p - q);
+    const pts = [a]; let prev = 0, prevPos = 0;
+    for (let i = 1; i < n; i++) {
+      const pp = pos[i], scale = Math.min(1, (L / sway) * (pp - prevPos) * 2.2);
+      let d = (r() * 2 - 1) * sway; d -= (d - prev) * (1 - scale); // pulled toward the neighbour's offset
+      d *= pp > 0.92 ? Math.max(0, (1 - pp) / 0.08) : 1; // and drawn in to the end point
+      d += (r() * 2 - 1) * jitter * L;
+      pts.push([a[0] + dx * pp + nx * d, a[1] + dy * pp + ny * d]);
+      prev = d; prevPos = pp;
+    }
+    pts.push(b); return pts;
+  };
+  const main = wander(a0, b0, 34, 0.16 * len, 0.012);
+  const polys = [{ pts: main, gen: 0, thr: 0 }];
+  const nb = 3 + Math.floor(r() * 3); let side = r() < 0.5 ? -1 : 1;
+  const at = []; for (let i = 0; i < nb; i++) at.push(0.15 + 0.7 * r()); at.sort((p, q) => p - q);
+  for (const f of at) {
+    const i = Math.min(main.length - 3, Math.max(1, Math.round(f * (main.length - 1))));
+    const t = [main[i + 1][0] - main[i - 1][0], main[i + 1][1] - main[i - 1][1]];
+    const bend = Math.atan2(t[1], t[0]) + side * (Math.PI / 6 + (r() - 0.5) * 0.25); side = -side;
+    const rest = Math.hypot(b0[0] - main[i][0], b0[1] - main[i][1]), bl = rest * (0.5 + 0.25 * r());
+    const from = main[i], to = [from[0] + Math.cos(bend) * bl, from[1] + Math.sin(bend) * bl];
+    polys.push({ pts: wander(from, to, 9, 0.1 * bl, 0.012), gen: 1, thr: 0.15 + 0.4 * r() });
+  }
+  const bolt = { polys, a0, b0 };
+  if (shapes.size > 12) shapes.clear();
+  shapes.set(key, bolt);
+  return bolt;
+}
+
+// The haze round a strike: a few soft violet blobs that all fit in one small disc, in screen pixels from the storm's centre, however big
+// the storm is on screen. Pure, so the tests can measure the area and the peak.
+export const HAZE_STOPS = [[0, 1], [0.45, 0.42], [1, 0]]; // a blob's brightness from its centre (0) to its rim (1)
+export function hazePatch(shape, R, glow) {
+  const Rb = Math.min(R, LIGHTNING.boltMaxR), pr = Math.min(LIGHTNING.patchMaxPx, 0.5 * Rb);
+  const main = shape.polys[0].pts, at = (f) => main[Math.min(main.length - 1, Math.floor(f * main.length))];
+  const c = at(0.45), spots = [];
+  for (const [f, size, share] of [[0.2, 0.7, 0.45], [0.45, 1, 0.65], [0.7, 0.7, 0.45]]) {
+    const p = at(f); let dx = (p[0] - c[0]) * Rb, dy = (p[1] - c[1]) * Rb;
+    const d = Math.hypot(dx, dy), lim = 0.35 * pr; if (d > lim) { dx *= lim / d; dy *= lim / d; }
+    spots.push({ x: c[0] * Rb + dx, y: c[1] * Rb + dy, r: 0.65 * pr * size, a: LIGHTNING.hazeMaxAlpha * share * glow });
+  }
+  return { cx: c[0] * Rb, cy: c[1] * Rb, r: pr, spots };
+}
+// How much violet the haze adds at a point (screen pixels from the storm's centre): the blobs add up.
+export function hazeAt(patch, x, y) {
+  let a = 0;
+  for (const s of patch.spots) {
+    const k = Math.hypot(x - s.x, y - s.y) / s.r;
+    if (k >= 1) continue;
+    let i = 1; while (HAZE_STOPS[i][0] < k) i++;
+    const [k0, v0] = HAZE_STOPS[i - 1], [k1, v1] = HAZE_STOPS[i];
+    a += s.a * (v0 + ((v1 - v0) * (k - k0)) / (k1 - k0));
+  }
+  return a;
+}
+const BOLT_COL = { core: "rgb(238,228,255)", halo: "rgb(176,138,255)", outer: "rgb(108,70,236)" };
 
 // ---- static (Thumper): fine specks that change every rebuild, like snow on a screen ----------------------------------------------
 const SNOW = 64;
@@ -219,7 +305,7 @@ function snowPixels(variant) {
 
 // ---- the cloud ----------------------------------------------------------------------------------------------------------
 // createStormCloud({ makeCanvas }) -> { draw(ctx, o), clear() }. makeCanvas(w, h) returns a canvas-like object with a 2D
-// context; the page passes one that makes an offscreen canvas. draw(ctx, { key, sx, sy, R, t, skin, reduced, compact }):
+// context; the page passes one that makes an offscreen canvas. draw(ctx, { key, sx, sy, R, t, skin, reduced, compact, lightning }) (lightning: the Storm lightning switch, off unless true):
 // the cloud of the storm `key`, centred on screen point (sx, sy), R screen pixels for the storm's radius, t the clock in ms.
 export function createStormCloud({ makeCanvas }) {
   const tiles = new Map(); // skin -> canvas of the texture
@@ -315,6 +401,7 @@ export function createStormCloud({ makeCanvas }) {
   }
 
   function draw(ctx, o) {
+    if (!(o.R >= 0.5) || !Number.isFinite(o.R + o.sx + o.sy + o.t)) return; // a storm under half a pixel, or with no position or clock, is nothing to draw (and every radius below stays finite and positive)
     const mode = o.compact ? "compact" : "full";
     const reach = EDGE * o.R;
     const D = Math.max(32, Math.min(MAX_DIM[mode], Math.ceil(2 * reach)));
@@ -349,19 +436,65 @@ export function createStormCloud({ makeCanvas }) {
       ctx.fillStyle = ctx.createPattern(scanPattern(), "repeat") || "rgba(0,0,0,0.2)";
       ctx.fillRect(o.sx - o.R * 1.15, o.sy - o.R * 1.15, o.R * 2.3, o.R * 2.3);
       ctx.restore();
-      const bolt = o.reduced ? null : boltAt(o.t, e.seed);
-      if (bolt) strike(ctx, o, bolt);
+      const lg = o.reduced || !o.lightning ? null : lightningAt(o.t, e.seed); // off unless the Storm lightning switch is on; never under reduced motion
+      if (lg) lightning(ctx, o, e, lg);
     }
   }
-  function strike(ctx, o, bolt) { // purple, added to the glass; a wide soft glow, a bright line, a white-hot core
-    const path = (pts) => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(o.sx + p[0] * o.R, o.sy + p[1] * o.R) : ctx.moveTo(o.sx + p[0] * o.R, o.sy + p[1] * o.R))); ctx.stroke(); };
+  // The haze, in two layers that share one patch: one cut by the cloud's own puffs so the light follows the dust, one open (sheet glow).
+  function haze(ctx, o, e, lg, shape) {
+    const patch = hazePatch(shape, o.R, lg.glow);
+    const blobs = (g, scale, ox, oy, k) => {
+      for (const s of patch.spots) {
+        const cx = ox + s.x * scale, cy = oy + s.y * scale, rr = Math.max(1, s.r * scale);
+        const gr = g.createRadialGradient(cx, cy, 0, cx, cy, rr);
+        for (const [pos, v] of HAZE_STOPS) gr.addColorStop(pos, rgba([120, 78, 255], s.a * v * k));
+        g.fillStyle = gr; g.fillRect(cx - rr, cy - rr, 2 * rr, 2 * rr);
+      }
+    };
+    const D = e.size, px = D / (2 * EDGE * o.R);
+    if (!e.lit || e.lit.width !== D) e.lit = makeCanvas(D, D);
+    const g = e.lit.getContext("2d");
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.clearRect(0, 0, D, D);
+    g.globalCompositeOperation = "lighter";
+    blobs(g, px, D / 2, D / 2, 0.6);
+    g.globalCompositeOperation = "destination-in"; // keep the glow only where there is dust
+    g.drawImage(e.canvas, 0, 0, D, D);
     ctx.save();
-    ctx.globalCompositeOperation = "lighter"; ctx.lineJoin = "round"; ctx.lineCap = "round";
-    for (const [w, col, al] of [[11, "rgb(120,50,255)", 0.28], [4.5, "rgb(160,100,255)", 0.7], [1.6, "rgb(226,204,255)", 0.95]]) {
-      ctx.lineWidth = w; ctx.strokeStyle = col; ctx.globalAlpha = al * bolt.a;
-      path(bolt.pts); path(bolt.branch);
+    ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 1;
+    const reach = EDGE * o.R;
+    ctx.drawImage(e.lit, o.sx - reach, o.sy - reach, 2 * reach, 2 * reach);
+    blobs(ctx, 1, o.sx, o.sy, 0.4); // the open layer
+    ctx.restore();
+  }
+  // One polyline as a few thick-to-thin bands, each a single stroke: adding light segment by segment would double it at every joint (bright dots).
+  function bands(ctx, o, poly, w0, taper) {
+    const n = poly.pts.length, nb = poly.gen === 0 ? 4 : 2;
+    for (let b = 0; b < nb; b++) {
+      const a = Math.floor((b * (n - 1)) / nb), z = Math.floor(((b + 1) * (n - 1)) / nb), mid = (b + 0.5) / nb;
+      ctx.lineWidth = Math.max(0.5, w0 * (1 - taper * mid));
+      ctx.beginPath();
+      for (let i = a; i <= z; i++) { const x = o.sx + poly.pts[i][0] * o.R, y = o.sy + poly.pts[i][1] * o.R; if (i === a) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+      ctx.stroke();
+    }
+  }
+  const FORK = [1, 0.7, 0.45]; // a fork is dimmer than the one it leaves
+  function channel(ctx, o, lg, shape, power) { // the channel: three additive passes, a white-violet core inside a violet halo, thinning toward the ends
+    const u = clamp(o.R / 130, 0.6, 1.8);
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineJoin = "round"; ctx.lineCap = "round";
+    for (const [k, col, al] of [[9, BOLT_COL.outer, 0.15], [3.4, BOLT_COL.halo, 0.55], [1, BOLT_COL.core, 1]]) {
+      ctx.strokeStyle = col;
+      for (const poly of shape.polys) {
+        if (lg.ch < poly.thr) continue; // a fork lights only while the strike is bright enough
+        ctx.globalAlpha = clamp(al * power * lg.ch * FORK[poly.gen], 0, 1);
+        bands(ctx, o, poly, 1.9 * u * (poly.gen === 0 ? 1 : 0.5) * k, poly.gen === 0 ? 0.55 : 0.9);
+      }
     }
     ctx.restore();
+  }
+  function lightning(ctx, o, e, lg) {
+    const shape = boltShape(lg.slot, e.seed);
+    haze(ctx, o, e, lg, shape);
+    channel(ctx, { ...o, R: Math.min(o.R, LIGHTNING.boltMaxR) }, lg, shape, 0.8); // however big the storm is on screen, the bolt stays this size
   }
   function forget(keep) { for (const k of [...clouds.keys()]) if (!keep.has(k)) clouds.delete(k); }
   return { draw, forget, size: () => clouds.size };

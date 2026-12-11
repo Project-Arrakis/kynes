@@ -44,6 +44,9 @@ test("label spot: the name stays inside the free area of the chart", () => {
 test("render: live names are drawn after the sector ruler; sector names are a faint watermark under the marks plus an edge ruler, not plates on the marks", () => {
   const src = readFileSync(new URL("../src/map/web/js/render.js", import.meta.url), "utf8");
   assert.match(src, /liveLabels\.push\(\{ text: item\.title/);
+  assert.ok(!/item\.cat === "worm" \|\| view\.hoverUid/.test(src), "a worm has no permanent name: only hover or select");
+  assert.match(src, /view\.hoverUid === item\.uid \|\| view\.selectedUid === item\.uid\)\) liveLabels\.push\(\{ text: item\.title, sx, sy, r: 14/, "a storm shows its name on hover or select only");
+  assert.match(src, /item\.st === "breaching"\) breachPlate\(/, "only 'Breaching' is written beside a breach");
   assert.ok(src.indexOf("function drawPlates(S, chips = []) {\n    drawLiveLabels(S, chips);") > 0, "names are drawn first thing in drawPlates, which runs after drawSectorLabels");
   assert.ok(src.indexOf("drawSectorLabels(S, chips);\n    drawPlates(S, chips);") > 0);
   assert.match(src, /const RULER = 18;/);

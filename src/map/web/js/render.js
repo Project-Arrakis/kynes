@@ -172,8 +172,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     drawStatic(S, perf, storms, reduced);
     plates = [];
     liveLabels = [];
-    const chips = def.grid && view.layers.grid && view.layers.labels !== false ? sectorChips(S) : [];
+    const chips = def.grid && view.layers.grid ? sectorChips(S) : []; // the sector text belongs to the grid, not to the Labels switch (which is off to start)
     drawLive(objects, S, perf, wall, storms, reduced, chips);
+    if (!view.layers.labels) hoverNames();
     drawMine(S);
     drawEruptions(S, perf, reduced);
     drawSelection(S, perf, objects, wall, reduced);
@@ -271,7 +272,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     ctx.strokeStyle = S.gridLine; ctx.lineWidth = 1; lines((i) => !block(i));
     ctx.strokeStyle = S.gridMajor; ctx.lineWidth = 2; lines(block);
     // The sector's own name, large and faint in its middle, under every marker; only where a sector is wide enough to carry it.
-    if (view.layers.labels !== false && cellX * cam.zoom >= 70) {
+    if (cellX * cam.zoom >= 70) {
       const size = Math.min(56, Math.max(18, cellX * cam.zoom * 0.34));
       ctx.font = `700 ${size}px ${S.font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = S.ink; ctx.globalAlpha = 0.13;
       for (let r = 0; r < divisions; r += 1) {
@@ -365,6 +366,16 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   // The names beside live marks go on top of the sector plates: a plate hid half of "Sandworm" on a phone showing a whole map.
   // chips is what the plates cover (the spot that covers least wins); another label in the way still suppresses a name.
+  // Labels is off to start. The hovered or selected mark still gets its name, drawn with the live names (with Labels on, the
+  // ordinary rules draw it, so nothing is drawn twice).
+  function hoverNames() {
+    for (const d of drawn) {
+      const it = d.item;
+      if (!it || d.cluster || (view.hoverUid !== it.uid && view.selectedUid !== it.uid)) continue;
+      liveLabels.push({ text: labelFor(it), sx: d.sx, sy: d.sy, r: d.r, boxes: [] });
+    }
+  }
+
   function drawLiveLabels(S, chips) {
     if (!liveLabels.length) return;
     ctx.save();
@@ -802,7 +813,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         const look = breachLook(item.st, store.breachAge(item, wall));
         if (look.phase === "none") continue;
         r = drawBreach(ctx, S, look, sx, sy, perf, reduced, on ? 1 : 0.16);
-        if (view.layers.labels && item.st === "breaching") breachPlate(breachLabel(item.st), sx, sy, r, S, boxes, chips, Math.min(1, look.alpha * 2)); // only "Breaching" is written; once it has breached the mark speaks for itself
+        if (item.st === "breaching") breachPlate(breachLabel(item.st), sx, sy, r, S, boxes, chips, Math.min(1, look.alpha * 2)); // only "Breaching" is written; once it has breached the mark speaks for itself
         drawn.push({ item, sx, sy, r: 22, x: d.x, y: d.y });
         ctx.globalAlpha = 1;
         continue;

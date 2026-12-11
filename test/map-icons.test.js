@@ -540,7 +540,7 @@ function fakeBrowser({ record = true } = {}) {
   return { ctx, calls, fonts, canvas: makeCanvas() };
 }
 
-function chartAt(items, { counts = true, live = [], z, centre, skin = "survey", hoverKind = null, selectedUid = null, tokens = [], reduced = true, record = true, perf = 0, frames = 1, bounds = { minX: -1270000, maxX: 1168400, minY: -1270000, maxY: 1168400 } }) {
+function chartAt(items, { counts = true, labels = false, hoverUid = null, live = [], z, centre, skin = "survey", hoverKind = null, selectedUid = null, tokens = [], reduced = true, record = true, perf = 0, frames = 1, bounds = { minX: -1270000, maxX: 1168400, minY: -1270000, maxY: 1168400 } }) {
   const { calls, fonts, canvas } = fakeBrowser({ record });
   const cam = createCamera();
   cam.setBounds(bounds);
@@ -549,7 +549,7 @@ function chartAt(items, { counts = true, live = [], z, centre, skin = "survey", 
     s: { config: {}, mapDef: { key: "HaggaBasin", label: "Hagga Basin", bounds, grid: false, image: null }, items, byUid: new Map(items.map((i) => [i.uid, i])), live: new Map(), loadedStaticOnce: true, noStatic: false, scrub: null, followTrails: new Map() },
     drawable: () => live, serverNow: () => Date.now()
   };
-  const view = { skin, reduced, layers: { counts, labels: false, grid: false, picture: false, trails: false, rings: false, stormArea: false, iceShelf: false }, off: new Set(), tokens, hoverKind, hoverUid: null, selectedUid, mine: [], origin: null, focus: null };
+  const view = { skin, reduced, layers: { counts, labels, grid: false, picture: false, trails: false, rings: false, stormArea: false, iceShelf: false }, off: new Set(), tokens, hoverKind, hoverUid, selectedUid, mine: [], origin: null, focus: null };
   const renderer = createRenderer({ canvas, cam, store, view, onNeedFrame() {} });
   renderer.resize(1200, 900, 1, { l: 0, t: 0, r: 0, b: 0 });
   cam.zoom = cam.fitZoom * z; // after the resize: an automatic fit would put it back
@@ -1163,4 +1163,43 @@ test("counts: the hit area and the place of every mark do not depend on the swit
   assert.deepEqual([sa.sx, sa.sy], [sb.sx, sb.sy]);
   assert.equal(a.renderer.pick(sa.sx + 20, sa.sy)?.kk, b.renderer.pick(sb.sx + 20, sb.sy)?.kk);
   assert.equal(a.plates.length, 0);
+});
+
+// ---- Labels and counts are off to start; a name shows on hover or select either way ---------------------------------------------------------
+const textsDrawn = (calls) => calls.filter((c) => c[0] === "fillText").map((c) => String(c[1]));
+test("labels: the switch is off to start (and the default link stays the default link); counts are off to start", () => {
+  assert.equal(OPT_DEFAULTS.labels, false);
+  assert.equal(defaultState().opts.labels, false);
+  assert.deepEqual(encodeFilters(defaultState()), { f: "d" });
+  const on = defaultState(); on.opts.labels = true;
+  assert.deepEqual(encodeFilters(on), { f: "c", opt: "labels" });
+  assert.equal(decodeFilters((k) => ({ f: "c", opt: "labels" })[k] ?? null).opts.labels, true);
+  assert.equal(OPT_DEFAULTS.counts, false);
+});
+
+test("labels off: a place has no name on the chart, but the hovered or the selected one is named", () => {
+  const items = [{ uid: "cave", kk: "poi-cave", kindLabel: "Caves", cat: "cave", group: "poi", title: "Cave of Ghosts", x: 100000, y: 140000 }];
+  const opts = { z: 12, centre: [100000, 140000], labels: false };
+  assert.ok(!textsDrawn(chartAt(items, opts).calls).includes("Cave of Ghosts"), "no name to start");
+  assert.ok(textsDrawn(chartAt(items, { ...opts, hoverUid: "cave" }).calls).includes("Cave of Ghosts"), "named on hover");
+  assert.ok(textsDrawn(chartAt(items, { ...opts, selectedUid: "cave" }).calls).includes("Cave of Ghosts"), "named on select");
+  const once = textsDrawn(chartAt(items, { ...opts, labels: true, hoverUid: "cave" }).calls).filter((s) => s === "Cave of Ghosts").length;
+  assert.equal(once, 1, "with Labels on it is drawn once, not twice");
+});
+
+test("counts off: no number plate of any kind is drawn (a folded +N plate keeps its picture); counts on: the plates come back", () => {
+  const items = field();
+  for (const z of [0.5, 1, 2]) {
+    assert.equal(chartAt(items, { z, centre: [0, 0], counts: false }).plates.length, 0, "z=" + z + ": no plate with the switch off");
+    assert.ok(chartAt(items, { z, centre: [0, 0], counts: true }).plates.length > 0, "z=" + z + ": plates with it on");
+  }
+  const src = readFileSync(new URL("../src/map/web/js/render.js", import.meta.url), "utf8");
+  assert.match(src, /if \(!top && !view\.layers\.counts\) return;/, "addPlate refuses every plate (the folded +N plate too) while the switch is off");
+});
+
+test("sector text does not depend on the Labels switch: it belongs to the grid", () => {
+  const src = readFileSync(new URL("../src/map/web/js/render.js", import.meta.url), "utf8");
+  assert.match(src, /const chips = def\.grid && view\.layers\.grid \? sectorChips\(S\) : \[\];/);
+  assert.match(src, /if \(cellX \* cam\.zoom >= 70\) \{/);
+  assert.match(src, /if \(item\.st === "breaching"\) breachPlate\(/, "the word Breaching is a status, not a name: Labels does not hide it");
 });

@@ -434,12 +434,21 @@ function updateScale() {
 const NS = "http://www.w3.org/2000/svg";
 function buildCompass() {
   const svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("viewBox", "-30 -30 60 60"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Compass");
+  svg.setAttribute("viewBox", "-38 -38 76 76"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Compass");
   const mk = (tag, attrs) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); svg.append(el); return el; };
-  mk("circle", { r: 26, fill: "none", stroke: "currentColor", "stroke-width": 1.5 });
-  mk("circle", { r: 21, fill: "none", stroke: "currentColor", "stroke-width": .5, "stroke-dasharray": "2 3" });
-  mk("path", { d: "M0,-24 L4,0 L0,4 L-4,0 Z", fill: "currentColor" });
-  const wind = mk("path", { d: "M0,-20 L5,-8 L0,-11 L-5,-8 Z", fill: "var(--accent)", id: "wind" });
+  mk("circle", { r: 22, fill: "none", stroke: "currentColor", "stroke-width": 1.5 });
+  // the degree ring: a tick every 10 degrees, longer every 30 and longest at the four points; N, E, S and W outside it
+  for (let deg = 0; deg < 360; deg += 10) {
+    const len = deg % 90 === 0 ? 5 : deg % 30 === 0 ? 3.5 : 2; const a = (deg * Math.PI) / 180;
+    mk("line", { x1: (22 * Math.sin(a)).toFixed(2), y1: (-22 * Math.cos(a)).toFixed(2), x2: ((22 + len) * Math.sin(a)).toFixed(2), y2: (-(22 + len) * Math.cos(a)).toFixed(2), stroke: "currentColor", "stroke-width": deg % 90 === 0 ? 1.6 : 1 });
+  }
+  for (const [txt, x, y] of [["N", 0, -32], ["E", 32, 0], ["S", 0, 32], ["W", -32, 0]]) {
+    const t = mk("text", { x, y, "text-anchor": "middle", "dominant-baseline": "central", fill: "currentColor", class: txt === "N" ? "pt north" : "pt" });
+    t.textContent = txt;
+  }
+  mk("circle", { r: 17, fill: "none", stroke: "currentColor", "stroke-width": .5, "stroke-dasharray": "2 3" });
+  mk("path", { d: "M0,-19 L3.5,0 L0,3.5 L-3.5,0 Z", fill: "currentColor" });
+  const wind = mk("path", { d: "M0,-16 L4.5,-6 L0,-8.5 L-4.5,-6 Z", fill: "var(--accent)", id: "wind" });
   wind.style.display = "none";
   $("compass").replaceChildren(svg);
   $("compass").style.color = "var(--ink)";

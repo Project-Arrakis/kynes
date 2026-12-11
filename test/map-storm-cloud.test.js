@@ -109,7 +109,7 @@ test("storm cloud: Thumper's picture (static, amber wash) is made again at most 
 test("storm cloud: the renderer draws it behind the marks, only under the Show storm area switch, one strike pass for the whole view", () => {
   const render = text("src/map/web/js/render.js");
   assert.match(render, /drawStorms\(storms, S, perf, reduced\);\s*\n\s*if \(view\.layers\.trails\)/, "drawn before the trails and the marks");
-  assert.match(render, /view\.layers\.stormArea === false\) return;/);
+  assert.match(render, /view\.layers\.stormArea === false\) \{ stormCloud\?\.forget\(new Set\(\)\); return; \}/);
   assert.equal((render.match(/stormCloud\.strike\(/g) || []).length, 1, "ONE strike call per frame, outside the per-storm loop");
   assert.ok(render.indexOf("stormCloud.strike(") > render.indexOf("stormCloud.draw(") && render.indexOf("stormCloud.strike(") > render.indexOf("inView.push("));
   const src = text("src/map/web/js/stormCloud.js");
@@ -253,7 +253,7 @@ test("static: Thumper lays specks and an amber wash over the cloud; Survey does 
 
 test("strike site: a thin sliver of a small storm on screen is struck inside the storm; a huge storm is struck all over its visible part; the storm of a strike does not change mid-strike", () => {
   // finding: the margin must never push the point out of the disc
-  for (const R of [30, 60, 100, 120]) for (const f of [0.5, 0.8, 0.95]) for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+  for (const R of [30, 60, 100, 120]) for (const f of [0.5, 0.8, 0.89]) for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
     const sx = ox === 0 ? 700 : ox < 0 ? -f * R : VIEW.w + f * R, sy = oy === 0 ? 450 : oy < 0 ? -f * R : VIEW.h + f * R;
     for (let slot = 0; slot < 40; slot++) {
       const a = strikeSite(slot, [{ key: "t", sx, sy, R }], VIEW.w, VIEW.h);

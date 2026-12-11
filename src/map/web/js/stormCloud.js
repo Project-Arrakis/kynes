@@ -187,6 +187,7 @@ function snowPixels(variant) {
 export function circleShape(Ruu) {
   return { zones: [{ cx: 0, cy: 0, halfLength: Ruu, halfWidth: Ruu }], ux: 1, uy: 0, vx: -0, vy: 1, back: -Ruu, front: Ruu, wide: Ruu, ahead: 0, speed: STORM_SPEED, length: 2 * Ruu, width: 2 * Ruu };
 }
+const RASTER_MAX = 1024; // the longest side of a Thumper storm's cached picture, in pixels
 export const STORM_SPEED = 5000; // uu a second (50 m/s): the speed the cloud's drift is scaled for; the feed does not report one
 const seedOf = (key) => [...String(key)].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) | 0, 7);
 
@@ -194,13 +195,14 @@ const seedOf = (key) => [...String(key)].reduce((h, ch) => (Math.imul(h, 31) + c
 // One strike at a time for the whole view: for strike slot `slot`, which of the storms on screen it is in and the point inside it (screen pixels). storms:
 // [{ key, sx, sy, R }] (R: the storm's radius on the screen); w, h: the visible area. Only storms whose disc reaches the visible area can be chosen, and the
 // point is inside both that disc and the visible area, so a strike is always on screen when any storm is. prefer: the key of the storm the strike in this slot
-// has already been drawn in, kept while it is still eligible. Pure.
+// has already been drawn in: that storm only (null when it is no longer on screen: the strike ends there, the next slot picks again). Pure.
 export function strikeSite(slot, storms, w, h, prefer = null) {
   const m = 40;
   const near = (s) => { const px = clamp(s.sx, 0, w), py = clamp(s.sy, 0, h); return { px, py, d: Math.hypot(s.sx - px, s.sy - py) }; };
-  const ok = storms.filter((s) => s.R >= 0.5 && near(s).d < s.R * 0.9).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const ok = storms.filter((s) => s.R >= 0.5 && near(s).d < s.R).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   if (!ok.length) return null;
-  const s = ok.find((q) => q.key === prefer) || ok[(hash32(slot, 5, 1) >>> 8) % ok.length];
+  const s = prefer !== null ? ok.find((q) => q.key === prefer) : ok[(hash32(slot, 5, 1) >>> 8) % ok.length];
+  if (!s) return null;
   // Sample the box where the disc (to 0.85 of its radius) meets the visible area, so a huge storm is struck all over its visible part, not at one spot.
   const rr = 0.85 * s.R, bx0 = Math.max(m, s.sx - rr), bx1 = Math.min(w - m, s.sx + rr), by0 = Math.max(m, s.sy - rr), by1 = Math.min(h - m, s.sy + rr);
   if (bx1 > bx0 && by1 > by0) {
@@ -281,21 +283,23 @@ export function createStormCloud({ makeCanvas, storm = base }) {
     const x0 = Math.max(0, Math.floor(o.sx - reach)), y0 = Math.max(0, Math.floor(o.sy - reach)), x1 = Math.min(W, Math.ceil(o.sx + reach)), y1 = Math.min(H, Math.ceil(o.sy + reach));
     const ow = x1 - x0, oh = y1 - y0;
     if (ow < 2 || oh < 2) return;
+    // The picture is made at most RASTER_MAX px on a side and scaled up when it is laid down: a storm that fills a big screen costs the same as a small one.
+    const c = Math.min(1, RASTER_MAX / Math.max(ow, oh)), cw = Math.max(1, Math.ceil(ow * c)), ch = Math.max(1, Math.ceil(oh * c));
     let e = clouds.get(o.key);
-    if (!e) { e = { canvas: makeCanvas(ow, oh), made: -1e9, seed, sig: "" }; clouds.set(o.key, e); }
+    if (!e) { e = { canvas: makeCanvas(cw, ch), made: -1e9, seed, sig: "" }; clouds.set(o.key, e); }
     const frame = o.reduced ? 0 : Math.floor(o.t / RENDER_MS);
     const sig = [x0, y0, ow, oh, o.sx.toFixed(1), o.sy.toFixed(1), o.R.toFixed(2), o.Ruu, o.reduced ? 1 : 0, sheetEpoch, frame].join("|");
     if (e.sig !== sig) {
-      if (e.canvas.width !== ow || e.canvas.height !== oh) { e.canvas.width = ow; e.canvas.height = oh; }
+      if (e.canvas.width !== cw || e.canvas.height !== ch) { e.canvas.width = cw; e.canvas.height = ch; }
       const g = e.canvas.getContext("2d");
-      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.clearRect(0, 0, ow, oh);
-      paintBase(g, o, x0, y0, ow, oh, seed, true);
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.clearRect(0, 0, cw, ch);
+      paintBase(g, c < 1 ? { ...o, sx: o.sx * c, sy: o.sy * c, R: o.R * c } : o, x0 * c, y0 * c, cw, ch, seed, true);
       g.globalCompositeOperation = "source-atop"; // the amber wash: the cloud keeps its shading and its edge, the colour is the phosphor's
-      g.fillStyle = rgba(AMBER, 0.7); g.fillRect(0, 0, ow, oh);
+      g.fillStyle = rgba(AMBER, 0.7); g.fillRect(0, 0, cw, ch);
       if (!o.reduced) { // static: specks at screen size, a different set (and place) every rebuild, only where there is dust
         const ts = SNOW, sx = unit(frame, seed, 61) * ts, sy = unit(frame, seed, 62) * ts, tile = snowTile(frame % SNOW_VARIANTS);
         g.globalAlpha = 0.55;
-        for (let y = -sy; y < oh; y += ts) for (let x = -sx; x < ow; x += ts) g.drawImage(tile, x, y, ts + 1, ts + 1);
+        for (let y = -sy; y < ch; y += ts) for (let x = -sx; x < cw; x += ts) g.drawImage(tile, x, y, ts + 1, ts + 1);
         g.globalAlpha = 1;
       }
       g.globalCompositeOperation = "source-over";
@@ -304,18 +308,18 @@ export function createStormCloud({ makeCanvas, storm = base }) {
     ctx.save();
     ctx.globalCompositeOperation = "lighter"; // phosphor glows: it adds light to the dark glass
     if (!o.reduced) { // a slow flicker, and now and then a row torn sideways
-      const rows = Math.max(4, Math.min(24, Math.round(oh / 36))), rowH = oh / rows;
+      const rows = Math.max(4, Math.min(24, Math.round(oh / 36))), rowH = oh / rows, srcH = ch / rows;
       const phase = Math.floor(o.t / 420), blink = Math.floor(o.t / 140);
       for (let j = 0; j < rows; j++) {
         const dropped = (hash32(blink, j, seed + 5) >>> 9) % 100 < 4; // a row of the picture fades for a moment
         const torn = (hash32(phase, j, seed) >>> 9) % 100 < 14;
         const dx = torn ? (((hash32(phase, j, 99) >>> 9) % 7) - 3) * (o.R / 60) : 0;
         ctx.globalAlpha = THUMPER_GAIN * (dropped ? 0.22 : 0.9 + 0.1 * Math.sin(o.t / 410 + (seed & 255)));
-        ctx.drawImage(e.canvas, 0, j * rowH, ow, rowH, x0 + dx, y0 + j * rowH, ow, rowH);
+        ctx.drawImage(e.canvas, 0, j * srcH, cw, srcH, x0 + dx, y0 + j * rowH, ow, rowH);
       }
     } else {
       ctx.globalAlpha = THUMPER_GAIN;
-      ctx.drawImage(e.canvas, x0, y0);
+      ctx.drawImage(e.canvas, x0, y0, ow, oh);
     }
     ctx.restore();
     ctx.save(); // scan lines over the storm area, in screen pixels
@@ -365,16 +369,19 @@ export function createStormCloud({ makeCanvas, storm = base }) {
   // The interference burst round a strike: a handful of thin torn rows and specks inside a small disc, amber-white, faint (BURST.alpha) and gone with the strike.
   function burst(ctx, site, patch, lg, slot) {
     if (lg.age >= BURST.endMs) return;
-    const r = BURST.reach * patch.r, k = 1 - lg.age / BURST.endMs, f = Math.floor(lg.age / 50);
+    // It rises over rampMs and falls over the rest of endMs, and the pattern changes by cross-fading the old rows into the new ones (never a one-frame swap).
+    const r = BURST.reach * patch.r, k = Math.min(1, lg.age / LIGHTNING.rampMs) * (1 - lg.age / BURST.endMs), f = Math.floor(lg.age / 50), ph = (lg.age % 50) / 50;
     ctx.save();
     ctx.beginPath(); ctx.arc(site.x, site.y, r, 0, Math.PI * 2); ctx.clip();
     ctx.globalCompositeOperation = "lighter";
-    ctx.fillStyle = rgba([255, 226, 170], BURST.alpha * k);
-    for (let i = 0; i < BURST.rows; i++) {
-      const y = site.y + (unit(slot, i, 91 + f) * 2 - 1) * r, w = r * (0.5 + 1.0 * unit(slot, i, 92 + f)), x = site.x + (unit(slot, i, 93 + f) * 2 - 1) * r * 0.6 - w / 2;
-      ctx.fillRect(x, y, w, 1 + (i & 1));
+    for (const [fi, wgt] of [[f, 1 - ph], [f + 1, ph]]) {
+      ctx.fillStyle = rgba([255, 226, 170], BURST.alpha * k * wgt);
+      for (let i = 0; i < BURST.rows; i++) {
+        const y = site.y + (unit(slot, i, 91 + fi) * 2 - 1) * r, w = r * (0.5 + 1.0 * unit(slot, i, 92 + fi)), x = site.x + (unit(slot, i, 93 + fi) * 2 - 1) * r * 0.6 - w / 2;
+        ctx.fillRect(x, y, w, 1 + (i & 1));
+      }
+      for (let i = 0; i < BURST.specks; i++) ctx.fillRect(site.x + (unit(slot, i, 94 + fi) * 2 - 1) * r, site.y + (unit(slot, i, 95 + fi) * 2 - 1) * r, 1.5, 1.5);
     }
-    for (let i = 0; i < BURST.specks; i++) ctx.fillRect(site.x + (unit(slot, i, 94 + f) * 2 - 1) * r, site.y + (unit(slot, i, 95 + f) * 2 - 1) * r, 1.5, 1.5);
     ctx.restore();
   }
   const held = { slot: -1, key: null };
@@ -392,6 +399,9 @@ export function createStormCloud({ makeCanvas, storm = base }) {
     burst(ctx, site, patch, lg, lg.slot);
     return { slot: lg.slot, key: site.key, x: site.x, y: site.y };
   }
-  function forget(keep) { for (const k of [...clouds.keys()]) if (!keep.has(k)) clouds.delete(k); }
+  function forget(keep) {
+    for (const k of [...clouds.keys()]) if (!keep.has(k)) clouds.delete(k);
+    if (!keep.size) storm.dropPictures?.(); // nothing is drawn: the base's pictures go too (its tiles and the sheets stay)
+  }
   return { draw, strike, forget, size: () => clouds.size };
 }

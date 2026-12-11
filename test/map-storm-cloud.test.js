@@ -14,7 +14,7 @@ function fakeCanvas(w, h, log) {
   const g = {
     calls, canvas: { width: w, height: h },
     globalAlpha: 1, globalCompositeOperation: "source-over", fillStyle: null,
-    setTransform() {}, save() {}, restore() {}, beginPath() {}, arc() {}, clip() {}, moveTo() {}, lineTo(...a) { calls.push(["lineTo", ...a]); }, stroke() { calls.push(["stroke", this.globalAlpha, this.strokeStyle]); }, translate() {}, rotate() {}, clearRect() {}, fillRect(...a) { calls.push(["fillRect", this.globalCompositeOperation, ...a]); },
+    setTransform() {}, save() {}, restore() {}, beginPath() {}, arc(...a) { calls.push(["arc", ...a]); }, clip() { calls.push(["clip"]); }, moveTo() {}, lineTo(...a) { calls.push(["lineTo", ...a]); }, stroke() { calls.push(["stroke", this.globalAlpha, this.strokeStyle]); }, translate() {}, rotate() {}, clearRect() {}, fillRect(...a) { calls.push(["fillRect", this.globalCompositeOperation, ...a]); },
     drawImage(...a) { calls.push(["drawImage", this.globalAlpha, a.length]); },
     createRadialGradient() { return { stops: [], addColorStop(p, c) { this.stops.push([p, c]); } }; },
     createPattern() { return "pattern"; },
@@ -183,6 +183,11 @@ test("lightning and static: only in Thumper, none under reduced motion or with t
   assert.ok(on.strokes > 0 && on.glow > 0, "a strike is drawn: lines, haze and burst");
   for (const o of [{ reduced: true }, { lightning: undefined }, { skin: "survey" }]) assert.equal(drawn(o).r, null, JSON.stringify(o));
   assert.ok(on.far <= 1.5 * LIGHTNING.boltMaxR, `zoomed right in the bolt reaches ${on.far} px at the most`);
+  const lastCalls = (() => { const cl = createStormCloud({ makeCanvas: (w, h) => fakeCanvas(w, h) }); const m = fakeCanvas(1440, 900).getContext("2d"); const r = cl.strike(m, { t, storms: list, width: 1440, height: 900, skin: "thumper", reduced: false, lightning: true }); return { r, calls: m.calls }; })();
+  const clipAt = lastCalls.calls.findIndex((c) => c[0] === "clip"), arc = lastCalls.calls[clipAt - 1];
+  assert.ok(clipAt > 0 && arc[0] === "arc", "the burst is clipped to a disc");
+  assert.ok(arc[3] <= 1.4 * LIGHTNING.patchMaxPx + 1e-6 && Math.hypot(arc[1] - lastCalls.r.x, arc[2] - lastCalls.r.y) < 1e-6, `the clip disc is round the site and ${arc[3]} px at the most`);
+  assert.ok(lastCalls.calls.slice(clipAt).some((c) => c[0] === "fillRect"), "and the burst rows are drawn after the clip");
   assert.ok(BURST.alpha <= 0.12 && BURST.endMs <= LIGHTNING.endMs && BURST.reach <= 1.5, "the burst is faint, short and inside a small disc round the strike");
 });
 
@@ -261,6 +266,8 @@ test("strike site: a thin sliver of a small storm on screen is struck inside the
       assert.ok(a.x >= 0 && a.x <= VIEW.w && a.y >= 0 && a.y <= VIEW.h, "and inside the view");
     }
   }
+  const outer = strikeSite(3, [{ key: "o", sx: -95, sy: 450, R: 100 }], VIEW.w, VIEW.h); // only the outer 5 px of the storm is on screen
+  assert.ok(outer && Math.hypot(outer.x + 95, outer.y - 450) <= 100 + 1e-6 && outer.x >= 0, "a storm showing only its rim is still struck, inside the storm");
   // finding: zoomed right in, the strikes are not all on one pixel
   const huge = [{ key: "h", sx: 700, sy: 450, R: 50000 }]; const spots = new Set();
   for (let slot = 0; slot < 200; slot++) { const a = strikeSite(slot, huge, VIEW.w, VIEW.h); spots.add(Math.round(a.x / 100) + ":" + Math.round(a.y / 100)); }
@@ -272,6 +279,8 @@ test("strike site: a thin sliver of a small storm on screen is struck inside the
   const first = cloud.strike(g, { t, storms: five, width: 1440, height: 900, skin: "thumper", reduced: false, lightning: true });
   const more = cloud.strike(g, { t: t + 20, storms: [...five.filter((x) => x.key !== first.key).reverse(), { key: "zz-new", sx: 300, sy: 300, R: 250 }, five.find((x) => x.key === first.key)], width: 1440, height: 900, skin: "thumper", reduced: false, lightning: true });
   assert.equal(more.key, first.key, "the same storm, though others came and went");
+  const gone = cloud.strike(g, { t: t + 40, storms: five.filter((x) => x.key !== first.key), width: 1440, height: 900, skin: "thumper", reduced: false, lightning: true });
+  assert.equal(gone, null, "its storm left the view: the strike ends there, it does not jump to another storm");
 });
 
 test("sheets: a picture made before the sheets arrived is made again; storms that are not drawn as Thumper keep no canvas", () => {

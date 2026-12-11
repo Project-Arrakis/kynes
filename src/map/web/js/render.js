@@ -600,6 +600,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   function stormFade(x, y, uid, perf, reduced, storms) {
     let a = 1;
     for (const st of storms) {
+      if (st.item && !visible(st.item)) continue; // a storm that is hidden dims nothing
       const R = stormRadiusUu();
       if (Math.hypot(x - st.x, y - st.y) < R) a *= reduced ? 0.6 : 0.55 + 0.25 * Math.sin(perf / 90 + hashStr(uid));
     }

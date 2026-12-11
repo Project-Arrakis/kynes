@@ -1200,6 +1200,7 @@ const StormBase = (function () {
     generateTexture, ellipseAlpha, layerParams, pixelsInUse, reset, fadeFlatBase, leadGradient, LEAD: { FROM: LEAD_FROM, AT: LEAD_AT, END: LEAD_END }, TRAIL_PUFFS,
     LOOK, SPRITE_MAX, WALL_MAX, PEAK_PCT, TILE_RUN,
     lookPalette, featherAlpha, tintSheet, setSheets, sheets: () => sheets, spriteLayout, spriteAt, spriteBudget, wallBudget, flipFrame, peaksMask, fogTopOf, dropTileBlocks, groundAboveFog, matMul, matInv,
+    dropPictures() { for (const [, b] of buffers) { b.cv.width = 0; b.cv.height = 0; } buffers.clear(); }, // added by the port: frees the cloud's pictures (tiles and sheets stay)
     now: () => clock(),
     setClock: (f) => { clock = f; },
   };

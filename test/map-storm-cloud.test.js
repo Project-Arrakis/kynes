@@ -1,8 +1,8 @@
-// The sandstorm cloud (kynes#43): Survey dust, Thumper interference; pure drawing, no page.
+// The storm cloud: the ported base cloud for both looks, Thumper's layers, the one strike clock of the view (test/map-storm-cloud.test.js).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CH_ENVELOPE, EDGE, FEATHER, GLOW_ENVELOPE, LAYERS, LIGHTNING, MAX_DIM, PALETTE, RENDER_MS, TEX, boltShape, createStormCloud, featherAlpha, generateTexture, hazeAt, hazePatch, lightningAt, table, tilePixels } from "../src/map/web/js/stormCloud.js";
+import { BURST, CH_ENVELOPE, GLOW_ENVELOPE, LIGHTNING, RENDER_MS, STRIKE_SEED, STORM_SPEED, boltShape, circleShape, createStormCloud, hazeAt, hazePatch, lightningAt, loadStormSheets, stormBase, strikeSite } from "../src/map/web/js/stormCloud.js";
 import { OPT_DEFAULTS, decodeFilters, defaultState, encodeFilters } from "../src/map/web/js/filters.js";
 
 const text = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -23,100 +23,209 @@ function fakeCanvas(w, h, log) {
   return { width: w, height: h, getContext: () => g };
 }
 
-test("storm cloud: the texture is made from a fixed seed, the same on every machine, and is mostly puffs with gaps", () => {
-  const a = generateTexture(), b = generateTexture();
-  assert.equal(a.length, TEX * TEX);
-  assert.deepEqual([...a], [...b]);
-  assert.ok(a.some((v) => v === 0) && a.some((v) => v === 255), "clear gaps and full dust both exist");
-  const dense = a.filter((v) => v > 128).length / a.length;
-  assert.ok(dense > 0.15 && dense < 0.85, `dust share ${dense}`);
-  assert.equal(table(), table(), "made once");
+
+// A context that accepts anything: every method is a no-op, every property is writable, the few that return something return the right kind of thing.
+function loose(w, h) {
+  const store = { canvas: { width: w, height: h } };
+  const g = new Proxy(store, {
+    get(t, k) {
+      if (k in t) return t[k];
+      if (k === "getImageData") return (x, y, a, b) => ({ data: new Uint8ClampedArray(Math.max(0, a * b * 4)), width: a, height: b });
+      if (k === "createImageData") return (a, b) => ({ data: new Uint8ClampedArray(a * b * 4), width: a, height: b });
+      if (k === "createRadialGradient" || k === "createLinearGradient") return () => ({ addColorStop() {} });
+      if (k === "createPattern") return () => "pattern";
+      if (k === "measureText") return () => ({ width: 0 });
+      return () => {};
+    },
+    set(t, k, v) { t[k] = v; return true; }
+  });
+  return { width: w, height: h, getContext: () => g };
+}
+
+// A stand-in for the base cloud that records how it was asked to draw.
+function spyBase() {
+  const asked = [];
+  return { asked, LOOK: { spy: true }, drawCloud(ctx, sh, e, o) { asked.push({ sh, e, o, alpha: ctx.globalAlpha }); return { seen: true }; }, setSheets() {} };
+}
+
+test("storm cloud: the base is the ported storm drawing; its header says where it comes from and holds no private reference", () => {
+  const src = text("src/map/web/js/stormCloudBase.js");
+  assert.match(src.slice(0, 1200), /port of the sandstorm drawing of the maintainer's own private map project/);
+  assert.match(src.slice(0, 1200), /MIT licence/);
+  assert.ok(!/pakread|reports\/|tabr|trainer|operator|uat-plan|#\d{3,4}\b/i.test(src), "no private path, tool, project name or issue number");
+  assert.equal(typeof stormBase.drawCloud, "function");
+  assert.equal(stormBase.LOOK.core, 0.985, "the look's numbers are the original's");
+  assert.equal(stormBase.LOOK.sprites.body, 44);
+  assert.equal(stormBase.SOFT.REACH.toFixed(3), "0.532");
 });
 
-test("storm cloud: the texture joins itself on every side (no seam when it is tiled)", () => {
-  const t = table();
-  const at = (x, y) => t[((y + TEX) % TEX) * TEX + ((x + TEX) % TEX)];
-  let worst = 0;
-  for (let i = 0; i < TEX; i++) worst = Math.max(worst, Math.abs(at(TEX - 1, i) - at(TEX, i)), Math.abs(at(i, TEX - 1) - at(i, TEX)));
-  assert.ok(worst < 40, `the biggest step across the join is ${worst}`);
-});
-
-test("storm cloud: dense inside the radius, soft beyond it, nothing past the edge; the same shape in both skins", () => {
-  for (const skin of ["survey", "thumper"]) {
-    let prev = 2;
-    for (let k = 0; k <= 30; k++) {
-      const rho = (k / 30) * (EDGE + 0.2);
-      const a = featherAlpha(skin, rho);
-      assert.ok(a <= prev + 1e-9, `${skin}: never gets denser going out (${rho})`);
-      prev = a;
-    }
-    assert.ok(featherAlpha(skin, 1) >= 0.4, `${skin}: still dense at the radius, so a place the game counts as inside never looks clear`);
-    assert.ok(featherAlpha(skin, 0.5) > featherAlpha(skin, 1.22));
-    assert.equal(featherAlpha(skin, EDGE), 0);
-    assert.equal(featherAlpha(skin, EDGE + 1), 0);
+test("storm cloud: the real base draws a storm without throwing, on screen and off, at sizes from a speck to the whole map", () => {
+  const cloud = createStormCloud({ makeCanvas: (w, h) => loose(w, h) });
+  const g = loose(1440, 900).getContext("2d");
+  for (const skin of ["survey", "thumper"]) for (const reduced of [false, true]) for (const [sx, sy, R] of [[700, 450, 0.6], [700, 450, 20], [700, 450, 160], [700, 450, 500], [-300, 450, 400], [700, 2000, 90], [1e6, 1e6, 50]]) {
+    assert.doesNotThrow(() => cloud.draw(g, { key: "s", sx, sy, R, Ruu: 424000, t: 123456, skin, reduced, width: 1440, height: 900 }), `${skin} ${reduced} R ${R} at ${sx},${sy}`);
   }
-  assert.deepEqual(FEATHER.survey.map((s) => s[0]), FEATHER.thumper.map((s) => s[0]));
 });
 
-test("storm cloud: Survey is tan dust with a shaded side; Thumper is amber with grain, never green", () => {
-  const sv = tilePixels("survey"), th = tilePixels("thumper");
-  assert.equal(sv.length, TEX * TEX * 4);
-  const avg = (px) => { let r = 0, g = 0, b = 0, n = 0; for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 100) { r += px[i]; g += px[i + 1]; b += px[i + 2]; n++; } return [r / n, g / n, b / n]; };
-  const [sr, sg, sb] = avg(sv), [tr, tg, tb] = avg(th);
-  assert.ok(sr > sg && sg > sb, "Survey: tan, red over green over blue");
-  assert.ok(tr > tg && tg > tb && tr > 150, "Thumper: amber");
-  const lum = new Set(); for (let i = 0; i < sv.length; i += 4) if (sv[i + 3] > 100) lum.add(Math.round((sv[i] + sv[i + 1] + sv[i + 2]) / 30));
-  assert.ok(lum.size > 8, "the shaded and lit sides give the dust some depth");
-  assert.notDeepEqual(PALETTE.survey, PALETTE.thumper);
+test("storm cloud: one storm, one shape, in both looks: the same circle at the same place and size, the same seed, the same clock", () => {
+  const cloud = createStormCloud({ makeCanvas: (w, h) => loose(w, h), storm: spyBase() });
+  const sp = spyBase(); const c2 = createStormCloud({ makeCanvas: (w, h) => loose(w, h), storm: sp });
+  const g = loose(1000, 800).getContext("2d");
+  const o = { key: "uid-7", sx: 500, sy: 400, R: 120, Ruu: 424000, t: 5000, reduced: false, width: 1000, height: 800 };
+  c2.draw(g, { ...o, skin: "survey" }); c2.draw(g, { ...o, skin: "thumper" });
+  assert.equal(sp.asked.length, 2);
+  const [a, b] = sp.asked;
+  assert.deepEqual(a.sh, b.sh, "the same shape");
+  assert.equal(a.o.seed, b.o.seed, "the same storm seed");
+  assert.equal(a.o.t, b.o.t, "the same clock");
+  assert.equal(a.sh.zones.length, 1); assert.equal(a.sh.zones[0].halfLength, 424000); assert.equal(a.sh.zones[0].halfWidth, 424000);
+  assert.deepEqual(circleShape(424000), a.sh); assert.equal(a.sh.speed, STORM_SPEED);
+  // the circle's points land where the page puts the storm, R screen pixels from its centre for Ruu game units
+  const [px, py] = a.o.pt(424000, 0); assert.ok(Math.abs(px - 620) < 1e-6 && Math.abs(py - 400) < 1e-6, `edge of the circle at ${px},${py}`);
+  assert.equal(a.o.dark, false, "Survey: the plain cloud"); assert.equal(b.o.dark, true);
+  assert.equal(a.o.look, sp.LOOK, "drawn with the look");
+  void cloud;
 });
 
-test("storm cloud: three layers at three scales, big and slow under, small and quick over", () => {
-  assert.equal(LAYERS.length, 3);
-  for (let i = 1; i < LAYERS.length; i++) { assert.ok(LAYERS[i].f < LAYERS[i - 1].f); assert.ok(LAYERS[i].v > LAYERS[i - 1].v); }
+test("storm cloud: under reduced motion it is drawn once, at clock zero; the clock the base gets is in seconds", () => {
+  const sp = spyBase(); const c = createStormCloud({ makeCanvas: (w, h) => loose(w, h), storm: sp });
+  const g = loose(1000, 800).getContext("2d");
+  c.draw(g, { key: "a", sx: 500, sy: 400, R: 100, Ruu: 1000, t: 9000, skin: "survey", reduced: false, width: 1000, height: 800 });
+  c.draw(g, { key: "a", sx: 500, sy: 400, R: 100, Ruu: 1000, t: 9000, skin: "survey", reduced: true, width: 1000, height: 800 });
+  assert.equal(sp.asked[0].o.t, 9); assert.equal(sp.asked[1].o.t, 0);
 });
 
-test("storm cloud: it is drawn at most ~20 times a second, and still under reduced motion", () => {
-  const made = []; const log = [];
-  const cloud = createStormCloud({ makeCanvas: (w, h) => { const c = fakeCanvas(w, h, log); made.push(c); return c; } });
-  const main = fakeCanvas(800, 600).getContext("2d");
-  const o = { key: "s1", sx: 400, sy: 300, R: 120, t: 1000, skin: "survey", reduced: false, compact: false };
-  cloud.draw(main, o);
-  const renders = () => log.reduce((n, g) => n + g.calls.filter((c) => c[0] === "fillRect" && c[1] === "destination-in").length, 0);
-  assert.equal(renders(), 1);
-  cloud.draw(main, { ...o, t: 1020 });
-  assert.equal(renders(), 1, "a frame 20 ms later shows the picture already made");
-  cloud.draw(main, { ...o, t: 1000 + RENDER_MS.full + 1 });
-  assert.equal(renders(), 2);
-  const still = { ...o, key: "s2", reduced: true };
-  cloud.draw(main, still); cloud.draw(main, { ...still, t: 99999 });
-  assert.equal(renders(), 3, "reduced motion: made once, then reused whatever the clock says");
-  cloud.draw(main, { ...still, t: 1e6, skin: "thumper" });
-  assert.equal(renders(), 4, "a new skin makes it again");
+test("storm cloud: Thumper's picture (static, amber wash) is made again at most every RENDER_MS, and a storm that is gone is forgotten", () => {
+  const sp = spyBase(); const c = createStormCloud({ makeCanvas: (w, h) => loose(w, h), storm: sp });
+  const g = loose(1000, 800).getContext("2d");
+  const at = (t) => c.draw(g, { key: "a", sx: 500, sy: 400, R: 100, Ruu: 1000, t, skin: "thumper", reduced: false, width: 1000, height: 800 });
+  at(1000); at(1000 + RENDER_MS / 2 - 1); assert.equal(sp.asked.length, 1, "inside one frame: not made again");
+  at(1000 + RENDER_MS); assert.equal(sp.asked.length, 2);
+  assert.equal(c.size(), 1);
+  c.forget(new Set()); assert.equal(c.size(), 0);
 });
 
-test("storm cloud: a small screen gets a smaller picture, and a storm that is gone is forgotten", () => {
-  const sizes = [];
-  const cloud = createStormCloud({ makeCanvas: (w, h) => { sizes.push([w, h]); return fakeCanvas(w, h); } });
-  const main = fakeCanvas(800, 600).getContext("2d");
-  cloud.draw(main, { key: "a", sx: 0, sy: 0, R: 2000, t: 0, skin: "survey", reduced: false, compact: true });
-  cloud.draw(main, { key: "b", sx: 0, sy: 0, R: 2000, t: 0, skin: "survey", reduced: false, compact: false });
-  const big = Math.max(...sizes.map((s) => s[0]));
-  assert.equal(big, MAX_DIM.full);
-  assert.ok(sizes.some((s) => s[0] === MAX_DIM.compact), "compact is capped lower");
-  assert.ok(MAX_DIM.compact < MAX_DIM.full && RENDER_MS.compact > RENDER_MS.full);
-  assert.equal(cloud.size(), 2);
-  cloud.forget(new Set(["a"]));
-  assert.equal(cloud.size(), 1);
-});
-
-test("storm cloud: the renderer draws it behind the marks, only under the Show storm area switch, and thumper tears rows sparingly", () => {
+test("storm cloud: the renderer draws it behind the marks, only under the Show storm area switch, one strike pass for the whole view", () => {
   const render = text("src/map/web/js/render.js");
   assert.match(render, /drawStorms\(storms, S, perf, reduced\);\s*\n\s*if \(view\.layers\.trails\)/, "drawn before the trails and the marks");
   assert.match(render, /view\.layers\.stormArea === false\) return;/);
+  assert.equal((render.match(/stormCloud\.strike\(/g) || []).length, 1, "ONE strike call per frame, outside the per-storm loop");
+  assert.ok(render.indexOf("stormCloud.strike(") > render.indexOf("stormCloud.draw(") && render.indexOf("stormCloud.strike(") > render.indexOf("inView.push("));
   const src = text("src/map/web/js/stormCloud.js");
-  assert.ok(!/\.(png|webp)\b|\bfetch\(|new Image\(/.test(src), "drawn by code: no pictures, no network");
+  assert.ok(!/\bfetch\(/.test(src), "no network in the drawing");
   assert.match(src, /% 100 < 14/, "about one row in seven is torn");
   assert.match(text("src/map/web/js/panels.js"), /Draws the storm as a cloud/);
+});
+
+// ---- the strike clock of the view ------------------------------------------------------------------------------------------------
+const VIEW = { w: 1440, h: 900 };
+const storms = (n, R = 300) => Array.from({ length: n }, (_, i) => ({ key: "storm-" + i, sx: 200 + ((i * 337) % 1000), sy: 150 + ((i * 211) % 600), R }));
+
+test("strike site: one storm and one point per strike, always inside that storm and inside the view, the same every time", () => {
+  for (const n of [1, 2, 3, 5, 9]) {
+    const list = storms(n, 250);
+    for (let slot = 0; slot < 400; slot++) {
+      const a = strikeSite(slot, list, VIEW.w, VIEW.h), b = strikeSite(slot, [...list].reverse(), VIEW.w, VIEW.h);
+      assert.deepEqual(a, b, "the order of the list does not matter");
+      const s = list.find((x) => x.key === a.key);
+      assert.ok(Math.hypot(a.x - s.sx, a.y - s.sy) <= s.R + 1e-6, "inside the storm");
+      assert.ok(a.x >= 0 && a.x <= VIEW.w && a.y >= 0 && a.y <= VIEW.h, "inside the view");
+    }
+  }
+  const seen = new Set(); for (let slot = 0; slot < 400; slot++) seen.add(strikeSite(slot, storms(5), VIEW.w, VIEW.h).key);
+  assert.equal(seen.size, 5, "every storm in view is struck in turn");
+});
+
+test("strike site: a storm whose centre is off screen is struck on the part that is on screen; a storm out of the view is never struck; nothing in view, nothing struck", () => {
+  const edge = [{ key: "edge", sx: -500, sy: 450, R: 700 }]; // reaches 200 px into the view
+  for (let slot = 0; slot < 300; slot++) { const a = strikeSite(slot, edge, VIEW.w, VIEW.h); assert.ok(a.x >= 0 && a.x <= VIEW.w && a.y >= 0 && a.y <= VIEW.h); assert.ok(Math.hypot(a.x + 500, a.y - 450) <= 700 + 1e-6, `(${a.x}, ${a.y}) is inside the storm`); }
+  const away = [{ key: "far", sx: -5000, sy: 450, R: 700 }, { key: "near", sx: 700, sy: 450, R: 200 }];
+  for (let slot = 0; slot < 100; slot++) assert.equal(strikeSite(slot, away, VIEW.w, VIEW.h).key, "near");
+  assert.equal(strikeSite(1, [away[0]], VIEW.w, VIEW.h), null); assert.equal(strikeSite(1, [], VIEW.w, VIEW.h), null);
+});
+
+test("lightning, the flash limit is for the view: with 1, 2, 5 and 12 storms in view the page as a whole never shows more than 3 flashes a second, a gap under 400 ms, or two strikes at once (issue 56)", () => {
+  // The strike clock is the one clock; whatever storms are on screen only choose where a strike lands. Measure it from the draw call, the way a viewer meets it.
+  for (const n of [1, 2, 5, 12]) {
+    const list = storms(n, 280);
+    const cloud = createStormCloud({ makeCanvas: (w, h) => loose(w, h) });
+    const g = loose(VIEW.w, VIEW.h).getContext("2d");
+    const flash = []; let prev = 0, up = false, hi = 0, hiT = 0, lo = 0, perWindow = 0, aliveSince = null, lastEnd = null, minGap = Infinity, keys = new Map();
+    for (let t = 0; t < 600000; t += 5) {
+      const r = cloud.strike(g, { t, storms: list, width: VIEW.w, height: VIEW.h, skin: "thumper", reduced: false, lightning: true });
+      const lg = lightningAt(t, STRIKE_SEED);
+      assert.equal(Boolean(r), Boolean(lg) && Boolean(strikeSite(lg.slot, list, VIEW.w, VIEW.h)), "a strike is drawn exactly while the view's clock says one is alive");
+      if (r) { if (!keys.has(r.slot)) keys.set(r.slot, r.key + "@" + r.x.toFixed(2) + "," + r.y.toFixed(2)); else assert.equal(keys.get(r.slot), r.key + "@" + r.x.toFixed(2) + "," + r.y.toFixed(2), "one site for the whole strike"); }
+      const v = lg ? Math.max(lg.ch, lg.glow) : 0;
+      if (r) { if (aliveSince === null) { aliveSince = t; if (lastEnd !== null) minGap = Math.min(minGap, t - lastEnd); } } else if (aliveSince !== null) { aliveSince = null; lastEnd = t; }
+      const add = (at) => { flash.push(at); while (flash[0] <= at - 1000) flash.shift(); perWindow = Math.max(perWindow, flash.length); };
+      if (up) { if (v > hi) { hi = v; hiT = t; } else if (hi - v >= 0.15) { add(hiT); up = false; lo = v; } } else if (v < lo) lo = v; else if (v - lo >= 0.15) { up = true; hi = v; hiT = t; }
+      prev = v;
+    }
+    assert.ok(perWindow >= 2 && perWindow <= LIGHTNING.maxFlashesPerSecond, `${n} storms: ${perWindow} flashes in one second`);
+    assert.ok(minGap >= LIGHTNING.minGapMs - 5, `${n} storms: ${minGap} ms between two strikes`);
+    void prev;
+  }
+});
+
+test("lightning and static: only in Thumper, none under reduced motion or with the Storm lightning switch off (its default); the bolt stays small and the burst stays inside its disc and faint", () => {
+  let t = 0; while (!lightningAt(t, STRIKE_SEED) || lightningAt(t, STRIKE_SEED).ch < 0.6) t += 5;
+  const list = [{ key: "s1", sx: 700, sy: 450, R: 2000 }];
+  const drawn = (opts) => {
+    const cloud = createStormCloud({ makeCanvas: (w, h) => fakeCanvas(w, h) });
+    const main = fakeCanvas(1440, 900); const g = main.getContext("2d");
+    const r = cloud.strike(g, { t, storms: list, width: 1440, height: 900, skin: "thumper", reduced: false, lightning: true, ...opts });
+    return { r, strokes: g.calls.filter((c) => c[0] === "stroke").length, far: r ? Math.max(0, ...g.calls.filter((c) => c[0] === "lineTo").map((c) => Math.hypot(c[1] - r.x, c[2] - r.y))) : 0, glow: g.calls.filter((c) => c[0] === "fillRect").length };
+  };
+  const on = drawn({}), off = drawn({ lightning: false });
+  assert.equal(off.strokes, 0); assert.equal(off.r, null);
+  assert.ok(on.strokes > 0 && on.glow > 0, "a strike is drawn: lines, haze and burst");
+  for (const o of [{ reduced: true }, { lightning: undefined }, { skin: "survey" }]) assert.equal(drawn(o).r, null, JSON.stringify(o));
+  assert.ok(on.far <= 1.5 * LIGHTNING.boltMaxR, `zoomed right in the bolt reaches ${on.far} px at the most`);
+  assert.ok(BURST.alpha <= 0.12 && BURST.endMs <= LIGHTNING.endMs && BURST.reach <= 1.5, "the burst is faint, short and inside a small disc round the strike");
+});
+
+test("lightning: extreme sizes, positions and clocks never throw, on a context that rejects what a real browser rejects", () => {
+  const radii = [0, 1e-9, 0.01, 0.5, 1, 5, 100, 5000, 1e6, -5, NaN, Infinity, -Infinity];
+  const spots = [[700, 450], [0, 0], [-1e6, 1e6], [NaN, 5], [1e308, 1e308]];
+  let tS = 0; while (!lightningAt(tS, STRIKE_SEED) || lightningAt(tS, STRIKE_SEED).ch < 0.6) tS += 5;
+  const clocks = [tS, tS + 60, tS + 300, NaN, Infinity, -1e9, 1e15, 0];
+  assert.equal(lightningAt(NaN, STRIKE_SEED), null); assert.equal(lightningAt(Infinity, STRIKE_SEED), null);
+  for (const R of radii) {
+    const cloud = createStormCloud({ makeCanvas: (w, h) => strictCanvas(w, h), storm: spyBase() });
+    const g = strictCanvas(1440, 900).getContext("2d");
+    for (const [sx, sy] of spots) for (const t of clocks) {
+      assert.doesNotThrow(() => cloud.draw(g, { key: "s1", sx, sy, R, Ruu: 424000, t, skin: "thumper", reduced: false, width: 1440, height: 900 }), `draw R ${R} at (${sx}, ${sy}), clock ${t}`);
+      assert.doesNotThrow(() => cloud.strike(g, { t, storms: [{ key: "s1", sx, sy, R }], width: 1440, height: 900, skin: "thumper", reduced: false, lightning: true }), `strike R ${R} at (${sx}, ${sy}), clock ${t}`);
+    }
+  }
+  for (const R of [0, 1e-9, 0.01, 1, 130, 1e6, 1e12]) for (const glow of [0, 0.3, 1]) {
+    const patch = hazePatch(boltShape(2, 5), R, glow);
+    assert.ok(Number.isFinite(patch.r) && patch.r >= 0 && patch.r <= LIGHTNING.patchMaxPx, `patch radius at R ${R}`);
+    for (const s of patch.spots) assert.ok([s.x, s.y, s.r, s.a].every(Number.isFinite) && s.r >= 0 && s.a >= 0, `blob at R ${R}`);
+  }
+});
+
+test("storm sheets: loaded only when the server lists them, a sheet that does not load is left out, none loaded means the cloud keeps its own layers", async () => {
+  let given = null; const real = stormBase.setSheets; stormBase.setSheets = (s) => { given = s; };
+  try {
+    const mk = (w, h) => ({ width: w, height: h, getContext: () => ({ drawImage() {}, getImageData: (x, y, a, b) => ({ data: new Uint8ClampedArray(a * b * 4) }) }) });
+    const ok = async () => ({});
+    assert.equal(await loadStormSheets("", {}, { makeImage: ok, makeCanvas: mk }), false); assert.equal(given, null);
+    assert.equal(await loadStormSheets("", { stormroll: "stormroll.webp", stormwall: "../x.webp" }, { makeImage: ok, makeCanvas: mk }), true);
+    assert.deepEqual(Object.keys(given), ["roll"], "a name that is not a plain file name is never fetched");
+    assert.equal(given.roll.cols, 6); assert.equal(given.roll.w, 768); assert.equal(given.roll.density, "a");
+    given = null;
+    assert.equal(await loadStormSheets("", { stormroll: "stormroll.webp" }, { makeImage: async () => { throw new Error("404"); }, makeCanvas: mk }), false); assert.equal(given, null);
+  } finally { stormBase.setSheets = real; }
+});
+
+test("static: Thumper lays specks and an amber wash over the cloud; Survey does not", () => {
+  const src = text("src/map/web/js/stormCloud.js");
+  assert.match(src, /frame % SNOW_VARIANTS/, "the specks change with the rebuild");
+  assert.match(src, /source-atop/, "and sit only where there is dust");
+  const calls = (skin) => { const log = []; const c = createStormCloud({ makeCanvas: (w, h) => fakeCanvas(w, h, log), storm: spyBase() }); const m = fakeCanvas(800, 600).getContext("2d"); c.draw(m, { key: "k", sx: 400, sy: 300, R: 100, Ruu: 1000, t: 5, skin, reduced: false, width: 800, height: 600 }); return log.reduce((n, g) => n + g.calls.filter((x) => x[0] === "drawImage").length, 0) + m.calls.filter((x) => x[0] === "drawImage").length; };
+  assert.ok(calls("thumper") > calls("survey"), "Thumper draws more: the specks and the torn rows");
 });
 
 // Walk a storm's clock and measure the strikes from the outside, the way a viewer meets them: lightningAt sampled every `step` ms.
@@ -195,28 +304,6 @@ test("lightning: the haze is a small faint patch and the bolt stays small, howev
   }
 });
 
-test("lightning and static: only in Thumper, none under reduced motion or with the Storm lightning switch off (its default), and the drawn bolt stays small", () => {
-  const key = "s1";
-  const seed = [...key].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) | 0, 7);
-  let t = 0; while (!lightningAt(t, seed) || lightningAt(t, seed).ch < 0.6) t += 5;
-  const drawn = (opts) => {
-    const log = [];
-    const cloud = createStormCloud({ makeCanvas: (w, h) => fakeCanvas(w, h, log) });
-    const main = fakeCanvas(2000, 2000); const g = main.getContext("2d");
-    cloud.draw(g, { key, sx: 1000, sy: 1000, R: 100, t, skin: "thumper", reduced: false, compact: false, lightning: true, ...opts });
-    return { strokes: g.calls.filter((c) => c[0] === "stroke").length, far: Math.max(0, ...g.calls.filter((c) => c[0] === "lineTo").map((c) => Math.hypot(c[1] - 1000, c[2] - 1000))), glow: g.calls.filter((c) => c[0] === "fillRect").length };
-  };
-  const on = drawn({}), off = drawn({ lightning: false }); // the cloud's own scan-line fill is in both: only the haze and the bolt differ
-  assert.equal(off.strokes, 0);
-  assert.ok(on.strokes > 0 && on.glow > off.glow, "a strike is drawn: lines and haze");
-  const same = (x, y) => x.strokes === y.strokes && x.glow === y.glow;
-  assert.ok(same(drawn({ reduced: true }), off), "reduced motion: no strike at all");
-  assert.ok(same(drawn({ lightning: undefined }), off), "not asked for: no strike either, it is off unless switched on");
-  assert.equal(drawn({ skin: "survey" }).strokes, 0, "Survey has no lightning");
-  const zoomed = drawn({ R: 2000 });
-  assert.ok(zoomed.far <= 1.151 * LIGHTNING.boltMaxR, `zoomed right in, the bolt reaches ${zoomed.far} px at the most`);
-});
-
 // A 2D context that refuses what a real browser refuses: a negative or non-finite radius, a gradient stop outside 0..1, a colour that is not a colour.
 function strictCanvas(w, h, log) {
   const c = fakeCanvas(w, h, log), g = c.getContext("2d");
@@ -231,28 +318,6 @@ function strictCanvas(w, h, log) {
   return c;
 }
 
-test("lightning: extreme sizes, positions and clocks never throw, on a context that rejects what a real browser rejects", () => {
-  const key = "s1";
-  const seed = [...key].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) | 0, 7);
-  let tS = 0; while (!lightningAt(tS, seed) || lightningAt(tS, seed).ch < 0.6) tS += 5;
-  const radii = [0, 1e-9, 0.01, 0.5, 1, 5, 100, 5000, 1e6, -5, NaN, Infinity, -Infinity];
-  const spots = [[1000, 1000], [0, 0], [-1e6, 1e6], [NaN, 5], [1e308, 1e308]];
-  const clocks = [tS, tS + 60, tS + 300, NaN, Infinity, -1e9, 1e15, 0];
-  assert.equal(lightningAt(NaN, seed), null); assert.equal(lightningAt(Infinity, seed), null);
-  for (const compact of [false, true]) for (const R of radii) {
-    const cloud = createStormCloud({ makeCanvas: (w, h) => strictCanvas(w, h) });
-    const g = strictCanvas(2000, 2000).getContext("2d");
-    for (const [sx, sy] of spots) for (const t of clocks) {
-      assert.doesNotThrow(() => cloud.draw(g, { key, sx, sy, R, t, skin: "thumper", reduced: false, compact, lightning: true }), `R ${R} at (${sx}, ${sy}), clock ${t}`);
-    }
-  }
-  for (const R of [0, 1e-9, 0.01, 1, 130, 1e6, 1e12]) for (const glow of [0, 0.3, 1]) {
-    const patch = hazePatch(boltShape(2, seed), R, glow);
-    assert.ok(Number.isFinite(patch.r) && patch.r >= 0 && patch.r <= LIGHTNING.patchMaxPx, `patch radius at R ${R}`);
-    for (const s of patch.spots) assert.ok([s.x, s.y, s.r, s.a].every(Number.isFinite) && s.r >= 0 && s.a >= 0, `blob at R ${R}`);
-  }
-});
-
 test("lightning: a Storm lightning switch under Weather, OFF by default, remembered and shared like the other display options", () => {
   assert.equal(OPT_DEFAULTS.lightning, false, "the default lives in one place: flip it there");
   assert.match(text("src/map/web/js/render.js"), /lightning: view\.layers\.lightning === true/);
@@ -264,18 +329,3 @@ test("lightning: a Storm lightning switch under Weather, OFF by default, remembe
   assert.equal(decodeFilters((k) => ({ f: "d" })[k] ?? null)?.opts?.lightning ?? false, false);
 });
 
-test("static: a different set of specks every rebuild, only in Thumper", () => {
-  const log = [];
-  const cloud = createStormCloud({ makeCanvas: (w, h) => fakeCanvas(w, h, log) });
-  const main = fakeCanvas(800, 600).getContext("2d");
-  const atop = () => log.reduce((n, g) => n + g.calls.filter((c) => c[0] === "drawImage").length, 0);
-  cloud.draw(main, { key: "a", sx: 0, sy: 0, R: 100, t: 5, skin: "survey", reduced: false, compact: false });
-  const survey = atop();
-  const thumper = createStormCloud({ makeCanvas: (w, h) => fakeCanvas(w, h, log) });
-  const before = atop();
-  thumper.draw(main, { key: "b", sx: 0, sy: 0, R: 100, t: 5, skin: "thumper", reduced: false, compact: false });
-  assert.ok(atop() - before > survey, "Thumper lays specks over the dust that Survey does not");
-  const src = text("src/map/web/js/stormCloud.js");
-  assert.match(src, /frame % SNOW_VARIANTS/, "the specks change with the rebuild");
-  assert.match(src, /source-atop/, "and sit only where there is dust");
-});

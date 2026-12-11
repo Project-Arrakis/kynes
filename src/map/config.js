@@ -284,7 +284,7 @@ export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = read
     maxViewersPerIp: int(env.KYNES_MAX_VIEWERS_PER_IP, 4, { min: 1, max: 100, name: "KYNES_MAX_VIEWERS_PER_IP" }),
     maxObjects: int(env.KYNES_MAX_OBJECTS, 5000, { min: 100, max: 100000, name: "KYNES_MAX_OBJECTS" }),
     // Visual aids only; the game does not report either radius.
-    stormRadiusUu: int(env.KYNES_STORM_RADIUS_UU, 60000, { min: 1000, max: 2000000, name: "KYNES_STORM_RADIUS_UU" }),
+    stormRadiusUu: int(env.KYNES_STORM_RADIUS_UU, 424000, { min: 1000, max: 2000000, name: "KYNES_STORM_RADIUS_UU" }),
     wormRingUu: int(env.KYNES_WORM_RING_UU, 20000, { min: 1000, max: 500000, name: "KYNES_WORM_RING_UU" }),
     // A bad value is reported under the name that supplied it (the old alias is used only when the new name is not given).
     staticRate: parseStaticRate(env.KYNES_STATIC_RATE, deprecated.includes("MENTAT_MAP_STATIC_RATE") ? "MENTAT_MAP_STATIC_RATE" : "KYNES_STATIC_RATE"),

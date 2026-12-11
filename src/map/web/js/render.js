@@ -19,6 +19,7 @@ import { drawBreach } from "./breachDraw.js";
 import { fadeTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
 import { chartNotice } from "./notice.js";
 import { pickLabelSpot } from "./labelSpot.js";
+import { createStormCloud } from "./stormCloud.js";
 
 export const SKINS = {
   survey: {
@@ -164,7 +165,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
     const objects = store.drawable(wall);
     const storms = stormsNow(objects);
-    drawStorms(storms, S);
+    drawStorms(storms, S, perf, reduced);
     if (view.layers.trails) drawTrails(objects, S, wall);
 
     drawn = [];
@@ -397,22 +398,27 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     plates = [];
   }
 
-  // A storm is drawn flat: the area it covers (the radius the server publishes; the game reports no real shape) as a
-  // translucent disc with a dashed edge, and its marker on top. The animated cloud is not drawn yet.
-  function drawStorms(storms, S) {
+  // A storm is a cloud over the area it covers (the radius the server publishes; the game reports no real shape): drifting
+  // dust in Survey, amber interference in Thumper (stormCloud.js). Marks are drawn on top, so the cloud hides nothing.
+  let stormCloud = null;
+  function drawStorms(storms, S, perf, reduced) {
     if (view.layers.stormArea === false) return;
+    if (!stormCloud) {
+      stormCloud = createStormCloud({ makeCanvas: (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; } });
+    }
     const R = (store.s.config?.stormRadiusUu || 60000) * cam.zoom;
+    const reach = R * 1.5;
+    const compact = cam.w < 700;
+    const keep = new Set();
     for (const d of storms) {
       if (!visible(d.item)) continue;
       const [sx, sy] = cam.toScreen(d.x, d.y);
-      if (sx < -R || sy < -R || sx > cam.w + R || sy > cam.h + R) continue;
-      ctx.save();
-      ctx.fillStyle = S.stormA.replace(/[\d.]+\)$/, ".2)");
-      ctx.beginPath(); ctx.arc(sx, sy, R, 0, TAU); ctx.fill();
-      ctx.setLineDash([8, 6]); ctx.lineWidth = 1.5; ctx.strokeStyle = S.sand; ctx.globalAlpha = 0.85;
-      ctx.stroke();
-      ctx.restore();
+      if (sx < -reach || sy < -reach || sx > cam.w + reach || sy > cam.h + reach) continue;
+      const key = String(d.item.uid ?? d.item.id ?? keep.size);
+      keep.add(key);
+      stormCloud.draw(ctx, { key, sx, sy, R, t: perf, skin: view.skin, reduced, compact });
     }
+    stormCloud.forget(keep);
   }
 
   // Paths behind worms and storms: faint, thin, fading with age, and capped. One picked or hovered worm keeps its path

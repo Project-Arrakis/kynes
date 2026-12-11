@@ -403,7 +403,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (sx < -reach || sy < -reach || sx > cam.w + reach || sy > cam.h + reach) continue;
       const key = String(d.item.uid ?? d.item.id ?? keep.size);
       keep.add(key);
-      stormCloud.draw(ctx, { key, sx, sy, R, t: perf, skin: view.skin, reduced, compact });
+      stormCloud.draw(ctx, { key, sx, sy, R, t: perf, skin: view.skin, reduced, compact, lightning: view.layers.lightning === true });
     }
     stormCloud.forget(keep);
   }

@@ -1,6 +1,6 @@
 // stormCloudBase.js -- the sandstorm cloud: billowing dust drawn inside an ellipse zone and a little way past its edge.
 //
-// Origin and licence: this file is a port of the sandstorm drawing of the maintainer's own private map project (same author), published here
+// Origin and licence: this file is a port of the sandstorm drawing of the maintainer's own map project (same author), published here
 // under this repository's MIT licence with the author's permission (2026-12-10). The numbers (the look, the layers, the soft edge, the sprite and wall
 // budgets) are the original's, unchanged; only the wrapper (an ES module instead of a page script) and the comments (private references removed) differ.
 //

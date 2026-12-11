@@ -393,17 +393,16 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   function stormRadiusUu() { return (store.s.config?.stormRadiusUu || 424000) * (STORM_MAP_SCALE[store.s.mapKey] ?? 1); }
   let stormCloud = null;
   function drawStorms(storms, S, perf, reduced) {
-    if (view.layers.stormArea === false) return;
+    if (view.layers.stormArea === false) { stormCloud?.forget(new Set()); return; }
     if (!stormCloud) {
       const makeCanvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
       stormCloud = createStormCloud({ makeCanvas });
       // The game's own storm sheets, when the server has them (the cloud is complete without them).
-      loadStormSheets({ makeCanvas, makeImage: (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("a storm sheet did not load")); i.src = src; }) }).catch(() => {});
+      loadStormSheets({ makeCanvas, makeImage: (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("a storm sheet did not load")); i.src = src; }) }).then((ok) => { if (ok) onNeedFrame?.(); }).catch(() => {});
     }
     const Ruu = stormRadiusUu();
     const R = Ruu * cam.zoom;
     const reach = R * 1.6;
-    const compact = cam.w < 700;
     const keep = new Set();
     const inView = [];
     for (const d of storms) {
@@ -413,11 +412,11 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const key = String(d.item.uid ?? d.item.id ?? keep.size);
       keep.add(key);
       inView.push({ key, sx, sy, R });
-      stormCloud.draw(ctx, { key, sx, sy, R, Ruu, t: perf, skin: view.skin, reduced, compact, width: cam.w, height: cam.h });
+      stormCloud.draw(ctx, { key, sx, sy, R, Ruu, t: perf, skin: view.skin, reduced, width: cam.w, height: cam.h });
     }
     // One strike at a time for the whole view, in one of the storms on screen (never one clock per storm: the flash limit is for the page).
     stormCloud.strike(ctx, { t: perf, storms: inView, width: cam.w, height: cam.h, skin: view.skin, reduced, lightning: view.layers.lightning === true });
-    stormCloud.forget(keep);
+    stormCloud.forget(view.skin === "thumper" ? keep : new Set()); // only Thumper keeps a picture per storm
   }
 
   // Paths behind worms and storms: faint, thin, fading with age, and capped. One picked or hovered worm keeps its path

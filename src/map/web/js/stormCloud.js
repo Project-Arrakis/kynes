@@ -20,6 +20,8 @@ export { base as stormBase };
 export const RENDER_MS = 50; // the Thumper picture (static, tint) is made again at most this often; frames between show the last one
 export const SHEET_CELL = { roll: [128, 128], wall: [160, 80] }; // a cell of the flipbook in a baked sheet, in pixels
 export const SHEET_GRID = { roll: [6, 6], wall: [5, 5] }; // columns and rows of each flipbook
+let sheetEpoch = 0; // counts the times the sheets were handed to the cloud: a picture made before that is made again
+export const stormSheetEpoch = () => sheetEpoch;
 export const STORM_SHEETS = Object.freeze({ roll: "/storm/stormroll.webp", wall: "/storm/stormwall.webp" }); // where the page finds them
 
 // ---- numbers ---------------------------------------------------------------------------------------------------------
@@ -191,20 +193,26 @@ const seedOf = (key) => [...String(key)].reduce((h, ch) => (Math.imul(h, 31) + c
 // ---- where a strike falls ---------------------------------------------------------------------------------------------------
 // One strike at a time for the whole view: for strike slot `slot`, which of the storms on screen it is in and the point inside it (screen pixels). storms:
 // [{ key, sx, sy, R }] (R: the storm's radius on the screen); w, h: the visible area. Only storms whose disc reaches the visible area can be chosen, and the
-// point is inside both that disc and the visible area, so a strike is always on screen when any storm is. Pure.
-export function strikeSite(slot, storms, w, h) {
+// point is inside both that disc and the visible area, so a strike is always on screen when any storm is. prefer: the key of the storm the strike in this slot
+// has already been drawn in, kept while it is still eligible. Pure.
+export function strikeSite(slot, storms, w, h, prefer = null) {
   const m = 40;
   const near = (s) => { const px = clamp(s.sx, 0, w), py = clamp(s.sy, 0, h); return { px, py, d: Math.hypot(s.sx - px, s.sy - py) }; };
   const ok = storms.filter((s) => s.R >= 0.5 && near(s).d < s.R * 0.9).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   if (!ok.length) return null;
-  const s = ok[(hash32(slot, 5, 1) >>> 8) % ok.length];
-  for (let k = 0; k < 16; k++) {
-    const ang = unit(slot, k, 7) * Math.PI * 2, rad = Math.sqrt(unit(slot, k, 8)) * 0.85 * s.R;
-    const x = s.sx + Math.cos(ang) * rad, y = s.sy + Math.sin(ang) * rad;
-    if (x >= m && x <= w - m && y >= m && y <= h - m) return { key: s.key, x, y, R: s.R };
+  const s = ok.find((q) => q.key === prefer) || ok[(hash32(slot, 5, 1) >>> 8) % ok.length];
+  // Sample the box where the disc (to 0.85 of its radius) meets the visible area, so a huge storm is struck all over its visible part, not at one spot.
+  const rr = 0.85 * s.R, bx0 = Math.max(m, s.sx - rr), bx1 = Math.min(w - m, s.sx + rr), by0 = Math.max(m, s.sy - rr), by1 = Math.min(h - m, s.sy + rr);
+  if (bx1 > bx0 && by1 > by0) {
+    for (let k = 0; k < 16; k++) {
+      const x = bx0 + unit(slot, k, 7) * (bx1 - bx0), y = by0 + unit(slot, k, 8) * (by1 - by0);
+      if (Math.hypot(x - s.sx, y - s.sy) <= rr) return { key: s.key, x, y, R: s.R };
+    }
   }
-  const n = near(s); // the part of the storm that is on screen is thin: its nearest visible point
-  return { key: s.key, x: clamp(n.px, Math.min(m, w / 2), Math.max(w - m, w / 2)), y: clamp(n.py, Math.min(m, h / 2), Math.max(h - m, h / 2)), R: s.R };
+  // The part of the storm that is on screen is thin: its nearest visible point (inside the disc, since the storm was eligible), a little further in when that stays inside.
+  const n = near(s);
+  const cx = clamp(n.px, Math.min(m, w / 2), Math.max(w - m, w / 2)), cy = clamp(n.py, Math.min(m, h / 2), Math.max(h - m, h / 2));
+  return Math.hypot(cx - s.sx, cy - s.sy) <= 0.9 * s.R ? { key: s.key, x: cx, y: cy, R: s.R } : { key: s.key, x: n.px, y: n.py, R: s.R };
 }
 
 // ---- the game's storm sheets ------------------------------------------------------------------------------------------------------
@@ -227,6 +235,7 @@ export async function loadStormSheets({ makeImage, makeCanvas, urls = STORM_SHEE
   }
   if (!out.roll && !out.wall) return false;
   base.setSheets(out);
+  sheetEpoch++;
   return true;
 }
 
@@ -275,7 +284,7 @@ export function createStormCloud({ makeCanvas, storm = base }) {
     let e = clouds.get(o.key);
     if (!e) { e = { canvas: makeCanvas(ow, oh), made: -1e9, seed, sig: "" }; clouds.set(o.key, e); }
     const frame = o.reduced ? 0 : Math.floor(o.t / RENDER_MS);
-    const sig = [x0, y0, ow, oh, o.sx.toFixed(1), o.sy.toFixed(1), o.R.toFixed(2), o.Ruu, o.reduced ? 1 : 0, frame].join("|");
+    const sig = [x0, y0, ow, oh, o.sx.toFixed(1), o.sy.toFixed(1), o.R.toFixed(2), o.Ruu, o.reduced ? 1 : 0, sheetEpoch, frame].join("|");
     if (e.sig !== sig) {
       if (e.canvas.width !== ow || e.canvas.height !== oh) { e.canvas.width = ow; e.canvas.height = oh; }
       const g = e.canvas.getContext("2d");
@@ -368,12 +377,14 @@ export function createStormCloud({ makeCanvas, storm = base }) {
     for (let i = 0; i < BURST.specks; i++) ctx.fillRect(site.x + (unit(slot, i, 94 + f) * 2 - 1) * r, site.y + (unit(slot, i, 95 + f) * 2 - 1) * r, 1.5, 1.5);
     ctx.restore();
   }
+  const held = { slot: -1, key: null };
   function strike(ctx, o) {
     if (o.reduced || !o.lightning || o.skin !== "thumper" || !Number.isFinite(o.t)) return null;
     const lg = lightningAt(o.t, STRIKE_SEED);
     if (!lg) return null;
-    const site = strikeSite(lg.slot, o.storms || [], o.width || 1024, o.height || 768);
+    const site = strikeSite(lg.slot, o.storms || [], o.width || 1024, o.height || 768, held.slot === lg.slot ? held.key : null);
     if (!site) return null;
+    held.slot = lg.slot; held.key = site.key; // the storm stays the same for the whole strike, however the view moves
     const seed = hash32(lg.slot, STRIKE_SEED, 3), shape = boltShape(lg.slot, seed), Rb = Math.min(site.R, LIGHTNING.boltMaxR);
     const patch = hazePatch(shape, site.R, lg.glow);
     haze(ctx, site, shape, patch, lg);

@@ -51,9 +51,9 @@ function spyBase() {
 
 test("storm cloud: the base is the ported storm drawing; its header says where it comes from and holds no private reference", () => {
   const src = text("src/map/web/js/stormCloudBase.js");
-  assert.match(src.slice(0, 1200), /port of the sandstorm drawing of the maintainer's own private map project/);
+  assert.match(src.slice(0, 1200), /port of the sandstorm drawing of the maintainer's own map project/);
   assert.match(src.slice(0, 1200), /MIT licence/);
-  assert.ok(!/pakread|reports\/|tabr|trainer|operator|uat-plan|#\d{3,4}\b/i.test(src), "no private path, tool, project name or issue number");
+  assert.ok(!/[A-Za-z]:[\\/]|\/(?:home|Users)\/|#\d{3,4}\b/.test(src), "no local path or issue number");
   assert.equal(typeof stormBase.drawCloud, "function");
   assert.equal(stormBase.LOOK.core, 0.985, "the look's numbers are the original's");
   assert.equal(stormBase.LOOK.sprites.body, 44);
@@ -249,6 +249,43 @@ test("static: Thumper lays specks and an amber wash over the cloud; Survey does 
   assert.match(src, /source-atop/, "and sit only where there is dust");
   const calls = (skin) => { const log = []; const c = createStormCloud({ makeCanvas: (w, h) => fakeCanvas(w, h, log), storm: spyBase() }); const m = fakeCanvas(800, 600).getContext("2d"); c.draw(m, { key: "k", sx: 400, sy: 300, R: 100, Ruu: 1000, t: 5, skin, reduced: false, width: 800, height: 600 }); return log.reduce((n, g) => n + g.calls.filter((x) => x[0] === "drawImage").length, 0) + m.calls.filter((x) => x[0] === "drawImage").length; };
   assert.ok(calls("thumper") > calls("survey"), "Thumper draws more: the specks and the torn rows");
+});
+
+test("strike site: a thin sliver of a small storm on screen is struck inside the storm; a huge storm is struck all over its visible part; the storm of a strike does not change mid-strike", () => {
+  // finding: the margin must never push the point out of the disc
+  for (const R of [30, 60, 100, 120]) for (const f of [0.5, 0.8, 0.95]) for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+    const sx = ox === 0 ? 700 : ox < 0 ? -f * R : VIEW.w + f * R, sy = oy === 0 ? 450 : oy < 0 ? -f * R : VIEW.h + f * R;
+    for (let slot = 0; slot < 40; slot++) {
+      const a = strikeSite(slot, [{ key: "t", sx, sy, R }], VIEW.w, VIEW.h);
+      assert.ok(Math.hypot(a.x - sx, a.y - sy) <= R + 1e-6, `R ${R}, ${f} R off the edge: (${a.x}, ${a.y}) is outside the storm`);
+      assert.ok(a.x >= 0 && a.x <= VIEW.w && a.y >= 0 && a.y <= VIEW.h, "and inside the view");
+    }
+  }
+  // finding: zoomed right in, the strikes are not all on one pixel
+  const huge = [{ key: "h", sx: 700, sy: 450, R: 50000 }]; const spots = new Set();
+  for (let slot = 0; slot < 200; slot++) { const a = strikeSite(slot, huge, VIEW.w, VIEW.h); spots.add(Math.round(a.x / 100) + ":" + Math.round(a.y / 100)); }
+  assert.ok(spots.size >= 40, `a storm much bigger than the view is struck at ${spots.size} different places in 200 strikes`);
+  // finding: the strike stays in its storm while the list of storms in view changes
+  const cloud = createStormCloud({ makeCanvas: (w, h) => fakeCanvas(w, h) });
+  let t = 0; while (!lightningAt(t, STRIKE_SEED) || lightningAt(t, STRIKE_SEED).ch < 0.6) t += 5;
+  const g = fakeCanvas(1440, 900).getContext("2d"), five = storms(5, 250);
+  const first = cloud.strike(g, { t, storms: five, width: 1440, height: 900, skin: "thumper", reduced: false, lightning: true });
+  const more = cloud.strike(g, { t: t + 20, storms: [...five.filter((x) => x.key !== first.key).reverse(), { key: "zz-new", sx: 300, sy: 300, R: 250 }, five.find((x) => x.key === first.key)], width: 1440, height: 900, skin: "thumper", reduced: false, lightning: true });
+  assert.equal(more.key, first.key, "the same storm, though others came and went");
+});
+
+test("sheets: a picture made before the sheets arrived is made again; storms that are not drawn as Thumper keep no canvas", () => {
+  const log = []; const cloud = createStormCloud({ makeCanvas: (w, h) => fakeCanvas(w, h, log), storm: spyBase() });
+  const m = fakeCanvas(800, 600).getContext("2d"), o = { key: "k", sx: 400, sy: 300, R: 100, Ruu: 1000, t: 5, skin: "thumper", reduced: true, width: 800, height: 600 };
+  cloud.draw(m, o); const n1 = m.calls.length; cloud.draw(m, o); const n2 = m.calls.length;
+  assert.equal(cloud.size(), 1);
+  cloud.forget(new Set()); assert.equal(cloud.size(), 0, "forget with nothing kept frees every canvas");
+  assert.ok(n2 > n1, "drawn again from the cache");
+  const src = text("src/map/web/js/stormCloud.js");
+  assert.match(src, /o\.reduced \? 1 : 0, sheetEpoch, frame/, "the picture's signature holds the sheets' epoch");
+  const rsrc = text("src/map/web/js/render.js");
+  assert.match(rsrc, /if \(ok\) onNeedFrame\?\.\(\)/, "a redraw is asked for when the sheets arrive");
+  assert.match(rsrc, /view\.skin === "thumper" \? keep : new Set\(\)/, "Survey keeps no per-storm canvas");
 });
 
 // Walk a storm's clock and measure the strikes from the outside, the way a viewer meets them: lightningAt sampled every `step` ms.

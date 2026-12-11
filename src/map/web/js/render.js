@@ -19,7 +19,7 @@ import { drawBreach } from "./breachDraw.js";
 import { fadeTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
 import { chartNotice } from "./notice.js";
 import { pickLabelSpot } from "./labelSpot.js";
-import { createStormCloud } from "./stormCloud.js";
+import { createStormCloud, loadStormSheets } from "./stormCloud.js";
 
 export const SKINS = {
   survey: {
@@ -385,27 +385,38 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     plates = [];
   }
 
-  // A storm is a cloud over the area it covers (the radius the server publishes; the game reports no real shape): drifting
-  // dust in Survey, amber interference in Thumper (stormCloud.js). Marks are drawn on top, so the cloud hides nothing.
+  // A storm is a cloud over the area it covers. The game reports a storm as a point only, so it is drawn as a circle there, with the size a storm really has
+  // (about 8.5 km across in the Deep Desert; Hagga Basin's are smaller; nothing is known for the polar cap, so the Deep Desert's size is used). The server
+  // publishes that size (KYNES_STORM_RADIUS_UU) and the page scales it for the map. Survey draws the cloud itself; Thumper washes it amber and adds static
+  // and scan lines (stormCloud.js). Marks are drawn on top, so the cloud hides nothing.
+  const STORM_MAP_SCALE = { HaggaBasin: 0.74 };
+  function stormRadiusUu() { return (store.s.config?.stormRadiusUu || 424000) * (STORM_MAP_SCALE[store.s.mapKey] ?? 1); }
   let stormCloud = null;
   function drawStorms(storms, S, perf, reduced) {
-    if (view.layers.stormArea === false) return;
+    if (view.layers.stormArea === false) { stormCloud?.forget(new Set()); return; }
     if (!stormCloud) {
-      stormCloud = createStormCloud({ makeCanvas: (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; } });
+      const makeCanvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+      stormCloud = createStormCloud({ makeCanvas });
+      // The game's own storm sheets, when the server has them (the cloud is complete without them).
+      loadStormSheets({ makeCanvas, makeImage: (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("a storm sheet did not load")); i.src = src; }) }).then((ok) => { if (ok) onNeedFrame?.(); }).catch(() => {});
     }
-    const R = (store.s.config?.stormRadiusUu || 60000) * cam.zoom;
-    const reach = R * 1.5;
-    const compact = cam.w < 700;
+    const Ruu = stormRadiusUu();
+    const R = Ruu * cam.zoom;
+    const reach = R * 1.6;
     const keep = new Set();
+    const inView = [];
     for (const d of storms) {
       if (!visible(d.item)) continue;
       const [sx, sy] = cam.toScreen(d.x, d.y);
       if (sx < -reach || sy < -reach || sx > cam.w + reach || sy > cam.h + reach) continue;
       const key = String(d.item.uid ?? d.item.id ?? keep.size);
       keep.add(key);
-      stormCloud.draw(ctx, { key, sx, sy, R, t: perf, skin: view.skin, reduced, compact, lightning: view.layers.lightning === true });
+      inView.push({ key, sx, sy, R });
+      stormCloud.draw(ctx, { key, sx, sy, R, Ruu, t: perf, skin: view.skin, reduced, width: cam.w, height: cam.h });
     }
-    stormCloud.forget(keep);
+    // One strike at a time for the whole view, in one of the storms on screen (never one clock per storm: the flash limit is for the page).
+    stormCloud.strike(ctx, { t: perf, storms: inView, width: cam.w, height: cam.h, skin: view.skin, reduced, lightning: view.layers.lightning === true });
+    stormCloud.forget(view.skin === "thumper" ? keep : new Set()); // only Thumper keeps a picture per storm
   }
 
   // Paths behind worms and storms: faint, thin, fading with age, and capped. One picked or hovered worm keeps its path
@@ -589,7 +600,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   function stormFade(x, y, uid, perf, reduced, storms) {
     let a = 1;
     for (const st of storms) {
-      const R = (store.s.config?.stormRadiusUu || 60000);
+      if (st.item && !visible(st.item)) continue; // a storm that is hidden dims nothing
+      const R = stormRadiusUu();
       if (Math.hypot(x - st.x, y - st.y) < R) a *= reduced ? 0.6 : 0.55 + 0.25 * Math.sin(perf / 90 + hashStr(uid));
     }
     return a;

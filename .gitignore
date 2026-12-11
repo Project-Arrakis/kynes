@@ -14,9 +14,10 @@ logs/
 
 # Game pictures are the game owner's content. The service serves them from a folder filled by
 # scripts/sync-map-assets.sh from an operator's own Console install. Never commit them (the marker
-# icons in src/map/web/icons/ are the one exception, see NOTICE).
+# icons in src/map/web/icons/ and the two storm sheets in src/map/web/storm/ are the exceptions, see NOTICE).
 map-assets/
 assets/
 *.webp
 # ...except the marker icons this repository ships (src/map/web/icons/, listed in its MANIFEST.json).
 !src/map/web/icons/*.webp
+!src/map/web/storm/*.webp

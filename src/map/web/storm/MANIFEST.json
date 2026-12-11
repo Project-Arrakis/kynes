@@ -1,0 +1,21 @@
+{
+  "notice": "These pictures are Funcom's artwork from Dune: Awakening (the game's own sandstorm sprite sheets). They are not covered by this project's licence and are removed on request (open an issue). They are small, downscaled copies, only used to texture the storm cloud on the map; the cloud is complete without them.",
+  "derived": "each is the game texture named in the texture field, its lit variant, scaled down with a Lanczos filter to the atlas size in the layout field and saved as lossy WebP with a lossless alpha channel",
+  "files": [
+    {
+      "file": "stormroll.webp",
+      "texture": "T_VFX_Cmn_SandstormRoll_6D1_M",
+      "bytes": 267230,
+      "sha256": "a78e91ef14c380fdb0c825fde99cfa989fa8f0f4296d36a4cc9e9285daeaeb16",
+      "layout": "6 x 6 cells of 128 x 128 px (768 x 768)"
+    },
+    {
+      "file": "stormwall.webp",
+      "texture": "T_VFX_Cmn_StormFrontWall_6D_M",
+      "bytes": 211708,
+      "sha256": "03e43f3b673e216573d64a850ec616ef58a441775282752b19a3f3b56bc8bc70",
+      "layout": "5 x 5 cells of 160 x 80 px (800 x 400)"
+    }
+  ],
+  "total_bytes": 478938
+}

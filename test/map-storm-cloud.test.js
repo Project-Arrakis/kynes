@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { EDGE, FEATHER, LAYERS, MAX_DIM, PALETTE, RENDER_MS, TEX, createStormCloud, featherAlpha, generateTexture, table, tilePixels } from "../src/map/web/js/stormCloud.js";
+import { BOLT_CHANCE, BOLT_LIFE_MS, BOLT_SLOT_MS, EDGE, FEATHER, LAYERS, MAX_DIM, PALETTE, RENDER_MS, TEX, boltAt, createStormCloud, featherAlpha, generateTexture, table, tilePixels } from "../src/map/web/js/stormCloud.js";
 
 const text = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
@@ -12,7 +12,7 @@ function fakeCanvas(w, h, log) {
   const g = {
     calls, canvas: { width: w, height: h },
     globalAlpha: 1, globalCompositeOperation: "source-over", fillStyle: null,
-    setTransform() {}, save() {}, restore() {}, beginPath() {}, arc() {}, clip() {}, translate() {}, rotate() {}, clearRect() {}, fillRect(...a) { calls.push(["fillRect", this.globalCompositeOperation, ...a]); },
+    setTransform() {}, save() {}, restore() {}, beginPath() {}, arc() {}, clip() {}, moveTo() {}, lineTo(...a) { calls.push(["lineTo", ...a]); }, stroke() { calls.push(["stroke", this.globalAlpha, this.strokeStyle]); }, translate() {}, rotate() {}, clearRect() {}, fillRect(...a) { calls.push(["fillRect", this.globalCompositeOperation, ...a]); },
     drawImage(...a) { calls.push(["drawImage", this.globalAlpha, a.length]); },
     createRadialGradient() { return { stops: [], addColorStop(p, c) { this.stops.push([p, c]); } }; },
     createPattern() { return "pattern"; },
@@ -116,4 +116,69 @@ test("storm cloud: the renderer draws it behind the marks, only under the Show s
   assert.ok(!/\.(png|webp)\b|\bfetch\(|new Image\(/.test(src), "drawn by code: no pictures, no network");
   assert.match(src, /% 100 < 14/, "about one row in seven is torn");
   assert.match(text("src/map/web/js/panels.js"), /Draws the storm as a cloud/);
+});
+
+test("lightning: purple strikes at random, a pure function of the clock; never more than one a second", () => {
+  const seed = 12345;
+  let slotsWith = 0; let maxAliveMs = 0;
+  const SLOTS = 3000;
+  for (let s = 0; s < SLOTS; s++) {
+    let alive = 0;
+    for (let ms = 0; ms < BOLT_SLOT_MS; ms += 20) if (boltAt(s * BOLT_SLOT_MS + ms, seed)) alive += 20;
+    if (alive) slotsWith++;
+    maxAliveMs = Math.max(maxAliveMs, alive);
+  }
+  const share = slotsWith / SLOTS;
+  assert.ok(share > BOLT_CHANCE - 0.06 && share < BOLT_CHANCE + 0.06, `a strike in ${share} of the seconds`);
+  assert.ok(maxAliveMs <= BOLT_LIFE_MS + 20, `one strike lasts at most ${BOLT_LIFE_MS} ms`);
+  let when = 0; while (!boltAt(when, seed)) when += 10;
+  assert.deepEqual(boltAt(when, seed), boltAt(when, seed), "same clock, same answer");
+  assert.notDeepEqual([...Array(200).keys()].map((s) => Boolean(boltAt(s * 1000 + 400, 1))), [...Array(200).keys()].map((s) => Boolean(boltAt(s * 1000 + 400, 2))), "two storms do not strike together");
+});
+
+test("lightning: a strike stays inside the storm's reach, is brightest first, and has a branch", () => {
+  const seen = [];
+  for (let ms = 0; ms < 400000 && seen.length < 30; ms += 20) { const b = boltAt(ms, 7); if (b) seen.push(b); }
+  assert.ok(seen.length >= 30);
+  for (const b of seen) {
+    assert.ok(b.a >= 0 && b.a <= 1);
+    assert.equal(b.pts.length, 9);
+    assert.ok(b.branch.length >= 4);
+    for (const p of [...b.pts, ...b.branch]) assert.ok(Math.hypot(p[0], p[1]) <= 1.151, "within 1.15 radii of the centre");
+  }
+  let first = null;
+  for (let ms = 0; ms < 20000; ms += 10) if (boltAt(ms, 7)) { first = ms; break; }
+  assert.ok(boltAt(first, 7).a > boltAt(first + 120, 7).a || boltAt(first + 120, 7) === null, "a strike fades");
+});
+
+test("lightning and static: only in Thumper, and none of it under reduced motion", () => {
+  const strokes = (skin, reduced, tFind) => {
+    const log = [];
+    const cloud = createStormCloud({ makeCanvas: (w, h) => fakeCanvas(w, h, log) });
+    const main = fakeCanvas(800, 600); const g = main.getContext("2d");
+    const key = "s1";
+    const seed = [...key].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) | 0, 7);
+    let t = 0; while (!boltAt(t, seed)) t += 10;
+    cloud.draw(g, { key, sx: 400, sy: 300, R: 100, t: tFind ?? t, skin, reduced, compact: false });
+    return g.calls.filter((c) => c[0] === "stroke").length;
+  };
+  assert.equal(strokes("thumper", false), 6, "three passes over the strike and over its branch");
+  assert.equal(strokes("thumper", true), 0, "reduced motion: no strike");
+  assert.equal(strokes("survey", false), 0, "Survey has no lightning");
+});
+
+test("static: a different set of specks every rebuild, only in Thumper", () => {
+  const log = [];
+  const cloud = createStormCloud({ makeCanvas: (w, h) => fakeCanvas(w, h, log) });
+  const main = fakeCanvas(800, 600).getContext("2d");
+  const atop = () => log.reduce((n, g) => n + g.calls.filter((c) => c[0] === "drawImage").length, 0);
+  cloud.draw(main, { key: "a", sx: 0, sy: 0, R: 100, t: 5, skin: "survey", reduced: false, compact: false });
+  const survey = atop();
+  const thumper = createStormCloud({ makeCanvas: (w, h) => fakeCanvas(w, h, log) });
+  const before = atop();
+  thumper.draw(main, { key: "b", sx: 0, sy: 0, R: 100, t: 5, skin: "thumper", reduced: false, compact: false });
+  assert.ok(atop() - before > survey, "Thumper lays specks over the dust that Survey does not");
+  const src = text("src/map/web/js/stormCloud.js");
+  assert.match(src, /frame % SNOW_VARIANTS/, "the specks change with the rebuild");
+  assert.match(src, /source-atop/, "and sit only where there is dust");
 });

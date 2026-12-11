@@ -280,7 +280,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // appear as you zoom in. A chip stays on screen while any of its square does: it slides along the square's top and left edges
   // (never out of the square), so a square is readable at any zoom. At the edge of the grid the squares are named from the map's
   // own frame: world y runs up the page here, so A is the bottom row.
-  const CHIP_W = 28; const CHIP_H = 15;
+  const CHIP_W = 30; const CHIP_H = 16;
   function cellChips(S) {
     const { x0, yTop, cellX, cellY, divisions } = SECTOR_GRID;
     const cellPx = cellX * cam.zoom;
@@ -288,7 +288,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const all = cellPx >= 64;
     const vl = cam.inset.l; const vt = cam.inset.t; const vr = cam.w - cam.inset.r; const vb = cam.h - cam.inset.b;
     ctx.save();
-    ctx.font = `700 11px ${S.font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineWidth = 1; ctx.strokeStyle = S.chipEdge;
+    ctx.font = `700 12px ${S.font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineWidth = 1; ctx.strokeStyle = S.chipEdge;
     for (let r = 0; r < divisions; r += 1) {
       for (let c = 0; c < divisions; c += 1) {
         if (!all && (r % 3 !== 0 || c % 3 !== 0)) continue;

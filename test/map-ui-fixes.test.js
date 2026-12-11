@@ -84,10 +84,10 @@ test("#31 chips: a square's corner is the smaller screen x and y of its two corn
   assert.match(src, /String\.fromCharCode\(65 \+ r\)\}\$\{c \+ 1\}/);
 });
 
-test("grid chips: sized at the 11 px floor, one per square from 64 px wide, only the first square of each block of nine below that, none below 34 px, sliding along the square's edges and never out of it", () => {
+test("grid chips: sized at the 12 px floor, one per square from 64 px wide, only the first square of each block of nine below that, none below 34 px, sliding along the square's edges and never out of it", () => {
   const src = web("js/render.js");
-  assert.match(src, /const CHIP_W = 28; const CHIP_H = 15;/);
-  assert.match(src, /ctx\.font = \`700 11px/);
+  assert.match(src, /const CHIP_W = 30; const CHIP_H = 16;/);
+  assert.match(src, /ctx\.font = \`700 12px/);
   assert.match(src, /if \(cellPx < 34\) return;/);
   assert.match(src, /const all = cellPx >= 64;/);
   assert.match(src, /if \(!all && \(r % 3 !== 0 \|\| c % 3 !== 0\)\) continue;/);

@@ -333,13 +333,13 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     ctx.restore();
   }
 
-  // The word beside a breach ("Breaching", "Has breached", "Gone") on a solid plate in the sector chips' style, so it reads over
+  // The word beside a breach ("Breaching" only) on a solid plate in the sector chips' style, so it reads over
   // the picture. It takes the first spot (below, above, beside, then the corners) that keeps clear of the other labels and the
   // sector chips and stays inside the chart. When the view is so wide that no such spot exists (a phone showing a whole map: a
   // sector is narrower than the plate), it takes the spot with the least overlap. Plates are drawn after the chips, so a plate is
   // never hidden under one.
   let plates = [];
-  let liveLabels = []; // names of worms and of the hovered or selected mark, drawn after the sector plates (see drawLiveLabels)
+  let liveLabels = []; // names of the hovered or selected mark (worms and storms have no permanent name), drawn after the sector plates (see drawLiveLabels)
   function breachPlate(text, sx, sy, r, S, boxes, chips, alpha) {
     ctx.save();
     ctx.font = `700 12px ${S.font}`;
@@ -788,7 +788,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         if (stormPic) ctx.drawImage(stormPic, sx - 12, sy - 12, 24, 24);
         else { ctx.fillStyle = S.sand; ctx.beginPath(); ctx.arc(sx, sy, 4, 0, TAU); ctx.fill(); }
         drawn.push({ item, sx, sy, r: 14, x: d.x, y: d.y });
-        if (view.layers.labels) label(item.title, sx, sy + 8, S, boxes);
+        // no permanent name: the picture says what it is. The name shows on hover or select.
+        if (view.layers.labels && (view.hoverUid === item.uid || view.selectedUid === item.uid)) liveLabels.push({ text: item.title, sx, sy, r: 14, boxes });
         continue;
       }
       const [sx, sy] = cam.toScreen(d.x, d.y);
@@ -801,7 +802,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         const look = breachLook(item.st, store.breachAge(item, wall));
         if (look.phase === "none") continue;
         r = drawBreach(ctx, S, look, sx, sy, perf, reduced, on ? 1 : 0.16);
-        if (view.layers.labels) breachPlate(breachLabel(item.st), sx, sy, r, S, boxes, chips, Math.min(1, look.alpha * 2));
+        if (view.layers.labels && item.st === "breaching") breachPlate(breachLabel(item.st), sx, sy, r, S, boxes, chips, Math.min(1, look.alpha * 2)); // only "Breaching" is written; once it has breached the mark speaks for itself
         drawn.push({ item, sx, sy, r: 22, x: d.x, y: d.y });
         ctx.globalAlpha = 1;
         continue;
@@ -838,7 +839,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       ctx.globalAlpha = 1;
       if (on && spotlight && item.cat !== "worm") halo(sx, sy, r * 2.4, CATEGORIES[item.cat].color, perf, reduced);
       drawn.push({ item, sx, sy, r: Math.max(r, 9), x: d.x, y: d.y });
-      if (view.layers.labels && (item.cat === "worm" || view.hoverUid === item.uid || view.selectedUid === item.uid)) liveLabels.push({ text: item.title, sx, sy, r, boxes });
+      if (view.layers.labels && (view.hoverUid === item.uid || view.selectedUid === item.uid)) liveLabels.push({ text: item.title, sx, sy, r, boxes });
     }
   }
 

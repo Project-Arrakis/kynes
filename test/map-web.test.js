@@ -283,7 +283,7 @@ test("breach page: the timeline has a decorative marker strip, not a control", (
 test("breach page: the word under a mark is a plate that keeps clear of the sector chips, and the folded Chronicle line wraps", () => {
   const src = web("js/render.js");
   assert.match(src, /function breachPlate\(/);
-  assert.ok(src.indexOf("drawSectorLabels(S, chips);\n    drawPlates(S, chips);") > 0, "plates are drawn after the sector chips, so no chip covers one");
+  assert.ok(src.indexOf("    drawPlates(S, chips);") > 0 && src.indexOf("cellChips(S);") < src.indexOf("    drawPlates(S, chips);"), "plates are drawn after the grid's square chips, so no chip covers one");
   assert.match(src, /chipBg/);
   const rule = /\.chron-latest \{([^}]*)\}/.exec(web("map.css"))[1];
   assert.ok(!/white-space:\s*nowrap/.test(rule) && !/text-overflow:\s*ellipsis/.test(rule), "the folded line is not cut to one line");

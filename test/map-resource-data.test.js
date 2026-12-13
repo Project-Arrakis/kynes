@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { MAP_RESOURCES, RESOURCE_INFO, insidePlayable, playableArea, resourceAllowed, resourceName, resourceTip } from "../src/map/web/js/resources.js";
+import { MAP_RESOURCES, RESOURCE_INFO, SALVAGE_UNNAMED, insidePlayable, playableArea, resourceAllowed, resourceName, resourceTip } from "../src/map/web/js/resources.js";
 import { CANONICAL, canonicalFor, staticKind } from "../src/map/web/js/kinds.js";
 import { buildTree } from "../src/map/web/js/filters.js";
 import { onMap } from "../src/map/staticStore.js";
@@ -25,13 +25,14 @@ test("resource names (64): every resource the page can list has the game's displ
     assert.equal(resourceName(slug), info.name);
   }
   // the names the game's own map legend and item tables use
-  const game = { azurite: "Copper Ore", basalt: "Basalt Stone", bauxite: "Aluminum Ore", dolomite: "Carbon Ore", erythrite: "Erythrite Crystal", jasmium: "Jasmium Crystal", magnetite: "Iron Ore", rhyolite: "Granite Stone", stravidium: "Stravidium Mass", titanium: "Titanium Ore", glacialice: "Glacial Ice", scrapmetal: "Salvaged Metal", fuelcell: "Fuel Cell", flour: "Flour Sand", primrose: "Primrose Field", brittlebush: "Brittle Bush", saguaro: "Agave Seeds", salvagedplastic: "Salvaged Plastic", irradiatedparts: "Chromium Wreckage", scrapelectronics: "Salvaged Mechanisms" };
+  const game = { azurite: "Copper Ore", basalt: "Basalt Stone", bauxite: "Aluminum Ore", dolomite: "Carbon Ore", erythrite: "Erythrite Crystal", jasmium: "Jasmium Crystal", magnetite: "Iron Ore", rhyolite: "Granite Stone", stravidium: "Stravidium Mass", titanium: "Titanium Ore", glacialice: "Glacial Ice", scrapmetal: "Salvaged Metal", fuelcell: "Fuel Cell", flour: "Flour Sand", primrose: "Primrose Field", brittlebush: "Brittle Bush", saguaro: "Agave Seeds", salvagedplastic: "Salvaged Plastic", irradiatedparts: "Chromium Wreckage", scrapelectronics: SALVAGE_UNNAMED };
   for (const [slug, name] of Object.entries(game)) assert.equal(RESOURCE_INFO[slug].name, name, slug);
   assert.deepEqual(Object.keys(RESOURCE_INFO).sort(), Object.keys(game).sort(), "no resource without a game name");
 });
 
 test("resource names (64): the nodes, the rows and the list say the same name; every listed kind has a picture or a reason it has none", () => {
-  assert.equal(staticKind("scrap", "ScrapElectronicsWreckage", "x").label, "Salvaged Mechanisms");
+  assert.equal(staticKind("scrap", "ScrapElectronicsWreckage", "x").label, SALVAGE_UNNAMED);
+  assert.equal(SALVAGE_UNNAMED, "Salvage (unnamed)", "the game removed this item; no name is claimed for it");
   assert.equal(staticKind("ore", "AzuriteOre", "x").label, "Copper Ore");
   assert.equal(staticKind("flora", "BrittleBush", "x").label, "Brittle Bush");
   assert.equal(staticKind("scrap", "IrradiatedParts", "x").label, "Chromium Wreckage");

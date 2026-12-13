@@ -55,14 +55,14 @@ export const BETA_HIDDEN = Object.freeze(new Set(["npc", "civilian", "vehicle", 
 
 const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
 
-// The Console files these two as ore too (on the Polar Sink), besides the named materials; they have their own rows, never "Other ore".
+// The Console files these two as ore too (on the Polar Sink), besides the named materials; they have their own rows.
 const ORE_ALSO = Object.freeze(["salvagedplastic", "irradiatedparts"]);
-// The resource a row of type ore stands for (its slug), or null when nobody has named it yet (that is "Other ore").
 // The resource a node's internal name stands for, from the one table (resources.js NODE_NAMES): { slug, loose } or null.
 export function nodeResource(sub) {
   const hit = NODE_NAMES[slug(sub)];
   return hit ? { slug: hit[0], loose: hit[1] === 1 } : null;
 }
+// The resource a row of type ore stands for (its slug), or null when no material of the page's own table has it (it then gets a row of its own, named by the game's marker text or, with none, its tidied internal name: there is no catch-all row).
 export function oreSlug(sub) {
   const s = slug(sub);
   const hit = NODE_NAMES[s];
@@ -80,7 +80,7 @@ export function staticKind(cat, sub, title) {
     case "flour": return row("res-flour", "resource", resourceName("flour"));
     case "ore": {
       const m = oreSlug(sub);
-      return m ? row(`res-${m}`, "resource", resourceName(m)) : row("res-ore-other", "resource", "Other ore");
+      return m ? row(`res-${m}`, "resource", resourceName(m)) : row(`res-${s || "ore"}`, "resource", title); // every ore type has its own row; never a catch-all
     }
     case "scrap": {
       const t = NODE_NAMES[s];

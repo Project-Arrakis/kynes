@@ -38,20 +38,24 @@ test("legend (83): Glacial Ice, Salvaged Plastic and Irradiated Parts have their
   for (const slug of ["glacialice", "salvagedplastic", "irradiatedparts"]) assert.ok(MAP_RESOURCES.PolarCap.includes(slug), slug);
 });
 
-test("legend (83): nodes the Console files as ore on the Polar Sink never land in Other ore", () => {
+test("legend (83): nodes the Console files as ore on the Polar Sink have rows of their own", () => {
   for (const [subtype, key, label] of [["GlacialIce", "res-glacialice", "Glacial Ice"], ["SalvagedPlastic", "res-salvagedplastic", "Salvaged Plastic"], ["SalvagedPlasticWreckage", "res-salvagedplastic", "Salvaged Plastic"], ["IrradiatedParts", "res-irradiatedparts", RESOURCE_INFO.irradiatedparts.name]]) {
     const item = ore(subtype);
     assert.equal(item.kk, key, subtype);
     assert.equal(item.kindLabel, label, subtype);
     assert.equal(item.title, label, `${subtype}: the marker says the same name`);
-    assert.notEqual(item.kk, "res-ore-other");
   }
   // the same things filed as scrap (as the feed does) land on the same rows
   assert.equal(classifyStatic({ id: "x", type: "scrap", subtype: "SalvagedPlastic", x: 0, y: 0 }).kk, "res-salvagedplastic");
-  // every ore the page names classifies to itself; only a subtype nobody has named is "Other ore"
+  // every ore the page names classifies to itself; a subtype nobody has named gets a row of its own, never a catch-all
   for (const [slug, info] of Object.entries(RESOURCE_INFO)) if (info.ore) assert.equal(staticKind("ore", `${slug}Ore`, "").key, `res-${slug}`, slug);
   assert.equal(oreSlug("MysteryOre"), null);
-  assert.equal(staticKind("ore", "MysteryOre", "").key, "res-ore-other", "the catch-all is for a subtype nobody has named yet");
+  assert.deepEqual(staticKind("ore", "MysteryOre", "Mystery Ore"), { key: "res-mysteryore", group: "resource", label: "Mystery Ore" }, "no catch-all: an unnamed type has its own row");
+  for (const [sub, key, label] of [["CoreFragment", "res-corefragment", "Core Fragment"], ["PoorIce", "res-poorice", "Poor Ice"]]) {
+    const it = classifyStatic({ id: "x", type: "ore", subtype: sub, x: 0, y: 0 });
+    assert.equal(it.kk, key, sub); assert.equal(it.title, label, `${sub}: the game has no name, so the tidied id`); assert.ok(Object.hasOwn(PLAIN_KINDS, key), `${key} is plain on purpose`);
+  }
+  assert.ok(!Object.hasOwn(PLAIN_KINDS, "res-ore-other") && !/Other ore/.test(JSON.stringify(buildTree({ mapKey: "PolarCap" }))), "no row is called Other ore");
   // every kind a Polar Sink ore row can have has a picture or a stated reason it has none
   for (const slug of MAP_RESOURCES.PolarCap) assert.ok(hasIcon(`res-${slug}`) || Object.hasOwn(PLAIN_KINDS, `res-${slug}`), `res-${slug} has a picture or a stated reason`);
 });

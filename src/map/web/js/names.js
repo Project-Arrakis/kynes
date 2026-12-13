@@ -153,7 +153,11 @@ export function shownName(item) {
   return name;
 }
 
-export function classifyStatic(row) {
+// The game puts "XX_" in front of some placeholder marker names (XX_Copper Ore is shown to the player as Copper Ore): the prefix is never shown.
+export const cleanMarkerName = (s) => (typeof s === "string" ? s.replace(/^XX_/, "").trim() : s);
+
+export function classifyStatic(rowIn) {
+  const row = rowIn && (typeof rowIn.name === "string" && /^XX_/.test(rowIn.name) || typeof rowIn.subtypeLabel === "string" && /^XX_/.test(rowIn.subtypeLabel)) ? { ...rowIn, name: cleanMarkerName(rowIn.name), subtypeLabel: cleanMarkerName(rowIn.subtypeLabel) } : rowIn;
   const cat = staticCategory(row);
   const title = staticTitle(row, cat);
   const info = CATEGORIES[cat];

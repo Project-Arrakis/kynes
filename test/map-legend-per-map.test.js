@@ -101,3 +101,16 @@ test("legend (84): a map's legend never lists a resource or a group outside its 
     for (const g of tree.groups) assert.ok(["poi", "spice", "resource", "objective", "intel", "enemy", "rep", "trainer", "trade", "hazard", "other"].includes(g.key), g.key);
   }
 });
+
+test("names: a leading XX_ placeholder prefix is never shown (as in the trainer), and the scrap-electronics piles are the game's marker text", async () => {
+  const { cleanMarkerName, classifyStatic } = await import("../src/map/web/js/names.js");
+  assert.equal(cleanMarkerName("XX_Copper Ore"), "Copper Ore");
+  assert.equal(cleanMarkerName("XX_Salvaged Mechanisms"), "Salvaged Mechanisms");
+  assert.equal(cleanMarkerName("Copper Ore"), "Copper Ore");
+  assert.equal(cleanMarkerName("Has XX_ inside"), "Has XX_ inside", "only a leading prefix");
+  assert.equal(cleanMarkerName(undefined), undefined);
+  const poi = classifyStatic({ id: "p1", type: "poi", subtype: "Cave", name: "XX_Hidden Cave", x: 0, y: 0 });
+  assert.ok(!/XX_/.test(poi.name) && !/XX_/.test(poi.title) && !/XX_/.test(poi.hay), "no XX_ in the name, the title or the search text");
+  const wreck = classifyStatic({ id: "s1", type: "scrap", subtype: "ScrapElectronicsWreckage", name: "XX_Salvaged Mechanisms", x: 0, y: 0 });
+  assert.equal(wreck.title, "Salvaged Mechanisms");
+});

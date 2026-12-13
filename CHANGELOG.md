@@ -6,6 +6,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
+- **No internal names on the page (#86).** One table of the game's internal node names (`AzuriteOre`, `FuelCellWreckage`, `ScrapElectronicsPart`...) gives every legend row, hover title and card the game's own display name, and a test over the subtypes all three maps hold fails when one has no entry. The marker card no longer shows an internal name as its "Name" line (the Polar Sink's rows carried one).
 - **The legend lists only what each map has (#84, #82, #83).** Each map has an explicit list of its resources, checked against the data of all three maps: no Primrose on the Deep Desert, no Spice group on the Polar Sink, and the Polar Sink's Glacial Ice, Salvaged Plastic and Irradiated Parts have their own rows instead of "Other ore". Salvaged Mechanisms (scrap electronics) is listed on the maps that have it.
 
 ## [0.1.1] - 2026-12-13

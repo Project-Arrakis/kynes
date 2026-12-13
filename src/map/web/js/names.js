@@ -4,7 +4,7 @@
 // know them as Imperial Testing Stations and so on. Everything the page shows
 // or searches goes through classify().
 
-import { oreSlug, staticKind, liveKind } from "./kinds.js";
+import { nodeResource, oreSlug, staticKind, liveKind } from "./kinds.js";
 import { RESOURCE_INFO, resourceName } from "./resources.js";
 
 // category key -> label, colour (fallback dot / halo), landmark (always drawn as a full icon with a label)
@@ -133,12 +133,24 @@ function staticTitle(row, cat) {
   if (cat === "spice_active") return `Active ${String(row.subtype || spiceSize(row)).toLowerCase() || "spice"} blow`.replace("  ", " ");
   if (cat === "flour") return RESOURCE_INFO.flour.name;
   if (cat === "scrap" || cat === "flora") {
+    const known = nodeResource(sub); // the one table of internal names (resources.js)
+    if (known) return RESOURCE_INFO[known.slug].name;
     // the game's own name for the node (resources.js), when the page knows the kind
     const slug = Object.keys(RESOURCE_INFO).find((k) => !RESOURCE_INFO[k].ore && (sub.startsWith(k) || (k === "brittlebush" && sub.startsWith("brittle"))));
     if (slug) return RESOURCE_INFO[slug].name;
   }
   if (cat === "house") return humanize(row.subtype || row.name).replace(/^House Representative\s*/i, "House ") || "House Representative";
   return row.subtypeLabel && !/^[A-Z][a-z]+[A-Z_]/.test(row.subtypeLabel) ? row.subtypeLabel : humanize(row.subtype || row.name || row.type);
+}
+
+// The Console's own name for a place, when it adds something to the title. A resource node's name is its internal subtype ("AzuriteOre") and is never shown: the
+// title is the game's display name (the one table in resources.js). Nor is any name that is only the internal subtype again.
+const NAMELESS_CATS = new Set(["ore", "scrap", "flora", "flour", "spice", "spice_active"]);
+export function shownName(item) {
+  const name = String(item?.name || "");
+  if (!name || name === item.title || NAMELESS_CATS.has(item.cat)) return "";
+  if (key(name) === key(item.subtype)) return "";
+  return name;
 }
 
 export function classifyStatic(row) {

@@ -33,6 +33,26 @@ export const RESOURCE_INFO = Object.freeze({
   saguaro: { name: "Agave Seeds" }
 });
 
+// The ONE table of internal names: the way the game, the Console and the feed spell a node's subtype (lower case, letters and digits only) -> the resource it
+// is. The display name is resourceName(slug) (the game's own name for it, from its marker tables), plus "(loose)" for a pickup. The legend rows, the hover
+// titles, the marker card, the search and the page links all read the name from here, so an internal name never reaches the page. Every subtype the three
+// maps' data holds is here (test/map-display-names.test.js holds that census and fails on one that is not); a subtype not listed still finds its resource by its
+// beginning (a new Wreckage or Part spelling of a known node), and a node that matches nothing is shown by its own name, tidied, and never as an internal one.
+const ORE_ROOTS = ["azurite", "basalt", "bauxite", "dolomite", "erythrite", "jasmium", "magnetite", "rhyolite", "stravidium", "titanium"];
+export const NODE_NAMES = Object.freeze({
+  ...Object.fromEntries(ORE_ROOTS.flatMap((r) => [[`${r}ore`, [r, 0]], [`${r}pickup`, [r, 1]]])),
+  dolomiterock: ["dolomite", 0],
+  glacialice: ["glacialice", 0],
+  irradiatedparts: ["irradiatedparts", 0],
+  salvagedplastic: ["salvagedplastic", 0], salvagedplasticwreckage: ["salvagedplastic", 0],
+  scrapmetal: ["scrapmetal", 0], scrapmetalpart: ["scrapmetal", 0], scrapmetalwreckage: ["scrapmetal", 0],
+  fuelcell: ["fuelcell", 0], fuelcellpart: ["fuelcell", 0], fuelcellwreckage: ["fuelcell", 0],
+  scrapelectronics: ["scrapelectronics", 0], scrapelectronicspart: ["scrapelectronics", 0], scrapelectronicswreckage: ["scrapelectronics", 0],
+  primrose: ["primrose", 0], primrosefield: ["primrose", 0],
+  brittle: ["brittlebush", 0], brittlebush: ["brittlebush", 0],
+  saguaro: ["saguaro", 0], saguaroseed: ["saguaro", 0]
+});
+
 // What can occur on each map: an explicit list per map, in the order its legend shows. Nothing is shared between maps, so a resource is on a map's list
 // only because that map's own data has it (read from the live data of all three maps on 2026-12-13; test/map-legend-per-map.test.js holds that census and
 // fails when a list and the census differ). Hagga Basin: no titanium or stravidium. Deep Desert: no jasmium and NO primrose. Polar Sink: its own set

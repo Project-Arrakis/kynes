@@ -6,7 +6,7 @@
 // and the group it sits under. Groups follow the reference map panel: Points of interest, Spice, Resources, Objectives,
 // Enemy bases, Representatives, Trainers, Trade & travel, Hazards, Other.
 
-import { MAP_HAS_SPICE, MAP_RESOURCES, RESOURCE_INFO, resourceName } from "./resources.js";
+import { MAP_HAS_SPICE, MAP_RESOURCES, NODE_NAMES, RESOURCE_INFO, resourceName } from "./resources.js";
 
 // Ore materials: the key a subtype starts with -> the name the game gives it (see resources.js).
 export const MATERIALS = Object.fromEntries(Object.entries(RESOURCE_INFO).filter(([, r]) => r.ore).map(([k, r]) => [k, r.name]));
@@ -58,8 +58,15 @@ const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "").slic
 // The Console files these two as ore too (on the Polar Sink), besides the named materials; they have their own rows, never "Other ore".
 const ORE_ALSO = Object.freeze(["salvagedplastic", "irradiatedparts"]);
 // The resource a row of type ore stands for (its slug), or null when nobody has named it yet (that is "Other ore").
+// The resource a node's internal name stands for, from the one table (resources.js NODE_NAMES): { slug, loose } or null.
+export function nodeResource(sub) {
+  const hit = NODE_NAMES[slug(sub)];
+  return hit ? { slug: hit[0], loose: hit[1] === 1 } : null;
+}
 export function oreSlug(sub) {
   const s = slug(sub);
+  const hit = NODE_NAMES[s];
+  if (hit) return hit[0];
   return Object.keys(MATERIALS).find((k) => s.startsWith(k)) || ORE_ALSO.find((k) => s.startsWith(k)) || null;
 }
 
@@ -75,14 +82,20 @@ export function staticKind(cat, sub, title) {
       const m = oreSlug(sub);
       return m ? row(`res-${m}`, "resource", resourceName(m)) : row("res-ore-other", "resource", "Other ore");
     }
-    case "scrap":
+    case "scrap": {
+      const t = NODE_NAMES[s];
+      if (t) return row(`res-${t[0]}`, "resource", resourceName(t[0]));
+    }
       if (s.startsWith("scrapmetal")) return row("res-scrapmetal", "resource", resourceName("scrapmetal"));
       if (s.startsWith("fuelcell")) return row("res-fuelcell", "resource", resourceName("fuelcell"));
       if (s.startsWith("scrapelectronics")) return row("res-scrapelectronics", "resource", resourceName("scrapelectronics")); // "ScrapElectronics", "ScrapElectronicsWreckage"
       if (s.startsWith("salvagedplastic")) return row("res-salvagedplastic", "resource", resourceName("salvagedplastic"));
       if (s.startsWith("irradiatedparts")) return row("res-irradiatedparts", "resource", resourceName("irradiatedparts"));
       return row(`res-${s || "scrap"}`, "resource", title);
-    case "flora":
+    case "flora": {
+      const t = NODE_NAMES[s];
+      if (t) return row(`res-${t[0]}`, "resource", resourceName(t[0]));
+    }
       if (s.startsWith("primrose")) return row("res-primrose", "resource", resourceName("primrose"));
       if (s.startsWith("brittle")) return row("res-brittlebush", "resource", resourceName("brittlebush"));
       if (s.startsWith("saguaro")) return row("res-saguaro", "resource", resourceName("saguaro"));

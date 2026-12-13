@@ -11,7 +11,8 @@
 import { CATEGORIES } from "./names.js";
 import { PAINT, badgeText, dotPaint, isHostile, isLandmark } from "./icons.js";
 import { icons } from "./iconPaint.js";
-import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, createClusterCache, fanOffset, fieldPx, groupPx, levelIndexFor } from "./cluster.js";
+import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, createClusterCache, fanOffset, fieldPx, groupPx, levelIndexFor, nudgeOffset } from "./cluster.js";
+import { CANONICAL } from "./kinds.js";
 import { itemShown } from "./filters.js";
 import { SECTOR_GRID } from "./place.js";
 import { breachLook, breachLabel } from "./breach.js";
@@ -20,6 +21,8 @@ import { fadeTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
 import { chartNotice } from "./notice.js";
 import { pickLabelSpot } from "./labelSpot.js";
 import { createStormCloud, loadStormSheets } from "./stormCloud.js";
+// The fixed place of each resource kind among the others, for seating two kinds that share a cell.
+const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
 
 export const SKINS = {
   survey: {
@@ -628,7 +631,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const { zoom, cx, cy, ox, oy } = cam;
     counts.length = 0;
     drawnCell = 0;
-    let cell = lists.budget.length <= FEW_MATCHES && view.tokens.length ? 0 : cellWorld(level.px, zoom, lastCell);
+    let cell = list.length <= FEW_MATCHES && view.tokens.length ? 0 : cellWorld(level.px, zoom, lastCell);
     lastCell = cell;
     // The marks that fall on screen when nothing is grouped (indexes and positions in scratch arrays: nothing is allocated per mark).
     let count = 0;
@@ -677,7 +680,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const b = store.s.mapDef.bounds;
       const share = Math.min(1, (cam.w * cam.h) / (zoom * zoom) / Math.max(1, (b.maxX - b.minX) * (b.maxY - b.minY)));
       // The cell is settled from counts first, so a zoom step builds the groups once, at the width it will use.
-      for (let grow = 0; grow < 3 && clusterCache.budget(lists.budget, lists.sig, cell) * share > MAX_MARKERS; grow += 1) cell *= 2;
+      // Until the worst case (every resource on) fits the budget: no fixed number of doublings, so the cap holds however the nodes crowd (a cell as wide as the map is one mark per kind).
+      const mapSpan = Math.max(b.maxX - b.minX, b.maxY - b.minY);
+      for (let grow = 0; grow < 16 && cell < mapSpan * 2 && clusterCache.budget(lists.budget, lists.sig, cell) * share > MAX_MARKERS; grow += 1) cell *= 2;
       drawnCell = cell;
       const entry = clusterCache.get(list, lists.sig, cell);
       const pickedKey = picked && visible(picked) ? Math.floor(picked.x / cell) * 4194304 + Math.floor(picked.y / cell) : null;
@@ -685,7 +690,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       for (const g of entry.marks) {
         // the pictures of a ring are as big as its biggest group, so they sit that far apart (and still inside the cell)
         const ringSize = Math.max(groupPx(size, g.ringN, z), isSpice(g.kk) ? markPx(g, size, z) : 0);
-        const [fx, fy] = g.slots > 1 ? fanOffset(g.slot, g.slots, Math.max(22, ringSize * 0.9), Math.max(6, (cell * zoom) / 2 - ringSize / 2)) : [0, 0];
+        const [fx, fy] = g.crowd ? nudgeOffset(RES_INDEX.get(g.kk) ?? 0, Math.max(22, size)) : g.slots > 1 ? fanOffset(g.slot, g.slots, Math.max(22, ringSize * 0.9), Math.max(6, (cell * zoom) / 2 - ringSize / 2)) : [0, 0];
         const sx = (g.mx - cx) * zoom + ox + fx; const sy = (g.my - cy) * zoom + oy + fy;
         if (!(sx >= rect.l && sy >= rect.t && sx <= rect.r && sy <= rect.b)) continue;
         g.sx = sx; g.sy = sy;

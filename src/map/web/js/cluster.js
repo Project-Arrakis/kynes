@@ -75,6 +75,17 @@ export function cellWorld(px, zoom, prev = 0) {
 // Where the groups of a ring sit around their common centre, in screen pixels: one stays where it is, two or more are laid out on a
 // circle so their pictures do not cover each other. `gap` is the room each one needs; `maxR` keeps the ring inside its cell (the
 // pictures then overlap a little rather than spill into the next cell).
+// Where, round its true place, the picture of a crowded resource kind is seated: a fixed spot per kind (its index among the resource kinds), on one of
+// three rings, so two kinds that share a cell are never on the same pixel. Pure; px is the size of a marker.
+export const NUDGE_SLOTS = 21;
+export function nudgeOffset(index, px) {
+  const slot = ((index % NUDGE_SLOTS) + NUDGE_SLOTS) % NUDGE_SLOTS;
+  const ring = slot % 3;
+  const a = (Math.floor(slot / 3) / 7) * Math.PI * 2 + ring * 0.45 - Math.PI / 2;
+  const r = px * (0.42 + 0.32 * ring);
+  return [Math.cos(a) * r, Math.sin(a) * r];
+}
+
 export function fanOffset(slot, slots, gap = 22, maxR = Infinity) {
   if (slots <= 1) return [0, 0];
   const r = Math.min(maxR, Math.max(gap / 2, gap / 2 / Math.sin(Math.PI / slots)));
@@ -146,6 +157,9 @@ export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, own 
       fold = { fold: true, kk: "fold", n, sp, kinds: rest.length, topKk: top.kk, topN: top.n, topItem: top.items[0] || null, x: x / n, y: y / n, items: [], cell: rest[0].cell, slot: 0, slots: 1, mx: x / n, my: y / n };
     }
     const members = [...fixed, ...owned, ...regular];
+    // Two or more owned kinds in one cell would stand on one another: they are told apart on the screen (render.js seats each at its kind's own spot).
+    for (const g of members) g.crowd = false;
+    if (owned.length > 1) for (const g of owned) g.crowd = true;
     // An owned kind stands at its own centre, never on the ring: where its picture sits then depends on nothing but its own places.
     const ring = members.filter((g) => g.n > 1 && !own(g.kk));
     if (fold) ring.push(fold);

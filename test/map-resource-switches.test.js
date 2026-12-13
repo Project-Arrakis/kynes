@@ -66,3 +66,14 @@ test("resource switches: the counts and the budget agree with the layout, and th
 test("resource switches: the page marks every res- kind as its own", () => {
   assert.match(text("src/map/web/js/render.js"), /own: \(kk\) => kk\.startsWith\("res-"\)/);
 });
+
+test("resource switches: owned kinds sharing a cell are flagged crowded and seated on separate spots; a lone one is not", async () => {
+  const { nudgeOffset, NUDGE_SLOTS } = await import("../src/map/web/js/cluster.js");
+  const { marks } = layoutCells(buildClusters(nodes(KINDS), 262144), layout);
+  assert.ok(marks.filter((m) => m.kk.startsWith("res-")).every((m) => m.crowd === true));
+  const lone = layoutCells(buildClusters(nodes(["res-titanium"]), 262144), layout).marks[0];
+  assert.equal(lone.crowd, false);
+  const spots = Array.from({ length: NUDGE_SLOTS }, (_, i) => nudgeOffset(i, 22));
+  for (let i = 0; i < spots.length; i += 1) for (let j = i + 1; j < spots.length; j += 1) assert.ok(Math.hypot(spots[i][0] - spots[j][0], spots[i][1] - spots[j][1]) >= 7, `spots ${i} and ${j}`);
+  assert.deepEqual(nudgeOffset(3, 22), nudgeOffset(3 + NUDGE_SLOTS, 22), "the same kind always the same spot");
+});

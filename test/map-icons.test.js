@@ -692,8 +692,8 @@ test("chart: the markers of one resource are the same with every other resource 
   let seed = 23;
   const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
   const many = Array.from({ length: 12000 }, (_, i) => ({ uid: `m${i}`, kk: kinds[i % kinds.length], kindLabel: kinds[i % kinds.length], cat: "ore", group: "resource", x: -1200000 + rnd() * 2300000, y: -1200000 + rnd() * 2300000 }));
-  // the groups of the kind: their counts and where they stand in the world and on the screen (a resource group never sits on a ring)
-  const of = (r, kk) => r.renderer.stops(Infinity).filter((s) => s.kk === kk).map((s) => [s.n, Math.round(s.x), Math.round(s.y), Math.round(s.sx), Math.round(s.sy)]).sort((a, b) => a[1] - b[1] || a[2] - b[2]);
+  // the groups of the kind: their counts and where they stand in the world (the picture of a group in a crowded cell is seated apart, see the test below)
+  const of = (r, kk) => r.renderer.stops(Infinity).filter((s) => s.kk === kk).map((s) => [s.n, Math.round(s.x), Math.round(s.y)]).sort((a, b) => a[1] - b[1] || a[2] - b[2]);
   for (const z of [1, 2, 3]) {
     const all = chartAt(many, { z, centre: [0, 0] });
     for (const kk of ["res-titanium", "res-azurite", "res-flour"]) {
@@ -702,6 +702,35 @@ test("chart: the markers of one resource are the same with every other resource 
       assert.deepEqual(of(all, kk), of(alone, kk), `${kk} at z=${z}: the same markers with all the others on or off`);
     }
     assert.ok(all.renderer.visibleCount() <= MAX_MARKERS * 1.5, `z=${z}: ${all.renderer.visibleCount()} markers with every resource on`);
+  }
+});
+
+test("chart: resource kinds that share one cell are seated apart, so each can be seen and clicked", () => {
+  const kinds = ["res-azurite", "res-basalt", "res-bauxite", "res-dolomite", "res-erythrite", "res-jasmium", "res-magnetite", "res-rhyolite", "res-stravidium", "res-titanium", "res-primrose", "res-brittlebush", "res-saguaro", "res-flour", "res-scrapmetal", "res-fuelcell"];
+  const blob = kinds.flatMap((kk, k) => Array.from({ length: 6 }, (_, i) => ({ uid: `${kk}${i}`, kk, kindLabel: kk, cat: "ore", group: "resource", x: 5000 + k * 3 + i, y: 7000 + k * 2 + i })));
+  const r = chartAt(blob, { z: 1, centre: [5000, 7000] });
+  const stops = r.renderer.stops(Infinity).filter((s) => kinds.includes(s.kk));
+  assert.equal(stops.length, kinds.length, "one group per kind, none folded");
+  for (let i = 0; i < stops.length; i += 1) for (let j = i + 1; j < stops.length; j += 1) {
+    const d = Math.hypot(stops[i].sx - stops[j].sx, stops[i].sy - stops[j].sy);
+    assert.ok(d >= 7, `${stops[i].kk} and ${stops[j].kk} are ${d.toFixed(1)} px apart`);
+  }
+  for (const s of stops) assert.equal(r.renderer.pick(s.sx, s.sy, 0)?.kk, s.kk, `a click on ${s.kk} finds it`);
+  // alone in a cell a kind stands exactly on its place
+  const one = chartAt(blob.filter((n) => n.kk === "res-titanium"), { z: 1, centre: [5000, 7000] });
+  const s1 = one.renderer.stops(Infinity)[0];
+  assert.deepEqual([Math.round(s1.sx), Math.round(s1.sy)], [Math.round((s1.x - one.cam.cx) * one.cam.zoom + one.cam.ox), Math.round((s1.y - one.cam.cy) * one.cam.zoom + one.cam.oy)]);
+});
+
+test("chart: the worst case, every resource on and the nodes crowded into a few places, stays within the marker budget at every zoom", () => {
+  const kinds = ["res-azurite", "res-basalt", "res-bauxite", "res-dolomite", "res-erythrite", "res-jasmium", "res-magnetite", "res-rhyolite", "res-stravidium", "res-titanium", "res-primrose", "res-brittlebush", "res-saguaro", "res-flour", "res-scrapmetal", "res-fuelcell"];
+  let seed = 5;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const blobs = Array.from({ length: 60 }, () => [-1100000 + rnd() * 2200000, -1100000 + rnd() * 2200000]);
+  const many = Array.from({ length: 12000 }, (_, i) => { const [bx, by] = blobs[i % blobs.length]; return { uid: `w${i}`, kk: kinds[(i * 7) % kinds.length], kindLabel: "x", cat: "ore", group: "resource", x: bx + rnd() * 40000, y: by + rnd() * 40000 }; });
+  for (const z of [0.6, 1, 2, 3, 5]) {
+    const r = chartAt(many, { z, centre: [0, 0] });
+    assert.ok(r.renderer.visibleCount() <= MAX_MARKERS, `z=${z}: ${r.renderer.visibleCount()} markers`);
   }
 });
 

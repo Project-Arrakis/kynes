@@ -733,7 +733,7 @@ test("chart: the worst case, every resource on and the nodes crowded into a few 
   const many = Array.from({ length: 12000 }, (_, i) => { const [bx, by] = blobs[i % blobs.length]; return { uid: `w${i}`, kk: kinds[(i * 7) % kinds.length], kindLabel: "x", cat: "ore", group: "resource", x: bx + rnd() * 40000, y: by + rnd() * 40000 }; });
   for (const z of [0.6, 1, 2, 3, 5]) {
     const r = chartAt(many, { z, centre: [0, 0] });
-    assert.ok(r.renderer.visibleCount() <= MAX_MARKERS, `z=${z}: ${r.renderer.visibleCount()} markers (cap ${MAX_MARKERS})`);
+    assert.ok(r.renderer.visibleCount() <= MAX_MARKERS, `z=${z}: ${r.renderer.visibleCount()} markers (cap ${MAX_MARKERS}), cell ${r.renderer.cellWidth()}, groups ${r.renderer.stops(Infinity).length}`);
   }
 });
 

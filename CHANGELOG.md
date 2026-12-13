@@ -6,7 +6,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
-- **The legend lists only what each map has (#84, #82, #83).** Each map has an explicit list of its resources, checked against the data of all three maps: no Primrose on the Deep Desert, no Spice group on the Polar Sink, and the Polar Sink's Glacial Ice, Salvaged Plastic and Irradiated Parts have their own rows instead of "Other ore". Marker names are the game's own marker-table text with the `XX_` placeholder prefix removed, as in the trainer; the scrap-electronics piles keep the name "Salvaged Mechanisms" (in-game check pending).
+- **The legend lists only what each map has (#84, #82, #83).** Each map has an explicit list of its resources, checked against the data of all three maps: no Primrose on the Deep Desert, no Spice group on the Polar Sink, and the Polar Sink's Glacial Ice, Salvaged Plastic and Irradiated Parts have their own rows instead of "Other ore". Marker names are the game's own marker-table text with the `XX_` placeholder prefix removed, as in the trainer; the scrap-electronics piles (0.1.1 listed them as "Salvaged Mechanisms") are filed under Salvaged Metal, one row and one picture, and "impure fuel" under Fuel Cell, as in the operator's own map.
 
 ## [0.1.1] - 2026-12-13
 

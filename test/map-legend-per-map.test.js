@@ -69,8 +69,8 @@ test("per-map filter (83): the ice is kept on the Polar Sink and dropped from th
 // The kinds the three maps' public data held on 2026-12-13 (every ore, scrap and plant row run through the page's own classifier). When a map's data
 // gains or loses a resource, change this census AND the map's list in resources.js together: a test that fails on a difference is the point.
 const CENSUS = {
-  HaggaBasin: ["azurite", "basalt", "bauxite", "brittlebush", "dolomite", "erythrite", "flour", "fuelcell", "jasmium", "magnetite", "primrose", "rhyolite", "saguaro", "scrapelectronics", "scrapmetal"],
-  DeepDesert: ["azurite", "basalt", "bauxite", "brittlebush", "dolomite", "erythrite", "flour", "fuelcell", "magnetite", "rhyolite", "saguaro", "scrapelectronics", "scrapmetal", "stravidium", "titanium"],
+  HaggaBasin: ["azurite", "basalt", "bauxite", "brittlebush", "dolomite", "erythrite", "flour", "fuelcell", "jasmium", "magnetite", "primrose", "rhyolite", "saguaro", "scrapmetal"],
+  DeepDesert: ["azurite", "basalt", "bauxite", "brittlebush", "dolomite", "erythrite", "flour", "fuelcell", "magnetite", "rhyolite", "saguaro", "scrapmetal", "stravidium", "titanium"],
   PolarCap: ["azurite", "basalt", "brittlebush", "erythrite", "fuelcell", "glacialice", "irradiatedparts", "primrose", "rhyolite", "salvagedplastic", "scrapmetal"]
 };
 
@@ -102,7 +102,7 @@ test("legend (84): a map's legend never lists a resource or a group outside its 
   }
 });
 
-test("names: a leading XX_ placeholder prefix is never shown (as in the trainer), and the scrap-electronics piles are the game's marker text", async () => {
+test("names: a leading XX_ placeholder prefix is never shown (as in the trainer), and scrap electronics are filed under Salvaged Metal", async () => {
   const { cleanMarkerName, classifyStatic } = await import("../src/map/web/js/names.js");
   assert.equal(cleanMarkerName("XX_Copper Ore"), "Copper Ore");
   assert.equal(cleanMarkerName("XX_Salvaged Mechanisms"), "Salvaged Mechanisms");
@@ -112,5 +112,5 @@ test("names: a leading XX_ placeholder prefix is never shown (as in the trainer)
   const poi = classifyStatic({ id: "p1", type: "poi", subtype: "Cave", name: "XX_Hidden Cave", x: 0, y: 0 });
   assert.ok(!/XX_/.test(poi.name) && !/XX_/.test(poi.title) && !/XX_/.test(poi.hay), "no XX_ in the name, the title or the search text");
   const wreck = classifyStatic({ id: "s1", type: "scrap", subtype: "ScrapElectronicsWreckage", name: "XX_Salvaged Mechanisms", x: 0, y: 0 });
-  assert.equal(wreck.title, "Salvaged Mechanisms");
+  assert.equal(wreck.title, "Salvaged Metal"); assert.equal(wreck.kk, "res-scrapmetal");
 });

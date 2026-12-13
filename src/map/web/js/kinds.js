@@ -6,7 +6,7 @@
 // and the group it sits under. Groups follow the reference map panel: Points of interest, Spice, Resources, Objectives,
 // Enemy bases, Representatives, Trainers, Trade & travel, Hazards, Other.
 
-import { MAP_HAS_SPICE, MAP_RESOURCES, RESOURCE_INFO, resourceName } from "./resources.js";
+import { MAP_HAS_SPICE, MAP_RESOURCES, RESOURCE_INFO, aliasSub, resourceName } from "./resources.js";
 
 // Ore materials: the key a subtype starts with -> the name the game gives it (see resources.js).
 export const MATERIALS = Object.fromEntries(Object.entries(RESOURCE_INFO).filter(([, r]) => r.ore).map(([k, r]) => [k, r.name]));
@@ -75,13 +75,14 @@ export function staticKind(cat, sub, title) {
       const m = oreSlug(sub);
       return m ? row(`res-${m}`, "resource", resourceName(m)) : row("res-ore-other", "resource", "Other ore");
     }
-    case "scrap":
-      if (s.startsWith("scrapmetal")) return row("res-scrapmetal", "resource", resourceName("scrapmetal"));
-      if (s.startsWith("fuelcell")) return row("res-fuelcell", "resource", resourceName("fuelcell"));
-      if (s.startsWith("scrapelectronics")) return row("res-scrapelectronics", "resource", resourceName("scrapelectronics")); // "ScrapElectronics", "ScrapElectronicsWreckage"
-      if (s.startsWith("salvagedplastic")) return row("res-salvagedplastic", "resource", resourceName("salvagedplastic"));
-      if (s.startsWith("irradiatedparts")) return row("res-irradiatedparts", "resource", resourceName("irradiatedparts"));
-      return row(`res-${s || "scrap"}`, "resource", title);
+    case "scrap": {
+      const sc = aliasSub(s); // scrap electronics piles are filed under Salvaged Metal, impure fuel under Fuel Cell
+      if (sc.startsWith("scrapmetal")) return row("res-scrapmetal", "resource", resourceName("scrapmetal"));
+      if (sc.startsWith("fuelcell")) return row("res-fuelcell", "resource", resourceName("fuelcell"));
+      if (sc.startsWith("salvagedplastic")) return row("res-salvagedplastic", "resource", resourceName("salvagedplastic"));
+      if (sc.startsWith("irradiatedparts")) return row("res-irradiatedparts", "resource", resourceName("irradiatedparts"));
+      return row(`res-${sc || "scrap"}`, "resource", title);
+    }
     case "flora":
       if (s.startsWith("primrose")) return row("res-primrose", "resource", resourceName("primrose"));
       if (s.startsWith("brittle")) return row("res-brittlebush", "resource", resourceName("brittlebush"));

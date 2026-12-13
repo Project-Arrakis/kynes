@@ -69,7 +69,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems as described in
 
 ## Status
 
-Version 0.1.0. Kynes began as the live-map part of the Mentat project and was moved here with its history; see [CHANGELOG.md](CHANGELOG.md).
+Version 0.1.1. Kynes began as the live-map part of the Mentat project and was moved here with its history; see [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 

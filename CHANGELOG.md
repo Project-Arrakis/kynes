@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+- **A storm moves smoothly between polls (#85).** The page used to ease each new storm position in half a second and then hold it for the rest of the 7-second poll, so a storm lurched and stood still. It now measures the storm's speed from its last two positions and carries it along that line, with guards (positions 1 to 60 s apart, a believable speed, the way it moved agreeing with the Console's heading) and a snap for a jump too big to be travel. The replay records the carried position, so it moves evenly too.
+
 ### Changed
 
 - **A storm is its nested zones, at their measured sizes (#85, #55).** The storm is drawn as the gust front, the wall and the body along its heading, instead of one soft circle, so it has a firm leading edge and a denser middle. Sizes were measured from recorded storm crossings on the Deep Desert; the Hagga Basin's are scaled (0.67 along, 0.81 across) and the Polar Sink's are an estimate, which its storm card says. Marks are dimmed by the gust front's ellipse, not a circle. Our own measurements, not cross-checked against an outside source.

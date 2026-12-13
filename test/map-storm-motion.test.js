@@ -164,9 +164,9 @@ test("storm motion (85): a replay moves along the carried line (frames hold the 
     h.snap([h.storm(0, 0, 0)]);
     h.advance(7000);
     h.send("pos", { t: h.clock(), d: [["p:DeepDesert_1.8:1", 35000, 0, 0]] }); // the speed is now known
-    for (let i = 0; i < 6; i++) { h.advance(5000); mock.timers.tick(5000); }
+    for (let i = 0; i < 3; i++) { h.advance(5000); mock.timers.tick(5000); } // 5, 10 and 15 s after the update: inside the 17.5 s the storm is carried
     const frames = h.store.s.frames.filter((f) => f.o.some((r) => r[1] === "storm")).map((f) => f.o.find((r) => r[1] === "storm")[2]);
-    assert.ok(frames.length >= 4, "frames were recorded");
+    assert.ok(frames.length >= 3, "frames were recorded");
     const steps = frames.slice(1).map((v, i) => v - frames[i]);
     assert.ok(steps.every((d) => d > 0), "every frame is further along: no repeated position");
     const spread = Math.max(...steps) - Math.min(...steps);

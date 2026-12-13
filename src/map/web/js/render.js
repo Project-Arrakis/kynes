@@ -628,7 +628,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const { zoom, cx, cy, ox, oy } = cam;
     counts.length = 0;
     drawnCell = 0;
-    let cell = list.length <= FEW_MATCHES && view.tokens.length ? 0 : cellWorld(level.px, zoom, lastCell);
+    let cell = lists.budget.length <= FEW_MATCHES && view.tokens.length ? 0 : cellWorld(level.px, zoom, lastCell);
     lastCell = cell;
     // The marks that fall on screen when nothing is grouped (indexes and positions in scratch arrays: nothing is allocated per mark).
     let count = 0;

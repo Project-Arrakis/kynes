@@ -29,6 +29,14 @@ test("resource switches: the markers of one resource are the same with every oth
   }
 });
 
+test("resource switches: a resource group stands at its own centre, not on the ring of the others", () => {
+  const { marks } = layoutCells(buildClusters(nodes(KINDS), 262144), layout);
+  for (const m of marks) { assert.equal([m.mx, m.my].join(), [m.x, m.y].join(), m.kk); assert.equal(m.slots, 1); }
+  const alone = layoutCells(buildClusters(nodes(["res-titanium"]), 262144), layout).marks[0];
+  const among = marks.find((m) => m.kk === "res-titanium");
+  assert.deepEqual([alone.mx, alone.my, alone.slot, alone.slots], [among.mx, among.my, among.slot, among.slots]);
+});
+
 test("resource switches: with twelve resources in one cell no resource is folded into a '+N' plate", () => {
   const { marks } = layoutCells(buildClusters(nodes(KINDS), 262144), layout);
   assert.equal(marks.filter((m) => m.fold).length, 0);

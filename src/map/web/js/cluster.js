@@ -146,7 +146,8 @@ export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, own 
       fold = { fold: true, kk: "fold", n, sp, kinds: rest.length, topKk: top.kk, topN: top.n, topItem: top.items[0] || null, x: x / n, y: y / n, items: [], cell: rest[0].cell, slot: 0, slots: 1, mx: x / n, my: y / n };
     }
     const members = [...fixed, ...owned, ...regular];
-    const ring = members.filter((g) => g.n > 1);
+    // An owned kind stands at its own centre, never on the ring: where its picture sits then depends on nothing but its own places.
+    const ring = members.filter((g) => g.n > 1 && !own(g.kk));
     if (fold) ring.push(fold);
     ring.sort((a, b) => (a.fold ? 1 : b.fold ? -1 : cmpKey(a, b)));
     let mx = 0; let my = 0;
@@ -155,7 +156,7 @@ export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, own 
     let ringN = 1; // the biggest group of the ring sets how far apart the pictures must sit
     for (const g of ring) if (!g.fold && g.n > ringN) ringN = g.n;
     ring.forEach((g, slot) => { g.slot = slot; g.slots = ring.length; g.ringN = ringN; g.mx = ring.length > 1 ? mx : g.x; g.my = ring.length > 1 ? my : g.y; });
-    for (const g of members) if (g.n === 1) { g.slot = 0; g.slots = 1; g.mx = g.x; g.my = g.y; }
+    for (const g of members) if (g.n === 1 || own(g.kk)) { g.slot = 0; g.slots = 1; g.mx = g.x; g.my = g.y; }
     for (const g of members) marks.push(g);
     if (fold) marks.push(fold);
   }

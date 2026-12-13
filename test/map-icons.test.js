@@ -692,9 +692,8 @@ test("chart: the markers of one resource are the same with every other resource 
   let seed = 23;
   const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
   const many = Array.from({ length: 12000 }, (_, i) => ({ uid: `m${i}`, kk: kinds[i % kinds.length], kindLabel: kinds[i % kinds.length], cat: "ore", group: "resource", x: -1200000 + rnd() * 2300000, y: -1200000 + rnd() * 2300000 }));
-  // the groups of the kind: their counts and where they stand in the world (a group's picture may sit a little off on its ring, beside the others of its cell)
-  const inner = (r, s) => { const [px, py] = r.cam.toScreen(s.x, s.y); return px >= 100 && py >= 100 && px <= r.cam.w - 100 && py <= r.cam.h - 100; }; // a group's picture may sit up to half a cell off on its ring, so only the groups well inside the view are compared
-  const of = (r, kk) => r.renderer.stops(Infinity).filter((s) => s.kk === kk && inner(r, s)).map((s) => [s.n, Math.round(s.x), Math.round(s.y)]).sort((a, b) => a[1] - b[1] || a[2] - b[2]);
+  // the groups of the kind: their counts and where they stand in the world and on the screen (a resource group never sits on a ring)
+  const of = (r, kk) => r.renderer.stops(Infinity).filter((s) => s.kk === kk).map((s) => [s.n, Math.round(s.x), Math.round(s.y), Math.round(s.sx), Math.round(s.sy)]).sort((a, b) => a[1] - b[1] || a[2] - b[2]);
   for (const z of [1, 2, 3]) {
     const all = chartAt(many, { z, centre: [0, 0] });
     for (const kk of ["res-titanium", "res-azurite", "res-flour"]) {

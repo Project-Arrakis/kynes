@@ -288,17 +288,14 @@ test("storm feed: a request that never answers is a miss; the next poll is still
   let hang = false;
   const client = { getJson: () => (hang ? new Promise(() => {}) : Promise.resolve(snapshot([storm()]))) };
   const src = createObjectsSource({ client, hub, timers, log: (e, f) => logs.push([e, f]) });
-  await src.poll(); hub.tick();
+  src.start(); await settle(); hub.tick();
   assert.equal(stormsIn(sent).length, 1);
   hang = true;
   for (let i = 0; i < 3; i++) {
-    const p = src.poll();
-    await settle();
-    timers.fire(REQUEST_TIMEOUT_MS);
-    await p;
+    timers.fire(POLL_MS); await settle(); // the next poll starts and never gets an answer
+    timers.fire(REQUEST_TIMEOUT_MS); await settle(); // our own limit ends it
     hub.tick();
     assert.ok(timers.list.some((t) => t.live && t.ms === POLL_MS), `after hung request ${i + 1} the next poll is scheduled`);
-    timers.list.filter((t) => t.ms === POLL_MS).forEach((t) => { t.live = false; });
   }
   assert.equal(stormsIn(sent).length, 0, "three hung requests drop the storm");
   assert.ok(logs.some(([e, f]) => e === "map.objects.dropped" && f.why === "timeout"));

@@ -2,6 +2,7 @@
 // Everything from the server is placed with textContent, never as markup.
 
 import { CATEGORIES, SPENT_WORDS, positionWords } from "./names.js";
+import { stormSizeNote } from "./stormZones.js";
 import { chronicleKind } from "./icons.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
@@ -347,6 +348,7 @@ export function createPanels(app) {
       const info = CATEGORIES[item.cat];
       const dd = [];
       if (item.name && item.name !== item.title) dd.push(h("dt", {}, "Name"), h("dd", {}, item.name));
+      if (item.cat === "storm") dd.push(h("dt", {}, "Size"), h("dd", {}, stormSizeNote(mapKey())));
       dd.push(h("dt", {}, "Where"), h("dd", {}, where(item, x, y)));
       dd.push(h("dt", {}, "Metres"), h("dd", {}, `${Math.round(x / 100)}, ${Math.round(y / 100)}`));
       if (view.origin) { const dx = x - view.origin.x; const dy = y - view.origin.y; dd.push(h("dt", {}, "From origin"), h("dd", {}, `${fmtDist(Math.hypot(dx, dy))} ${bearing(dx, dy)}`)); }

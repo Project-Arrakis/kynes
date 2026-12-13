@@ -193,7 +193,15 @@ export function ellipseShape(Ruu, headingDeg) {
   const a = (headingDeg * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a), L = Ruu * ELLIPSE_LONG, W = Ruu * ELLIPSE_WIDE;
   return { zones: [{ cx: 0, cy: 0, halfLength: L, halfWidth: W }], ux, uy, vx: -uy, vy: ux, back: -L, front: L, wide: W, ahead: 0, speed: STORM_SPEED, length: 2 * L, width: 2 * W };
 }
-export const shapeFor = (Ruu, headingDeg) => (headingOk(headingDeg) ? ellipseShape(Ruu, headingDeg) : circleShape(Ruu));
+// The storm as its nested zones along the heading (stormZones.js): each zone's centre lies `along` its heading from the reported point.
+export function zonedShape(info, headingDeg) {
+  const a = (headingDeg * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a);
+  const zones = info.zones.map((z) => ({ cx: ux * z.along, cy: uy * z.along, halfLength: z.halfLength, halfWidth: z.halfWidth }));
+  const front = Math.max(...info.zones.map((z) => z.along + z.halfLength)), back = Math.min(...info.zones.map((z) => z.along - z.halfLength)), wide = Math.max(...info.zones.map((z) => z.halfWidth));
+  return { zones, ux, uy, vx: -uy, vy: ux, back, front, wide, ahead: 0, speed: STORM_SPEED, length: front - back, width: 2 * wide };
+}
+// With a heading and the map's zone sizes the storm is its zones; with a heading only, one ellipse of the radius setting; with neither, a circle.
+export const shapeFor = (Ruu, headingDeg, info = null) => (headingOk(headingDeg) ? (info ? zonedShape(info, headingDeg) : ellipseShape(Ruu, headingDeg)) : circleShape(Ruu));
 export function circleShape(Ruu) {
   return { zones: [{ cx: 0, cy: 0, halfLength: Ruu, halfWidth: Ruu }], ux: 1, uy: 0, vx: -0, vy: 1, back: -Ruu, front: Ruu, wide: Ruu, ahead: 0, speed: STORM_SPEED, length: 2 * Ruu, width: 2 * Ruu };
 }
@@ -281,7 +289,7 @@ export function createStormCloud({ makeCanvas, storm = base }) {
   }
   function paintBase(g, o, dx, dy, w, h, seed, dark) { // the base cloud onto g, whose top left is the screen point (dx, dy)
     const k = o.R / o.Ruu, tt = o.reduced ? 0 : o.t / 1000;
-    return storm.drawCloud(g, shapeFor(o.Ruu, o.heading), { x: 0, y: 0 }, { pt: (x, y) => [o.sx - dx + x * k, o.sy - dy + y * k], t: tt, seed, dark, width: w, height: h, left: 24, look: storm.LOOK, canvas: makeCanvas });
+    return storm.drawCloud(g, shapeFor(o.Ruu, o.heading, o.zones), { x: 0, y: 0 }, { pt: (x, y) => [o.sx - dx + x * k, o.sy - dy + y * k], t: tt, seed, dark, width: w, height: h, left: 24, look: storm.LOOK, canvas: makeCanvas });
   }
 
   function draw(ctx, o) {
@@ -289,7 +297,7 @@ export function createStormCloud({ makeCanvas, storm = base }) {
     const W = o.width || ctx.canvas?.clientWidth || 1024, H = o.height || ctx.canvas?.clientHeight || 768;
     const seed = seedOf(o.key);
     if (o.skin !== "thumper") { paintBase(ctx, o, 0, 0, W, H, seed, false); return; }
-    const reach = 1.6 * o.R * (headingOk(o.heading) ? ELLIPSE_WIDE : 1); // the base draws nothing past 1.6 radii (of the wide side)
+    const reach = 1.6 * (o.R / o.Ruu) * (o.zones && headingOk(o.heading) ? o.zones.extent : o.Ruu * (headingOk(o.heading) ? ELLIPSE_WIDE : 1)); // the base draws nothing past 1.6 radii of the farthest side
     const x0 = Math.max(0, Math.floor(o.sx - reach)), y0 = Math.max(0, Math.floor(o.sy - reach)), x1 = Math.min(W, Math.ceil(o.sx + reach)), y1 = Math.min(H, Math.ceil(o.sy + reach));
     const ow = x1 - x0, oh = y1 - y0;
     if (ow < 2 || oh < 2) return;
@@ -298,7 +306,7 @@ export function createStormCloud({ makeCanvas, storm = base }) {
     let e = clouds.get(o.key);
     if (!e) { e = { canvas: makeCanvas(cw, ch), made: -1e9, seed, sig: "" }; clouds.set(o.key, e); }
     const frame = o.reduced ? 0 : Math.floor(o.t / RENDER_MS);
-    const sig = [x0, y0, ow, oh, o.sx.toFixed(1), o.sy.toFixed(1), o.R.toFixed(2), o.Ruu, headingOk(o.heading) ? Math.round(o.heading * 10) : "-", o.reduced ? 1 : 0, sheetEpoch, frame].join("|");
+    const sig = [x0, y0, ow, oh, o.sx.toFixed(1), o.sy.toFixed(1), o.R.toFixed(2), o.Ruu, o.zones ? o.zones.sig : "-", headingOk(o.heading) ? Math.round(o.heading * 10) : "-", o.reduced ? 1 : 0, sheetEpoch, frame].join("|");
     if (e.sig !== sig) {
       if (e.canvas.width !== cw || e.canvas.height !== ch) { e.canvas.width = cw; e.canvas.height = ch; }
       const g = e.canvas.getContext("2d");

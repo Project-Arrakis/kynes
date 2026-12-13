@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+- **A storm is its nested zones, at their measured sizes (#85, #55).** The storm is drawn as the gust front, the wall and the body along its heading, instead of one soft circle, so it has a firm leading edge and a denser middle. Sizes were measured from recorded storm crossings on the Deep Desert; the Hagga Basin's are scaled (0.67 along, 0.81 across) and the Polar Sink's are an estimate, which its storm card says. Marks are dimmed by the gust front's ellipse, not a circle. Our own measurements, not cross-checked against an outside source.
+
 ## [0.1.1] - 2026-12-13
 
 ### Added

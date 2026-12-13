@@ -21,6 +21,7 @@ import { fadeTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
 import { chartNotice } from "./notice.js";
 import { pickLabelSpot } from "./labelSpot.js";
 import { createStormCloud, loadStormSheets } from "./stormCloud.js";
+import { insideStorm, stormZones } from "./stormZones.js";
 // The fixed place of each resource kind among the others, for seating two kinds that share a cell.
 const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
 
@@ -407,7 +408,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     }
     const Ruu = stormRadiusUu();
     const R = Ruu * cam.zoom;
-    const reach = R * 1.6;
+    const zones = stormZones(store.s.mapKey); // the map's measured zone sizes (null for a map without them: one ellipse or circle of the radius setting)
+    const reach = Math.max(R * 1.6 * 1.18, zones ? zones.extent * cam.zoom * 1.6 : 0);
     const keep = new Set();
     const inView = [];
     for (const d of storms) {
@@ -416,8 +418,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (sx < -reach || sy < -reach || sx > cam.w + reach || sy > cam.h + reach) continue;
       const key = String(d.item.uid ?? d.item.id ?? keep.size);
       keep.add(key);
-      inView.push({ key, sx, sy, R });
-      stormCloud.draw(ctx, { key, sx, sy, R, Ruu, heading: d.item.h, t: perf, skin: view.skin, reduced, width: cam.w, height: cam.h });
+      inView.push({ key, sx, sy, R: zones && typeof d.item.h === "number" ? zones.strike * cam.zoom : R });
+      stormCloud.draw(ctx, { key, sx, sy, R, Ruu, zones, heading: d.item.h, t: perf, skin: view.skin, reduced, width: cam.w, height: cam.h });
     }
     // One strike at a time for the whole view, in one of the storms on screen (never one clock per storm: the flash limit is for the page).
     stormCloud.strike(ctx, { t: perf, storms: inView, width: cam.w, height: cam.h, skin: view.skin, reduced, lightning: view.layers.lightning === true });
@@ -612,8 +614,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     let a = 1;
     for (const st of storms) {
       if (st.item && !visible(st.item)) continue; // a storm that is hidden dims nothing
-      const R = stormRadiusUu();
-      if (Math.hypot(x - st.x, y - st.y) < R) a *= reduced ? 0.6 : 0.55 + 0.25 * Math.sin(perf / 90 + hashStr(uid));
+      if (insideStorm(stormZones(store.s.mapKey), st.item?.h, x - st.x, y - st.y, stormRadiusUu())) a *= reduced ? 0.6 : 0.55 + 0.25 * Math.sin(perf / 90 + hashStr(uid));
     }
     return a;
   }

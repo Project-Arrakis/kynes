@@ -1040,7 +1040,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   // What is on screen, for a keyboard or screen-reader visitor: the markers in view nearest the centre first (at most 60), and a
   // summary of the view. Built on request from the last frame, never per frame.
-  function stops() {
+  function stops(limit = 60) {
     const out = [];
     for (const d of drawn) {
       if (d.sx < 0 || d.sy < 0 || d.sx > cam.w || d.sy > cam.h) continue;
@@ -1049,7 +1049,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       out.push({ cluster: Boolean(d.cluster), fold: Boolean(d.fold), topKk: d.topKk || "", topLabel: d.topLabel || "", topN: d.topN || 0, kk: d.kk || d.item?.kk || "", n: d.cluster ? d.n : 1, sp: d.sp || 0, kinds: d.kinds || 0, label: d.cluster ? d.label : d.item.title, kindLabel: d.cluster ? d.label : (d.item.kindLabel || d.item.kind || ""), item: d.item || null, x: wx, y: wy, sx: d.sx, sy: d.sy, dist: Math.hypot(d.sx - cam.w / 2, d.sy - cam.h / 2) });
     }
     out.sort((a, b) => a.dist - b.dist);
-    return out.slice(0, 60);
+    return out.slice(0, limit);
   }
   function summary() {
     const by = new Map();

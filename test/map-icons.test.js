@@ -408,7 +408,9 @@ function crowd(extra = []) {
 
 // the same crowd made of places that can fold (resources never do: see test/map-resource-switches.test.js)
 function crowdPlaces(extra = []) {
-  return crowd(extra).map((i) => (i.kk.startsWith("res-") ? { ...i, kk: i.kk.replace("res-", "rep-houserepresentative"), group: "poi" } : i));
+  const reps = ["alexin", "argosaz", "dyvetz", "ecaz", "hagal", "hurata", "imota", "kenola", "lindaren", "maros", "mikarrol", "moritani"].map((h) => `rep-houserepresentative${h}`);
+  const was = [...new Set(crowd().map((i) => i.kk))];
+  return crowd(extra).map((i) => (i.kk.startsWith("res-") ? { ...i, kk: reps[was.indexOf(i.kk)], group: "poi" } : i));
 }
 
 test("groups: a cell shows at most six markers; the rest fold into one '+N' plate that says how many places", () => {
@@ -690,7 +692,8 @@ test("chart: the markers of one resource are the same with every other resource 
   let seed = 23;
   const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
   const many = Array.from({ length: 16000 }, (_, i) => ({ uid: `m${i}`, kk: kinds[i % kinds.length], kindLabel: kinds[i % kinds.length], cat: "ore", group: "resource", x: -300000 + rnd() * 600000, y: -300000 + rnd() * 600000 }));
-  const of = (r, kk) => r.renderer.stops().filter((s) => s.kk === kk).map((s) => [s.n, Math.round(s.sx), Math.round(s.sy)]).sort((a, b) => a[1] - b[1] || a[2] - b[2]);
+  // the groups of the kind: their counts and where they stand in the world (a group's picture may sit a little off on its ring, beside the others of its cell)
+  const of = (r, kk) => r.renderer.stops(Infinity).filter((s) => s.kk === kk).map((s) => [s.n, Math.round(s.x), Math.round(s.y)]).sort((a, b) => a[1] - b[1] || a[2] - b[2]);
   for (const z of [1, 2, 3]) {
     const all = chartAt(many, { z, centre: [0, 0] });
     for (const kk of ["res-titanium", "res-azurite", "res-flour"]) {

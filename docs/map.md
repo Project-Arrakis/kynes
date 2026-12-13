@@ -304,7 +304,7 @@ The map name is matched exactly (`PolarCap`, not `PolarCap_1`). Answers: `200` w
 | `rows[].x`, `y`, `z` | world centimetres, the same space as the Console's rows |
 | `rows[].sp` | `1` when the node has been harvested and is not back yet, else `0` (plants are never `1`) |
 
-Subtypes the page knows: ore `AzuriteOre`, `RhyoliteOre`, `BasaltOre`, `BauxiteOre`, `DolomiteOre`, `MagnetiteOre`, `ErythriteOre`, `JasmiumOre`, `TitaniumOre`, `StravidiumOre` (and `CoreFragment`, `GlacialIce`, `PoorIce`, which land in "Other ore"); scrap `ScrapMetal`, `ScrapElectronics` (shown as Salvaged Metal), `FuelCellWreckage`, `SalvagedPlastic`; plants `PrimroseField`, `BrittleBush`, `Saguaro`. They keep the page's existing icons, labels and filter rows. A name the page does not know still shows, as a row of its own.
+Subtypes the page knows: ore `AzuriteOre`, `RhyoliteOre`, `BasaltOre`, `BauxiteOre`, `DolomiteOre`, `MagnetiteOre`, `ErythriteOre`, `JasmiumOre`, `TitaniumOre`, `StravidiumOre` (and `CoreFragment`, `GlacialIce`, `PoorIce`, each with a row of its own under its tidied name: the game's marker tables have no name for the core fragment or the poor ice, and the page has no "Other ore" row); scrap `ScrapMetal`, `ScrapElectronics` (shown as Salvaged Metal), `FuelCellWreckage`, `SalvagedPlastic`; plants `PrimroseField`, `BrittleBush`, `Saguaro`. They keep the page's existing icons, labels and filter rows. A name the page does not know still shows, as a row of its own.
 
 **Size.** At most 25,000 rows and 3 MiB per map. Ore and scrap are whole; plants are thinned in a stable way (`omitted` counts what was left out), so the plant layer is not exhaustive. The service refuses a list of more than 30,000 rows (it is never cut short) and reads at most 16 MB.
 

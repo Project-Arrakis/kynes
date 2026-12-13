@@ -57,7 +57,8 @@ export const PLAIN_KINDS = Object.freeze({
   "poi-dungeon": "dungeons keep a plain marker",
   "trade-landing": "travel destinations keep a plain marker",
   "obj-surveypoint": "the game's own map has no picture for a survey point",
-  "res-ore-other": "ice, core fragments and other ore have no picture",
+  "res-corefragment": "the game's marker tables have no name or picture for core fragments",
+  "res-poorice": "the game's marker tables have no name or picture for poor ice",
   "res-glacialice": "the game's own map has no picture for ice",
   "res-irradiatedparts": "the game's own map has no picture for irradiated wreckage",
   "live-ship": "fallen ships are not published in the beta, so there is no row"

@@ -55,7 +55,7 @@ const EMITTED = new Set([...KNOWN_ROWS.map(([t, s]) => stat(t, s).kk), ...FEED_R
   ...["worm", "breach", "storm", "coriolis", "field", "ship"].map((k) => classifyLive({ i: "x:1", k, c: "large", x: 0, y: 0, z: 0 }).kk)]);
 
 test("icons: every kind of the filter panel and every kind the row mapper can emit has an icon, or is plain on purpose", () => {
-  for (const kk of CANON) assert.ok(hasIcon(kk), `${kk} is a canonical row and has no icon`);
+  for (const kk of CANON) assert.ok(hasIcon(kk) || Object.hasOwn(PLAIN_KINDS, kk), `${kk} is a canonical row and has no icon and is not plain on purpose`);
   for (const kk of LIVE_ROWS) assert.ok(hasIcon(kk), `${kk} is a live row and has no icon`);
   for (const kk of EMITTED) {
     if (hasIcon(kk)) continue;

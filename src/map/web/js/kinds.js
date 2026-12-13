@@ -1,13 +1,15 @@
 // kinds.js -- which kind of thing an item is, and which group of the left panel holds the kind.
 //
-// Pure: no DOM, no imports. The panel, the renderer and the tests all read it.
+// Pure: no DOM. (It reads only resources.js, which is pure data too.) The panel, the renderer and the tests all read it.
 //
 // A "kind" is one row of the panel: a key (letters, digits, "-" and "_" only, so it can travel in the page link), a label,
 // and the group it sits under. Groups follow the reference map panel: Points of interest, Spice, Resources, Objectives,
 // Enemy bases, Representatives, Trainers, Trade & travel, Hazards, Other.
 
-// Ore materials: the key a subtype starts with -> the name players know.
-export const MATERIALS = { azurite: "Copper", basalt: "Basalt", bauxite: "Aluminium", dolomite: "Carbon", erythrite: "Erythrite", jasmium: "Jasmium", magnetite: "Iron", rhyolite: "Granite", stravidium: "Stravidium", titanium: "Titanium" };
+import { MAP_RESOURCES, RESOURCE_INFO, resourceName } from "./resources.js";
+
+// Ore materials: the key a subtype starts with -> the name the game gives it (see resources.js).
+export const MATERIALS = Object.fromEntries(Object.entries(RESOURCE_INFO).filter(([, r]) => r.ore).map(([k, r]) => [k, r.name]));
 
 export const GROUPS = Object.freeze([
   { key: "poi", label: "Points of interest", color: "#7fc4ff" },
@@ -31,11 +33,15 @@ export const LIVE_LAYERS = Object.freeze([
 
 // Rows that are listed even when nothing of them is on the map, so a group does not look broken when it is empty.
 // "Resources" waits for the resource feed; its rows say so instead of reading as zero.
-const ORE_ROWS = Object.entries(MATERIALS).map(([m, label]) => [`res-${m}`, label]);
-export const CANONICAL = Object.freeze({
-  spice: [["spice-active", "Active blows"], ["spice-live", "Bubbling / erupting"], ["spice-idle", "Idle spice fields"]],
-  resource: [...ORE_ROWS, ["res-scrapmetal", "Scrap metal"], ["res-fuelcell", "Fuel cell"], ["res-primrose", "Primrose"], ["res-brittlebush", "Brittle bush"], ["res-saguaro", "Saguaro"], ["res-flour", "Flour sand"]]
-});
+const SPICE_ROWS = [["spice-active", "Active blows"], ["spice-live", "Bubbling / erupting"], ["spice-idle", "Idle spice fields"]];
+const resourceRows = (slugs) => slugs.map((s) => [`res-${s}`, resourceName(s)]);
+// Every resource the game has (the list when no map is named)...
+export const CANONICAL = Object.freeze({ spice: SPICE_ROWS, resource: resourceRows(Object.keys(RESOURCE_INFO)) });
+// ...and the rows of one map: only the resources that can occur there (resources.js), so a map never lists what it cannot have.
+export function canonicalFor(mapKey) {
+  const list = MAP_RESOURCES[mapKey];
+  return list ? { spice: SPICE_ROWS, resource: resourceRows(list) } : CANONICAL;
+}
 
 // What a row says in place of a count when there is nothing of it.
 export const EMPTY_WORDS = Object.freeze({ resource: "none discovered this cycle", spice: "none right now" });
@@ -55,21 +61,22 @@ export function staticKind(cat, sub, title) {
   switch (cat) {
     case "spice_active": return row("spice-active", "spice", "Active blows");
     case "spice": return row("spice-idle", "spice", "Idle spice fields");
-    case "flour": return row("res-flour", "resource", "Flour sand");
+    case "flour": return row("res-flour", "resource", resourceName("flour"));
     case "ore": {
       const m = Object.keys(MATERIALS).find((k) => s.startsWith(k));
       return m ? row(`res-${m}`, "resource", MATERIALS[m]) : row("res-ore-other", "resource", "Other ore");
     }
     case "scrap":
-      if (s.startsWith("scrapmetal")) return row("res-scrapmetal", "resource", "Scrap metal");
-      if (s.startsWith("fuelcell")) return row("res-fuelcell", "resource", "Fuel cell");
-      if (s.startsWith("scrapelectronics")) return row("res-scrapelectronics", "resource", title); // "ScrapElectronics", "ScrapElectronicsWreckage"
-      if (s.startsWith("salvagedplastic")) return row("res-salvagedplastic", "resource", title);
+      if (s.startsWith("scrapmetal")) return row("res-scrapmetal", "resource", resourceName("scrapmetal"));
+      if (s.startsWith("fuelcell")) return row("res-fuelcell", "resource", resourceName("fuelcell"));
+      if (s.startsWith("scrapelectronics")) return row("res-scrapelectronics", "resource", resourceName("scrapelectronics")); // "ScrapElectronics", "ScrapElectronicsWreckage"
+      if (s.startsWith("salvagedplastic")) return row("res-salvagedplastic", "resource", resourceName("salvagedplastic"));
+      if (s.startsWith("irradiatedparts")) return row("res-irradiatedparts", "resource", resourceName("irradiatedparts"));
       return row(`res-${s || "scrap"}`, "resource", title);
     case "flora":
-      if (s.startsWith("primrose")) return row("res-primrose", "resource", "Primrose");
-      if (s.startsWith("brittle")) return row("res-brittlebush", "resource", "Brittle bush");
-      if (s.startsWith("saguaro")) return row("res-saguaro", "resource", "Saguaro");
+      if (s.startsWith("primrose")) return row("res-primrose", "resource", resourceName("primrose"));
+      if (s.startsWith("brittle")) return row("res-brittlebush", "resource", resourceName("brittlebush"));
+      if (s.startsWith("saguaro")) return row("res-saguaro", "resource", resourceName("saguaro"));
       return row(`res-${s || "plant"}`, "resource", title);
     case "station": return s.startsWith("buried") ? row("poi-buriedstation", "poi", "Buried Testing Station") : row("poi-station", "poi", title);
     case "cave": case "dungeon": case "sietch": case "wreck": return row(`poi-${cat}`, "poi", title);

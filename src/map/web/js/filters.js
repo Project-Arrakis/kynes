@@ -5,7 +5,8 @@
 // that appears later shows up), and `opts` the display options. Nothing personal is in either, so both may travel in the
 // page link.
 
-import { BETA_HIDDEN, CANONICAL, DEFAULT_OFF, EMPTY_WORDS, GROUPS, KIND_KEY, LIVE_LAYERS } from "./kinds.js";
+import { resourceTip } from "./resources.js";
+import { BETA_HIDDEN, CANONICAL, canonicalFor, DEFAULT_OFF, EMPTY_WORDS, GROUPS, KIND_KEY, LIVE_LAYERS } from "./kinds.js";
 
 export const OPT_DEFAULTS = Object.freeze({ grid: true, trails: true, rings: true, labels: false, iceShelf: true, picture: true, hover: false, stormArea: true, lightning: false, counts: false });
 export const OPT_KEYS = Object.freeze(Object.keys(OPT_DEFAULTS));
@@ -18,17 +19,17 @@ export const defaultState = () => ({ off: new Set(DEFAULT_OFF), opts: { ...OPT_D
 
 // ---- the tree -------------------------------------------------------------------------------------------------
 // items: the static places; live: the live objects (any array of items). Returns the live layers and the category groups.
-export function buildTree({ items = [], live = [], off = new Set() }) {
+export function buildTree({ items = [], live = [], off = new Set(), mapKey = null }) {
   const rows = new Map(); // key -> row
   const groups = new Map(GROUPS.map((g) => [g.key, { ...g, rows: new Map() }]));
   const addRow = (groupKey, key, label, sample) => {
     const g = groups.get(groupKey);
     let r = g.rows.get(key);
-    if (!r) { r = { key, label, group: groupKey, n: 0, v: 0, sp: 0, sample: null }; g.rows.set(key, r); rows.set(key, r); }
+    if (!r) { r = { key, label, group: groupKey, n: 0, v: 0, sp: 0, sample: null }; if (groupKey === "resource") r.tip = resourceTip(key.replace(/^res-/, "")); g.rows.set(key, r); rows.set(key, r); }
     if (sample && !r.sample) r.sample = sample;
     return r;
   };
-  for (const [groupKey, list] of Object.entries(CANONICAL)) for (const [key, label] of list) addRow(groupKey, key, label, null);
+  for (const [groupKey, list] of Object.entries(mapKey ? canonicalFor(mapKey) : CANONICAL)) for (const [key, label] of list) addRow(groupKey, key, label, null);
   for (const item of items) {
     if (!item.kk || BETA_HIDDEN.has(item.cat)) continue;
     const row = addRow(item.group, item.kk, item.kindLabel, item);

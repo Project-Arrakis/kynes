@@ -23,6 +23,15 @@ const BREACH_MAX_SKEW_MS = 60_000;
 const MAX_BREACHES = 200;
 const LIVE_WITHIN_MS = 15_000; // an event older than this when it arrives is a replay: held, not told
 const BREACH_MAP = "DeepDesert"; // the feed reports one map
+// The third source: the Console's snapshot route, polled for the kinds the live stream does not carry (the agent's stream holds no storm, its objects route does).
+const POLLED_KINDS = new Set(["storm", "coriolis"]);
+const MAX_POLLED = 200;
+const HEADING_STEP_DEG = 2; // a heading that moves less than this is not worth a new snapshot
+const POLLED_MISSES = 3; // a source that answers 'not ready' keeps its last storms for this many polls, then they go
+// The Console's yaw is Unreal's: degrees, 0 along +x, turning towards +y (the page's x is east and its y south, so the drawing takes it as it is). Checked
+// against a recorded storm: its yaw equals atan2(dy, dx) of its own movement between polls (see the test), so the heading is the way the storm travels.
+// Should a later sample ever disagree, this is the one number to change.
+export const STORM_YAW_OFFSET_DEG = 0;
 
 const round = (n) => Math.round(n);
 
@@ -62,6 +71,7 @@ export function createRealtimeHub({
   const dirty = new Set(); // ids whose position changed since the last tick
   const membership = new Set(); // map keys whose set of objects changed
   let sourcesByMap = new Map();
+  let polledConnected = false;
   let connected = false;
   let reason = "starting";
   let lastEventAt = 0;
@@ -79,14 +89,14 @@ export function createRealtimeHub({
 
   const compact = (o) => (o.st
     ? { i: o.i, k: o.k, c: o.c, x: o.x, y: o.y, z: o.z, st: o.st, e: o.e, f: o.f }
-    : { i: o.i, k: o.k, c: o.c, x: o.x, y: o.y, z: o.z });
+    : typeof o.h === "number" ? { i: o.i, k: o.k, c: o.c, x: o.x, y: o.y, z: o.z, h: o.h } : { i: o.i, k: o.k, c: o.c, x: o.x, y: o.y, z: o.z });
 
-  // The two sources own different kinds: a Console snapshot replaces only its
-  // own objects, and a feed snapshot only the feed's.
+  // The three sources own different objects: a Console stream snapshot replaces only its
+  // own objects, a feed snapshot only the feed's, and the polled snapshot only the polled ones (flag `p`).
   // Breaches arrive as their own events, not in snapshots, so a snapshot leaves them alone.
   function dropOwned(feed, withBreaches = false) {
     for (const [id, o] of index) {
-      if (Boolean(o.st) !== feed || (o.k === "breach" && !withBreaches)) continue;
+      if (o.p || Boolean(o.st) !== feed || (o.k === "breach" && !withBreaches)) continue;
       index.delete(id);
       dirty.delete(id);
       membership.add(o.m);
@@ -139,7 +149,8 @@ export function createRealtimeHub({
     const next = new Map();
     let total = 0;
     for (const o of Array.isArray(payload?.objects) ? payload.objects : []) {
-      if (!o || !allowed.has(o.k)) continue;
+      // The poll is the one source of storms and the Coriolis storm: should the stream ever carry them, they are not taken twice (not drawn, not told in the Chronicle).
+      if (!o || !allowed.has(o.k) || POLLED_KINDS.has(o.k)) continue;
       const mapKey = mapKeyForRealtime(sources[o.s]?.map);
       if (!mapKey) continue;
       const x = Number(o.x);
@@ -150,7 +161,7 @@ export function createRealtimeHub({
     }
     // Which maps' membership changed (an object came, went, or changed map)?
     for (const [id, o] of next) if (index.get(id)?.m !== o.m || !index.has(id)) membership.add(o.m);
-    for (const [id, o] of index) if (!o.st && next.get(id)?.m !== o.m) membership.add(o.m);
+    for (const [id, o] of index) if (!o.st && !o.p && next.get(id)?.m !== o.m) membership.add(o.m);
     dropOwned(false);
     for (const [id, o] of next) index.set(id, o);
     const byMap = new Map();
@@ -221,6 +232,67 @@ export function createRealtimeHub({
     }
     feedAt = t;
     setFeedConnected(true);
+  }
+
+  // The third source: the Console's snapshot of the kinds the live stream does not carry (storms and the Coriolis storm), polled every few seconds.
+  // It replaces only its own objects (flag `p`, ids `p:<id>`) and never touches the stream's. A storm's heading comes from its yaw (degrees, 0 = east);
+  // without one the page draws a circle.
+  function headingOf(o) {
+    const raw = o?.yaw;
+    // Only a number, or a non-blank string of one, is a yaw: '' , ' ', [], true and null are 'no heading' (Number() would call them 0 or 1).
+    if (!(typeof raw === "number" || (typeof raw === "string" && raw.trim() !== ""))) return undefined;
+    const yaw = Number(raw) + STORM_YAW_OFFSET_DEG;
+    if (!Number.isFinite(yaw)) return undefined;
+    return Math.round((((yaw % 360) + 360) % 360) * 10) / 10;
+  }
+  // Returns false when the answer is not a snapshot at all (no objects list, no sources list): the caller counts that as a miss, never as 'no storms'.
+  // An object's id carries its source (map and partition), so two partitions that number their objects alike never overwrite each other. A source that
+  // says it is not ready keeps its last storms for POLLED_MISSES polls: its silence is not a storm blowing out.
+  function ingestObjects(payload) {
+    if (!payload || typeof payload !== "object" || !Array.isArray(payload.objects) || !Array.isArray(payload.sources)) return false;
+    const sources = payload.sources;
+    const sourceKey = (s) => { const src = sources[s]; return src && typeof src === "object" ? `${src.map}.${src.partition ?? s}` : null; };
+    const notReady = new Set(sources.map((src, s) => (src && src.ready === false ? sourceKey(s) : null)).filter(Boolean));
+    const next = new Map();
+    for (const o of payload.objects) {
+      if (!o || !POLLED_KINDS.has(o.k) || !allowed.has(o.k)) continue;
+      const sk = sourceKey(o.s);
+      if (sk === null || notReady.has(sk)) continue;
+      const m = mapKeyForRealtime(sources[o.s]?.map);
+      const x = Number(o.x);
+      const y = Number(o.y);
+      if (!m || !Number.isFinite(x) || !Number.isFinite(y) || o.i === undefined || o.i === null || String(o.i).length > 64) continue;
+      if (next.size >= MAX_POLLED) break;
+      const h = headingOf(o);
+      const entry = { i: `p:${sk}:${o.i}`, src: sk, k: o.k, c: String(o.c || "").slice(0, 96), m, x: round(x), y: round(y), z: round(Number(o.z) || 0), p: true };
+      if (h !== undefined) entry.h = h;
+      next.set(entry.i, entry);
+    }
+    for (const [id, o] of next) {
+      const old = index.get(id);
+      // `sh` is the heading the viewers were last TOLD (a snapshot); a slow drift is compared with that, so it can never pile up unseen.
+      const turned = old && o.h !== undefined && old.sh !== undefined && Math.min(Math.abs(old.sh - o.h), 360 - Math.abs(old.sh - o.h)) > HEADING_STEP_DEG;
+      if (!old || old.m !== o.m || (old.sh === undefined) !== (o.h === undefined) || turned) { membership.add(o.m); if (o.h !== undefined) o.sh = o.h; }
+      else { if (old.sh !== undefined) o.sh = old.sh; if (old.x !== o.x || old.y !== o.y) dirty.add(id); }
+    }
+    for (const [id, o] of [...index]) {
+      if (!o.p || next.has(id)) continue;
+      if (notReady.has(o.src) && (o.pm || 0) + 1 < POLLED_MISSES) { o.pm = (o.pm || 0) + 1; continue; }
+      membership.add(o.m); index.delete(id); dirty.delete(id);
+    }
+    for (const [id, o] of next) index.set(id, o);
+    polledConnected = true;
+    return true;
+  }
+  // The polled objects go (the poll failed for a while, or the service stops): never show a frozen storm as live.
+  function dropPolled() {
+    for (const [id, o] of index) {
+      if (!o.p) continue;
+      index.delete(id);
+      dirty.delete(id);
+      membership.add(o.m);
+    }
+    polledConnected = false;
   }
 
   function setFeedConnected(next, why) {
@@ -301,12 +373,14 @@ export function createRealtimeHub({
     dirty.clear();
     membership.clear();
 
-    if (connected && t - lastHistoryAt >= history.intervalMs) {
+    if ((connected || polledConnected) && t - lastHistoryAt >= history.intervalMs) {
       lastHistoryAt = t;
+      // Each source is recorded and told only while it is up: a stream that is down must not read as every worm gone, nor a failed poll as every storm gone.
+      const liveKinds = ["worm", "storm", "coriolis"].filter((k) => (POLLED_KINDS.has(k) ? polledConnected : connected));
       for (const key of Object.keys(MAPS)) {
-        const objects = objectsOf(key);
+        const objects = objectsOf(key).filter((o) => (o.p ? polledConnected : connected));
         history.record(key, objects, t);
-        for (const e of chronicle.observeLive(MAPS[key], objects, t)) sendAll("chron", e, key);
+        for (const e of chronicle.observeLive(MAPS[key], objects, t, liveKinds)) sendAll("chron", e, key);
       }
     }
   }
@@ -363,8 +437,11 @@ export function createRealtimeHub({
     tick,
     ingest: onEvent,
     ingestFeed,
+    ingestObjects,
+    dropPolled,
     ingestBreach,
     setFeedConnected,
+    setConnected,
     subscribe(viewer) {
       const entry = { map: viewer.map, send: viewer.send };
       viewers.add(entry);

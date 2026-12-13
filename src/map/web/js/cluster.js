@@ -116,11 +116,13 @@ export const CELL_CAP = 6;
 export const MAX_MARKERS = 350;
 
 // Decides what each cell shows. At most `cap` markers per cell: dangers and landmarks (`exempt(kk)`) always keep their own marker,
+// and so does every kind `own(kk)` names (the resources): such a kind is never folded away by the others, and it takes no room from them,
+// so the markers of one resource are the same whichever other resources are switched on (the cell holds one group per kind anyway),
 // and what does not fit of the rest (the smallest groups, spice first kept) is folded into ONE plate that says "+N". The groups of
 // a cell with two or more places sit on a ring round their common centre; a lone place sits where it is.
 // Returns { marks, markers }: the groups to draw (the folded plates are { fold: true, kk: "fold", n, sp, kinds, x, y }).
 const cmpKey = (a, b) => { const x = `${a.kk}|${a.sub}`; const y = `${b.kk}|${b.sub}`; return x < y ? -1 : x > y ? 1 : 0; };
-export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, priority = () => 1 } = {}) {
+export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, own = () => false, priority = () => 1 } = {}) {
   const byCell = new Map();
   for (const g of groups) {
     const list = byCell.get(g.cell);
@@ -130,7 +132,8 @@ export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, prio
   for (const list of byCell.values()) {
     const fixed = [];
     const regular = [];
-    for (const g of list) (exempt(g.kk) ? fixed : regular).push(g);
+    const owned = [];
+    for (const g of list) (own(g.kk) ? owned : exempt(g.kk) ? fixed : regular).push(g);
     regular.sort((a, b) => priority(a.kk) - priority(b.kk) || b.n - a.n || cmpKey(a, b));
     const allowed = Math.max(2, cap - fixed.length);
     let fold = null;
@@ -142,7 +145,7 @@ export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, prio
       // the plate wears the picture of the largest kind it holds, so it never stands for nothing
       fold = { fold: true, kk: "fold", n, sp, kinds: rest.length, topKk: top.kk, topN: top.n, topItem: top.items[0] || null, x: x / n, y: y / n, items: [], cell: rest[0].cell, slot: 0, slots: 1, mx: x / n, my: y / n };
     }
-    const members = [...fixed, ...regular];
+    const members = [...fixed, ...owned, ...regular];
     const ring = members.filter((g) => g.n > 1);
     if (fold) ring.push(fold);
     ring.sort((a, b) => (a.fold ? 1 : b.fold ? -1 : cmpKey(a, b)));
@@ -161,39 +164,39 @@ export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, prio
 
 // How many markers layoutCells would give at this cell width, counted without building the groups: one pass, no group objects, so the
 // view can decide how coarse a cell it needs before it pays for building one.
-function tally(items, cell, exempt) {
+function tally(items, cell, exempt, own = () => false) {
   const inv = 1 / cell;
   const kinds = new Map(); // kk -> { keys: Set of cell keys, slot: 0 for dangers and landmarks }
-  const cells = new Map(); // cell key -> [dangers and landmarks, the rest]
+  const cells = new Map(); // cell key -> [dangers and landmarks, the rest, owned kinds]
   for (let i = 0; i < items.length; i += 1) {
     const item = items[i];
     if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
     const kk = item.kk || item.cat || "";
     const gk = groupKey(item);
     let k = kinds.get(gk);
-    if (!k) kinds.set(gk, (k = { keys: new Set(), slot: exempt(kk) ? 0 : 1 }));
+    if (!k) kinds.set(gk, (k = { keys: new Set(), slot: own(kk) ? 2 : exempt(kk) ? 0 : 1 }));
     const key = Math.floor(item.x * inv) * 4194304 + Math.floor(item.y * inv);
     if (k.keys.has(key)) continue;
     k.keys.add(key);
     let c = cells.get(key);
-    if (!c) cells.set(key, (c = [0, 0]));
+    if (!c) cells.set(key, (c = [0, 0, 0]));
     c[k.slot] += 1;
   }
   return cells;
 }
 
-export function countMarkers(items, cell, { cap = CELL_CAP, exempt = () => false } = {}) {
+export function countMarkers(items, cell, { cap = CELL_CAP, exempt = () => false, own = () => false } = {}) {
   let n = 0;
-  for (const [fixed, regular] of tally(items, cell, exempt).values()) n += fixed + Math.min(regular, Math.max(2, cap - fixed));
+  for (const [fixed, regular, owned] of tally(items, cell, exempt, own).values()) n += fixed + owned + Math.min(regular, Math.max(2, cap - fixed));
   return n;
 }
 
 // What a cell width costs of the marker budget (MAX_MARKERS): only the markers that can be made coarser. The fixed ones (dangers,
 // landmarks, spice fields: they are never grouped or folded, so a wider cell does not shrink them) are not counted, and neither do
 // they take room from the others here, so a map with hundreds of spice fields settles on the same cell width as one with none.
-export function countBudget(items, cell, { cap = CELL_CAP, exempt = () => false } = {}) {
+export function countBudget(items, cell, { cap = CELL_CAP, exempt = () => false, own = () => false } = {}) {
   let n = 0;
-  for (const [, regular] of tally(items, cell, exempt).values()) n += Math.min(regular, cap);
+  for (const [, regular] of tally(items, cell, exempt, own).values()) n += Math.min(regular, cap);
   return n;
 }
 

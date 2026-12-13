@@ -476,7 +476,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // draws in a few milliseconds. A search with only a few matches is never grouped: each match is drawn where it is.
   const MAX_SINGLE_MARKS = 2500;
   const FEW_MATCHES = 150;
-  const clusterCache = createClusterCache(CLUSTER_STEPS, { cap: CELL_CAP, exempt: (kk) => isHostile(kk) || isLandmark(kk) || kk.startsWith("spice-"), priority: (kk) => (kk.startsWith("spice-") ? 0 : 1) });
+  const clusterCache = createClusterCache(CLUSTER_STEPS, { cap: CELL_CAP, exempt: (kk) => isHostile(kk) || isLandmark(kk) || kk.startsWith("spice-"), own: (kk) => kk.startsWith("res-"), priority: (kk) => (kk.startsWith("spice-") ? 0 : 1) });
   let onscreen = { idx: new Int32Array(1024), sx: new Float32Array(1024), sy: new Float32Array(1024) };
   let lastLevel = -1; // the zoom level and the cell of the last frame: a zoom that hovers on a boundary keeps them (hysteresis)
   let lastCell = 0;

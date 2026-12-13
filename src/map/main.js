@@ -5,6 +5,7 @@
 import { loadMapConfig, MapConfigError } from "./config.js";
 import { createConsoleClient } from "./consoleClient.js";
 import { createFeedSource } from "./feedSource.js";
+import { createObjectsSource } from "./objectsSource.js";
 import { createResourceSource } from "./resourceSource.js";
 import { createRealtimeHub } from "./realtimeHub.js";
 import { createStaticStore, createPlacesLoader } from "./staticStore.js";
@@ -60,9 +61,13 @@ const feedSource = config.feed
   ? createFeedSource({ client: createConsoleClient({ baseUrl: config.feed.url, apiKey: config.feed.token, fetchImpl: config.feed.pins ? createPinnedFetch(config.feed.pins) : undefined }), hub, log })
   : null;
 feedSource?.start();
+// The Console's objects route carries what its live stream does not: storms and the Coriolis storm.
+const objectsSource = createObjectsSource({ client, hub, log });
+objectsSource.start();
 
 function shutdown() {
   feedSource?.stop();
+  objectsSource.stop();
   hub.stop();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();

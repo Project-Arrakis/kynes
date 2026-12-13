@@ -8,8 +8,9 @@
 // Marks are drawn on top of the cloud, so nothing is ever hidden by it. Under reduced motion it is drawn once and does not move.
 //
 // The shape: the Console reports a storm as a point only. It is drawn as a circle at that point whose size is the real size of a storm (the page passes it
-// as o.Ruu). WHERE THE HEADING AND THE ZONES PLUG IN LATER: circleShape() below is the only place that builds the shape the base draws; when the feed carries a
-// storm's heading and its zone ellipses, build the same object ({ zones: [{ cx, cy, halfLength, halfWidth }], ux, uy, vx, vy, speed }) from them instead.
+// as o.Ruu). With a heading (o.heading, degrees, from the Console's yaw) the same area is an ellipse along it; without one, a circle. shapeFor() below is the
+// only place that builds the shape the base draws; when the feed carries a storm's zone ellipses, build the same object ({ zones: [{ cx, cy, halfLength,
+// halfWidth }], ux, uy, vx, vy, speed }) from them there.
 //
 // Pictures: the game's own storm sheets (src/map/web/storm/, two small WebP files listed in its MANIFEST.json; see loadStormSheets) are laid over the cloud's own
 // layers. If a sheet does not load the cloud is drawn from its layers alone and looks the same in kind.
@@ -184,6 +185,15 @@ function snowPixels(variant) {
 
 // ---- the shape ------------------------------------------------------------------------------------------------------------
 // World units are the game's centimetres (uu). Ruu is the radius of the circle. Heading 0 until the feed has one (a circle has no heading to show).
+// With a heading (degrees, 0 = east, the way the game turns a storm) the same area is an ellipse a little shorter along the way it travels than across it
+// (ELLIPSE_LONG and ELLIPSE_WIDE keep the area of the circle, so the radius setting stays the one size knob).
+export const ELLIPSE_LONG = 0.85, ELLIPSE_WIDE = 1.18;
+export const headingOk = (h) => typeof h === "number" && Number.isFinite(h);
+export function ellipseShape(Ruu, headingDeg) {
+  const a = (headingDeg * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a), L = Ruu * ELLIPSE_LONG, W = Ruu * ELLIPSE_WIDE;
+  return { zones: [{ cx: 0, cy: 0, halfLength: L, halfWidth: W }], ux, uy, vx: -uy, vy: ux, back: -L, front: L, wide: W, ahead: 0, speed: STORM_SPEED, length: 2 * L, width: 2 * W };
+}
+export const shapeFor = (Ruu, headingDeg) => (headingOk(headingDeg) ? ellipseShape(Ruu, headingDeg) : circleShape(Ruu));
 export function circleShape(Ruu) {
   return { zones: [{ cx: 0, cy: 0, halfLength: Ruu, halfWidth: Ruu }], ux: 1, uy: 0, vx: -0, vy: 1, back: -Ruu, front: Ruu, wide: Ruu, ahead: 0, speed: STORM_SPEED, length: 2 * Ruu, width: 2 * Ruu };
 }
@@ -271,7 +281,7 @@ export function createStormCloud({ makeCanvas, storm = base }) {
   }
   function paintBase(g, o, dx, dy, w, h, seed, dark) { // the base cloud onto g, whose top left is the screen point (dx, dy)
     const k = o.R / o.Ruu, tt = o.reduced ? 0 : o.t / 1000;
-    return storm.drawCloud(g, circleShape(o.Ruu), { x: 0, y: 0 }, { pt: (x, y) => [o.sx - dx + x * k, o.sy - dy + y * k], t: tt, seed, dark, width: w, height: h, left: 24, look: storm.LOOK, canvas: makeCanvas });
+    return storm.drawCloud(g, shapeFor(o.Ruu, o.heading), { x: 0, y: 0 }, { pt: (x, y) => [o.sx - dx + x * k, o.sy - dy + y * k], t: tt, seed, dark, width: w, height: h, left: 24, look: storm.LOOK, canvas: makeCanvas });
   }
 
   function draw(ctx, o) {
@@ -279,7 +289,7 @@ export function createStormCloud({ makeCanvas, storm = base }) {
     const W = o.width || ctx.canvas?.clientWidth || 1024, H = o.height || ctx.canvas?.clientHeight || 768;
     const seed = seedOf(o.key);
     if (o.skin !== "thumper") { paintBase(ctx, o, 0, 0, W, H, seed, false); return; }
-    const reach = 1.6 * o.R; // the base draws nothing past 1.6 radii
+    const reach = 1.6 * o.R * (headingOk(o.heading) ? ELLIPSE_WIDE : 1); // the base draws nothing past 1.6 radii (of the wide side)
     const x0 = Math.max(0, Math.floor(o.sx - reach)), y0 = Math.max(0, Math.floor(o.sy - reach)), x1 = Math.min(W, Math.ceil(o.sx + reach)), y1 = Math.min(H, Math.ceil(o.sy + reach));
     const ow = x1 - x0, oh = y1 - y0;
     if (ow < 2 || oh < 2) return;
@@ -288,7 +298,7 @@ export function createStormCloud({ makeCanvas, storm = base }) {
     let e = clouds.get(o.key);
     if (!e) { e = { canvas: makeCanvas(cw, ch), made: -1e9, seed, sig: "" }; clouds.set(o.key, e); }
     const frame = o.reduced ? 0 : Math.floor(o.t / RENDER_MS);
-    const sig = [x0, y0, ow, oh, o.sx.toFixed(1), o.sy.toFixed(1), o.R.toFixed(2), o.Ruu, o.reduced ? 1 : 0, sheetEpoch, frame].join("|");
+    const sig = [x0, y0, ow, oh, o.sx.toFixed(1), o.sy.toFixed(1), o.R.toFixed(2), o.Ruu, headingOk(o.heading) ? Math.round(o.heading * 10) : "-", o.reduced ? 1 : 0, sheetEpoch, frame].join("|");
     if (e.sig !== sig) {
       if (e.canvas.width !== cw || e.canvas.height !== ch) { e.canvas.width = cw; e.canvas.height = ch; }
       const g = e.canvas.getContext("2d");

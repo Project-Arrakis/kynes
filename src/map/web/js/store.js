@@ -78,6 +78,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       const old = s.live.get(o.i);
       const base = old || classifyLive(o);
       const fresh = Object.assign(base, { x: o.x, y: o.y, z: o.z, px: old ? livePos(old, t)[0] : o.x, py: old ? livePos(old, t)[1] : o.y, t0: t });
+      if (typeof o.h === "number") fresh.h = o.h; else delete fresh.h; // a storm's heading in degrees (0 = east), when the Console reports one
       if (o.st) {
         // The feed's own state: fields (pre, bloom, post) and ships (falling, landed, waiting).
         fresh.erupted = old && old.st === "pre" && o.st === "bloom";

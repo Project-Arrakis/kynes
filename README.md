@@ -73,4 +73,6 @@ Version 0.1.0. Kynes began as the live-map part of the Mentat project and was mo
 
 ## Licence
 
+Kynes is part of [Project Arrakis](https://github.com/Project-Arrakis), created and maintained by Dark Dante ([yacketrj](https://github.com/yacketrj)) with contributions from the community. Please credit Dark Dante (yacketrj - Project Arrakis) as the original developer when sharing or redistributing the project, and when you use any part of its code or tooling in your own project.
+
 MIT, see [LICENSE](LICENSE). This is an unofficial community project, not affiliated with or endorsed by Funcom; see [NOTICE](NOTICE).

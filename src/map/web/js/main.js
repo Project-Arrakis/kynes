@@ -92,7 +92,8 @@ function writeHash() {
   if (view.skin !== "survey") p.set("skin", view.skin);
   if (view.query) p.set("q", view.query);
   // The filter state: which kinds are off and which display options changed. Nothing about a person.
-  const enc = encodeFilters({ off: view.off, opts: view.layers }, view.pendingOnly ? null : view.allKinds);
+  // The short form names only the kinds shown, so it is written only once the map's own kinds are all known (before the data has loaded, or when it failed to load, the list is incomplete).
+  const enc = encodeFilters({ off: view.off, opts: view.layers }, view.pendingOnly || !store.s.loadedStaticOnce ? null : view.allKinds);
   // A short link (only=) that the map's kinds have not resolved yet is written back as it came, never as the default view.
   if (view.pendingOnly) { enc.f = "c"; delete enc.hide; delete enc.show; enc.only = view.pendingOnly.size ? [...view.pendingOnly].sort().join(",") : "-"; }
   for (const [k, v] of Object.entries(enc)) p.set(k, v);

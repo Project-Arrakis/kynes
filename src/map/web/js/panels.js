@@ -108,7 +108,8 @@ export function createPanels(app) {
     pickedSet = "";
     treeSig = "";
     syncFolds();
-    if (opening.from === "link") saveRemembered(storage, key, { off: view.off, opts: view.layers }, view.open);
+    // a short link not yet resolved (pendingOnly) must not overwrite what the browser remembered: refreshLayers saves once it is resolved
+    if (opening.from === "link" && !view.pendingOnly) saveRemembered(storage, key, { off: view.off, opts: view.layers }, view.open);
   }
 
   // ---- search results -----------------------------------------------------------------

@@ -64,8 +64,26 @@ test("link: every older form still reads exactly as before", () => {
 });
 
 test("link: the page asks for the short form once its kinds are known, resolves it when the map has loaded, and writes it back unchanged while it waits", () => {
-  assert.match(text("src/map/web/js/main.js"), /encodeFilters\(\{ off: view\.off, opts: view\.layers \}, view\.pendingOnly \? null : view\.allKinds\)/);
+  assert.match(text("src/map/web/js/main.js"), /encodeFilters\(\{ off: view\.off, opts: view\.layers \}, view\.pendingOnly \|\| !store\.s\.loadedStaticOnce \? null : view\.allKinds\)/);
   assert.match(text("src/map/web/js/main.js"), /enc\.only = view\.pendingOnly\.size/);
   assert.match(text("src/map/web/js/panels.js"), /view\.pendingOnly && s\.loadedStaticOnce/);
   assert.match(text("src/map/web/js/panels.js"), /view\.allKinds = allKinds\(tree\)/);
+});
+
+test("link (review): the short form is not written before the map's kinds are all known, and an unresolved link never overwrites what the browser remembered", () => {
+  const main = text("src/map/web/js/main.js");
+  assert.match(main, /view\.pendingOnly \|\| !store\.s\.loadedStaticOnce \? null : view\.allKinds/, "no universe (long form) until the data has loaded");
+  // the page's early universe is only the live and canonical kinds: writing only= from it would hide every other kind for the reader
+  const early = ["live-worm", "live-storm", "spice-active", "spice-live", "spice-idle", "res-titanium", "res-azurite", "res-basalt", "res-bauxite", "res-dolomite", "res-erythrite", "res-jasmium", "res-magnetite", "res-rhyolite"];
+  const s = defaultState(); s.off = new Set(["spice-idle", "res-azurite", "res-basalt", "res-bauxite", "res-dolomite", "res-erythrite", "res-jasmium", "res-magnetite", "res-rhyolite"]);
+  assert.ok(encodeFilters(s, early).only, "with that early universe the short form would be chosen (the reason the page must not pass it)");
+  assert.ok(!encodeFilters(s, null).only, "no universe: the long form");
+  assert.match(text("src/map/web/js/panels.js"), /opening\.from === "link" && !view\.pendingOnly\) saveRemembered/);
+});
+
+test("link (review): an only= with no valid kind is ignored, only '-' means none", () => {
+  assert.equal(decodeFilters(params({ f: "c", only: "Foo" })).only, undefined);
+  assert.equal(decodeFilters(params({ f: "c", only: ",,,%" })).only, undefined);
+  assert.equal(decodeFilters(params({ f: "c", only: "-" })).only.size, 0);
+  assert.deepEqual([...decodeFilters(params({ f: "c", only: "live-worm,Foo" })).only], ["live-worm"]);
 });

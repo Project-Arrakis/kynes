@@ -154,7 +154,8 @@ export function decodeFilters(get) {
   state.off = new Set([...DEFAULT_OFF.filter((k) => !show.has(k)), ...hide]);
   // `only`: the kinds that are on; the rest of the map's kinds are off once the page knows them (see offFromOnly). "-" says none is on.
   const only = get("only");
-  if (only) state.only = new Set(only === "-" ? [] : validKeys(split(only)));
+  // a value with no valid kind in it (a mangled link) is ignored; only "-" means none
+  if (only) { const keys = only === "-" ? [] : validKeys(split(only)); if (only === "-" || keys.length) state.only = new Set(keys); }
   for (const token of split(get("opt"))) {
     const off = token.startsWith("no");
     const key = OPT_KEYS.find((k) => k.toLowerCase() === (off ? token.slice(2) : token));

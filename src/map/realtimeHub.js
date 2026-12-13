@@ -28,8 +28,9 @@ const POLLED_KINDS = new Set(["storm", "coriolis"]);
 const MAX_POLLED = 200;
 const HEADING_STEP_DEG = 2; // a heading that moves less than this is not worth a new snapshot
 const POLLED_MISSES = 3; // a source that answers 'not ready' keeps its last storms for this many polls, then they go
-// The Console's yaw is Unreal's: degrees, 0 along +x, turning towards +y (the page's x is east and its y south, so the drawing takes it as it is).
-// If a sample shows the long axis of a storm lies across its yaw, this is the one number to change.
+// The Console's yaw is Unreal's: degrees, 0 along +x, turning towards +y (the page's x is east and its y south, so the drawing takes it as it is). Checked
+// against a recorded storm: its yaw equals atan2(dy, dx) of its own movement between polls (see the test), so the heading is the way the storm travels.
+// Should a later sample ever disagree, this is the one number to change.
 export const STORM_YAW_OFFSET_DEG = 0;
 
 const round = (n) => Math.round(n);

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createRealtimeHub } from "../src/map/realtimeHub.js";
+import { createRealtimeHub, STORM_YAW_OFFSET_DEG } from "../src/map/realtimeHub.js";
 import { createObjectsSource, POLL_MS, REQUEST_TIMEOUT_MS } from "../src/map/objectsSource.js";
 import { DEFAULT_PUBLIC_KINDS } from "../src/map/config.js";
 import { ELLIPSE_LONG, ELLIPSE_WIDE, circleShape, createStormCloud, ellipseShape, shapeFor } from "../src/map/web/js/stormCloud.js";
@@ -328,4 +328,22 @@ test("storm feed: the stream never brings storms in a second time (not drawn, no
   at(1_005_000); hub.ingest(streamSnap([{ i: 17, k: "storm", c: "BP_SandStorm_C", x: 120000, y: -340000, z: 0 }])); hub.ingestObjects(snapshot([storm()])); hub.tick();
   assert.equal(stormsIn(sent).length, 1, "one storm on the map");
   assert.deepEqual(sent.filter(([e]) => e === "chron").map(([, p]) => p.type), ["storm-gathers"], "one line in the Chronicle");
+});
+
+test("storm feed: the yaw unit and zero direction (checked against a recorded storm: its yaw is atan2(dy, dx) of its own movement, in degrees, 0 along +x)", () => {
+  // three polls of one storm 20 s apart, as the Console's objects route answered them (storm objects only; no player data)
+  const polls = [{ x: -97302, y: 333013 }, { x: -92451, y: 282921 }, { x: -87641, y: 233243 }];
+  const yaw = -84.5;
+  for (let i = 1; i < polls.length; i += 1) {
+    const deg = (Math.atan2(polls[i].y - polls[i - 1].y, polls[i].x - polls[i - 1].x) * 180) / Math.PI;
+    assert.ok(Math.abs(deg - yaw) < 0.3, `movement ${deg.toFixed(2)} against yaw ${yaw}`);
+  }
+  const { hub, sent } = setup();
+  hub.ingestObjects(snapshot([storm({ i: 176883, ...polls[0], yaw })])); hub.tick();
+  const h = lastSnap(sent).objects.find((o) => o.k === "storm").h;
+  assert.equal(h, 275.5, "the page's heading is the yaw turned into 0 to 360");
+  const e = ellipseShape(400000, h);
+  const move = [polls[1].x - polls[0].x, polls[1].y - polls[0].y]; const len = Math.hypot(...move);
+  assert.ok(Math.abs(e.ux - move[0] / len) < 0.01 && Math.abs(e.uy - move[1] / len) < 0.01, "the drawn long axis points the way the storm travels");
+  assert.equal(STORM_YAW_OFFSET_DEG, 0);
 });

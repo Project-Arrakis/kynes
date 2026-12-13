@@ -684,7 +684,12 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const mapSpan = Math.max(b.maxX - b.minX, b.maxY - b.minY);
       for (let grow = 0; grow < 16 && cell < mapSpan * 2 && clusterCache.budget(lists.budget, lists.sig, cell) * share > MAX_MARKERS; grow += 1) cell *= 2;
       drawnCell = cell;
-      const entry = clusterCache.get(list, lists.sig, cell);
+      let entry = clusterCache.get(list, lists.sig, cell);
+      // The budget above is an estimate for an even spread. When the nodes are crowded into a few places the groups in view can still be too many: widen the cell
+      // until they fit, so the cap holds however the nodes lie (only the marks that fall in view are counted).
+      const inView = (e) => { let n = 0; for (const g of e.marks) { const px = (g.mx - cx) * zoom + ox; const py = (g.my - cy) * zoom + oy; if (px >= rect.l && py >= rect.t && px <= rect.r && py <= rect.b) n += 1; } return n; };
+      for (let more = 0; more < 10 && cell < mapSpan * 2 && inView(entry) > MAX_MARKERS; more += 1) { cell *= 2; entry = clusterCache.get(list, lists.sig, cell); }
+      drawnCell = cell;
       const pickedKey = picked && visible(picked) ? Math.floor(picked.x / cell) * 4194304 + Math.floor(picked.y / cell) : null;
       for (const k of buckets) k.length = 0;
       for (const g of entry.marks) {

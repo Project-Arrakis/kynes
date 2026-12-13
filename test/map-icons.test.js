@@ -699,7 +699,10 @@ test("chart: the markers of one resource are the same with every other resource 
     for (const kk of ["res-titanium", "res-azurite", "res-flour"]) {
       const alone = chartAt(many, { z, centre: [0, 0], off: new Set(kinds.filter((k) => k !== kk)) });
       assert.ok(of(alone, kk).length > 0, `${kk} shows at z=${z}`);
-      assert.deepEqual(of(all, kk), of(alone, kk), `${kk} at z=${z}: the same markers with all the others on or off`);
+      // every group of the kind seen alone is there, in the same place and of the same size, with all the others on (kinds that share a cell are seated apart, so a
+      // group that a neighbour of its own kind would cover when alone may be uncovered with the others on: extras are fine, a lost or moved group is not)
+      const withAll = of(all, kk).map((g) => g.join());
+      for (const g of of(alone, kk)) assert.ok(withAll.includes(g.join()), `${kk} at z=${z}: group ${g.join()} is shown with all the others on`);
     }
     assert.ok(all.renderer.visibleCount() <= MAX_MARKERS * 1.5, `z=${z}: ${all.renderer.visibleCount()} markers with every resource on`);
   }
@@ -730,7 +733,7 @@ test("chart: the worst case, every resource on and the nodes crowded into a few 
   const many = Array.from({ length: 12000 }, (_, i) => { const [bx, by] = blobs[i % blobs.length]; return { uid: `w${i}`, kk: kinds[(i * 7) % kinds.length], kindLabel: "x", cat: "ore", group: "resource", x: bx + rnd() * 40000, y: by + rnd() * 40000 }; });
   for (const z of [0.6, 1, 2, 3, 5]) {
     const r = chartAt(many, { z, centre: [0, 0] });
-    assert.ok(r.renderer.visibleCount() <= MAX_MARKERS, `z=${z}: ${r.renderer.visibleCount()} markers`);
+    assert.ok(r.renderer.visibleCount() <= MAX_MARKERS, `z=${z}: ${r.renderer.visibleCount()} markers (cap ${MAX_MARKERS})`);
   }
 });
 

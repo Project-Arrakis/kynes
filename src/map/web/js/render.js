@@ -11,7 +11,8 @@
 import { CATEGORIES } from "./names.js";
 import { PAINT, badgeText, dotPaint, isHostile, isLandmark } from "./icons.js";
 import { icons } from "./iconPaint.js";
-import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, createClusterCache, fanOffset, fieldPx, groupPx, levelIndexFor } from "./cluster.js";
+import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, createClusterCache, fanOffset, fieldPx, groupPx, levelIndexFor, nudgeOffset } from "./cluster.js";
+import { CANONICAL } from "./kinds.js";
 import { itemShown } from "./filters.js";
 import { SECTOR_GRID } from "./place.js";
 import { breachLook, breachLabel } from "./breach.js";
@@ -20,6 +21,8 @@ import { fadeTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
 import { chartNotice } from "./notice.js";
 import { pickLabelSpot } from "./labelSpot.js";
 import { createStormCloud, loadStormSheets } from "./stormCloud.js";
+// The fixed place of each resource kind among the others, for seating two kinds that share a cell.
+const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
 
 export const SKINS = {
   survey: {
@@ -462,14 +465,20 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   // The static places that are switched on and match the search. Rebuilt only when the places, the switched-off kinds or the
   // search words change, so a frame never walks 25,000 hidden ones.
-  let shownCache = { list: null, sig: "", all: [] };
+  const NO_OFF = new Set();
+  let shownCache = { list: null, sig: "", all: [], budget: [] };
   function shownLists() {
     const list = store.s.items;
     const sig = `${view.off.size}|${[...view.off].join(",")}|${view.tokens.join(" ")}`;
     if (shownCache.list !== list || shownCache.sig !== sig) {
       const all = [];
-      for (const item of list) if (visible(item)) all.push(item);
-      shownCache = { list, sig, all };
+      const budget = [];
+      // What the cell width is settled from: what is shown, plus every resource that matches the search whether its switch is on or not, so the
+      // groups of one resource are the same whichever other resources are switched on (the budget holds for the worst case, all of them on).
+      for (const item of list) {
+        if (visible(item)) { all.push(item); budget.push(item); } else if (item.kk && item.kk.startsWith("res-") && itemShown(item, NO_OFF, view.tokens)) budget.push(item);
+      }
+      shownCache = { list, sig, all, budget };
     }
     return shownCache;
   }
@@ -478,7 +487,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // draws in a few milliseconds. A search with only a few matches is never grouped: each match is drawn where it is.
   const MAX_SINGLE_MARKS = 2500;
   const FEW_MATCHES = 150;
-  const clusterCache = createClusterCache(CLUSTER_STEPS, { cap: CELL_CAP, exempt: (kk) => isHostile(kk) || isLandmark(kk) || kk.startsWith("spice-"), priority: (kk) => (kk.startsWith("spice-") ? 0 : 1) });
+  const clusterCache = createClusterCache(CLUSTER_STEPS, { cap: CELL_CAP, exempt: (kk) => isHostile(kk) || isLandmark(kk) || kk.startsWith("spice-"), own: (kk) => kk.startsWith("res-"), priority: (kk) => (kk.startsWith("spice-") ? 0 : 1) });
   let onscreen = { idx: new Int32Array(1024), sx: new Float32Array(1024), sy: new Float32Array(1024) };
   let lastLevel = -1; // the zoom level and the cell of the last frame: a zoom that hovers on a boundary keeps them (hysteresis)
   let lastCell = 0;
@@ -673,15 +682,22 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const b = store.s.mapDef.bounds;
       const share = Math.min(1, (cam.w * cam.h) / (zoom * zoom) / Math.max(1, (b.maxX - b.minX) * (b.maxY - b.minY)));
       // The cell is settled from counts first, so a zoom step builds the groups once, at the width it will use.
-      for (let grow = 0; grow < 3 && clusterCache.budget(list, lists.sig, cell) * share > MAX_MARKERS; grow += 1) cell *= 2;
+      // Until the worst case (every resource on) fits the budget: no fixed number of doublings, so the cap holds however the nodes crowd (a cell as wide as the map is one mark per kind).
+      const mapSpan = Math.max(b.maxX - b.minX, b.maxY - b.minY);
+      for (let grow = 0; grow < 16 && cell < mapSpan * 2 && clusterCache.budget(lists.budget, lists.sig, cell) * share > MAX_MARKERS; grow += 1) cell *= 2;
       drawnCell = cell;
-      const entry = clusterCache.get(list, lists.sig, cell);
+      let entry = clusterCache.get(list, lists.sig, cell);
+      // The budget above is an estimate for an even spread. When the nodes are crowded into a few places the groups in view can still be too many: widen the cell
+      // until they fit, so the cap holds however the nodes lie (only the resource marks that fall in view are counted: spice fields and other fixed markers never coarsen them).
+      const inView = (e) => { let n = 0; for (const g of e.marks) { if (!g.kk.startsWith("res-")) continue; const px = (g.mx - cx) * zoom + ox; const py = (g.my - cy) * zoom + oy; if (px >= rect.l && py >= rect.t && px <= rect.r && py <= rect.b) n += 1; } return n; };
+      for (let more = 0; more < 10 && cell < mapSpan * 2 && inView(entry) > MAX_MARKERS; more += 1) { cell *= 2; entry = clusterCache.get(list, lists.sig, cell); }
+      drawnCell = cell;
       const pickedKey = picked && visible(picked) ? Math.floor(picked.x / cell) * 4194304 + Math.floor(picked.y / cell) : null;
       for (const k of buckets) k.length = 0;
       for (const g of entry.marks) {
         // the pictures of a ring are as big as its biggest group, so they sit that far apart (and still inside the cell)
         const ringSize = Math.max(groupPx(size, g.ringN, z), isSpice(g.kk) ? markPx(g, size, z) : 0);
-        const [fx, fy] = g.slots > 1 ? fanOffset(g.slot, g.slots, Math.max(22, ringSize * 0.9), Math.max(6, (cell * zoom) / 2 - ringSize / 2)) : [0, 0];
+        const [fx, fy] = g.crowd ? nudgeOffset(RES_INDEX.get(g.kk) ?? 0, Math.max(22, size)) : g.slots > 1 ? fanOffset(g.slot, g.slots, Math.max(22, ringSize * 0.9), Math.max(6, (cell * zoom) / 2 - ringSize / 2)) : [0, 0];
         const sx = (g.mx - cx) * zoom + ox + fx; const sy = (g.my - cy) * zoom + oy + fy;
         if (!(sx >= rect.l && sy >= rect.t && sx <= rect.r && sy <= rect.b)) continue;
         g.sx = sx; g.sy = sy;
@@ -1036,7 +1052,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   // What is on screen, for a keyboard or screen-reader visitor: the markers in view nearest the centre first (at most 60), and a
   // summary of the view. Built on request from the last frame, never per frame.
-  function stops() {
+  function stops(limit = 60) {
     const out = [];
     for (const d of drawn) {
       if (d.sx < 0 || d.sy < 0 || d.sx > cam.w || d.sy > cam.h) continue;
@@ -1045,7 +1061,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       out.push({ cluster: Boolean(d.cluster), fold: Boolean(d.fold), topKk: d.topKk || "", topLabel: d.topLabel || "", topN: d.topN || 0, kk: d.kk || d.item?.kk || "", n: d.cluster ? d.n : 1, sp: d.sp || 0, kinds: d.kinds || 0, label: d.cluster ? d.label : d.item.title, kindLabel: d.cluster ? d.label : (d.item.kindLabel || d.item.kind || ""), item: d.item || null, x: wx, y: wy, sx: d.sx, sy: d.sy, dist: Math.hypot(d.sx - cam.w / 2, d.sy - cam.h / 2) });
     }
     out.sort((a, b) => a.dist - b.dist);
-    return out.slice(0, 60);
+    return out.slice(0, limit);
   }
   function summary() {
     const by = new Map();

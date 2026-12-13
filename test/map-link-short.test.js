@@ -2,7 +2,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { decodeFilters, defaultState, encodeFilters, offFromOnly } from "../src/map/web/js/filters.js";
+import { carryIntoOnly, decodeFilters, defaultState, encodeFilters, offFromOnly } from "../src/map/web/js/filters.js";
+import { classifyStatic } from "../src/map/web/js/names.js";
+import { staticKind } from "../src/map/web/js/kinds.js";
 
 const text = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const universe = [
@@ -86,4 +88,42 @@ test("link (review): an only= with no valid kind is ignored, only '-' means none
   assert.equal(decodeFilters(params({ f: "c", only: ",,,%" })).only, undefined);
   assert.equal(decodeFilters(params({ f: "c", only: "-" })).only.size, 0);
   assert.deepEqual([...decodeFilters(params({ f: "c", only: "live-worm,Foo" })).only], ["live-worm"]);
+});
+
+test("Trial of Aql (review): the caves and Sietch Ta'lab file under the one Trial of Aql row, a plain Sietch does not", () => {
+  const kk = (subtype) => classifyStatic({ type: "poi", id: 1, subtype, x: 0, y: 0 }).kk;
+  assert.equal(kk("AqlTrialCave"), "poi-aql");
+  assert.equal(kk("AqlSietchTalab"), "poi-aql");
+  assert.equal(kk("AqlAltar"), "poi-aql", "the prefix, so the other Aql places share it");
+  assert.notEqual(kk("Sietch"), "poi-aql");
+  assert.equal(staticKind("poi", "AqlTrialCave", "").label, "Trial of Aql");
+});
+
+test("link (review): a kind the reader's map has and the link does not name is off; a shown default-off kind survives; an unnamed one stays off", () => {
+  const mapKinds = ["poi-cave", "poi-newkind", "res-titanium", "spice-idle", "spice-active", "live-worm"]; // "poi-newkind" is not in the sharer's list
+  const named = new Set(["poi-cave", "spice-idle", "live-worm"]);
+  const off = offFromOnly(named, mapKinds);
+  assert.deepEqual([...off].sort(), ["poi-newkind", "res-titanium", "spice-active"], "unnamed kinds are off, including one the sharer never saw");
+  assert.ok(!off.has("spice-idle"), "a default-off kind that the link shows is on");
+  assert.ok(offFromOnly(new Set(["poi-cave"]), mapKinds).has("spice-idle"), "a default-off kind the link does not name stays off");
+  // and the sharer's own side: a shown default-off kind is written, so it survives the trip
+  const sharer = defaultState(); sharer.off = new Set(universe.filter((k) => !["poi-cave", "spice-idle", "live-worm"].includes(k)));
+  assert.ok(encodeFilters(sharer, universe).only.split(",").includes("spice-idle"));
+});
+
+test("link (review): a switch flipped while the short link waits is kept when the map's kinds arrive", () => {
+  const only = new Set(["poi-cave", "live-worm"]);
+  const base = new Set(["spice-idle"]);                       // what the waiting page showed: the default
+  const afterTurnOffCave = carryIntoOnly(only, base, new Set(["spice-idle", "poi-cave"]));
+  assert.deepEqual([...afterTurnOffCave].sort(), ["live-worm"]);
+  const afterTurnOnIdle = carryIntoOnly(only, base, new Set());
+  assert.deepEqual([...afterTurnOnIdle].sort(), ["live-worm", "poi-cave", "spice-idle"]);
+  const mapKinds = ["poi-cave", "live-worm", "res-titanium", "spice-idle"];
+  assert.ok(offFromOnly(afterTurnOffCave, mapKinds).has("poi-cave"), "the turned-off kind is still off after resolving");
+  assert.ok(!offFromOnly(afterTurnOnIdle, mapKinds).has("spice-idle"), "the turned-on kind is still on");
+  assert.deepEqual([...carryIntoOnly(only, base, base)].sort(), ["live-worm", "poi-cave"], "no change, no difference");
+  const panels = text("src/map/web/js/panels.js");
+  assert.match(panels, /if \(view\.pendingOnly\) carryIntoPending\(\);/);
+  assert.match(panels, /view\.allKinds = null; \/\/ the previous map's kinds/);
+  assert.match(panels, /view\.pendingOnly = null; \/\/ a saved set the visitor picks replaces the link's list/);
 });

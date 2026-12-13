@@ -5,7 +5,7 @@ import { CATEGORIES, SPENT_WORDS, positionWords } from "./names.js";
 import { chronicleKind } from "./icons.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
-import { allKinds, buildTree, hideAll, loadRemembered, offFromOnly, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
+import { allKinds, buildTree, carryIntoOnly, hideAll, loadRemembered, offFromOnly, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
 
@@ -84,11 +84,19 @@ export function createPanels(app) {
 
   // What changed in the filters: draw again, remember it for this map, and put it in the page link.
   function changed({ rebuild = true } = {}) {
+    if (view.pendingOnly) carryIntoPending();
     saveRemembered(storage, mapKey(), { off: view.off, opts: view.layers }, view.open);
     app.filtersChanged();
     if (rebuild) { refreshLayers(true); refreshResults(); }
   }
+  // A short link (only=) waits for the map's kinds. A switch the visitor flips meanwhile is kept: it is applied to the waiting list, so resolving it later
+  // cannot undo it (a kind turned on joins the shown kinds, a kind turned off leaves them).
+  function carryIntoPending() {
+    view.pendingOnly = carryIntoOnly(view.pendingOnly, view.pendingBase || new Set(), view.off);
+    view.pendingBase = new Set(view.off);
+  }
   function setState(state) {
+    view.pendingOnly = null; // a saved set the visitor picks replaces the link's list
     view.off = new Set(state.off);
     Object.assign(view.layers, state.opts);
     view.hoverKind = null;
@@ -100,7 +108,9 @@ export function createPanels(app) {
   function openMap(key, link) {
     const opening = openingState({ link, sets: loadSets(storage, key), remembered: loadRemembered(storage, key) });
     view.off = new Set(opening.state.off);
-    view.pendingOnly = opening.from === "link" && opening.state.only ? opening.state.only : null; // a short link (only=): resolved when the map's kinds are known
+    view.pendingOnly = opening.from === "link" && opening.state.only ? new Set(opening.state.only) : null; // a short link (only=): resolved when the map's kinds are known
+    view.pendingBase = view.pendingOnly ? new Set(view.off) : null;
+    view.allKinds = null; // the previous map's kinds must never be written into this map's link
     Object.assign(view.layers, opening.state.opts);
     const remembered = loadRemembered(storage, key);
     view.open = new Set(remembered?.open || DEFAULT_OPEN);

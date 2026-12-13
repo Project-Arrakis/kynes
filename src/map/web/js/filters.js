@@ -212,7 +212,15 @@ export function withoutSet(sets, name) {
   return { list, def: sets.def === name ? null : sets.def };
 }
 // The off set a link's `only=` stands for, once the kinds of the map are known: every kind but the ones named.
+// The rule: a kind the page knows that the link does not name is off (the link lists what its sharer showed; the default-off kinds are on only when named).
 export const offFromOnly = (only, universe) => new Set(universe.filter((k) => !only.has(k)));
+// A visitor's switches while the link waits for the map's kinds: `base` is the off set the waiting page showed, `off` the one it shows now. A kind turned on joins the list, a kind turned off leaves it.
+export function carryIntoOnly(only, base, off) {
+  const next = new Set(only);
+  for (const k of off) if (!base.has(k)) next.delete(k);
+  for (const k of base) if (!off.has(k)) next.add(k);
+  return next;
+}
 export function stateOfSet(set) { return { off: new Set(set.off), opts: cleanOpts(set.opts) }; }
 
 // Which state a map opens with: the link, else the map's default saved filter, else what the browser remembered, else the default view.

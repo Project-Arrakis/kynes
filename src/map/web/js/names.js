@@ -5,6 +5,7 @@
 // or searches goes through classify().
 
 import { MATERIALS, staticKind, liveKind } from "./kinds.js";
+import { RESOURCE_INFO } from "./resources.js";
 
 // category key -> label, colour (fallback dot / halo), landmark (always drawn as a full icon with a label)
 export const CATEGORIES = {
@@ -130,7 +131,12 @@ function staticTitle(row, cat) {
   }
   if (cat === "spice") return `${row.subtype || titleCase(spiceSize(row)) || "Large"} spice field`;
   if (cat === "spice_active") return `Active ${String(row.subtype || spiceSize(row)).toLowerCase() || "spice"} blow`.replace("  ", " ");
-  if (cat === "flour") return "Flour sand";
+  if (cat === "flour") return RESOURCE_INFO.flour.name;
+  if (cat === "scrap" || cat === "flora") {
+    // the game's own name for the node (resources.js), when the page knows the kind
+    const slug = Object.keys(RESOURCE_INFO).find((k) => !RESOURCE_INFO[k].ore && sub.startsWith(k));
+    if (slug) return RESOURCE_INFO[slug].name;
+  }
   if (cat === "house") return humanize(row.subtype || row.name).replace(/^House Representative\s*/i, "House ") || "House Representative";
   return row.subtypeLabel && !/^[A-Z][a-z]+[A-Z_]/.test(row.subtypeLabel) ? row.subtypeLabel : humanize(row.subtype || row.name || row.type);
 }

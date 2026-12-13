@@ -14,6 +14,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { MAPS } from "./catalog.js";
+import { staticKind } from "./web/js/kinds.js";
+import { insidePlayable, playableArea, resourceAllowed } from "./web/js/resources.js";
 
 const MAX_ROWS = 30_000;
 const POI_TTL_MS = 5 * 60_000;
@@ -48,6 +50,16 @@ export function sanitizeRow(row, publicTypes) {
 
 // The types the resource feed supplies. Console rows of these types are replaced when the feed's list is complete and fresh.
 export const RESOURCE_TYPES = new Set(["ore", "scrap", "flora"]);
+
+// Can this resource node be on this map? It must lie inside the map's playable area (the Deep Desert's is its A1..I9 grid), and its kind must be one the game
+// has on that map (no Jasmium in the Deep Desert). Anything that is not a resource node passes.
+export function onMap(mapKey, row) {
+  if (!RESOURCE_TYPES.has(row.type)) return true;
+  const def = MAPS[mapKey];
+  if (!def) return true;
+  if (!insidePlayable(playableArea(mapKey, { minX: def.minX, maxX: def.maxX, minY: def.minY, maxY: def.maxY }), row.x, row.y)) return false;
+  return resourceAllowed(mapKey, staticKind(row.type, row.subtype, "").key);
+}
 
 // A wreck that is a place on the map (a shipwreck), not a scrap node: the page files it under the landmarks, so a node list
 // must not remove it. Same test as names.js (a "wreckage" is a scrap node).
@@ -181,11 +193,11 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
     return e;
   }
 
-  function clean(rows) {
+  function clean(rows, mapKey = null) {
     const out = [];
     for (const row of Array.isArray(rows) ? rows : []) {
       const c = sanitizeRow(row, allowed);
-      if (c) out.push(c);
+      if (c && (!mapKey || onMap(mapKey, c))) out.push(c);
       if (out.length >= MAX_ROWS) break;
     }
     return out;
@@ -197,7 +209,7 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
       const out = [];
       for (const r of copy.rows) {
         const row = feedRowToRow(r, allowed);
-        if (row) out.push(row);
+        if (row && onMap(e.key, row)) out.push(row);
       }
       e.feedBuilt = { source: copy.rows, rows: out };
     }
@@ -245,7 +257,7 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
     if (resources?.due(key)) jobs.push(resources.ensure(key));
     if (wantPoi) {
       jobs.push(client.getJson("/api/map/poi", { map: mapDef.actorMap }).then((body) => {
-        e.poi = { rows: clean(body?.rows), at: now() };
+        e.poi = { rows: clean(body?.rows, key), at: now() };
       }));
     }
     if (wantSpice) {

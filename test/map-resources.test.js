@@ -212,6 +212,19 @@ test("store: a complete fresh list replaces ore, scrap nodes and plants and carr
   assert.equal(data.resources, "live");
 });
 
+test("store: a node outside the map, or of a kind the map cannot have, is never served or counted", async () => {
+  const clock = { t: 1_000_000 };
+  const { queue, source } = scripted(clock);
+  queue.push({ body: feedBody([
+    { i: "in", t: "ore", s: "JasmiumOre", x: 10, y: 20, z: 1, sp: 0 },
+    { i: "wrongmap", t: "ore", s: "TitaniumOre", x: 10, y: 20, z: 1, sp: 0 },
+    { i: "outside", t: "ore", s: "BasaltOre", x: 9_000_000, y: 20, z: 1, sp: 0 },
+    { i: "plant", t: "flora", s: "Primrose", x: 30, y: 40, z: 1, sp: 0 }
+  ]), etag: 'W/"f9"' });
+  const data = await storeWith(clock, source).get("HaggaBasin");
+  assert.deepEqual(data.rows.filter((r) => r.id.startsWith("r")).map((r) => r.id).sort(), ["rin", "rplant"]);
+});
+
 test("store: an incomplete list, an empty list, or no answer leaves the Console's rows", async () => {
   for (const answer of [{ body: feedBody(FEED, { complete: false }), etag: "" }, { body: feedBody([]), etag: "" }, new ConsoleError("down", { status: 503 })]) {
     const clock = { t: 1_000_000 };
@@ -450,7 +463,7 @@ test("page: the game's names land on the existing kinds and icons", () => {
   for (const sub of ["CoreFragment", "GlacialIce", "PoorIce"]) assert.equal(classifyStatic({ id: "x", type: "ore", subtype: sub, x: 0, y: 0 }).kk, "res-ore-other", sub);
   const electronics = classifyStatic({ id: "x", type: "scrap", subtype: "ScrapElectronics", x: 0, y: 0 });
   assert.equal(electronics.kk, "res-scrapelectronics");
-  assert.equal(electronics.title, "Scrap Electronics");
+  assert.equal(electronics.title, "Salvaged Mechanisms");
   assert.equal(classifyStatic({ id: "x", type: "scrap", subtype: "ScrapMetal", x: 0, y: 0 }).kk, "res-scrapmetal");
 });
 

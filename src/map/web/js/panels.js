@@ -174,7 +174,7 @@ export function createPanels(app) {
     const sp = live ? 0 : row.sp || 0;
     const count = (live ? String(row.n) : shownText(row.v, row.n, emptyWords)) + (sp ? ` · ${sp} spent` : "");
     const title = (live ? (row.n ? shownTitle(row.v, row.n) : "None reported right now") : shownTitle(row.v, row.n, emptyWords)) + (sp ? `. ${spentText(row.n, sp)}; spent nodes are back in about 40 to 50 minutes` : "");
-    const label = h("label", { class: `sub${empty ? " empty" : ""}`, title: row.title || title },
+    const label = h("label", { class: `sub${empty ? " empty" : ""}`, title: row.tip ? `${row.tip} ${title}` : (row.title || title) },
       kindIcon(row.key),
       h("span", { class: "name" }, row.label),
       h("span", { class: "n", title }, count),
@@ -189,7 +189,7 @@ export function createPanels(app) {
   }
 
   function refreshLayers(force = false) {
-    tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off });
+    tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off, mapKey: mapKey() });
     const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted]);
     if (!force && sig === treeSig) { refreshFcount(); return; }
     treeSig = sig;

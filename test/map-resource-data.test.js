@@ -25,7 +25,7 @@ test("resource names (64): every resource the page can list has the game's displ
     assert.equal(resourceName(slug), info.name);
   }
   // the names the game's own map legend and item tables use
-  const game = { azurite: "Copper Ore", basalt: "Basalt Stone", bauxite: "Aluminum Ore", dolomite: "Carbon Ore", erythrite: "Erythrite Crystal", jasmium: "Jasmium Crystal", magnetite: "Iron Ore", rhyolite: "Granite Stone", stravidium: "Stravidium Mass", titanium: "Titanium Ore", scrapmetal: "Salvaged Metal", fuelcell: "Fuel Cell", flour: "Flour Sand", primrose: "Primrose Field", brittlebush: "Brittle Bush", saguaro: "Agave Seeds", salvagedplastic: "Salvaged Plastic", irradiatedparts: "Chromium Wreckage", scrapelectronics: "Salvaged Mechanisms" };
+  const game = { azurite: "Copper Ore", basalt: "Basalt Stone", bauxite: "Aluminum Ore", dolomite: "Carbon Ore", erythrite: "Erythrite Crystal", jasmium: "Jasmium Crystal", magnetite: "Iron Ore", rhyolite: "Granite Stone", stravidium: "Stravidium Mass", titanium: "Titanium Ore", glacialice: "Glacial Ice", scrapmetal: "Salvaged Metal", fuelcell: "Fuel Cell", flour: "Flour Sand", primrose: "Primrose Field", brittlebush: "Brittle Bush", saguaro: "Agave Seeds", salvagedplastic: "Salvaged Plastic", irradiatedparts: "Chromium Wreckage", scrapelectronics: "Salvaged Mechanisms" };
   for (const [slug, name] of Object.entries(game)) assert.equal(RESOURCE_INFO[slug].name, name, slug);
   assert.deepEqual(Object.keys(RESOURCE_INFO).sort(), Object.keys(game).sort(), "no resource without a game name");
 });

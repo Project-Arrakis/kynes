@@ -460,7 +460,7 @@ test("page: the game's names land on the existing kinds and icons", () => {
   for (const sub of ["AzuriteOre", "BasaltOre", "BauxiteOre", "DolomiteOre", "ErythriteOre", "JasmiumOre", "MagnetiteOre", "RhyoliteOre"]) {
     assert.match(classifyStatic({ id: "x", type: "ore", subtype: sub, x: 0, y: 0 }).kk, /^res-(?!ore-other)/, sub);
   }
-  for (const sub of ["CoreFragment", "GlacialIce", "PoorIce"]) assert.equal(classifyStatic({ id: "x", type: "ore", subtype: sub, x: 0, y: 0 }).kk, "res-ore-other", sub);
+  for (const sub of ["CoreFragment", "PoorIce"]) assert.equal(classifyStatic({ id: "x", type: "ore", subtype: sub, x: 0, y: 0 }).kk, "res-ore-other", sub);
   const electronics = classifyStatic({ id: "x", type: "scrap", subtype: "ScrapElectronics", x: 0, y: 0 });
   assert.equal(electronics.kk, "res-scrapelectronics");
   assert.equal(electronics.title, "Salvaged Mechanisms");

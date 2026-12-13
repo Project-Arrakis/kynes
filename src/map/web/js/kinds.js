@@ -6,7 +6,7 @@
 // and the group it sits under. Groups follow the reference map panel: Points of interest, Spice, Resources, Objectives,
 // Enemy bases, Representatives, Trainers, Trade & travel, Hazards, Other.
 
-import { MAP_RESOURCES, RESOURCE_INFO, resourceName } from "./resources.js";
+import { MAP_HAS_SPICE, MAP_RESOURCES, RESOURCE_INFO, resourceName } from "./resources.js";
 
 // Ore materials: the key a subtype starts with -> the name the game gives it (see resources.js).
 export const MATERIALS = Object.fromEntries(Object.entries(RESOURCE_INFO).filter(([, r]) => r.ore).map(([k, r]) => [k, r.name]));
@@ -40,7 +40,8 @@ export const CANONICAL = Object.freeze({ spice: SPICE_ROWS, resource: resourceRo
 // ...and the rows of one map: only the resources that can occur there (resources.js), so a map never lists what it cannot have.
 export function canonicalFor(mapKey) {
   const list = MAP_RESOURCES[mapKey];
-  return list ? { spice: SPICE_ROWS, resource: resourceRows(list) } : CANONICAL;
+  // a map known to have no spice has no Spice rows (and the panel then has no Spice group); an unknown map keeps them
+  return list ? { spice: MAP_HAS_SPICE[mapKey] === false ? [] : SPICE_ROWS, resource: resourceRows(list) } : CANONICAL;
 }
 
 // What a row says in place of a count when there is nothing of it.
@@ -54,6 +55,14 @@ export const BETA_HIDDEN = Object.freeze(new Set(["npc", "civilian", "vehicle", 
 
 const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
 
+// The Console files these two as ore too (on the Polar Sink), besides the named materials; they have their own rows, never "Other ore".
+const ORE_ALSO = Object.freeze(["salvagedplastic", "irradiatedparts"]);
+// The resource a row of type ore stands for (its slug), or null when nobody has named it yet (that is "Other ore").
+export function oreSlug(sub) {
+  const s = slug(sub);
+  return Object.keys(MATERIALS).find((k) => s.startsWith(k)) || ORE_ALSO.find((k) => s.startsWith(k)) || null;
+}
+
 // Static items (places and fields). `sub` is the lower-case alphanumeric subtype, `title` what the page calls it.
 export function staticKind(cat, sub, title) {
   const s = slug(sub);
@@ -63,8 +72,8 @@ export function staticKind(cat, sub, title) {
     case "spice": return row("spice-idle", "spice", "Idle spice fields");
     case "flour": return row("res-flour", "resource", resourceName("flour"));
     case "ore": {
-      const m = Object.keys(MATERIALS).find((k) => s.startsWith(k));
-      return m ? row(`res-${m}`, "resource", MATERIALS[m]) : row("res-ore-other", "resource", "Other ore");
+      const m = oreSlug(sub);
+      return m ? row(`res-${m}`, "resource", resourceName(m)) : row("res-ore-other", "resource", "Other ore");
     }
     case "scrap":
       if (s.startsWith("scrapmetal")) return row("res-scrapmetal", "resource", resourceName("scrapmetal"));

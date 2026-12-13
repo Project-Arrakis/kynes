@@ -58,6 +58,7 @@ export const PLAIN_KINDS = Object.freeze({
   "trade-landing": "travel destinations keep a plain marker",
   "obj-surveypoint": "the game's own map has no picture for a survey point",
   "res-ore-other": "ice, core fragments and other ore have no picture",
+  "res-glacialice": "the game's own map has no picture for ice",
   "res-irradiatedparts": "the game's own map has no picture for irradiated wreckage",
   "live-ship": "fallen ships are not published in the beta, so there is no row"
 });

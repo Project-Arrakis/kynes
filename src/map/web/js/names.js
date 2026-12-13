@@ -4,8 +4,8 @@
 // know them as Imperial Testing Stations and so on. Everything the page shows
 // or searches goes through classify().
 
-import { MATERIALS, staticKind, liveKind } from "./kinds.js";
-import { RESOURCE_INFO } from "./resources.js";
+import { oreSlug, staticKind, liveKind } from "./kinds.js";
+import { RESOURCE_INFO, resourceName } from "./resources.js";
 
 // category key -> label, colour (fallback dot / halo), landmark (always drawn as a full icon with a label)
 export const CATEGORIES = {
@@ -126,8 +126,8 @@ function staticTitle(row, cat) {
   if (cat === "station") return /^buried/.test(key(row.subtype)) ? "Buried Testing Station" : "Imperial Testing Station";
   const sub = key(row.subtype || row.name);
   if (cat === "ore") {
-    const material = Object.keys(MATERIALS).find((m) => sub.startsWith(m));
-    if (material) return `${MATERIALS[material]}${/pickup/.test(sub) ? " (loose)" : ""}`;
+    const material = oreSlug(sub);
+    if (material) return `${resourceName(material)}${/pickup/.test(sub) ? " (loose)" : ""}`;
   }
   if (cat === "spice") return `${row.subtype || titleCase(spiceSize(row)) || "Large"} spice field`;
   if (cat === "spice_active") return `Active ${String(row.subtype || spiceSize(row)).toLowerCase() || "spice"} blow`.replace("  ", " ");

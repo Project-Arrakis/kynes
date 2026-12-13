@@ -21,6 +21,7 @@ export const RESOURCE_INFO = Object.freeze({
   rhyolite: { name: "Granite Stone", ore: true },
   stravidium: { name: "Stravidium Mass", ore: true },
   titanium: { name: "Titanium Ore", ore: true },
+  glacialice: { name: "Glacial Ice", ore: true },
   scrapmetal: { name: "Salvaged Metal" },
   fuelcell: { name: "Fuel Cell" },
   scrapelectronics: { name: "Salvaged Mechanisms" },
@@ -32,13 +33,16 @@ export const RESOURCE_INFO = Object.freeze({
   saguaro: { name: "Agave Seeds" }
 });
 
-// What can occur on each map, in the order the list shows. Hagga Basin: no titanium or stravidium. Deep Desert: no jasmium. Polar Sink: its own set (its ice is filed as "Other ore", with no row of its own).
+// What can occur on each map, in the order the list shows. Hagga Basin: no titanium or stravidium. Deep Desert: no jasmium. Polar Sink: its own set (its ice, Salvaged Plastic and Irradiated Parts are filed by the Console as ore).
 const PLANTS = ["primrose", "brittlebush", "saguaro"];
 export const MAP_RESOURCES = Object.freeze({
   HaggaBasin: Object.freeze(["azurite", "basalt", "bauxite", "dolomite", "erythrite", "jasmium", "magnetite", "rhyolite", "scrapmetal", "fuelcell", "flour", ...PLANTS]),
   DeepDesert: Object.freeze(["azurite", "basalt", "bauxite", "dolomite", "erythrite", "magnetite", "rhyolite", "stravidium", "titanium", "scrapmetal", "fuelcell", "flour", ...PLANTS]),
-  PolarCap: Object.freeze(["azurite", "basalt", "erythrite", "rhyolite", "scrapmetal", "fuelcell", "salvagedplastic", "irradiatedparts", ...PLANTS])
+  PolarCap: Object.freeze(["azurite", "basalt", "erythrite", "rhyolite", "glacialice", "scrapmetal", "fuelcell", "salvagedplastic", "irradiatedparts", ...PLANTS])
 });
+
+// The maps that have spice fields. The Polar Sink has none, so its legend has no Spice group.
+export const MAP_HAS_SPICE = Object.freeze({ HaggaBasin: true, DeepDesert: true, PolarCap: false });
 
 const LISTED = new Set(Object.values(MAP_RESOURCES).flat());
 export const resourceName = (slug) => RESOURCE_INFO[slug]?.name || "";

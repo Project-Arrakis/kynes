@@ -1,0 +1,66 @@
+// The Polar Sink's legend (issues 82 and 83): no Spice group on a map without spice, and its ice, Salvaged Plastic and Irradiated Parts have rows of their own.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildTree } from "../src/map/web/js/filters.js";
+import { classifyStatic } from "../src/map/web/js/names.js";
+import { oreSlug, staticKind } from "../src/map/web/js/kinds.js";
+import { MAP_RESOURCES, MAP_HAS_SPICE, RESOURCE_INFO } from "../src/map/web/js/resources.js";
+import { nodeVerdict } from "../src/map/staticStore.js";
+import { MAPS } from "../src/map/catalog.js";
+import { PLAIN_KINDS, hasIcon } from "../src/map/web/js/icons.js";
+
+const group = (tree, key) => tree.groups.find((g) => g.key === key);
+const ore = (subtype, extra = {}) => classifyStatic({ id: subtype, type: "ore", subtype, x: 0, y: 0, ...extra });
+
+test("legend (82): the Polar Sink has no Spice group; Hagga Basin and the Deep Desert keep theirs; no map named keeps everything", () => {
+  assert.equal(group(buildTree({ mapKey: "PolarCap" }), "spice"), undefined);
+  for (const key of ["HaggaBasin", "DeepDesert"]) {
+    const spice = group(buildTree({ mapKey: key }), "spice");
+    assert.deepEqual(spice.rows.map((r) => r.key).sort(), ["spice-active", "spice-idle", "spice-live"], key);
+    assert.equal(spice.emptyWords, "none right now", "the wording for a map where spice is possible but empty");
+  }
+  assert.ok(group(buildTree({}), "spice"), "no map named: the full list");
+  assert.ok(group(buildTree({ mapKey: "SomeNewMap" }), "spice"), "a map the page does not know keeps the Spice group");
+  // every served map is decided
+  for (const key of Object.keys(MAPS)) assert.equal(typeof MAP_HAS_SPICE[key], "boolean", `${key} has a spice decision`);
+  // a spice field that does appear on a map without spice would still be listed (it is data, never hidden)
+  const odd = { uid: "s1", kk: "spice-idle", group: "spice", kindLabel: "Idle spice fields", cat: "spice", x: 0, y: 0 };
+  assert.equal(group(buildTree({ mapKey: "PolarCap", items: [odd] }), "spice").n, 1);
+});
+
+test("legend (83): Glacial Ice, Salvaged Plastic and Irradiated Parts have their own rows on the Polar Sink, named as the game names them", () => {
+  const rows = group(buildTree({ mapKey: "PolarCap" }), "resource").rows;
+  const byKey = Object.fromEntries(rows.map((r) => [r.key, r.label]));
+  assert.equal(byKey["res-glacialice"], "Glacial Ice");
+  assert.equal(byKey["res-salvagedplastic"], "Salvaged Plastic");
+  assert.ok(byKey["res-irradiatedparts"], "Irradiated Parts has a row");
+  assert.ok(!("res-jasmium" in byKey) && !("res-titanium" in byKey), "and nothing the map lacks");
+  for (const slug of ["glacialice", "salvagedplastic", "irradiatedparts"]) assert.ok(MAP_RESOURCES.PolarCap.includes(slug), slug);
+});
+
+test("legend (83): nodes the Console files as ore on the Polar Sink never land in Other ore", () => {
+  for (const [subtype, key, label] of [["GlacialIce", "res-glacialice", "Glacial Ice"], ["SalvagedPlastic", "res-salvagedplastic", "Salvaged Plastic"], ["SalvagedPlasticWreckage", "res-salvagedplastic", "Salvaged Plastic"], ["IrradiatedParts", "res-irradiatedparts", RESOURCE_INFO.irradiatedparts.name]]) {
+    const item = ore(subtype);
+    assert.equal(item.kk, key, subtype);
+    assert.equal(item.kindLabel, label, subtype);
+    assert.equal(item.title, label, `${subtype}: the marker says the same name`);
+    assert.notEqual(item.kk, "res-ore-other");
+  }
+  // the same things filed as scrap (as the feed does) land on the same rows
+  assert.equal(classifyStatic({ id: "x", type: "scrap", subtype: "SalvagedPlastic", x: 0, y: 0 }).kk, "res-salvagedplastic");
+  // every ore the page names classifies to itself; only a subtype nobody has named is "Other ore"
+  for (const [slug, info] of Object.entries(RESOURCE_INFO)) if (info.ore) assert.equal(staticKind("ore", `${slug}Ore`, "").key, `res-${slug}`, slug);
+  assert.equal(oreSlug("MysteryOre"), null);
+  assert.equal(staticKind("ore", "MysteryOre", "").key, "res-ore-other", "the catch-all is for a subtype nobody has named yet");
+  // every kind a Polar Sink ore row can have has a picture or a stated reason it has none
+  for (const slug of MAP_RESOURCES.PolarCap) assert.ok(hasIcon(`res-${slug}`) || Object.hasOwn(PLAIN_KINDS, `res-${slug}`), `res-${slug} has a picture or a stated reason`);
+});
+
+test("per-map filter (83): the ice is kept on the Polar Sink and dropped from the maps that lack it; the other two stay on their own maps", () => {
+  const row = (subtype) => ({ type: "ore", subtype, x: 0, y: 0 });
+  assert.equal(nodeVerdict("PolarCap", row("GlacialIce")), "ok");
+  assert.equal(nodeVerdict("HaggaBasin", row("GlacialIce")), "kind");
+  assert.equal(nodeVerdict("DeepDesert", row("GlacialIce")), "kind");
+  assert.equal(nodeVerdict("PolarCap", row("SalvagedPlastic")), "ok");
+  assert.equal(nodeVerdict("HaggaBasin", row("SalvagedPlastic")), "kind");
+});

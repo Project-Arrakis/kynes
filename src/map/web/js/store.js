@@ -7,6 +7,18 @@ import { breachLook } from "./breach.js";
 const HISTORY_KINDS = new Set(["worm", "storm", "coriolis", "breach"]);
 const FRAME_MS = 5000;
 
+// A storm's position arrives once per poll (about every 7 s), not 2 times a second like a worm's. Between two polls the page carries it along the way it was
+// going, at the speed measured from its last two positions, instead of letting it stand still and lurch (#85). Guards: the two positions must be 1 to 60 s
+// apart and give a believable speed, and the way it moved must agree with the Console's heading when there is one; a jump too big to be travel is a snap.
+export const STORM_MOTION = Object.freeze({
+  MIN_GAP_MS: 1_000, MAX_GAP_MS: 60_000, // the two positions this far apart give a speed; outside that it is not measured
+  MAX_SPEED_UU_S: 15_000, // three times the usual storm speed (5000 uu/s): a faster move is a jump, not travel
+  HEADING_TOLERANCE_DEG: 60, // the move must point within this of the reported heading, when there is one
+  SNAP_UU: 150_000, // a new position this far from where the storm is drawn is a jump: it is shown there at once
+  BLEND_MS: 2_000, // the drawn position moves onto the carried line over this long, so a late or early poll shows no kink
+  REACH: 2.5, MIN_REACH_MS: 5_000, MAX_REACH_MS: 30_000 // carried at most this many gaps (within these bounds) past the last position, then held
+});
+
 export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl = globalThis.EventSource, now = () => Date.now() } = {}) {
   const handlers = new Map();
   const on = (name, fn) => { (handlers.get(name) || handlers.set(name, new Set()).get(name)).add(fn); return () => handlers.get(name).delete(fn); };
@@ -77,7 +89,9 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       if (o.k === "breach" && breachLook(o.st, sn - o.e).phase === "none") continue;
       const old = s.live.get(o.i);
       const base = old || classifyLive(o);
-      const fresh = Object.assign(base, { x: o.x, y: o.y, z: o.z, px: old ? livePos(old, t)[0] : o.x, py: old ? livePos(old, t)[1] : o.y, t0: t });
+      const fresh = base;
+      fresh.z = o.z;
+      if (!(old && old.cat === "storm" && old.x === o.x && old.y === o.y)) settle(fresh, o.x, o.y, t, !old); // a storm that has not moved keeps its carried line
       if (typeof o.h === "number") fresh.h = o.h; else delete fresh.h; // a storm's heading in degrees (0 = east), when the Console reports one
       if (o.st) {
         // The feed's own state: fields (pre, bloom, post) and ships (falling, landed, waiting).
@@ -108,8 +122,8 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     for (const d of p.d || []) {
       const o = s.live.get(d[0]);
       if (!o) continue;
-      const [cx, cy] = livePos(o, t);
-      o.px = cx; o.py = cy; o.x = d[1]; o.y = d[2]; o.z = d[3]; o.t0 = t;
+      o.z = d[3];
+      if (!(o.cat === "storm" && o.x === d[1] && o.y === d[2])) settle(o, d[1], d[2], t, false); // a storm that has not moved keeps its carried line
       const trail = s.followTrails.get(o.id);
       if (trail) {
         const last = trail[trail.length - 1];
@@ -119,10 +133,44 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     emit("live", s);
   }
 
-  // Where an object is drawn now: eased from its last position to its newest.
+  // The speed and way a storm is going, from where it was last reported to where it is now. Returns { snap, state }: state is the motion to carry
+  // (vx, vy in uu per ms, how long it may be carried, speed in uu per s) or null when it cannot be measured; snap is true when the move is a jump.
+  function measureMotion(o, cx, cy, nx, ny, t) {
+    const M = STORM_MOTION;
+    const snap = Math.hypot(nx - cx, ny - cy) > M.SNAP_UU;
+    const gap = t - (o.tm ?? NaN);
+    const dx = nx - o.x, dy = ny - o.y;
+    if (snap || !(gap >= M.MIN_GAP_MS && gap <= M.MAX_GAP_MS)) return { snap, state: null };
+    const speed = Math.hypot(dx, dy) / gap * 1000; // uu per s
+    if (!(speed > 0 && speed <= M.MAX_SPEED_UU_S)) return { snap, state: null };
+    if (typeof o.h === "number") {
+      const diff = Math.abs((((Math.atan2(dy, dx) * 180) / Math.PI - o.h) % 360 + 540) % 360 - 180);
+      if (diff > M.HEADING_TOLERANCE_DEG) return { snap, state: null };
+    }
+    return { snap, state: { vx: dx / gap, vy: dy / gap, vmax: Math.min(M.MAX_REACH_MS, Math.max(M.MIN_REACH_MS, gap * M.REACH)), speed } };
+  }
+
+  // Move an object to a newly reported position: it is drawn from where it is now (a storm, from where it is carried) to there. `fresh`: first sight of it.
+  function settle(o, nx, ny, t, fresh) {
+    const [cx, cy] = fresh ? [nx, ny] : livePos(o, t);
+    const m = o.cat === "storm" && !fresh ? measureMotion(o, cx, cy, nx, ny, t) : null;
+    const jump = fresh || (m && m.snap);
+    o.px = jump ? nx : cx; o.py = jump ? ny : cy; o.x = nx; o.y = ny; o.t0 = t;
+    delete o.vx; delete o.vy; delete o.vmax; delete o.speed;
+    if (o.cat === "storm") { o.tm = t; if (m?.state) Object.assign(o, m.state); }
+  }
+
+  // Where an object is drawn now. A storm with a measured speed is carried along it from its last position and eased onto that line; anything else is eased
+  // from its last position to its newest.
   function livePos(o, t) {
+    const el = t - o.t0;
+    if (o.vx !== undefined) {
+      const reach = Math.min(Math.max(el, 0), o.vmax);
+      const k = Math.min(1, Math.max(0, el / STORM_MOTION.BLEND_MS));
+      return [o.x + o.vx * reach + (o.px - o.x) * (1 - k), o.y + o.vy * reach + (o.py - o.y) * (1 - k)];
+    }
     const span = 1000 / (s.config?.pushHz || 2) * 1.15;
-    const k = Math.min(1, Math.max(0, (t - o.t0) / span));
+    const k = Math.min(1, Math.max(0, el / span));
     return [o.px + (o.x - o.px) * k, o.py + (o.y - o.py) * k];
   }
 
@@ -145,6 +193,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     for (const e of s.live.values()) {
       if (!HISTORY_KINDS.has(e.cat)) continue;
       if (e.cat === "breach") { if (breachLook(e.st, sn - e.e).phase !== "none") o.push([e.id, e.cat, Math.round(e.x), Math.round(e.y), e.st]); }
+      else if (e.cat === "storm") { const [x, y] = livePos(e, now()); o.push([e.id, e.cat, Math.round(x), Math.round(y)]); } // the carried position, so a replay moves smoothly
       else o.push([e.id, e.cat, Math.round(e.x), Math.round(e.y)]);
     }
     if (!s.status.connected) return;

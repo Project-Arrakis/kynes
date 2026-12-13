@@ -51,7 +51,7 @@ test("per-map resources (63): each map lists only what the game has on it; Jasmi
     assert.deepEqual(keys(map).sort(), [...list].sort(), map);
     for (const slug of list) assert.ok(slug in RESOURCE_INFO, `${map}: ${slug} is a known resource`);
   }
-  assert.deepEqual(MAP_RESOURCES.DeepDesert.filter((s) => !["primrose", "brittlebush", "saguaro"].includes(s)).sort(), ["azurite", "basalt", "bauxite", "dolomite", "erythrite", "flour", "fuelcell", "magnetite", "rhyolite", "scrapmetal", "stravidium", "titanium"]);
+  assert.deepEqual(MAP_RESOURCES.DeepDesert.filter((s) => !["brittlebush", "saguaro"].includes(s)).sort(), ["azurite", "basalt", "bauxite", "dolomite", "erythrite", "flour", "fuelcell", "magnetite", "rhyolite", "scrapelectronics", "scrapmetal", "stravidium", "titanium"]);
   assert.equal(canonicalFor("Nowhere"), CANONICAL, "an unknown map keeps the whole list");
   assert.equal(buildTree({}).groups.find((g) => g.key === "resource").rows.length, Object.keys(RESOURCE_INFO).length, "no map named: every resource");
 });

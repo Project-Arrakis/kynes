@@ -33,12 +33,14 @@ export const RESOURCE_INFO = Object.freeze({
   saguaro: { name: "Agave Seeds" }
 });
 
-// What can occur on each map, in the order the list shows. Hagga Basin: no titanium or stravidium. Deep Desert: no jasmium. Polar Sink: its own set (its ice, Salvaged Plastic and Irradiated Parts are filed by the Console as ore).
-const PLANTS = ["primrose", "brittlebush", "saguaro"];
+// What can occur on each map: an explicit list per map, in the order its legend shows. Nothing is shared between maps, so a resource is on a map's list
+// only because that map's own data has it (read from the live data of all three maps on 2026-12-13; test/map-legend-per-map.test.js holds that census and
+// fails when a list and the census differ). Hagga Basin: no titanium or stravidium. Deep Desert: no jasmium and NO primrose. Polar Sink: its own set
+// (its ice, Salvaged Plastic and Irradiated Parts are filed by the Console as ore), no saguaro, no flour, no scrap electronics.
 export const MAP_RESOURCES = Object.freeze({
-  HaggaBasin: Object.freeze(["azurite", "basalt", "bauxite", "dolomite", "erythrite", "jasmium", "magnetite", "rhyolite", "scrapmetal", "fuelcell", "flour", ...PLANTS]),
-  DeepDesert: Object.freeze(["azurite", "basalt", "bauxite", "dolomite", "erythrite", "magnetite", "rhyolite", "stravidium", "titanium", "scrapmetal", "fuelcell", "flour", ...PLANTS]),
-  PolarCap: Object.freeze(["azurite", "basalt", "erythrite", "rhyolite", "glacialice", "scrapmetal", "fuelcell", "salvagedplastic", "irradiatedparts", ...PLANTS])
+  HaggaBasin: Object.freeze(["azurite", "basalt", "bauxite", "dolomite", "erythrite", "jasmium", "magnetite", "rhyolite", "scrapmetal", "fuelcell", "scrapelectronics", "flour", "primrose", "brittlebush", "saguaro"]),
+  DeepDesert: Object.freeze(["azurite", "basalt", "bauxite", "dolomite", "erythrite", "magnetite", "rhyolite", "stravidium", "titanium", "scrapmetal", "fuelcell", "scrapelectronics", "flour", "brittlebush", "saguaro"]),
+  PolarCap: Object.freeze(["azurite", "basalt", "erythrite", "rhyolite", "glacialice", "scrapmetal", "fuelcell", "salvagedplastic", "irradiatedparts", "primrose", "brittlebush"])
 });
 
 // The maps that have spice fields. The Polar Sink has none, so its legend has no Spice group.
@@ -59,7 +61,7 @@ export function resourceAllowed(mapKey, kk) {
   const list = MAP_RESOURCES[mapKey];
   if (!list) return true;
   const slug = String(kk || "").replace(/^res-/, "");
-  // A kind no map lists (the retired scrap electronics) is not judged by the lists, only a kind some map has is kept off the maps that lack it.
+  // A kind no map lists at all is not judged by the lists; a kind some map has is kept off the maps that lack it.
   return !LISTED.has(slug) || list.includes(slug);
 }
 

@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+- **The legend lists only what each map has (#84, #82, #83).** Each map has an explicit list of its resources, checked against the data of all three maps: no Primrose on the Deep Desert, no Spice group on the Polar Sink, and the Polar Sink's Glacial Ice, Salvaged Plastic and Irradiated Parts have their own rows instead of "Other ore". Salvaged Mechanisms (scrap electronics) is listed on the maps that have it.
+
 ## [0.1.1] - 2026-12-13
 
 ### Added

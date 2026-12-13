@@ -64,3 +64,40 @@ test("per-map filter (83): the ice is kept on the Polar Sink and dropped from th
   assert.equal(nodeVerdict("PolarCap", row("SalvagedPlastic")), "ok");
   assert.equal(nodeVerdict("HaggaBasin", row("SalvagedPlastic")), "kind");
 });
+
+// ---- the per-map legend (84): each map lists only what its own data has ------------------------------------------------------------------------
+// The kinds the three maps' public data held on 2026-12-13 (every ore, scrap and plant row run through the page's own classifier). When a map's data
+// gains or loses a resource, change this census AND the map's list in resources.js together: a test that fails on a difference is the point.
+const CENSUS = {
+  HaggaBasin: ["azurite", "basalt", "bauxite", "brittlebush", "dolomite", "erythrite", "flour", "fuelcell", "jasmium", "magnetite", "primrose", "rhyolite", "saguaro", "scrapelectronics", "scrapmetal"],
+  DeepDesert: ["azurite", "basalt", "bauxite", "brittlebush", "dolomite", "erythrite", "flour", "fuelcell", "magnetite", "rhyolite", "saguaro", "scrapelectronics", "scrapmetal", "stravidium", "titanium"],
+  PolarCap: ["azurite", "basalt", "brittlebush", "erythrite", "fuelcell", "glacialice", "irradiatedparts", "primrose", "rhyolite", "salvagedplastic", "scrapmetal"]
+};
+
+test("legend (84): each map's allowed set is exactly what its data has", () => {
+  for (const [map, census] of Object.entries(CENSUS)) assert.deepEqual([...MAP_RESOURCES[map]].sort(), [...census].sort(), map);
+  assert.deepEqual(Object.keys(MAP_RESOURCES).sort(), Object.keys(CENSUS).sort(), "every served map has a set");
+});
+
+test("legend (84): Primrose is never on the Deep Desert, in its legend or its data", () => {
+  assert.ok(!MAP_RESOURCES.DeepDesert.includes("primrose"));
+  const rows = group(buildTree({ mapKey: "DeepDesert" }), "resource").rows.map((r) => r.key);
+  assert.ok(!rows.includes("res-primrose"), "no Primrose row");
+  assert.equal(nodeVerdict("DeepDesert", { type: "flora", subtype: "PrimroseField", x: 0, y: 0 }), "kind", "a primrose node on the Deep Desert is dropped (and counted)");
+  assert.equal(nodeVerdict("HaggaBasin", { type: "flora", subtype: "PrimroseField", x: 0, y: 0 }), "ok");
+});
+
+test("legend (84): a map's legend never lists a resource or a group outside its set", () => {
+  for (const key of Object.keys(CENSUS)) {
+    const tree = buildTree({ mapKey: key });
+    const allowed = new Set(CENSUS[key].map((s) => `res-${s}`));
+    const resource = group(tree, "resource");
+    assert.deepEqual(resource.rows.map((r) => r.key).sort(), [...allowed].sort(), `${key}: the Resources rows are its set, no more, no less`);
+    for (const r of resource.rows) assert.ok(allowed.has(r.key), `${key} lists ${r.key} outside its set`);
+    // with items: a node of a kind the map lacks (a stray) adds a row only if the data really carries it, so the server's per-map filter is what keeps it out
+    const spice = group(tree, "spice");
+    if (MAP_HAS_SPICE[key]) assert.ok(spice, `${key} lists Spice`); else assert.equal(spice, undefined, `${key} has no Spice group`);
+    // no group that is not the page's own
+    for (const g of tree.groups) assert.ok(["poi", "spice", "resource", "objective", "intel", "enemy", "rep", "trainer", "trade", "hazard", "other"].includes(g.key), g.key);
+  }
+});

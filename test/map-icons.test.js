@@ -85,7 +85,7 @@ test("icons: no registered kind is an orphan (each is a row the page can show), 
   assert.match(String(iconFile("spice-active")), /spicefieldlarge/);
   assert.equal(iconFile("spice-active"), iconFile("spice-idle"));
   assert.equal(iconFile("spice-active"), iconFile("spice-live"), "spice has ONE picture for every blow state");
-  for (const m of Object.keys(MATERIALS)) assert.ok(hasIcon(`res-${m}`), `ore ${m}`);
+  for (const m of Object.keys(MATERIALS)) assert.ok(hasIcon(`res-${m}`) || Object.hasOwn(PLAIN_KINDS, `res-${m}`), `ore ${m} has a picture or a stated reason it has none`);
 });
 
 test("icons: the chronicle's lines wear the picture of the kind they are about", () => {

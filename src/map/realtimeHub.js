@@ -23,6 +23,10 @@ const BREACH_MAX_SKEW_MS = 60_000;
 const MAX_BREACHES = 200;
 const LIVE_WITHIN_MS = 15_000; // an event older than this when it arrives is a replay: held, not told
 const BREACH_MAP = "DeepDesert"; // the feed reports one map
+// The third source: the Console's snapshot route, polled for the kinds the live stream does not carry (the agent's stream holds no storm, its objects route does).
+const POLLED_KINDS = new Set(["storm", "coriolis"]);
+const MAX_POLLED = 200;
+const HEADING_STEP_DEG = 2; // a heading that moves less than this is not worth a new snapshot
 
 const round = (n) => Math.round(n);
 
@@ -62,6 +66,7 @@ export function createRealtimeHub({
   const dirty = new Set(); // ids whose position changed since the last tick
   const membership = new Set(); // map keys whose set of objects changed
   let sourcesByMap = new Map();
+  let polledConnected = false;
   let connected = false;
   let reason = "starting";
   let lastEventAt = 0;
@@ -79,14 +84,14 @@ export function createRealtimeHub({
 
   const compact = (o) => (o.st
     ? { i: o.i, k: o.k, c: o.c, x: o.x, y: o.y, z: o.z, st: o.st, e: o.e, f: o.f }
-    : { i: o.i, k: o.k, c: o.c, x: o.x, y: o.y, z: o.z });
+    : typeof o.h === "number" ? { i: o.i, k: o.k, c: o.c, x: o.x, y: o.y, z: o.z, h: o.h } : { i: o.i, k: o.k, c: o.c, x: o.x, y: o.y, z: o.z });
 
-  // The two sources own different kinds: a Console snapshot replaces only its
-  // own objects, and a feed snapshot only the feed's.
+  // The three sources own different objects: a Console stream snapshot replaces only its
+  // own objects, a feed snapshot only the feed's, and the polled snapshot only the polled ones (flag `p`).
   // Breaches arrive as their own events, not in snapshots, so a snapshot leaves them alone.
   function dropOwned(feed, withBreaches = false) {
     for (const [id, o] of index) {
-      if (Boolean(o.st) !== feed || (o.k === "breach" && !withBreaches)) continue;
+      if (o.p || Boolean(o.st) !== feed || (o.k === "breach" && !withBreaches)) continue;
       index.delete(id);
       dirty.delete(id);
       membership.add(o.m);
@@ -150,7 +155,7 @@ export function createRealtimeHub({
     }
     // Which maps' membership changed (an object came, went, or changed map)?
     for (const [id, o] of next) if (index.get(id)?.m !== o.m || !index.has(id)) membership.add(o.m);
-    for (const [id, o] of index) if (!o.st && next.get(id)?.m !== o.m) membership.add(o.m);
+    for (const [id, o] of index) if (!o.st && !o.p && next.get(id)?.m !== o.m) membership.add(o.m);
     dropOwned(false);
     for (const [id, o] of next) index.set(id, o);
     const byMap = new Map();
@@ -221,6 +226,49 @@ export function createRealtimeHub({
     }
     feedAt = t;
     setFeedConnected(true);
+  }
+
+  // The third source: the Console's snapshot of the kinds the live stream does not carry (storms and the Coriolis storm), polled every few seconds.
+  // It replaces only its own objects (flag `p`, ids `p:<id>`) and never touches the stream's. A storm's heading comes from its yaw (degrees, 0 = east);
+  // without one the page draws a circle.
+  function headingOf(o) {
+    const yaw = Number(o?.yaw);
+    if (o?.yaw === null || o?.yaw === undefined || !Number.isFinite(yaw)) return undefined;
+    return Math.round((((yaw % 360) + 360) % 360) * 10) / 10;
+  }
+  function ingestObjects(payload) {
+    const sources = Array.isArray(payload?.sources) ? payload.sources : [];
+    const next = new Map();
+    for (const o of Array.isArray(payload?.objects) ? payload.objects : []) {
+      if (!o || !POLLED_KINDS.has(o.k) || !allowed.has(o.k)) continue;
+      const m = mapKeyForRealtime(sources[o.s]?.map);
+      const x = Number(o.x);
+      const y = Number(o.y);
+      if (!m || !Number.isFinite(x) || !Number.isFinite(y) || o.i === undefined || o.i === null || String(o.i).length > 64) continue;
+      if (next.size >= MAX_POLLED) break;
+      const h = headingOf(o);
+      const entry = { i: `p:${o.i}`, k: o.k, c: String(o.c || "").slice(0, 96), m, x: round(x), y: round(y), z: round(Number(o.z) || 0), p: true };
+      if (h !== undefined) entry.h = h;
+      next.set(entry.i, entry);
+    }
+    for (const [id, o] of next) {
+      const old = index.get(id);
+      if (!old || old.m !== o.m || (old.h === undefined) !== (o.h === undefined) || (o.h !== undefined && Math.min(Math.abs(old.h - o.h), 360 - Math.abs(old.h - o.h)) > HEADING_STEP_DEG)) membership.add(o.m);
+      else if (old.x !== o.x || old.y !== o.y) dirty.add(id);
+    }
+    for (const [id, o] of index) if (o.p && !next.has(id)) { membership.add(o.m); index.delete(id); dirty.delete(id); }
+    for (const [id, o] of next) index.set(id, o);
+    polledConnected = true;
+  }
+  // The polled objects go (the poll failed for a while, or the service stops): never show a frozen storm as live.
+  function dropPolled() {
+    for (const [id, o] of index) {
+      if (!o.p) continue;
+      index.delete(id);
+      dirty.delete(id);
+      membership.add(o.m);
+    }
+    polledConnected = false;
   }
 
   function setFeedConnected(next, why) {
@@ -301,7 +349,7 @@ export function createRealtimeHub({
     dirty.clear();
     membership.clear();
 
-    if (connected && t - lastHistoryAt >= history.intervalMs) {
+    if ((connected || polledConnected) && t - lastHistoryAt >= history.intervalMs) {
       lastHistoryAt = t;
       for (const key of Object.keys(MAPS)) {
         const objects = objectsOf(key);
@@ -363,6 +411,8 @@ export function createRealtimeHub({
     tick,
     ingest: onEvent,
     ingestFeed,
+    ingestObjects,
+    dropPolled,
     ingestBreach,
     setFeedConnected,
     subscribe(viewer) {

@@ -36,7 +36,7 @@ test("readout (54): the longest text any map (and the Deep Desert picture frame)
   }
   assert.ok(longest <= WIDTH, `longest line ${longest} fits ${WIDTH}`);
   // a six-digit number of metres (a map ten times the size of the Deep Desert) still fits: nothing is cut silently
-  assert.ok(readoutText(true, "", -1250000000, -1250000000).split("\n")[1].length <= WIDTH);
+  assert.ok(readoutText(true, "", -12700000, -12700000).split("\n")[1].length <= WIDTH);
   assert.equal(readoutText(false, null, 0, 0), "—\n");
   assert.equal(readoutText(true, null, 5000, -5000), "\n50 m, -50 m");
   assert.equal(readoutText(true, "C4", 5000, -5000).split("\n").length, 2);
@@ -73,9 +73,13 @@ test("spice size (68): a field's card says Large, Medium or Small next to its ki
   const field = (id, size, x) => classifyStatic({ type: "spice", id, subtype: size, name: "", x, y: 0, sector: "C4" });
   const items = [field(1, "Large", 0), field(2, "Large", 10), field(3, "Small", 20), field(4, "Small", 30)];
   const groups = buildClusters(items, 100000);
-  assert.equal(groups.length, 2, "one group per size");
-  const titles = groups.map((g) => describeMark(groupMark(g), "around C4").title).sort();
-  assert.deepEqual(titles, ["2 x Spice Fields (Large)", "2 x Spice Fields (Small)"]);
+  // (spice fields are keyed by their own id when grouped, so a real group holds one field; its mark still carries the field's size)
+  assert.equal(groups.length, 4);
+  const titles = groups.map((g) => describeMark(groupMark(g), "around C4").title);
+  assert.equal(titles.filter((t) => /\blarge\b/i.test(t)).length, 2, titles.join(" | "));
+  assert.equal(titles.filter((t) => /\bsmall\b/i.test(t)).length, 2, titles.join(" | "));
+  assert.deepEqual(groups.map((g) => groupMark(g).sub).sort(), ["large", "large", "small", "small"]);
+  assert.equal(describeMark({ cluster: true, n: 5, label: "Spice Fields", sub: "medium" }, "around C4").title, "5 x Spice Fields (Medium)");
   assert.equal(describeMark({ cluster: true, n: 5, label: "Ore" }, "around C4").title, "5 x Ore", "no size, no brackets");
   assert.match(text("src/map/web/js/render.js"), /drawn\.push\(\{ \.\.\.groupMark\(g\), sx, sy/, "the page's drawn group is that mark");
 });

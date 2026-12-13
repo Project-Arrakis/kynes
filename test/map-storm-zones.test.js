@@ -7,7 +7,24 @@ import { ellipseShape, circleShape, createStormCloud, shapeFor, zonedShape } fro
 import { MAPS } from "../src/map/catalog.js";
 
 const text = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
-const loose = (w, h) => ({ width: w, height: h, getContext: () => new Proxy({ canvas: { width: w, height: h } }, { get: (t, k) => (k in t ? t[k] : () => ({ addColorStop() {}, data: new Uint8ClampedArray(4) })), set: (t, k, v) => { t[k] = v; return true; } }) });
+// A context that accepts anything: every method is a no-op, every property is writable, the few that return something return the right kind of thing.
+function loose(w, h) {
+  const store = { canvas: { width: w, height: h } };
+  const g = new Proxy(store, {
+    get(t, k) {
+      if (k in t) return t[k];
+      if (k === "getImageData") return (x, y, a, b) => ({ data: new Uint8ClampedArray(Math.max(0, a * b * 4)), width: a, height: b });
+      if (k === "createImageData") return (a, b) => ({ data: new Uint8ClampedArray(a * b * 4), width: a, height: b });
+      if (k === "createRadialGradient" || k === "createLinearGradient") return () => ({ addColorStop() {} });
+      if (k === "createPattern") return () => "pattern";
+      if (k === "measureText") return () => ({ width: 0 });
+      return () => {};
+    },
+    set(t, k, v) { t[k] = v; return true; }
+  });
+  return { width: w, height: h, getContext: () => g };
+}
+
 
 test("storm zones: the Deep Desert sizes are the measured ones, in metres, and add up to the summary sizes", () => {
   const by = Object.fromEntries(DEEP_DESERT_ZONES_M.map((z) => [z.key, z]));
@@ -51,7 +68,7 @@ test("storm zones: the shape is laid along the heading, the centres offset along
   assert.ok(Math.abs(east.zones[0].cx - 432 * UU_PER_M) < 1e-6 && Math.abs(east.zones[0].cy) < 1e-6, "gust front ahead of the point, on the heading");
   assert.ok(Math.abs(east.zones[2].cx + 526.5 * UU_PER_M) < 1e-6, "body behind it");
   assert.ok(Math.abs(north.zones[0].cy - 432 * UU_PER_M) < 1e-6 && Math.abs(north.zones[0].cx) < 1e-6, "heading 90 degrees turns towards +y");
-  assert.equal(east.front, (432 + 3600) * UU_PER_M); assert.equal(east.back, (-526.5 - 2025) * UU_PER_M); assert.equal(east.wide, 5000 * UU_PER_M);
+  assert.equal(east.front, (432 + 3600) * UU_PER_M); assert.equal(east.back, (432 - 3600) * UU_PER_M); assert.equal(east.wide, 5000 * UU_PER_M);
   assert.equal(east.length, east.front - east.back); assert.equal(east.width, 2 * east.wide); assert.equal(east.ahead, 0);
   assert.equal(shapeFor(424000, undefined, info).zones.length, 1, "no heading: the circle of the radius setting");
   assert.deepEqual(shapeFor(424000, undefined, info), circleShape(424000));

@@ -86,9 +86,11 @@ export function createChronicle({ max = 200 } = {}) {
 
   return {
     // objects: realtime objects of one map.
-    observeLive(mapDef, objects, t) {
+    // kinds: the kinds whose source is up now; a kind whose source is down is left alone (nothing seen is not nothing there).
+    observeLive(mapDef, objects, t, kinds = ["worm", "storm", "coriolis"]) {
       const events = [];
       for (const [kind, rules] of [["worm", WORM], ["storm", STORM], ["coriolis", CORIOLIS]]) {
+        if (!kinds.includes(kind)) continue;
         const items = objects.filter((o) => o.k === kind).map((o) => ({ id: o.i, x: o.x, y: o.y }));
         events.push(...diff(`${mapDef.key}:${kind}`, mapDef, items, t, rules));
       }

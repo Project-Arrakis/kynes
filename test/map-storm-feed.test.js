@@ -188,3 +188,43 @@ test("storm feed: the page takes the heading from the snapshot and hands it to t
   assert.match(text("src/map/web/js/store.js"), /typeof o\.h === "number"\) fresh\.h = o\.h; else delete fresh\.h/);
   assert.match(text("src/map/web/js/render.js"), /heading: d\.item\.h,/);
 });
+
+test("storm feed: a slow turn is told once it adds up (compared with the heading last sent, not the last poll)", () => {
+  const { hub, sent } = setup();
+  const poll = (yaw) => { hub.ingestObjects(snapshot([storm({ yaw })])); hub.tick(); };
+  poll(10);
+  for (const yaw of [11.5, 13, 14.5, 16, 17.5, 19]) poll(yaw);
+  assert.ok(Math.abs(lastSnap(sent).objects.find((o) => o.k === "storm").h - 19) <= 2, "the viewers' heading never lags the real one by more than 2 degrees");
+});
+
+test("storm feed: a stream that is down is not read as every worm gone, and a failed poll not as every storm gone", () => {
+  const { hub, sent, at } = setup();
+  const chron = () => sent.filter(([e]) => e === "chron").map(([, p]) => p.type);
+  const streamSnap = (objects) => ({ event: "snap", data: JSON.stringify({ sources: [{ map: "deepdesert_1", partition: 0, ready: true, n: 1 }], objects: objects.map((o) => ({ s: 0, ...o })) }) });
+  const worm = { i: 3, k: "worm", c: "SandwormArrakis", x: 100, y: 200, z: 0 };
+  at(1_000_000); hub.ingest(streamSnap([worm])); hub.ingestObjects(snapshot([storm()])); hub.tick();
+  // the stream drops, the poll stays up: 20 s of passes say nothing about the worm
+  const before = chron().length;
+  hub.setConnected(false, "network"); // the live stream drops: its worms are dropped with it
+  for (let i = 1; i <= 5; i++) { at(1_000_000 + i * 5000); hub.ingestObjects(snapshot([storm()])); hub.tick(); }
+  assert.ok(!chron().slice(before).some((t) => t === "worm-sinks"));
+  // the poll fails while the stream is up: no storm line
+  const { hub: h2, sent: s2, at: at2 } = setup();
+  at2(2_000_000); h2.ingest(streamSnap([worm])); h2.ingestObjects(snapshot([storm()])); h2.tick();
+  h2.dropPolled();
+  for (let i = 1; i <= 5; i++) { at2(2_000_000 + i * 5000); h2.ingest(streamSnap([worm])); h2.tick(); }
+  assert.ok(!s2.filter(([e]) => e === "chron").some(([, p]) => p.type === "storm-dies"));
+});
+
+test("storm feed: a poll that was in flight when the source stopped does not land", async () => {
+  const { hub, sent } = setup();
+  let release;
+  const client = { getJson: () => new Promise((r) => { release = () => r(snapshot([storm()])); }) };
+  const timers = { setTimeout: () => 1, clearTimeout() {} };
+  const src = createObjectsSource({ client, hub, timers, log: () => {} });
+  src.start();
+  src.stop();
+  release(); await new Promise((r) => setImmediate(r));
+  hub.tick();
+  assert.ok(!(sent.filter(([e]) => e === "snap").at(-1)[1].objects.some((o) => o.k === "storm")));
+});

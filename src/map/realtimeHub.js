@@ -253,8 +253,10 @@ export function createRealtimeHub({
     }
     for (const [id, o] of next) {
       const old = index.get(id);
-      if (!old || old.m !== o.m || (old.h === undefined) !== (o.h === undefined) || (o.h !== undefined && Math.min(Math.abs(old.h - o.h), 360 - Math.abs(old.h - o.h)) > HEADING_STEP_DEG)) membership.add(o.m);
-      else if (old.x !== o.x || old.y !== o.y) dirty.add(id);
+      // `sh` is the heading the viewers were last TOLD (a snapshot); a slow drift is compared with that, so it can never pile up unseen.
+      const turned = old && o.h !== undefined && old.sh !== undefined && Math.min(Math.abs(old.sh - o.h), 360 - Math.abs(old.sh - o.h)) > HEADING_STEP_DEG;
+      if (!old || old.m !== o.m || (old.sh === undefined) !== (o.h === undefined) || turned) { membership.add(o.m); if (o.h !== undefined) o.sh = o.h; }
+      else { if (old.sh !== undefined) o.sh = old.sh; if (old.x !== o.x || old.y !== o.y) dirty.add(id); }
     }
     for (const [id, o] of index) if (o.p && !next.has(id)) { membership.add(o.m); index.delete(id); dirty.delete(id); }
     for (const [id, o] of next) index.set(id, o);
@@ -351,10 +353,12 @@ export function createRealtimeHub({
 
     if ((connected || polledConnected) && t - lastHistoryAt >= history.intervalMs) {
       lastHistoryAt = t;
+      // Each source is recorded and told only while it is up: a stream that is down must not read as every worm gone, nor a failed poll as every storm gone.
+      const liveKinds = ["worm", "storm", "coriolis"].filter((k) => (POLLED_KINDS.has(k) ? polledConnected : connected));
       for (const key of Object.keys(MAPS)) {
-        const objects = objectsOf(key);
+        const objects = objectsOf(key).filter((o) => (o.p ? polledConnected : connected));
         history.record(key, objects, t);
-        for (const e of chronicle.observeLive(MAPS[key], objects, t)) sendAll("chron", e, key);
+        for (const e of chronicle.observeLive(MAPS[key], objects, t, liveKinds)) sendAll("chron", e, key);
       }
     }
   }
@@ -415,6 +419,7 @@ export function createRealtimeHub({
     dropPolled,
     ingestBreach,
     setFeedConnected,
+    setConnected,
     subscribe(viewer) {
       const entry = { map: viewer.map, send: viewer.send };
       viewers.add(entry);

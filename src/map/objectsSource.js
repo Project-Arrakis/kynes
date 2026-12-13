@@ -14,25 +14,30 @@ export function createObjectsSource({ client, hub, intervalMs = POLL_MS, log = (
   let timer = null;
   let misses = 0;
   let lastWhy = "";
+  let gen = 0; // a poll that was in flight when the source stopped (or restarted) is not allowed to land
 
   async function poll() {
+    const mine = gen;
     try {
       // The route lists every kind it may; the hub keeps only storms and the Coriolis storm (and only what the public allow-list admits).
-      hub.ingestObjects(await client.getJson("/api/realtime/objects", { kinds: KINDS }));
+      const answer = await client.getJson("/api/realtime/objects", { kinds: KINDS });
+      if (mine !== gen) return;
+      hub.ingestObjects(answer);
       misses = 0;
       if (lastWhy) { log("map.objects.recovered", {}); lastWhy = ""; }
     } catch (error) {
+      if (mine !== gen) return;
       misses += 1;
       const why = `status ${error?.status || 0}`;
       if (why !== lastWhy) { lastWhy = why; log("map.objects.failed", { status: error?.status || 0, route: error?.route || "" }); }
       if (misses >= MISSES_BEFORE_DROP) hub.dropPolled();
     }
-    if (!stopped) timer = timers.setTimeout(() => { void poll(); }, intervalMs);
+    if (!stopped && mine === gen) timer = timers.setTimeout(() => { void poll(); }, intervalMs);
   }
 
   return {
-    start() { if (!stopped) return; stopped = false; void poll(); },
-    stop() { stopped = true; if (timer) timers.clearTimeout(timer); timer = null; hub.dropPolled(); },
+    start() { if (!stopped) return; stopped = false; gen += 1; void poll(); },
+    stop() { stopped = true; gen += 1; if (timer) timers.clearTimeout(timer); timer = null; hub.dropPolled(); },
     poll
   };
 }

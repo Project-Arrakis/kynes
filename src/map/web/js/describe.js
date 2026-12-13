@@ -19,7 +19,9 @@ export function describeMark(mark, where) {
   const item = mark.item;
   const title = item.title;
   const sector = item.sector ? ` · ${item.sector}` : "";
-  const detail = `${item.kind}${sector}`;
+  // a spice field says its size (the game's Large, Medium or Small) next to its kind, when the row carries one
+  const size = (item.cat === "spice" || item.cat === "spice_active") && /^(large|medium|small)$/i.test(item.sub || "") ? ` · ${item.sub[0].toUpperCase()}${item.sub.slice(1).toLowerCase()}` : "";
+  const detail = `${item.kind}${size}${sector}`;
   return { title, detail, spoken: `${title}, ${detail}${item.spent ? ", spent" : ""}` };
 }
 

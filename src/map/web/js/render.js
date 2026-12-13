@@ -115,7 +115,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // An item is drawn when its kind is on and it matches the words typed in the search box. Pointing at a row of the
   // panel (when Highlight on hover is on) rings that kind and dims the rest.
   function visible(item) { return itemShown(item, view.off, view.tokens); }
-  function lit(item) { return !view.hoverKind || item.kk === view.hoverKind; }
+  // view.hoverKind is one kind (a row of the panel) or a set of kinds (a category: every kind it holds)
+  const hoverHas = (kk) => !view.hoverKind || (typeof view.hoverKind === "string" ? kk === view.hoverKind : view.hoverKind.has(kk));
+  function lit(item) { return hoverHas(item.kk); }
   const spotlightOn = () => Boolean(view.hoverKind) || view.tokens.length > 0;
 
   function stormsNow(list) {
@@ -706,7 +708,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
             continue;
           }
           if (g.n === 1) { single(first, sx, sy); continue; }
-          const on = !view.hoverKind || g.kk === view.hoverKind;
+          const on = hoverHas(g.kk);
           let alpha = on ? 1 : 0.16;
           alpha *= stormFade(g.x, g.y, g.kk, perf, reduced, storms);
           if (g.sp === g.n && on) alpha *= SPENT_ALPHA;

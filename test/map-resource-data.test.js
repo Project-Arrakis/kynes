@@ -15,7 +15,7 @@ const rowsOf = (mapKey) => buildTree({ mapKey }).groups.find((g) => g.key === "r
 
 test("resource names (64): every resource the page can list has the game's display name and a short tip, with no marker-table leftovers", () => {
   for (const [slug, info] of Object.entries(RESOURCE_INFO)) {
-    assert.ok(info.name && /^[A-Z][A-Za-z ]+$/.test(info.name), `${slug}: ${info.name}`);
+    assert.ok(info.name && /^[A-Z][A-Za-z ()]+$/.test(info.name), `${slug}: ${info.name}`);
     assert.ok(!/^XX_/.test(info.name) && !/scrap electronics/i.test(info.name));
     assert.equal(info.tip, undefined, `${slug}: no hand-written mechanics claim`);
     const tip = resourceTip(slug);

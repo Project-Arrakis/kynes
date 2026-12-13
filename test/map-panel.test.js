@@ -23,7 +23,7 @@ test("kinds: places land in the reference map's groups, ores by material, spice 
     [stat("ore", "DolomiteRock", 3), "res-dolomite", "resource", "Carbon Ore"],
     [stat("scrap", "ScrapMetalWreckage", 4), "res-scrapmetal", "resource", "Salvaged Metal"],
     [stat("scrap", "FuelCellWreckage", 5), "res-fuelcell", "resource", "Fuel Cell"],
-    [stat("flora", "SaguaroSeed", 6), "res-saguaro", "resource", "Saguaro"],
+    [stat("flora", "SaguaroSeed", 6), "res-saguaro", "resource", "Agave Seeds"],
     [stat("flour_sand", "FlourSand", 7), "res-flour", "resource", "Flour Sand"],
     [stat("spice", "Large", 8), "spice-idle", "spice", "Idle spice fields"],
     [stat("spice_active", "Large", 9), "spice-active", "spice", "Active blows"],

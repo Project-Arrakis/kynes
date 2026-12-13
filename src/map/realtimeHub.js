@@ -27,6 +27,10 @@ const BREACH_MAP = "DeepDesert"; // the feed reports one map
 const POLLED_KINDS = new Set(["storm", "coriolis"]);
 const MAX_POLLED = 200;
 const HEADING_STEP_DEG = 2; // a heading that moves less than this is not worth a new snapshot
+const POLLED_MISSES = 3; // a source that answers 'not ready' keeps its last storms for this many polls, then they go
+// The Console's yaw is Unreal's: degrees, 0 along +x, turning towards +y (the page's x is east and its y south, so the drawing takes it as it is).
+// If a sample shows the long axis of a storm lies across its yaw, this is the one number to change.
+export const STORM_YAW_OFFSET_DEG = 0;
 
 const round = (n) => Math.round(n);
 
@@ -144,7 +148,8 @@ export function createRealtimeHub({
     const next = new Map();
     let total = 0;
     for (const o of Array.isArray(payload?.objects) ? payload.objects : []) {
-      if (!o || !allowed.has(o.k)) continue;
+      // The poll is the one source of storms and the Coriolis storm: should the stream ever carry them, they are not taken twice (not drawn, not told in the Chronicle).
+      if (!o || !allowed.has(o.k) || POLLED_KINDS.has(o.k)) continue;
       const mapKey = mapKeyForRealtime(sources[o.s]?.map);
       if (!mapKey) continue;
       const x = Number(o.x);
@@ -232,22 +237,33 @@ export function createRealtimeHub({
   // It replaces only its own objects (flag `p`, ids `p:<id>`) and never touches the stream's. A storm's heading comes from its yaw (degrees, 0 = east);
   // without one the page draws a circle.
   function headingOf(o) {
-    const yaw = Number(o?.yaw);
-    if (o?.yaw === null || o?.yaw === undefined || !Number.isFinite(yaw)) return undefined;
+    const raw = o?.yaw;
+    // Only a number, or a non-blank string of one, is a yaw: '' , ' ', [], true and null are 'no heading' (Number() would call them 0 or 1).
+    if (!(typeof raw === "number" || (typeof raw === "string" && raw.trim() !== ""))) return undefined;
+    const yaw = Number(raw) + STORM_YAW_OFFSET_DEG;
+    if (!Number.isFinite(yaw)) return undefined;
     return Math.round((((yaw % 360) + 360) % 360) * 10) / 10;
   }
+  // Returns false when the answer is not a snapshot at all (no objects list, no sources list): the caller counts that as a miss, never as 'no storms'.
+  // An object's id carries its source (map and partition), so two partitions that number their objects alike never overwrite each other. A source that
+  // says it is not ready keeps its last storms for POLLED_MISSES polls: its silence is not a storm blowing out.
   function ingestObjects(payload) {
-    const sources = Array.isArray(payload?.sources) ? payload.sources : [];
+    if (!payload || typeof payload !== "object" || !Array.isArray(payload.objects) || !Array.isArray(payload.sources)) return false;
+    const sources = payload.sources;
+    const sourceKey = (s) => { const src = sources[s]; return src && typeof src === "object" ? `${src.map}.${src.partition ?? s}` : null; };
+    const notReady = new Set(sources.map((src, s) => (src && src.ready === false ? sourceKey(s) : null)).filter(Boolean));
     const next = new Map();
-    for (const o of Array.isArray(payload?.objects) ? payload.objects : []) {
+    for (const o of payload.objects) {
       if (!o || !POLLED_KINDS.has(o.k) || !allowed.has(o.k)) continue;
+      const sk = sourceKey(o.s);
+      if (sk === null || notReady.has(sk)) continue;
       const m = mapKeyForRealtime(sources[o.s]?.map);
       const x = Number(o.x);
       const y = Number(o.y);
       if (!m || !Number.isFinite(x) || !Number.isFinite(y) || o.i === undefined || o.i === null || String(o.i).length > 64) continue;
       if (next.size >= MAX_POLLED) break;
       const h = headingOf(o);
-      const entry = { i: `p:${o.i}`, k: o.k, c: String(o.c || "").slice(0, 96), m, x: round(x), y: round(y), z: round(Number(o.z) || 0), p: true };
+      const entry = { i: `p:${sk}:${o.i}`, src: sk, k: o.k, c: String(o.c || "").slice(0, 96), m, x: round(x), y: round(y), z: round(Number(o.z) || 0), p: true };
       if (h !== undefined) entry.h = h;
       next.set(entry.i, entry);
     }
@@ -258,9 +274,14 @@ export function createRealtimeHub({
       if (!old || old.m !== o.m || (old.sh === undefined) !== (o.h === undefined) || turned) { membership.add(o.m); if (o.h !== undefined) o.sh = o.h; }
       else { if (old.sh !== undefined) o.sh = old.sh; if (old.x !== o.x || old.y !== o.y) dirty.add(id); }
     }
-    for (const [id, o] of index) if (o.p && !next.has(id)) { membership.add(o.m); index.delete(id); dirty.delete(id); }
+    for (const [id, o] of [...index]) {
+      if (!o.p || next.has(id)) continue;
+      if (notReady.has(o.src) && (o.pm || 0) + 1 < POLLED_MISSES) { o.pm = (o.pm || 0) + 1; continue; }
+      membership.add(o.m); index.delete(id); dirty.delete(id);
+    }
     for (const [id, o] of next) index.set(id, o);
     polledConnected = true;
+    return true;
   }
   // The polled objects go (the poll failed for a while, or the service stops): never show a frozen storm as live.
   function dropPolled() {

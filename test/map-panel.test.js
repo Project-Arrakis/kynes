@@ -195,7 +195,7 @@ test("link: no filter parameters means no state; junk is dropped; nothing but ki
   const s = defaultState(); s.off.add("res-basalt");
   assert.ok(Object.keys(encodeFilters(s)).every((k) => ["f", "hide", "show", "opt"].includes(k)));
   const page = text("src/map/web/js/main.js");
-  assert.match(page, /encodeFilters\(\{ off: view\.off, opts: view\.layers \}\)/);
+  assert.match(page, /encodeFilters\(\{ off: view\.off, opts: view\.layers \}, view\.pendingOnly \|\| !store\.s\.loadedStaticOnce \? null : view\.allKinds\)/);
   assert.ok(!/p\.set\("(steam|name|owner|player)/i.test(page));
 });
 

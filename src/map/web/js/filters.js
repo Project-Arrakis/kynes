@@ -123,15 +123,22 @@ export function itemShown(item, off, tokens) {
 // about a person.
 const validKeys = (list) => [...new Set(list.filter((k) => typeof k === "string" && KIND_KEY.test(k)))].slice(0, MAX_KINDS);
 
-export function encodeFilters(state) {
+// A long list of hidden kinds is the usual reason a link is too long to share. When the kinds on this map are known (`universe`: every kind of the panel) and
+// naming the few that are SHOWN is shorter than naming the many that are hidden, the link carries `only=` (the shown kinds) instead of `hide=`/`show=`; the page
+// reads it as "every kind of this map but these is off". Short lists keep the readable `hide=` form, and every older link still reads as it did.
+export function encodeFilters(state, universe = null) {
   const hide = validKeys([...state.off].filter((k) => !DEFAULT_OFF.includes(k))).sort();
   const show = DEFAULT_OFF.filter((k) => !state.off.has(k)).sort();
   const opt = OPT_KEYS.filter((k) => Boolean(state.opts[k]) !== OPT_DEFAULTS[k]).map((k) => (OPT_DEFAULTS[k] ? `no${k.toLowerCase()}` : k.toLowerCase()));
   const params = {};
   if (!hide.length && !show.length && !opt.length) { params.f = "d"; return params; }
   params.f = "c";
-  if (hide.length) params.hide = hide.join(",");
-  if (show.length) params.show = show.join(",");
+  const longForm = [hide.join(","), show.join(",")].filter(Boolean).join(",");
+  const only = Array.isArray(universe) ? validKeys(universe.filter((k) => !state.off.has(k))).sort() : null;
+  // `only` is for a link that hides the most of a map; it must also carry every hidden kind the page does not list, so it is used only when nothing hidden is unknown to it
+  const known = new Set(universe || []);
+  if (only && hide.every((k) => known.has(k)) && only.join(",").length + 6 < longForm.length - 24) params.only = only.length ? only.join(",") : "-";
+  else { if (hide.length) params.hide = hide.join(","); if (show.length) params.show = show.join(","); }
   if (opt.length) params.opt = opt.join(",");
   return params;
 }
@@ -146,6 +153,10 @@ export function decodeFilters(get) {
   const hide = validKeys(split(get("hide")));
   const show = new Set(validKeys(split(get("show"))));
   state.off = new Set([...DEFAULT_OFF.filter((k) => !show.has(k)), ...hide]);
+  // `only`: the kinds that are on; the rest of the map's kinds are off once the page knows them (see offFromOnly). "-" says none is on.
+  const only = get("only");
+  // a value with no valid kind in it (a mangled link) is ignored; only "-" means none
+  if (only) { const keys = only === "-" ? [] : validKeys(split(only)); if (only === "-" || keys.length) state.only = new Set(keys); }
   for (const token of split(get("opt"))) {
     const off = token.startsWith("no");
     const key = OPT_KEYS.find((k) => k.toLowerCase() === (off ? token.slice(2) : token));
@@ -200,6 +211,16 @@ export function withSet(sets, name, state) {
 export function withoutSet(sets, name) {
   const list = sets.list.filter((s) => s.name !== name);
   return { list, def: sets.def === name ? null : sets.def };
+}
+// The off set a link's `only=` stands for, once the kinds of the map are known: every kind but the ones named.
+// The rule: a kind the page knows that the link does not name is off (the link lists what its sharer showed; the default-off kinds are on only when named).
+export const offFromOnly = (only, universe) => new Set(universe.filter((k) => !only.has(k)));
+// A visitor's switches while the link waits for the map's kinds: `base` is the off set the waiting page showed, `off` the one it shows now. A kind turned on joins the list, a kind turned off leaves it.
+export function carryIntoOnly(only, base, off) {
+  const next = new Set(only);
+  for (const k of off) if (!base.has(k)) next.delete(k);
+  for (const k of base) if (!off.has(k)) next.add(k);
+  return next;
 }
 export function stateOfSet(set) { return { off: new Set(set.off), opts: cleanOpts(set.opts) }; }
 

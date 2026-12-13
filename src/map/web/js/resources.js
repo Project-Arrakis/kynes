@@ -40,6 +40,7 @@ export const MAP_RESOURCES = Object.freeze({
   PolarCap: Object.freeze(["azurite", "basalt", "erythrite", "rhyolite", "scrapmetal", "fuelcell", "salvagedplastic", "irradiatedparts", ...PLANTS])
 });
 
+const LISTED = new Set(Object.values(MAP_RESOURCES).flat());
 export const resourceName = (slug) => RESOURCE_INFO[slug]?.name || "";
 export const resourceTip = (slug) => RESOURCE_INFO[slug]?.tip || "";
 
@@ -48,7 +49,8 @@ export function resourceAllowed(mapKey, kk) {
   const list = MAP_RESOURCES[mapKey];
   if (!list) return true;
   const slug = String(kk || "").replace(/^res-/, "");
-  return !(slug in RESOURCE_INFO) || list.includes(slug);
+  // A kind no map lists (the retired scrap electronics) is not judged by the lists, only a kind some map has is kept off the maps that lack it.
+  return !LISTED.has(slug) || list.includes(slug);
 }
 
 // The playable area of a map as a rectangle: the Deep Desert's is its A1..I9 sector grid; the others' is their frame (`bounds`).

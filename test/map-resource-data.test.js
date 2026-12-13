@@ -80,3 +80,14 @@ test("markers outside the map (62): the Deep Desert's area is its sector grid, t
   assert.match(text("src/map/staticStore.js"), /onMap\(e\.key, row\)/);
   assert.match(text("src/map/staticStore.js"), /clean\(body\?\.rows, key\)/);
 });
+
+test("per-map rows (review): a retired kind no map lists passes; the subtype-or-name is judged like the page; a shipwreck place is never dropped; places files are filtered too", () => {
+  assert.equal(resourceAllowed("DeepDesert", "res-scrapelectronics"), true);
+  assert.equal(onMap("HaggaBasin", { type: "scrap", subtype: "ScrapElectronics", x: 0, y: 0 }), true);
+  assert.equal(onMap("DeepDesert", { type: "ore", name: "JasmiumOre", x: 0, y: 0 }), false, "no subtype: the name decides, as on the page");
+  const dd = playableArea("DeepDesert", null);
+  assert.equal(onMap("DeepDesert", { type: "scrap", subtype: "Shipwreck", x: dd.maxX + 9000, y: 0 }), true, "a shipwreck is a place");
+  assert.equal(onMap("DeepDesert", { type: "scrap", subtype: "ScrapMetalWreckage", x: dd.maxX + 9000, y: 0 }), false, "a wreckage is a node");
+  assert.match(text("src/map/staticStore.js"), /clean\(placesForMap\(placesNow, e\.key, layoutNow\), e\.key\)/);
+  assert.equal(staticKind("flora", "BrittleThing", "x").label, "Brittle Bush");
+});

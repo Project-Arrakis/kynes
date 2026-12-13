@@ -134,7 +134,7 @@ function staticTitle(row, cat) {
   if (cat === "flour") return RESOURCE_INFO.flour.name;
   if (cat === "scrap" || cat === "flora") {
     // the game's own name for the node (resources.js), when the page knows the kind
-    const slug = Object.keys(RESOURCE_INFO).find((k) => !RESOURCE_INFO[k].ore && sub.startsWith(k));
+    const slug = Object.keys(RESOURCE_INFO).find((k) => !RESOURCE_INFO[k].ore && (sub.startsWith(k) || (k === "brittlebush" && sub.startsWith("brittle"))));
     if (slug) return RESOURCE_INFO[slug].name;
   }
   if (cat === "house") return humanize(row.subtype || row.name).replace(/^House Representative\s*/i, "House ") || "House Representative";

@@ -54,11 +54,11 @@ export const RESOURCE_TYPES = new Set(["ore", "scrap", "flora"]);
 // Can this resource node be on this map? It must lie inside the map's playable area (the Deep Desert's is its A1..I9 grid), and its kind must be one the game
 // has on that map (no Jasmium in the Deep Desert). Anything that is not a resource node passes.
 export function onMap(mapKey, row) {
-  if (!RESOURCE_TYPES.has(row.type)) return true;
+  if (!RESOURCE_TYPES.has(row.type) || (row.type === "scrap" && isWreckPlace(row))) return true; // a shipwreck is a place, not a node
   const def = MAPS[mapKey];
   if (!def) return true;
   if (!insidePlayable(playableArea(mapKey, { minX: def.minX, maxX: def.maxX, minY: def.minY, maxY: def.maxY }), row.x, row.y)) return false;
-  return resourceAllowed(mapKey, staticKind(row.type, row.subtype, "").key);
+  return resourceAllowed(mapKey, staticKind(row.type, row.subtype || row.name, "").key); // the same subtype-or-name the page classifies by
 }
 
 // A wreck that is a place on the map (a shipwreck), not a scrap node: the page files it under the landmarks, so a node list
@@ -236,7 +236,7 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
     if (copy) omitted = copy.omitted || 0; // nodes the feed left out for its size cap, plants first: the page says so
     // The merged static part changes only when the Console's list, the places file or the feed's list changes.
     if (!base || base.poi !== e.poi || base.places !== placesNow || base.layout !== layoutNow || base.feed !== (copy ? copy.rows : null)) {
-      const extra = clean(placesForMap(placesNow, e.key, layoutNow)).map((r) => ({ ...r, id: `p-${r.id}`.slice(0, 64) }));
+      const extra = clean(placesForMap(placesNow, e.key, layoutNow), e.key).map((r) => ({ ...r, id: `p-${r.id}`.slice(0, 64) }));
       const merged = mergePlaces(e.poi?.rows || [], extra);
       const fed = copy ? mergeResources(merged, feedRows(e, copy), true) : merged;
       e.baseBuilt = { poi: e.poi, places: placesNow, layout: layoutNow, feed: copy ? copy.rows : null, rows: fed, hash: createHash("sha1").update(JSON.stringify(fed)).digest("hex") };

@@ -194,12 +194,12 @@ export function createPanels(app) {
     head.addEventListener("pointerleave", () => { if (view.hoverKind) { view.hoverKind = null; app.invalidate(); } });
   }
   function refreshLayers(force = false) {
-    // a rebuilt header gets no pointerleave from the one it replaced: drop a highlight left over from it
-    if (force && view.hoverKind) { view.hoverKind = null; app.invalidate(); }
     tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off });
     const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted]);
     if (!force && sig === treeSig) { refreshFcount(); return; }
     treeSig = sig;
+    // the headers are rebuilt below and the old ones never get a pointerleave: drop any highlight left over from them
+    if (view.hoverKind) { view.hoverKind = null; app.invalidate(); }
     const host = $("layers");
     // Keep the scroll place and the focused control across the rebuild.
     const body = [];

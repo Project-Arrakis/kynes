@@ -220,7 +220,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .zoomctl button.fit { width: auto; padding: 0 10px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: .08em; }
 .zoomctl button:hover { border-color: var(--accent); color: var(--accent); }
 .skin-survey .zoomctl button:hover { color: #7a3f08; }
-.readout { font-family: var(--mono); font-size: 0.75rem; line-height: 1.2; color: var(--ink-2); width: 19ch; height: 2.4em; white-space: pre; overflow: hidden; } /* two lines, always (the sector or a dash over the position), no wrapping inside a number: the box never changes size */
+.readout { font-family: var(--mono); font-size: 0.75rem; line-height: 1.2; color: var(--ink-2); width: 22ch; height: 2.4em; white-space: pre; overflow: hidden; } /* two lines, always (the sector or a dash over the position), no wrapping inside a number: the box never changes size */
 .scale { display: flex; flex-direction: column; gap: 2px; font-size: 0.75rem; font-family: var(--mono); }
 .scale i { display: block; height: 7px; border: 2px solid var(--ink); border-top: 0; }
 .dock { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--dock-h); display: flex; align-items: center; gap: 12px; padding: 0 14px;

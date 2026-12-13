@@ -11,7 +11,7 @@
 import { CATEGORIES } from "./names.js";
 import { PAINT, badgeText, dotPaint, isHostile, isLandmark } from "./icons.js";
 import { icons } from "./iconPaint.js";
-import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, createClusterCache, fanOffset, fieldPx, groupPx, levelIndexFor, nudgeOffset } from "./cluster.js";
+import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, createClusterCache, fanOffset, fieldPx, groupMark, groupPx, levelIndexFor, nudgeOffset } from "./cluster.js";
 import { CANONICAL } from "./kinds.js";
 import { itemShown } from "./filters.js";
 import { SECTOR_GRID } from "./place.js";
@@ -735,7 +735,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
           if (on && view.hoverKind && entry.markers <= 400) halo(sx, sy, Math.max(r, 7) * 2.4, CATEGORIES[first.cat].color, perf, reduced);
           ctx.globalAlpha = 1;
           addPlate(badgeText(g.shown), g.shown, sx, sy, level.dots ? 8 : msize, isHostile(g.kk), alpha);
-          drawn.push({ cluster: true, kk: g.kk, n: g.shown, sp: g.sp, label: first.kindLabel || first.title, group: first.group, items: g.items, sx, sy, r: Math.max(r + 6, 14), x: g.x, y: g.y });
+          drawn.push({ ...groupMark(g), sx, sy, r: Math.max(r + 6, 14), x: g.x, y: g.y });
         }
       }
       if (picked && visible(picked) && !drawn.some((d) => d.item === picked)) {

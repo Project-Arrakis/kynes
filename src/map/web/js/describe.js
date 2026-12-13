@@ -9,7 +9,7 @@ const num = (n) => Number(n).toLocaleString("en-US");
 function sizeWord(sub, text) {
   if (!/^(large|medium|small)$/i.test(sub || "")) return "";
   const w = `${sub[0].toUpperCase()}${sub.slice(1).toLowerCase()}`;
-  return new RegExp(`\\b${w}\\b`, "i").test(text || "") ? "" : w;
+  return String(text || "").toLowerCase().split(/[^a-z]+/).includes(sub.toLowerCase()) ? "" : w;
 }
 
 export function describeMark(mark, where) {

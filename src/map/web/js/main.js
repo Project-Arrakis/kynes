@@ -5,7 +5,7 @@ import { createCamera } from "./camera.js";
 import { createRenderer } from "./render.js";
 import { createPanels, fmtDist, h } from "./panels.js";
 import { SPENT_WORDS, tokensOf } from "./names.js";
-import { compassWord, sectorForWorldPoint } from "./place.js";
+import { compassWord, readoutText, sectorForWorldPoint } from "./place.js";
 import { icons } from "./iconPaint.js";
 import { describeMark, markIconKind } from "./describe.js";
 import { createStepper } from "./stepper.js";
@@ -232,7 +232,7 @@ function hover(x, y, e) {
   const inside = b && wx >= b.minX && wx <= b.maxX && wy >= b.minY && wy <= b.maxY;
   const sector = store.s.mapDef?.grid ? sectorForWorldPoint(wx, wy) : null;
   // always two lines, so the box above the map never changes height: the sector (or a dash) over the position
-  $("readout").textContent = inside ? `${sector || ""}\n${Math.round(wx / 100)} m, ${Math.round(wy / 100)} m` : "—\n";
+  $("readout").textContent = readoutText(inside, sector, wx, wy);
   const hit = renderer?.pick(x, y, e.pointerType === "touch" ? TOUCH_SLACK : 5);
   const uid = hit?.item?.uid || null;
   if (uid !== view.hoverUid) { view.hoverUid = uid; dirty = true; }

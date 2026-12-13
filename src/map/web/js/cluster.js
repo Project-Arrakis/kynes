@@ -96,6 +96,12 @@ export function fanOffset(slot, slots, gap = 22, maxR = Infinity) {
 // items: anything with x, y (world units) and a kind key `kk`. Returns the groups: { kk, n, sp (how many are spent), x, y, items, cell }.
 // (x, y) is the mean place of the members. With cell 0 there is no grouping and null is returned. Coordinates that are not
 // numbers are skipped (the server never sends one; a bad row must not poison a whole cell).
+// The mark the page keeps for a drawn group (what a hover card, a click and the keyboard stepper read). `sub` is the size of a spice group.
+export function groupMark(g) {
+  const first = g.items[0];
+  return { cluster: true, kk: g.kk, n: g.shown ?? g.n, sp: g.sp, sub: g.sub || "", label: first.kindLabel || first.title, group: first.group, items: g.items };
+}
+
 export function buildClusters(items, cell) {
   if (!(cell > 0)) return null;
   const byKind = new Map(); // kk -> Map(cell key -> group)

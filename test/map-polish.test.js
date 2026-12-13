@@ -3,23 +3,43 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describeMark } from "../src/map/web/js/describe.js";
+import { buildClusters, groupMark } from "../src/map/web/js/cluster.js";
+import { classifyStatic } from "../src/map/web/js/names.js";
+import { readoutText } from "../src/map/web/js/place.js";
+import { MAPS, DD_LAYOUT_FRAME } from "../src/map/catalog.js";
 
 const text = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const css = text("src/map/web/map.css");
-const rule = (sel) => { const m = new RegExp(`(^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(css); assert.ok(m, `rule ${sel}`); return m[2]; };
+// the body of the first rule whose selector is exactly `sel` (plain string search: no pattern is built from the selector)
+const rule = (sel) => { const at = css.indexOf(`\n${sel} {`); assert.ok(at >= 0, `rule ${sel}`); const from = at + sel.length + 3; return css.slice(from, css.indexOf("}", from)); };
 
 test("readout (54): two lines always, a fixed size, no wrapping inside a number, the dash placeholder the same size", () => {
   const r = rule(".readout");
   assert.match(r, /white-space:\s*pre/);
   assert.match(r, /height:\s*2\.4em/);
   assert.match(r, /line-height:\s*1\.2/);
-  assert.match(r, /width:\s*19ch/);
+  assert.match(r, /width:\s*22ch/);
   assert.doesNotMatch(r, /overflow-wrap:\s*anywhere/);
   const page = text("src/map/web/js/main.js");
-  assert.match(page, /\$\{sector \|\| ""\}\\n\$\{Math\.round\(wx \/ 100\)\} m, \$\{Math\.round\(wy \/ 100\)\} m` : "—\\n"/);
+  assert.match(page, /readoutText\(inside, sector, wx, wy\)/);
   assert.match(text("src/map/web/index.html"), /id="readout"[^>]*>—\n<\/div>/);
-  // the longest position a map can have still fits the width (about 7.2 px a character at 12 px, 19 ch wide)
-  assert.ok("-12700 m, -12700 m".length <= 19);
+});
+
+test("readout (54): the longest text any map (and the Deep Desert picture frame) can produce fits the width, with room to spare; off the map it is still two lines", () => {
+  const WIDTH = 22; // ch, as the style says
+  const frames = [...Object.values(MAPS).map((m) => ({ minX: m.minX, maxX: m.maxX, minY: m.minY, maxY: m.maxY })), DD_LAYOUT_FRAME];
+  let longest = 0;
+  for (const f of frames) for (const x of [f.minX, f.maxX]) for (const y of [f.minY, f.maxY]) {
+    const lines = readoutText(true, "I9", x, y).split("\n");
+    assert.equal(lines.length, 2);
+    for (const l of lines) longest = Math.max(longest, l.length);
+  }
+  assert.ok(longest <= WIDTH, `longest line ${longest} fits ${WIDTH}`);
+  // a six-digit number of metres (a map ten times the size of the Deep Desert) still fits: nothing is cut silently
+  assert.ok(readoutText(true, "", -1250000000, -1250000000).split("\n")[1].length <= WIDTH);
+  assert.equal(readoutText(false, null, 0, 0), "—\n");
+  assert.equal(readoutText(true, null, 5000, -5000), "\n50 m, -50 m");
+  assert.equal(readoutText(true, "C4", 5000, -5000).split("\n").length, 2);
 });
 
 test("category hover (66): the header of a category highlights every kind it holds, and a single row still highlights its own kind", () => {
@@ -35,7 +55,7 @@ test("category hover (66): the header of a category highlights every kind it hol
   assert.doesNotMatch(render, /g\.kk === view\.hoverKind/);
   assert.doesNotMatch(render, /item\.kk === view\.hoverKind/);
   assert.match(render, /const on = hoverHas\(g\.topKk\);/, "the +N plates follow the highlight too");
-  assert.match(panels, /if \(force && view\.hoverKind\) \{ view\.hoverKind = null; app\.invalidate\(\); \}/);
+  assert.match(panels, /treeSig = sig;\n[^\n]*\n\s*if \(view\.hoverKind\) \{ view\.hoverKind = null; app\.invalidate\(\); \}/, "cleared whenever the headers are rebuilt, not only when forced");
 });
 
 test("spice size (68): a field's card says Large, Medium or Small next to its kind, and nothing when the size is unknown", () => {
@@ -49,9 +69,15 @@ test("spice size (68): a field's card says Large, Medium or Small next to its ki
   // the title often says the size already ("Large spice field"): the card does not repeat it
   const titled = mark("large"); titled.item.title = "Large spice field";
   assert.equal(describeMark(titled).detail, "Spice Fields · C4");
-  // a group of fields is per size
-  assert.equal(describeMark({ cluster: true, n: 5, label: "Spice Fields", sub: "medium" }, "around C4").title, "5 x Spice Fields (Medium)");
-  assert.equal(describeMark({ cluster: true, n: 5, label: "Spice Fields" }, "around C4").title, "5 x Spice Fields");
+  // a group of fields is per size: built the way the page builds it (real rows -> real items -> real groups -> the group's mark)
+  const field = (id, size, x) => classifyStatic({ type: "spice", id, subtype: size, name: "", x, y: 0, sector: "C4" });
+  const items = [field(1, "Large", 0), field(2, "Large", 10), field(3, "Small", 20), field(4, "Small", 30)];
+  const groups = buildClusters(items, 100000);
+  assert.equal(groups.length, 2, "one group per size");
+  const titles = groups.map((g) => describeMark(groupMark(g), "around C4").title).sort();
+  assert.deepEqual(titles, ["2 x Spice Fields (Large)", "2 x Spice Fields (Small)"]);
+  assert.equal(describeMark({ cluster: true, n: 5, label: "Ore" }, "around C4").title, "5 x Ore", "no size, no brackets");
+  assert.match(text("src/map/web/js/render.js"), /drawn\.push\(\{ \.\.\.groupMark\(g\), sx, sy/, "the page's drawn group is that mark");
 });
 
 test("Chronicle (71): the newest entry has the whole row under the title, whole words, up to three lines; the list has a clear time column; no flash under reduced motion", () => {

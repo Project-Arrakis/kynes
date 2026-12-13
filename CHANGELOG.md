@@ -4,14 +4,25 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+## [0.1.1] - 2026-12-13
+
 ### Added
 
+- **Storms reach the map (#73).** The page polls the Console's objects route for storms and Coriolis storms, so a storm no longer waits on the live stream; a failed, malformed or not-ready answer counts as a miss and the storm is dropped only after three. Its drawn heading comes from the game's yaw (degrees, 0 along +x), checked against a recorded storm.
+- **Resources per map, with the game's names (#62, #63, #64).** Each map lists only the resources it has (Jasmium in Hagga Basin only; titanium and stravidium in the Deep Desert only), uses the game's display names, and drops resource markers that lie outside the map. A map with no usable frame drops nothing; drops are counted and shown in the status route.
+- **Short page links (#69).** A link that hides most of a map is written as `only=` (the kinds shown). Older links read as before.
+- **Trial of Aql caves and Sietch Ta'lab are their own kind (#70).** They no longer hide inside the Sietch group.
 - **The storm is the maintainer's own cloud, in both looks.** Storms were small, procedural puffs over a guessed 600 m radius. Now a storm is a circle at its point as big as a storm is (the radius default is 4.24 km, `KYNES_STORM_RADIUS_UU`; Hagga Basin's are drawn smaller), drawn with the maintainer's storm drawing: billowing tan dust, a shaded side, soft wispy edges (Survey), washed amber with static, scan lines and torn rows (Thumper). The cloud lays the game's own storm sheets over its layers (two small WebP files, 479 KB together, in `src/map/web/storm/` with a manifest; see `NOTICE`); if one does not load it draws from its layers alone. The game reports a storm's position only, so the shape is a circle with no heading until the feed carries more.
 - **A burst of interference round each lightning strike** (Thumper, with the switch on): a few torn rows and specks, faint and short, clipped to a disc round the strike (no more than 67 px across the radius), rising over 60 ms and changing pattern by cross-fade.
 - **Storm lightning, off to start (#51).** A new **Storm lightning** switch under Weather (Map display, remembered per map, carried by the page link as `opt=lightning`) draws, in Thumper, now and then a thin branching strike in the storm: a wandering channel that thins toward its end, forks that leave at an angle and stop part way, a faint violet glow in the dust, a flicker with one re-strike, then a slow fade. It is built to be safe for people sensitive to flashing: never more than 3 flashes in any second on the whole page (in fact 2: one strike clock for the view, not one per storm, #56), at least 400 ms between strikes, every rise and fall in brightness takes at least 60 ms, the lit patch is small (the glow in a disc of at most 48 px radius, and the faint interference burst clipped to a disc of at most 67 px radius, both well under the general-flash area of WCAG 2.3.1), the glow is faint and violet, never red. Off to start, never with the system's reduced-motion setting, never in Survey. Own implementation of well-known techniques (midpoint displacement with damped offsets, additive glow, linear fade); the ideas were read from public tutorials and no code was copied.
 
 ### Changed
 
+- **Resource markers no longer depend on the other resource switches (#65).** A resource kind never folds into a "+N" plate, kinds sharing a cell stand on fixed spots, the cell width fits the marker budget, and a search counts visible matches only.
+- **Labels switch (#67).** With Labels on, a lone place is named from a modest zoom (landmarks from 1.2, caves and big places from 1.6, others from 2.2).
+- **Category hover (#66).** Pointing at a category header highlights every marker of every kind it holds.
+- **Spice field size (#68).** The hover card says Large, Medium or Small next to the kind when the size is known.
+- **Chronicle (#71).** The newest entry has the whole row under the title, up to three lines; the list has a fixed time column.
 - **One lightning clock for the whole view (#56).** The flash limit was kept per storm, so two storms in view could together show more than 3 flashes in a second. There is now one strike clock for the page: each strike picks one of the storms on screen and a point inside it (always on screen when a storm is), so the limits hold however many storms are in view. The storm radius default grows from 600 m to 4.24 km.
 - **Worms and storms no longer carry a permanent name.** The "Sandworm" and "Sandstorm" names under every worm and storm are gone (the picture says what it is); the name shows on hover or select. Beside a breach only "Breaching" is written; "Has breached" is no longer drawn on the map (the details panel and the Chronicle still say it).
 - **Labels are off to start, and the compass has a degree ring.** The Labels switch (Map display) now starts off on every map, so no place has a name on the chart until you turn it on; a name always shows when you hover or select a mark, worms and storms included. The word Breaching and the sector chips do not depend on that switch. Show counts stays off to start, and with it off no number plate of any kind is drawn. The compass in the corner gets a degree ring (a tick every 10 degrees, with N, E, S and W); a remembered choice on a map still wins over the new start state.
@@ -22,6 +33,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
+- **Compass box no longer jumps (#54).** The readout under the compass is always two lines at a fixed size.
 - **Sector names no longer cover worm and storm names (#31).** On a phone showing a whole Deep Desert, the lettered sector plates hid half of "Sandworm". Each square of the Deep Desert grid now carries a small notched chip with its name (H4) in its top left corner, drawn with the grid so every mark and name lies on top of it; there is no edge ruler and no large faint letters any more. On a small screen showing the whole map only the first square of each block of nine wears a chip, the rest appear as you zoom in; a chip slides along its square's edges so a square stays readable at any zoom. The nine 3 by 3 blocks have darker edges. Worm and storm names show on hover or select (a first look at the chips; to be refined).
 - **First-time hint (#32).** A slim card on a phone; it goes away on the first drag, tap or scroll on the map.
 - **Survey contrast (#33).** The layout note, zero-count rows and the Coriolis countdown meet 4.5:1.

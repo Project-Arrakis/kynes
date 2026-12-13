@@ -1,6 +1,6 @@
 {
   "name": "kynes",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Kynes: a public live map for a Dune: Awakening self-hosted server, fed by the Dune Docker Console's map API.",
   "license": "MIT",

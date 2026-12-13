@@ -55,7 +55,7 @@ const EMITTED = new Set([...KNOWN_ROWS.map(([t, s]) => stat(t, s).kk), ...FEED_R
   ...["worm", "breach", "storm", "coriolis", "field", "ship"].map((k) => classifyLive({ i: "x:1", k, c: "large", x: 0, y: 0, z: 0 }).kk)]);
 
 test("icons: every kind of the filter panel and every kind the row mapper can emit has an icon, or is plain on purpose", () => {
-  for (const kk of CANON) assert.ok(hasIcon(kk), `${kk} is a canonical row and has no icon`);
+  for (const kk of CANON) assert.ok(hasIcon(kk) || Object.hasOwn(PLAIN_KINDS, kk), `${kk} is a canonical row and has no icon and is not plain on purpose`);
   for (const kk of LIVE_ROWS) assert.ok(hasIcon(kk), `${kk} is a live row and has no icon`);
   for (const kk of EMITTED) {
     if (hasIcon(kk)) continue;
@@ -1260,4 +1260,19 @@ test("sector text does not depend on the Labels switch: it belongs to the grid",
   assert.match(src, /cellChips\(S\);/, "the square chips are drawn with the grid, whatever Labels says");
   assert.doesNotMatch(src, /view\.layers\.labels[^\n]*cellChips|cellChips[^\n]*view\.layers\.labels/);
   assert.match(src, /if \(item\.st === "breaching"\) breachPlate\(/, "the word Breaching is a status, not a name: Labels does not hide it");
+});
+
+test("labels switch (issue 67): on, lone places are named from a modest zoom; off, only the hovered or selected one is; resource nodes are never named", () => {
+  const cave = { uid: "cave", kk: "poi-cave", kindLabel: "Caves", cat: "cave", group: "poi", title: "Cave of Ghosts", x: 100000, y: 140000 };
+  const shop = { uid: "shop", kk: "poi-other", kindLabel: "Points", cat: "poi", group: "poi", title: "Lonely Hut", x: 100000, y: 140000 };
+  const ore = { uid: "ore", kk: "res-azurite", kindLabel: "Copper", cat: "ore", group: "resource", title: "Copper Ore", x: 100000, y: 140000 };
+  const at = (item, z, labels) => textsDrawn(chartAt([item], { z, centre: [item.x, item.y], labels }).calls);
+  for (const z of [1.8, 3]) {
+    assert.ok(at(cave, z, true).includes("Cave of Ghosts"), `z=${z}: the cave is named with Labels on`);
+    assert.ok(!at(cave, z, false).includes("Cave of Ghosts"), `z=${z}: and not with it off`);
+  }
+  assert.ok(at(shop, 2.4, true).includes("Lonely Hut") && !at(shop, 2.4, false).includes("Lonely Hut"));
+  assert.ok(!at(shop, 1.4, true).includes("Lonely Hut"), "a plain place waits for a closer zoom");
+  assert.ok(!at(ore, 6, true).includes("Copper Ore"), "a resource node is not named");
+  assert.match(readFileSync(new URL("../src/map/web/js/panels.js", import.meta.url), "utf8"), /Groups and resource nodes are not named/, "the panel says what the switch controls");
 });

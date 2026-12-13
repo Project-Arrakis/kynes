@@ -24,8 +24,8 @@ export class ExportError extends Error {}
 
 // What each subtype of the export becomes. `to` is the subtype the page sees; `type` the row type it must have;
 // `label` the fixed title the page shows (a function of the row when the title carries a number).
-// The Trial of Aql's caves (and Sietch Ta'lab) are the Console's "Sietch" places: they leave as Sietch, so the Console's
-// own row is kept and the icon is not doubled (the loader drops a places row within 90 uu of a Console row of the same kind).
+// The Trial of Aql's caves (and Sietch Ta'lab) leave as their own kinds with their step in the title; the loader drops the
+// Console's "Sietch" row within 90 uu of one of them, so the place is not doubled (see staticStore.js).
 const trialStep = (row) => (Number.isInteger(row.trial) && row.trial >= 1 && row.trial <= 8 ? row.trial : undefined);
 const trialLabel = (row, what) => (trialStep(row) ? `Trial of Aql ${trialStep(row)}: ${what}` : `Trial of Aql: ${what}`);
 const SUBTYPES = Object.freeze({
@@ -39,8 +39,8 @@ const SUBTYPES = Object.freeze({
   HarkonnenFortress: { type: "fortress" },
   OvermapLandingPad: { type: "poi", to: "OvermapLanding", label: () => "Overmap landing" },
   Hazard_Drumsand: { type: "hazard", label: () => "Drumsand zone" },
-  AqlTrialCave: { type: "poi", to: "Sietch" },
-  AqlSietchTalab: { type: "poi", to: "Sietch" },
+  AqlTrialCave: { type: "poi", label: (r) => trialLabel(r, "cave"), step: trialStep },
+  AqlSietchTalab: { type: "poi", label: () => "Trial of Aql: Sietch Ta'lab", step: trialStep },
   AqlTrialAltar: { type: "poi", label: (r) => trialLabel(r, "altar"), step: trialStep },
   AqlTrialEntrance: { type: "poi", label: (r) => trialLabel(r, "cave entrance"), step: trialStep },
   AqlSietchDoor: { type: "poi", label: () => "Trial of Aql: Sietch Ta'lab door", step: trialStep },

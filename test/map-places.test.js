@@ -41,10 +41,11 @@ test("converter: each new subtype becomes the row the page knows, and only allow
   }
 });
 
-test("converter: the Trial of Aql's caves leave as the Console's Sietch kind; an unknown subtype is not carried", () => {
-  assert.equal(convertRow(exp("AqlTrialCave", { trial: 2, name: "Trial of Aql 2: Some Cave" }), "t").subtype, "Sietch");
-  assert.equal(convertRow(exp("AqlSietchTalab", { trial: 8 }), "t").subtype, "Sietch");
-  assert.equal("journeyStep" in convertRow(exp("AqlTrialCave", { trial: 2 }), "t"), false, "the cave rows carry no step: the Console row is the one kept");
+test("converter: the Trial of Aql's caves and Sietch Ta'lab leave as their own kinds, with their step; an unknown subtype is not carried", () => {
+  const cave = convertRow(exp("AqlTrialCave", { trial: 2, name: "Trial of Aql 2: Some Cave" }), "t");
+  assert.deepEqual([cave.subtype, cave.subtypeLabel, cave.journeyStep], ["AqlTrialCave", "Trial of Aql 2: cave", 2]);
+  const talab = convertRow(exp("AqlSietchTalab", { trial: 8 }), "t");
+  assert.deepEqual([talab.subtype, talab.journeyStep], ["AqlSietchTalab", 8]);
   assert.equal(convertRow(exp("SomethingNew"), "t"), null);
   const { rows, skipped } = convertList([exp("Cave", { x: 1 }), exp("SomethingNew", { x: 2 }), exp("SomethingNew", { x: 3 })], "L");
   assert.equal(rows.length, 1);
@@ -318,4 +319,15 @@ test("repository: no data file, no picture and no private path is committed with
   const files = [text("scripts/places-from-export.js"), text("docs/map.md"), text("test/map-places.test.js")].join("\n");
   assert.ok(!/[A-Za-z]:[\\/]Users|\/home\/[a-z]+\//.test(files), "no local path");
   assert.ok(!/\d{17}/.test(files), "no 17-digit id");
+});
+
+test("store: a Trial of Aql cave takes the place of the Console's Sietch at its spot, so Sietch holds only real sietches and the Trial has its markers (issue 70)", async () => {
+  const p = (id, subtype, x, y, step) => ({ id, type: "poi", subtype, x, y, ...(step ? { journeyStep: step } : {}) });
+  const byMap = { HaggaBasin: [p("c1", "AqlTrialCave", 5010, 5010, 1), p("c2", "AqlTrialCave", 70000, 70000, 2), p("talab", "AqlSietchTalab", 5000, 5100, 8)] };
+  const { store } = storeWith({ byMap, layout: null });
+  const data = await store.get("HaggaBasin");
+  assert.equal(data.rows.filter((r) => r.subtype === "Sietch").length, 0, "the Console's Sietch at the Trial's cave is gone (the fixture has one, at 5000,5000)");
+  assert.deepEqual(data.rows.filter((r) => /^Aql/.test(r.subtype || "")).map((r) => r.id).sort(), ["p-c1", "p-c2", "p-talab"]);
+  const kept = mergePlaces([{ type: "poi", subtype: "Sietch", x: 0, y: 0 }, { type: "poi", subtype: "Sietch", x: 5000, y: 0 }, { type: "poi", subtype: "Cave", x: 0, y: 0 }], [{ type: "poi", subtype: "AqlTrialCave", x: 50, y: 0 }]);
+  assert.deepEqual(kept.map((r) => r.subtype).sort(), ["AqlTrialCave", "Cave", "Sietch"], "only the Sietch within 90 units goes; a real sietch farther away and a Cave on the spot stay");
 });

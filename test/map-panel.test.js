@@ -18,13 +18,13 @@ const memoryStorage = () => { const m = new Map(); return { getItem: (k) => (m.h
 // ---- kinds and groups ----------------------------------------------------------------------------------------------
 test("kinds: places land in the reference map's groups, ores by material, spice by state", () => {
   const cases = [
-    [stat("ore", "AzuriteOre", 1), "res-azurite", "resource", "Copper"],
-    [stat("ore", "AzuritePickup", 2), "res-azurite", "resource", "Copper"],
-    [stat("ore", "DolomiteRock", 3), "res-dolomite", "resource", "Carbon"],
-    [stat("scrap", "ScrapMetalWreckage", 4), "res-scrapmetal", "resource", "Scrap metal"],
-    [stat("scrap", "FuelCellWreckage", 5), "res-fuelcell", "resource", "Fuel cell"],
-    [stat("flora", "SaguaroSeed", 6), "res-saguaro", "resource", "Saguaro"],
-    [stat("flour_sand", "FlourSand", 7), "res-flour", "resource", "Flour sand"],
+    [stat("ore", "AzuriteOre", 1), "res-azurite", "resource", "Copper Ore"],
+    [stat("ore", "AzuritePickup", 2), "res-azurite", "resource", "Copper Ore"],
+    [stat("ore", "DolomiteRock", 3), "res-dolomite", "resource", "Carbon Ore"],
+    [stat("scrap", "ScrapMetalWreckage", 4), "res-scrapmetal", "resource", "Salvaged Metal"],
+    [stat("scrap", "FuelCellWreckage", 5), "res-fuelcell", "resource", "Fuel Cell"],
+    [stat("flora", "SaguaroSeed", 6), "res-saguaro", "resource", "Agave Seeds"],
+    [stat("flour_sand", "FlourSand", 7), "res-flour", "resource", "Flour Sand"],
     [stat("spice", "Large", 8), "spice-idle", "spice", "Idle spice fields"],
     [stat("spice_active", "Large", 9), "spice-active", "spice", "Active blows"],
     [stat("poi", "Cave", 10), "poi-cave", "poi", null],
@@ -195,7 +195,7 @@ test("link: no filter parameters means no state; junk is dropped; nothing but ki
   const s = defaultState(); s.off.add("res-basalt");
   assert.ok(Object.keys(encodeFilters(s)).every((k) => ["f", "hide", "show", "opt"].includes(k)));
   const page = text("src/map/web/js/main.js");
-  assert.match(page, /encodeFilters\(\{ off: view\.off, opts: view\.layers \}\)/);
+  assert.match(page, /encodeFilters\(\{ off: view\.off, opts: view\.layers \}, view\.pendingOnly \|\| !store\.s\.loadedStaticOnce \? null : view\.allKinds\)/);
   assert.ok(!/p\.set\("(steam|name|owner|player)/i.test(page));
 });
 

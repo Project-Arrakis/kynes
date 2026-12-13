@@ -14,6 +14,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { MAPS } from "./catalog.js";
+import { staticKind } from "./web/js/kinds.js";
+import { insidePlayable, playableArea, resourceAllowed } from "./web/js/resources.js";
 
 const MAX_ROWS = 30_000;
 const POI_TTL_MS = 5 * 60_000;
@@ -48,6 +50,17 @@ export function sanitizeRow(row, publicTypes) {
 
 // The types the resource feed supplies. Console rows of these types are replaced when the feed's list is complete and fresh.
 export const RESOURCE_TYPES = new Set(["ore", "scrap", "flora"]);
+
+// Can this resource node be on this map? It must lie inside the map's playable area (the Deep Desert's is its A1..I9 grid), and its kind must be one the game
+// has on that map (no Jasmium in the Deep Desert). Anything that is not a resource node passes.
+export function nodeVerdict(mapKey, row) {
+  if (!RESOURCE_TYPES.has(row.type) || (row.type === "scrap" && isWreckPlace(row))) return "ok"; // a shipwreck is a place, not a node
+  const def = MAPS[mapKey];
+  if (!def) return "ok";
+  if (!insidePlayable(playableArea(mapKey, { minX: def.minX, maxX: def.maxX, minY: def.minY, maxY: def.maxY }), row.x, row.y)) return "outside";
+  return resourceAllowed(mapKey, staticKind(row.type, row.subtype || row.name, "").key) ? "ok" : "kind"; // the same subtype-or-name the page classifies by
+}
+export const onMap = (mapKey, row) => nodeVerdict(mapKey, row) === "ok";
 
 // A wreck that is a place on the map (a shipwreck), not a scrap node: the page files it under the landmarks, so a node list
 // must not remove it. Same test as names.js (a "wreckage" is a scrap node).
@@ -155,8 +168,16 @@ const NO_PLACES = Object.freeze({});
 // villages and the like) as a plain landmark. The same place is not drawn twice.
 const ALSO_SERVED_AS = Object.freeze({ EnemyOutpost: ["ExplorationPointOfInterest"], EnemyLaborOutpost: ["ExplorationPointOfInterest"] });
 
+// A places-file subtype that stands in for a row of the Console's: the Console serves the Trial of Aql's caves as plain Sietches, so the Console's Sietch at
+// the same spot is dropped and the place is drawn as what it is (the Trial of Aql), not filed under Sietch.
+const REPLACES = Object.freeze({ AqlTrialCave: ["Sietch"], AqlSietchTalab: ["Sietch"] });
+
 export function mergePlaces(consoleRows, placeRows) {
-  const out = [...consoleRows];
+  let out = [...consoleRows];
+  for (const p of placeRows) {
+    const gone = REPLACES[p.subtype];
+    if (gone) out = out.filter((r) => !(r.type === p.type && gone.includes(r.subtype) && Math.hypot(r.x - p.x, r.y - p.y) <= SAME_PLACE_UU));
+  }
   const byKind = new Map(); // "type|subtype" -> Console rows
   for (const r of consoleRows) {
     const k = `${r.type}|${r.subtype}`;
@@ -181,25 +202,46 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
     return e;
   }
 
-  function clean(rows) {
+  // What the per-map filter dropped, per map and per source of rows ("console", "places", "feed"): so a wrong allow-list row shows up as a kind that vanished
+  // from a map. Counts and game kinds only, nothing about a player.
+  const dropped = new Map();
+  function judge(mapKey, source, rows, take) {
+    const tally = { outside: 0, kind: 0, kinds: {} };
     const out = [];
+    for (const row of rows) {
+      const verdict = mapKey ? nodeVerdict(mapKey, row) : "ok";
+      if (verdict === "ok") { out.push(row); continue; }
+      tally[verdict] += 1;
+      const slug = staticKind(row.type, row.subtype || row.name, "").key;
+      tally.kinds[slug] = (tally.kinds[slug] || 0) + 1;
+    }
+    if (mapKey && tally.outside + tally.kind > 0) {
+      if (!dropped.has(mapKey)) dropped.set(mapKey, {});
+      dropped.get(mapKey)[source] = tally;
+      log("map.resources.dropped", { map: mapKey, source, outside: tally.outside, kind: tally.kind, kinds: tally.kinds });
+    } else if (mapKey && dropped.get(mapKey)) delete dropped.get(mapKey)[source];
+    return out;
+  }
+
+  function clean(rows, mapKey = null, source = "console") {
+    const kept = [];
     for (const row of Array.isArray(rows) ? rows : []) {
       const c = sanitizeRow(row, allowed);
-      if (c) out.push(c);
-      if (out.length >= MAX_ROWS) break;
+      if (c) kept.push(c);
+      if (kept.length >= MAX_ROWS) break;
     }
-    return out;
+    return judge(mapKey, source, kept);
   }
 
   // The feed's rows as page rows, built once per copy (the same array of rows means the same result).
   function feedRows(e, copy) {
     if (e.feedBuilt?.source !== copy.rows) {
-      const out = [];
+      const built = [];
       for (const r of copy.rows) {
         const row = feedRowToRow(r, allowed);
-        if (row) out.push(row);
+        if (row) built.push(row);
       }
-      e.feedBuilt = { source: copy.rows, rows: out };
+      e.feedBuilt = { source: copy.rows, rows: judge(e.key, "feed", built) };
     }
     return e.feedBuilt.rows;
   }
@@ -224,7 +266,7 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
     if (copy) omitted = copy.omitted || 0; // nodes the feed left out for its size cap, plants first: the page says so
     // The merged static part changes only when the Console's list, the places file or the feed's list changes.
     if (!base || base.poi !== e.poi || base.places !== placesNow || base.layout !== layoutNow || base.feed !== (copy ? copy.rows : null)) {
-      const extra = clean(placesForMap(placesNow, e.key, layoutNow)).map((r) => ({ ...r, id: `p-${r.id}`.slice(0, 64) }));
+      const extra = clean(placesForMap(placesNow, e.key, layoutNow), e.key, "places").map((r) => ({ ...r, id: `p-${r.id}`.slice(0, 64) }));
       const merged = mergePlaces(e.poi?.rows || [], extra);
       const fed = copy ? mergeResources(merged, feedRows(e, copy), true) : merged;
       e.baseBuilt = { poi: e.poi, places: placesNow, layout: layoutNow, feed: copy ? copy.rows : null, rows: fed, hash: createHash("sha1").update(JSON.stringify(fed)).digest("hex") };
@@ -245,7 +287,7 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
     if (resources?.due(key)) jobs.push(resources.ensure(key));
     if (wantPoi) {
       jobs.push(client.getJson("/api/map/poi", { map: mapDef.actorMap }).then((body) => {
-        e.poi = { rows: clean(body?.rows), at: now() };
+        e.poi = { rows: clean(body?.rows, key), at: now() };
       }));
     }
     if (wantSpice) {
@@ -266,6 +308,8 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
   }
 
   return {
+    // What the per-map filter dropped last time, per map and source: { HaggaBasin: { feed: { outside, kind, kinds } } }
+    dropped() { return Object.fromEntries([...dropped].filter(([, v]) => Object.keys(v).length)); },
     // { rows, seed, nextCycleAt, etag, stale }
     async get(key) {
       const e = entryFor(key);

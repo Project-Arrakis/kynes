@@ -668,7 +668,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (item.group === "resource") addPlate("1", 1, sx, sy, level.dots ? 8 : msize, false, alpha);
       drawn.push({ item, sx, sy, r: Math.max(r, 12) });
       const bigLabel = CATEGORIES[item.cat].landmark;
-      const wantLabel = view.layers.labels && labelOk && (((landmark && z >= 1.6) || (bigLabel && z >= 2.6)) || (spotlight && on && z >= 1.2) || view.hoverUid === item.uid || view.selectedUid === item.uid);
+      // With Labels on, a lone place is named from a modest zoom up (the label spots keep names clear of one another and of the plates); a resource node is not named (its count says it)
+      const wantLabel = view.layers.labels && labelOk && (((landmark && z >= 1.2) || (bigLabel && z >= 1.6) || (item.group !== "resource" && z >= 2.2)) || (spotlight && on && z >= 1.2) || view.hoverUid === item.uid || view.selectedUid === item.uid);
       if (wantLabel) label(labelFor(item), sx, sy + r + 3, S, labelBoxes);
     };
 

@@ -5,7 +5,7 @@ import { CATEGORIES, SPENT_WORDS, positionWords } from "./names.js";
 import { chronicleKind } from "./icons.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
-import { allKinds, buildTree, hideAll, loadRemembered, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
+import { allKinds, buildTree, carryIntoOnly, hideAll, loadRemembered, offFromOnly, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
 
@@ -84,11 +84,19 @@ export function createPanels(app) {
 
   // What changed in the filters: draw again, remember it for this map, and put it in the page link.
   function changed({ rebuild = true } = {}) {
+    if (view.pendingOnly) carryIntoPending();
     saveRemembered(storage, mapKey(), { off: view.off, opts: view.layers }, view.open);
     app.filtersChanged();
     if (rebuild) { refreshLayers(true); refreshResults(); }
   }
+  // A short link (only=) waits for the map's kinds. A switch the visitor flips meanwhile is kept: it is applied to the waiting list, so resolving it later
+  // cannot undo it (a kind turned on joins the shown kinds, a kind turned off leaves them).
+  function carryIntoPending() {
+    view.pendingOnly = carryIntoOnly(view.pendingOnly, view.pendingBase || new Set(), view.off);
+    view.pendingBase = new Set(view.off);
+  }
   function setState(state) {
+    view.pendingOnly = null; // a saved set the visitor picks replaces the link's list
     view.off = new Set(state.off);
     Object.assign(view.layers, state.opts);
     view.hoverKind = null;
@@ -100,6 +108,9 @@ export function createPanels(app) {
   function openMap(key, link) {
     const opening = openingState({ link, sets: loadSets(storage, key), remembered: loadRemembered(storage, key) });
     view.off = new Set(opening.state.off);
+    view.pendingOnly = opening.from === "link" && opening.state.only ? new Set(opening.state.only) : null; // a short link (only=): resolved when the map's kinds are known
+    view.pendingBase = view.pendingOnly ? new Set(view.off) : null;
+    view.allKinds = null; // the previous map's kinds must never be written into this map's link
     Object.assign(view.layers, opening.state.opts);
     const remembered = loadRemembered(storage, key);
     view.open = new Set(remembered?.open || DEFAULT_OPEN);
@@ -107,7 +118,8 @@ export function createPanels(app) {
     pickedSet = "";
     treeSig = "";
     syncFolds();
-    if (opening.from === "link") saveRemembered(storage, key, { off: view.off, opts: view.layers }, view.open);
+    // a short link not yet resolved (pendingOnly) must not overwrite what the browser remembered: refreshLayers saves once it is resolved
+    if (opening.from === "link" && !view.pendingOnly) saveRemembered(storage, key, { off: view.off, opts: view.layers }, view.open);
   }
 
   // ---- search results -----------------------------------------------------------------
@@ -174,7 +186,7 @@ export function createPanels(app) {
     const sp = live ? 0 : row.sp || 0;
     const count = (live ? String(row.n) : shownText(row.v, row.n, emptyWords)) + (sp ? ` · ${sp} spent` : "");
     const title = (live ? (row.n ? shownTitle(row.v, row.n) : "None reported right now") : shownTitle(row.v, row.n, emptyWords)) + (sp ? `. ${spentText(row.n, sp)}; spent nodes are back in about 40 to 50 minutes` : "");
-    const label = h("label", { class: `sub${empty ? " empty" : ""}`, title: row.title || title },
+    const label = h("label", { class: `sub${empty ? " empty" : ""}`, title: row.tip ? `${row.tip} ${title}` : (row.title || title) },
       kindIcon(row.key),
       h("span", { class: "name" }, row.label),
       h("span", { class: "n", title }, count),
@@ -194,7 +206,14 @@ export function createPanels(app) {
     head.addEventListener("pointerleave", () => { if (view.hoverKind) { view.hoverKind = null; app.invalidate(); } });
   }
   function refreshLayers(force = false) {
-    tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off });
+    tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off, mapKey: mapKey() });
+    view.allKinds = allKinds(tree); // what the page link may name (filters.js encodeFilters)
+    if (view.pendingOnly && s.loadedStaticOnce) {
+      view.off = offFromOnly(view.pendingOnly, view.allKinds); view.pendingOnly = null;
+      saveRemembered(storage, mapKey(), { off: view.off, opts: view.layers }, view.open);
+      tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off, mapKey: mapKey() });
+      app.filtersChanged();
+    }
     const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted]);
     if (!force && sig === treeSig) { refreshFcount(); return; }
     treeSig = sig;
@@ -263,7 +282,7 @@ export function createPanels(app) {
     rows.push(opt("picture", "Terrain picture", "The map's picture. Off draws the places on a plain chart."));
     if (def()?.grid) rows.push(opt("grid", "Sector grid", "The lettered sector grid of the Deep Desert."));
     if (def()?.overlays?.iceShelf) rows.push(opt("iceShelf", "Ice shelf", "The ice shelf picture over the polar map."));
-    rows.push(opt("trails", "Trails", "The paths worms and storms have taken."), opt("rings", "Seismic rings", "The rings around a worm."), opt("labels", "Labels", "Names of places beside their markers, from a zoom level up. Off to start: a name always shows on hover or select."));
+    rows.push(opt("trails", "Trails", "The paths worms and storms have taken."), opt("rings", "Seismic rings", "The rings around a worm."), opt("labels", "Labels", "Names of places beside their markers once you zoom in: landmarks and caves first, other places a little closer. Groups and resource nodes are not named. Off to start: a name always shows on hover or select."));
     rows.push(h("label", { title: "A number on every group and place of the chart. Off, the count is in the hover card, the tap message and the screen-reader text, and the size of a picture says how rich it is.", class: "pref" }, h("span", { class: "name" }, "Show counts"), h("input", { type: "checkbox", class: "tsw", checked: Boolean(view.layers.counts), onchange: (e) => { view.layers.counts = e.target.checked; changed({ rebuild: false }); app.invalidate(); } })));
     rows.push(h("label", { title: "Pointing at a row in the list rings its markers on the map and dims the rest.", class: "pref" }, h("span", { class: "name" }, "Highlight on hover"), h("input", { type: "checkbox", class: "tsw", checked: Boolean(view.layers.hover), onchange: (e) => { view.layers.hover = e.target.checked; if (!e.target.checked) view.hoverKind = null; changed({ rebuild: false }); app.invalidate(); } })));
     rows.push(h("label", { class: "disabled", title: "Needs the resource feed (not published yet)" }, h("span", { class: "name" }, "Resource density", h("span", { class: "sub-note" }, "arrives with the resource feed")), h("input", { type: "checkbox", class: "tsw", disabled: true, "aria-label": "Resource density (not available yet)" })));

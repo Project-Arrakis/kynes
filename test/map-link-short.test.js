@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { carryIntoOnly, decodeFilters, defaultState, encodeFilters, offFromOnly } from "../src/map/web/js/filters.js";
 import { classifyStatic } from "../src/map/web/js/names.js";
-import { staticKind } from "../src/map/web/js/kinds.js";
 
 const text = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const universe = [
@@ -96,7 +95,8 @@ test("Trial of Aql (review): the caves and Sietch Ta'lab file under the one Tria
   assert.equal(kk("AqlSietchTalab"), "poi-aql");
   assert.equal(kk("AqlAltar"), "poi-aql", "the prefix, so the other Aql places share it");
   assert.notEqual(kk("Sietch"), "poi-aql");
-  assert.equal(staticKind("poi", "AqlTrialCave", "").label, "Trial of Aql");
+  assert.equal(classifyStatic({ type: "poi", id: 1, subtype: "AqlTrialCave", x: 0, y: 0 }).kindLabel, "Trial of Aql");
+  assert.equal(classifyStatic({ type: "poi", id: 2, subtype: "AqlSietchTalab", x: 0, y: 0 }).kindLabel, "Trial of Aql");
 });
 
 test("link (review): a kind the reader's map has and the link does not name is off; a shown default-off kind survives; an unnamed one stays off", () => {

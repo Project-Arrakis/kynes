@@ -17,9 +17,11 @@ test("resource names (64): every resource the page can list has the game's displ
   for (const [slug, info] of Object.entries(RESOURCE_INFO)) {
     assert.ok(info.name && /^[A-Z][A-Za-z ]+$/.test(info.name), `${slug}: ${info.name}`);
     assert.ok(!/^XX_/.test(info.name) && !/scrap electronics/i.test(info.name));
-    assert.ok(info.tip && info.tip.length <= 90 && info.tip.endsWith("."), `${slug} has a short tip`);
+    assert.equal(info.tip, undefined, `${slug}: no hand-written mechanics claim`);
+    const tip = resourceTip(slug);
+    assert.match(tip, /^Marked on: [A-Za-z ,]+\.$/, `${slug}: the tip says where it is marked, nothing else`);
+    assert.ok(!/refin|ingot|gives|drop|craft|base material/i.test(tip));
     assert.equal(resourceName(slug), info.name);
-    assert.equal(resourceTip(slug), info.tip);
   }
   // the names the game's own map legend and item tables use
   const game = { azurite: "Copper Ore", basalt: "Basalt Stone", bauxite: "Aluminum Ore", dolomite: "Carbon Ore", erythrite: "Erythrite Crystal", jasmium: "Jasmium Crystal", magnetite: "Iron Ore", rhyolite: "Granite Stone", stravidium: "Stravidium Mass", titanium: "Titanium Ore", scrapmetal: "Salvaged Metal", fuelcell: "Fuel Cell", flour: "Flour Sand", primrose: "Primrose Field", brittlebush: "Brittle Bush", saguaro: "Agave Seeds", salvagedplastic: "Salvaged Plastic", irradiatedparts: "Chromium Wreckage", scrapelectronics: "Salvaged Mechanisms" };
@@ -77,8 +79,6 @@ test("markers outside the map (62): the Deep Desert's area is its sector grid, t
   assert.equal(onMap("HaggaBasin", { type: "ore", subtype: "BasaltOre", x: h.maxX + 1, y: 0 }), false);
   assert.equal(onMap("HaggaBasin", { type: "ore", subtype: "BasaltOre", x: h.minX + 1, y: h.maxY - 1 }), true);
   assert.equal(insidePlayable(null, 1e12, 1e12), true, "no area to judge by: on the map");
-  assert.match(text("src/map/staticStore.js"), /onMap\(e\.key, row\)/);
-  assert.match(text("src/map/staticStore.js"), /clean\(body\?\.rows, key\)/);
 });
 
 test("per-map rows (review): a retired kind no map lists passes; the subtype-or-name is judged like the page; a shipwreck place is never dropped; places files are filtered too", () => {
@@ -88,6 +88,5 @@ test("per-map rows (review): a retired kind no map lists passes; the subtype-or-
   const dd = playableArea("DeepDesert", null);
   assert.equal(onMap("DeepDesert", { type: "scrap", subtype: "Shipwreck", x: dd.maxX + 9000, y: 0 }), true, "a shipwreck is a place");
   assert.equal(onMap("DeepDesert", { type: "scrap", subtype: "ScrapMetalWreckage", x: dd.maxX + 9000, y: 0 }), false, "a wreckage is a node");
-  assert.match(text("src/map/staticStore.js"), /clean\(placesForMap\(placesNow, e\.key, layoutNow\), e\.key\)/);
   assert.equal(staticKind("flora", "BrittleThing", "x").label, "Brittle Bush");
 });

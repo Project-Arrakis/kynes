@@ -298,7 +298,8 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     res.json({ span: hub.historySpan(key), frames: hub.history(key, since).slice(-720) });
   });
 
-  api.get("/status", (_req, res) => res.json(hub.status()));
+  // `nodesDropped`: resource nodes the per-map filter removed (counts and game kinds only), so a wrong allow-list row is visible.
+  api.get("/status", (_req, res) => res.json({ ...hub.status(), nodesDropped: typeof store.dropped === "function" ? store.dropped() : {} }));
 
   // Who is looking. Never carries the id or the hash; the CSRF token is for sign-out only.
   api.get("/me", (req, res) => {

@@ -9,27 +9,27 @@
 
 import { SECTOR_GRID } from "./place.js";
 
-// `ore`: filed as an ore by the Console (its marker type ends in Ore, Rock or Crystal). `tip`: one short line for the hover text.
+// `ore`: filed as an ore by the Console (its marker type ends in Ore, Rock or Crystal). No mechanics are written here (what a node gives, how it is refined): that needs a cited rule, so the hover line says only where the resource is marked.
 export const RESOURCE_INFO = Object.freeze({
-  azurite: { name: "Copper Ore", ore: true, tip: "Copper deposits. Refined into copper ingots." },
-  basalt: { name: "Basalt Stone", ore: true, tip: "Basalt deposits; the base material of plastone." },
-  bauxite: { name: "Aluminum Ore", ore: true, tip: "Aluminum deposits (bauxite). Refined into aluminum ingots." },
-  dolomite: { name: "Carbon Ore", ore: true, tip: "Carbon deposits (dolomite rock)." },
-  erythrite: { name: "Erythrite Crystal", ore: true, tip: "Erythrite crystal deposits." },
-  jasmium: { name: "Jasmium Crystal", ore: true, tip: "Jasmium crystal deposits. Found in the Hagga Basin only." },
-  magnetite: { name: "Iron Ore", ore: true, tip: "Iron deposits (magnetite). Refined into iron ingots." },
-  rhyolite: { name: "Granite Stone", ore: true, tip: "Granite deposits (rhyolite), a common building stone." },
-  stravidium: { name: "Stravidium Mass", ore: true, tip: "Stravidium deposits. Found in the Deep Desert only." },
-  titanium: { name: "Titanium Ore", ore: true, tip: "Titanium deposits. Found in the Deep Desert only." },
-  scrapmetal: { name: "Salvaged Metal", tip: "Wreckage that gives mixed metals." },
-  fuelcell: { name: "Fuel Cell", tip: "Wreckage that gives fuel cells." },
-  scrapelectronics: { name: "Salvaged Mechanisms", tip: "Wreckage that gives salvaged mechanisms (not shown on the game's own map)." },
-  salvagedplastic: { name: "Salvaged Plastic", tip: "Plastic salvaged from wreckage in the Polar Sink." },
-  irradiatedparts: { name: "Chromium Wreckage", tip: "Irradiated wreckage in the Polar Sink." },
-  flour: { name: "Flour Sand", tip: "Fine sand collected on the open sands." },
-  primrose: { name: "Primrose Field", tip: "A primrose field." },
-  brittlebush: { name: "Brittle Bush", tip: "A bush that gives plant fiber." },
-  saguaro: { name: "Agave Seeds", tip: "Seeds harvested from a saguaro cactus." }
+  azurite: { name: "Copper Ore", ore: true },
+  basalt: { name: "Basalt Stone", ore: true },
+  bauxite: { name: "Aluminum Ore", ore: true },
+  dolomite: { name: "Carbon Ore", ore: true },
+  erythrite: { name: "Erythrite Crystal", ore: true },
+  jasmium: { name: "Jasmium Crystal", ore: true },
+  magnetite: { name: "Iron Ore", ore: true },
+  rhyolite: { name: "Granite Stone", ore: true },
+  stravidium: { name: "Stravidium Mass", ore: true },
+  titanium: { name: "Titanium Ore", ore: true },
+  scrapmetal: { name: "Salvaged Metal" },
+  fuelcell: { name: "Fuel Cell" },
+  scrapelectronics: { name: "Salvaged Mechanisms" },
+  salvagedplastic: { name: "Salvaged Plastic" },
+  irradiatedparts: { name: "Chromium Wreckage" },
+  flour: { name: "Flour Sand" },
+  primrose: { name: "Primrose Field" },
+  brittlebush: { name: "Brittle Bush" },
+  saguaro: { name: "Agave Seeds" }
 });
 
 // What can occur on each map, in the order the list shows. Hagga Basin: no titanium or stravidium. Deep Desert: no jasmium. Polar Sink: its own set (its ice is filed as "Other ore", with no row of its own).
@@ -42,7 +42,13 @@ export const MAP_RESOURCES = Object.freeze({
 
 const LISTED = new Set(Object.values(MAP_RESOURCES).flat());
 export const resourceName = (slug) => RESOURCE_INFO[slug]?.name || "";
-export const resourceTip = (slug) => RESOURCE_INFO[slug]?.tip || "";
+const MAP_LABELS = Object.freeze({ HaggaBasin: "Hagga Basin", DeepDesert: "Deep Desert", PolarCap: "Polar Sink" });
+// The hover line of a resource: the maps it is marked on (from the lists above, which follow the game's density tables). Nothing about what it gives or how it is used.
+export function resourceTip(slug) {
+  if (!RESOURCE_INFO[slug]) return "";
+  const where = Object.keys(MAP_RESOURCES).filter((k) => MAP_RESOURCES[k].includes(slug)).map((k) => MAP_LABELS[k] || k);
+  return where.length ? `Marked on: ${where.join(", ")}.` : "";
+}
 
 // Can a resource of this kind key ("res-jasmium") occur on this map? A kind this list does not know (an unusual node) is let through, never hidden.
 export function resourceAllowed(mapKey, kk) {
@@ -59,7 +65,9 @@ export function playableArea(mapKey, bounds) {
     const g = SECTOR_GRID;
     return { minX: g.x0, maxX: g.x0 + g.divisions * g.cellX, minY: g.yTop - g.divisions * g.cellY, maxY: g.yTop };
   }
-  return bounds || null;
+  // A frame that is missing a side, or has one that is not a number, or is empty, is no area to judge by: nothing is dropped for it (fail safe = keep).
+  const ok = bounds && [bounds.minX, bounds.maxX, bounds.minY, bounds.maxY].every(Number.isFinite) && bounds.maxX > bounds.minX && bounds.maxY > bounds.minY;
+  return ok ? bounds : null;
 }
 
 // Is the point on the map? A point with no area to judge by counts as on it.

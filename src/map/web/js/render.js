@@ -460,14 +460,20 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   // The static places that are switched on and match the search. Rebuilt only when the places, the switched-off kinds or the
   // search words change, so a frame never walks 25,000 hidden ones.
-  let shownCache = { list: null, sig: "", all: [] };
+  const NO_OFF = new Set();
+  let shownCache = { list: null, sig: "", all: [], budget: [] };
   function shownLists() {
     const list = store.s.items;
     const sig = `${view.off.size}|${[...view.off].join(",")}|${view.tokens.join(" ")}`;
     if (shownCache.list !== list || shownCache.sig !== sig) {
       const all = [];
-      for (const item of list) if (visible(item)) all.push(item);
-      shownCache = { list, sig, all };
+      const budget = [];
+      // What the cell width is settled from: what is shown, plus every resource that matches the search whether its switch is on or not, so the
+      // groups of one resource are the same whichever other resources are switched on (the budget holds for the worst case, all of them on).
+      for (const item of list) {
+        if (visible(item)) { all.push(item); budget.push(item); } else if (item.kk && item.kk.startsWith("res-") && itemShown(item, NO_OFF, view.tokens)) budget.push(item);
+      }
+      shownCache = { list, sig, all, budget };
     }
     return shownCache;
   }
@@ -671,7 +677,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const b = store.s.mapDef.bounds;
       const share = Math.min(1, (cam.w * cam.h) / (zoom * zoom) / Math.max(1, (b.maxX - b.minX) * (b.maxY - b.minY)));
       // The cell is settled from counts first, so a zoom step builds the groups once, at the width it will use.
-      for (let grow = 0; grow < 3 && clusterCache.budget(list, lists.sig, cell) * share > MAX_MARKERS; grow += 1) cell *= 2;
+      for (let grow = 0; grow < 3 && clusterCache.budget(lists.budget, lists.sig, cell) * share > MAX_MARKERS; grow += 1) cell *= 2;
       drawnCell = cell;
       const entry = clusterCache.get(list, lists.sig, cell);
       const pickedKey = picked && visible(picked) ? Math.floor(picked.x / cell) * 4194304 + Math.floor(picked.y / cell) : null;

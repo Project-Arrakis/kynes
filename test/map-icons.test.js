@@ -406,6 +406,11 @@ function crowd(extra = []) {
   return items;
 }
 
+// the same crowd made of places that can fold (resources never do: see test/map-resource-switches.test.js)
+function crowdPlaces(extra = []) {
+  return crowd(extra).map((i) => (i.kk.startsWith("res-") ? { ...i, kk: i.kk.replace("res-", "rep-houserepresentative"), group: "poi" } : i));
+}
+
 test("groups: a cell shows at most six markers; the rest fold into one '+N' plate that says how many places", () => {
   const items = crowd();
   const { marks, markers } = layoutCells(buildClusters(items, 262144), { cap: CELL_CAP });
@@ -540,7 +545,7 @@ function fakeBrowser({ record = true } = {}) {
   return { ctx, calls, fonts, canvas: makeCanvas() };
 }
 
-function chartAt(items, { counts = true, labels = false, hoverUid = null, live = [], z, centre, skin = "survey", hoverKind = null, selectedUid = null, tokens = [], reduced = true, record = true, perf = 0, frames = 1, bounds = { minX: -1270000, maxX: 1168400, minY: -1270000, maxY: 1168400 } }) {
+function chartAt(items, { off = new Set(), counts = true, labels = false, hoverUid = null, live = [], z, centre, skin = "survey", hoverKind = null, selectedUid = null, tokens = [], reduced = true, record = true, perf = 0, frames = 1, bounds = { minX: -1270000, maxX: 1168400, minY: -1270000, maxY: 1168400 } }) {
   const { calls, fonts, canvas } = fakeBrowser({ record });
   const cam = createCamera();
   cam.setBounds(bounds);
@@ -549,7 +554,7 @@ function chartAt(items, { counts = true, labels = false, hoverUid = null, live =
     s: { config: {}, mapDef: { key: "HaggaBasin", label: "Hagga Basin", bounds, grid: false, image: null }, items, byUid: new Map(items.map((i) => [i.uid, i])), live: new Map(), loadedStaticOnce: true, noStatic: false, scrub: null, followTrails: new Map() },
     drawable: () => live, serverNow: () => Date.now()
   };
-  const view = { skin, reduced, layers: { counts, labels, grid: false, picture: false, trails: false, rings: false, stormArea: false, iceShelf: false }, off: new Set(), tokens, hoverKind, hoverUid, selectedUid, mine: [], origin: null, focus: null };
+  const view = { skin, reduced, layers: { counts, labels, grid: false, picture: false, trails: false, rings: false, stormArea: false, iceShelf: false }, off, tokens, hoverKind, hoverUid, selectedUid, mine: [], origin: null, focus: null };
   const renderer = createRenderer({ canvas, cam, store, view, onNeedFrame() {} });
   renderer.resize(1200, 900, 1, { l: 0, t: 0, r: 0, b: 0 });
   cam.zoom = cam.fitZoom * z; // after the resize: an automatic fit would put it back
@@ -661,7 +666,7 @@ test("chart: a cave is drawn larger than the ore around it, and after it", () =>
 });
 
 test("chart: a crowded cell shows four markers and one '+N' plate, a danger is never folded, and the view stays under the marker budget", () => {
-  const items = crowd([{ uid: "e1", kk: "enemy-enemycamp", x: 21000, y: 30500 }, { uid: "e2", kk: "enemy-enemycamp", x: 21100, y: 30500 }]);
+  const items = crowdPlaces([{ uid: "e1", kk: "enemy-enemycamp", x: 21000, y: 30500 }, { uid: "e2", kk: "enemy-enemycamp", x: 21100, y: 30500 }]);
   const { renderer, plates } = chartAt(items, { z: 1, centre: [20000, 30000] });
   const entries = renderer.stops();
   assert.ok(entries.some((s) => s.fold && /^\d+ more kinds$/.test(s.label)), "a plate for the folded kinds");
@@ -677,6 +682,23 @@ test("chart: a crowded cell shows four markers and one '+N' plate, a danger is n
     const r = chartAt(many, { z, centre: [0, 0] });
     assert.ok(r.renderer.visibleCount() <= MAX_MARKERS * 1.2, `z=${z}: ${r.renderer.visibleCount()} markers`);
     assert.equal(sumOf(r.plates.filter((p) => !p.text.startsWith("+")).map((p) => p.text)) <= many.length, true);
+  }
+});
+
+test("chart: the markers of one resource are the same with every other resource switched on or off, at every zoom", () => {
+  const kinds = ["res-azurite", "res-basalt", "res-bauxite", "res-dolomite", "res-erythrite", "res-jasmium", "res-magnetite", "res-rhyolite", "res-stravidium", "res-titanium", "res-primrose", "res-brittlebush", "res-saguaro", "res-scrapmetal", "res-fuelcell", "res-flour"];
+  let seed = 23;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const many = Array.from({ length: 16000 }, (_, i) => ({ uid: `m${i}`, kk: kinds[i % kinds.length], kindLabel: kinds[i % kinds.length], cat: "ore", group: "resource", x: -300000 + rnd() * 600000, y: -300000 + rnd() * 600000 }));
+  const of = (r, kk) => r.renderer.stops().filter((s) => s.kk === kk).map((s) => [s.n, Math.round(s.sx), Math.round(s.sy)]).sort((a, b) => a[1] - b[1] || a[2] - b[2]);
+  for (const z of [1, 2, 3]) {
+    const all = chartAt(many, { z, centre: [0, 0] });
+    for (const kk of ["res-titanium", "res-azurite", "res-flour"]) {
+      const alone = chartAt(many, { z, centre: [0, 0], off: new Set(kinds.filter((k) => k !== kk)) });
+      assert.ok(of(alone, kk).length > 0, `${kk} shows at z=${z}`);
+      assert.deepEqual(of(all, kk), of(alone, kk), `${kk} at z=${z}: the same markers with all the others on or off`);
+    }
+    assert.ok(all.renderer.visibleCount() <= MAX_MARKERS * 1.5, `z=${z}: ${all.renderer.visibleCount()} markers with every resource on`);
   }
 });
 
@@ -1017,7 +1039,7 @@ test("chart: the hit area is the picture's real size (a big group is easier to h
 });
 
 test("chart: the '+N' plate wears the picture of the largest kind it holds, with the +N on its corner, and says so on hover", () => {
-  const items = crowd();
+  const items = crowdPlaces();
   const { renderer, calls, plates } = chartAt(items, { z: 1, centre: [24000, 31000] });
   const fold = renderer.stops().find((s) => s.fold);
   assert.ok(fold, "a crowded cell folds");
@@ -1143,7 +1165,7 @@ test("counts: off, no number is drawn (groups, lone places, +N plates) but every
   const ore = Array.from({ length: 60 }, (_, i) => ({ uid: `o${i}`, kk: i < 40 ? "res-azurite" : "res-basalt", kindLabel: i < 40 ? "Copper" : "Basalt", cat: "ore", group: "resource", x: 5000 + (i % 10) * 25, y: 5000 + Math.floor(i / 10) * 25 }));
   const lone = { uid: "lone", kk: "res-bauxite", kindLabel: "Aluminium", cat: "ore", group: "resource", x: 400000, y: 400000 };
   const spice = { uid: "s:a", kk: "spice-idle", kindLabel: "Idle spice fields", cat: "spice", group: "spice", sub: "medium", title: "Medium spice field", x: -400000, y: 400000 };
-  const items = [...ore, lone, spice, ...crowd().map((i) => ({ ...i, uid: `k${i.uid}`, x: i.x - 300000 }))];
+  const items = [...ore, lone, spice, ...crowdPlaces().map((i) => ({ ...i, uid: `k${i.uid}`, x: i.x - 300000 }))];
   const off = chartAt(items, { z: 1, centre: [0, 0], counts: false });
   const on = chartAt(items, { z: 1, centre: [0, 0], counts: true });
   assert.deepEqual(off.plates.map((p) => p.text), [], "no number and no letter");

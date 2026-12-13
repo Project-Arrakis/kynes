@@ -194,9 +194,10 @@ export function countMarkers(items, cell, { cap = CELL_CAP, exempt = () => false
 // What a cell width costs of the marker budget (MAX_MARKERS): only the markers that can be made coarser. The fixed ones (dangers,
 // landmarks, spice fields: they are never grouped or folded, so a wider cell does not shrink them) are not counted, and neither do
 // they take room from the others here, so a map with hundreds of spice fields settles on the same cell width as one with none.
+// The `own` kinds (resources) are counted, one marker per kind and cell, because they are never folded: the cell must be wide enough for them.
 export function countBudget(items, cell, { cap = CELL_CAP, exempt = () => false, own = () => false } = {}) {
   let n = 0;
-  for (const [, regular] of tally(items, cell, exempt, own).values()) n += Math.min(regular, cap);
+  for (const [, regular, owned] of tally(items, cell, exempt, own).values()) n += Math.min(regular, cap) + owned;
   return n;
 }
 
@@ -211,7 +212,10 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
   const steps = new Map(); // cell -> { groups, marks, markers }
   const counted = new Map(); // cell -> markers
   const budgets = new Map(); // cell -> markers that count against the budget
-  const sync = (items, signature) => { if (items !== list || signature !== sig) { list = items; sig = signature; steps.clear(); counted.clear(); budgets.clear(); } };
+  const sync = (items, signature) => { if (items !== list || signature !== sig) { list = items; sig = signature; steps.clear(); counted.clear(); } };
+  // The budget is asked of its own list (the places in view plus every resource, switched on or not: see render.js), remembered apart from the groups.
+  let bList = null;
+  let bSig = "";
   return {
     get(items, signature, cell) {
       sync(items, signature);
@@ -237,7 +241,7 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
     },
     // the markers of this cell width that count against the budget (see countBudget), remembered
     budget(items, signature, cell) {
-      sync(items, signature);
+      if (items !== bList || signature !== bSig) { bList = items; bSig = signature; budgets.clear(); }
       let n = budgets.get(cell);
       if (n === undefined) {
         if (budgets.size >= 32) budgets.clear();

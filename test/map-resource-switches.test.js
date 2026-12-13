@@ -45,11 +45,11 @@ test("resource switches: resources take no room from the other kinds of the cell
   assert.ok(without.some((m) => m.fold), "eight places in one cell still fold (cap 6)");
 });
 
-test("resource switches: the counts and the budget agree with the layout, and the budget does not count resources", () => {
+test("resource switches: the counts and the budget agree with the layout, and the budget counts each resource's own markers", () => {
   const items = [...nodes(KINDS)];
   for (const cell of [4096, 65536, 262144]) {
     assert.equal(countMarkers(items, cell, layout), layoutCells(buildClusters(items, cell), layout).markers, `cell ${cell}`);
-    assert.equal(countBudget(items, cell, layout), 0, "resources do not make the cell wider");
+    assert.equal(countBudget(items, cell, layout), layoutCells(buildClusters(items, cell), layout).markers, "resources are never folded, so every one counts against the budget");
   }
   const cache = createClusterCache(8, layout);
   assert.equal(cache.markers(items, "s", 262144), layoutCells(buildClusters(items, 262144), layout).markers);

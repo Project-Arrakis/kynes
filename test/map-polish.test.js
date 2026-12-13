@@ -34,6 +34,8 @@ test("category hover (66): the header of a category highlights every kind it hol
   assert.match(render, /const on = hoverHas\(g\.kk\);/);
   assert.doesNotMatch(render, /g\.kk === view\.hoverKind/);
   assert.doesNotMatch(render, /item\.kk === view\.hoverKind/);
+  assert.match(render, /const on = hoverHas\(g\.topKk\);/, "the +N plates follow the highlight too");
+  assert.match(panels, /if \(force && view\.hoverKind\) \{ view\.hoverKind = null; app\.invalidate\(\); \}/);
 });
 
 test("spice size (68): a field's card says Large, Medium or Small next to its kind, and nothing when the size is unknown", () => {
@@ -44,6 +46,12 @@ test("spice size (68): a field's card says Large, Medium or Small next to its ki
   assert.equal(describeMark(mark("")).detail, "Spice Fields · C4");
   assert.equal(describeMark(mark("huge")).detail, "Spice Fields · C4");
   assert.equal(describeMark(mark("large", "ore")).detail, "Spice Fields · C4", "only spice fields carry a size");
+  // the title often says the size already ("Large spice field"): the card does not repeat it
+  const titled = mark("large"); titled.item.title = "Large spice field";
+  assert.equal(describeMark(titled).detail, "Spice Fields · C4");
+  // a group of fields is per size
+  assert.equal(describeMark({ cluster: true, n: 5, label: "Spice Fields", sub: "medium" }, "around C4").title, "5 x Spice Fields (Medium)");
+  assert.equal(describeMark({ cluster: true, n: 5, label: "Spice Fields" }, "around C4").title, "5 x Spice Fields");
 });
 
 test("Chronicle (71): the newest entry has the whole row under the title, whole words, up to three lines; the list has a clear time column; no flash under reduced motion", () => {

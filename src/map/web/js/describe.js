@@ -5,6 +5,13 @@ const num = (n) => Number(n).toLocaleString("en-US");
 
 // `mark` is a stop of the chart (renderer.stops()) or a hit of renderer.pick(); `where` says where it is ("around sector E4").
 // Returns { title, detail, spoken }: the bold line, the second line, and one sentence for a screen reader.
+// "Large", "Medium" or "Small" for a known size class, and nothing when the text already says it or the size is unknown
+function sizeWord(sub, text) {
+  if (!/^(large|medium|small)$/i.test(sub || "")) return "";
+  const w = `${sub[0].toUpperCase()}${sub.slice(1).toLowerCase()}`;
+  return new RegExp(`\\b${w}\\b`, "i").test(text || "") ? "" : w;
+}
+
 export function describeMark(mark, where) {
   if (mark.fold) {
     const title = `+${num(mark.n)} more places`;
@@ -13,14 +20,16 @@ export function describeMark(mark, where) {
     return { title, detail, spoken: `${title} of ${detail}` };
   }
   if (mark.cluster) {
-    const title = `${num(mark.n)} x ${mark.label}${mark.sp ? ` (${num(mark.sp)} spent)` : ""}`;
+    // a group of spice fields is built per size: say it unless the label already does
+    const gsize = sizeWord(mark.sub, mark.label);
+    const title = `${num(mark.n)} x ${mark.label}${gsize ? ` (${gsize})` : ""}${mark.sp ? ` (${num(mark.sp)} spent)` : ""}`;
     return { title, detail: where, spoken: `${title}, ${where}` };
   }
   const item = mark.item;
   const title = item.title;
   const sector = item.sector ? ` · ${item.sector}` : "";
   // a spice field says its size (the game's Large, Medium or Small) next to its kind, when the row carries one
-  const size = (item.cat === "spice" || item.cat === "spice_active") && /^(large|medium|small)$/i.test(item.sub || "") ? ` · ${item.sub[0].toUpperCase()}${item.sub.slice(1).toLowerCase()}` : "";
+  const size = (item.cat === "spice" || item.cat === "spice_active") && sizeWord(item.sub, title) ? ` · ${sizeWord(item.sub, title)}` : "";
   const detail = `${item.kind}${size}${sector}`;
   return { title, detail, spoken: `${title}, ${detail}${item.spent ? ", spent" : ""}` };
 }

@@ -714,7 +714,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
           const { sx, sy } = g;
           const first = g.items[0];
           if (g.fold) {
-            const on = !view.hoverKind;
+            const on = hoverHas(g.topKk);
             // the plate wears the picture of the largest kind it holds, at a single place's size, with the +N on its corner
             ctx.globalAlpha = on ? 1 : 0.16;
             const fr = drawMark(g.topKk, sx, sy, size, level.dots);

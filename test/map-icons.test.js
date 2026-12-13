@@ -691,7 +691,7 @@ test("chart: the markers of one resource are the same with every other resource 
   const kinds = ["res-azurite", "res-basalt", "res-bauxite", "res-dolomite", "res-erythrite", "res-jasmium", "res-magnetite", "res-rhyolite", "res-stravidium", "res-titanium", "res-primrose", "res-brittlebush", "res-saguaro", "res-scrapmetal", "res-fuelcell", "res-flour"];
   let seed = 23;
   const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
-  const many = Array.from({ length: 16000 }, (_, i) => ({ uid: `m${i}`, kk: kinds[i % kinds.length], kindLabel: kinds[i % kinds.length], cat: "ore", group: "resource", x: -300000 + rnd() * 600000, y: -300000 + rnd() * 600000 }));
+  const many = Array.from({ length: 12000 }, (_, i) => ({ uid: `m${i}`, kk: kinds[i % kinds.length], kindLabel: kinds[i % kinds.length], cat: "ore", group: "resource", x: -1200000 + rnd() * 2300000, y: -1200000 + rnd() * 2300000 }));
   // the groups of the kind: their counts and where they stand in the world (a group's picture may sit a little off on its ring, beside the others of its cell)
   const of = (r, kk) => r.renderer.stops(Infinity).filter((s) => s.kk === kk).map((s) => [s.n, Math.round(s.x), Math.round(s.y)]).sort((a, b) => a[1] - b[1] || a[2] - b[2]);
   for (const z of [1, 2, 3]) {

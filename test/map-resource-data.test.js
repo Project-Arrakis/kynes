@@ -19,7 +19,8 @@ test("resource names (64): every resource the page can list has the game's displ
     assert.ok(!/^XX_/.test(info.name) && !/scrap electronics/i.test(info.name));
     assert.equal(info.tip, undefined, `${slug}: no hand-written mechanics claim`);
     const tip = resourceTip(slug);
-    assert.match(tip, /^Marked on: [A-Za-z ,]+\.$/, `${slug}: the tip says where it is marked, nothing else`);
+    if (Object.values(MAP_RESOURCES).some((l) => l.includes(slug))) assert.match(tip, /^Marked on: [A-Za-z ,]+\.$/, `${slug}: the tip says where it is marked, nothing else`);
+    else assert.equal(tip, "", `${slug}: a retired kind no map lists has no tip`);
     assert.ok(!/refin|ingot|gives|drop|craft|base material/i.test(tip));
     assert.equal(resourceName(slug), info.name);
   }

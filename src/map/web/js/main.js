@@ -92,7 +92,10 @@ function writeHash() {
   if (view.skin !== "survey") p.set("skin", view.skin);
   if (view.query) p.set("q", view.query);
   // The filter state: which kinds are off and which display options changed. Nothing about a person.
-  for (const [k, v] of Object.entries(encodeFilters({ off: view.off, opts: view.layers }))) p.set(k, v);
+  const enc = encodeFilters({ off: view.off, opts: view.layers }, view.pendingOnly ? null : view.allKinds);
+  // A short link (only=) that the map's kinds have not resolved yet is written back as it came, never as the default view.
+  if (view.pendingOnly) { enc.f = "c"; delete enc.hide; delete enc.show; enc.only = view.pendingOnly.size ? [...view.pendingOnly].sort().join(",") : "-"; }
+  for (const [k, v] of Object.entries(enc)) p.set(k, v);
   history.replaceState(null, "", `#${p}`);
 }
 // After the view stops changing: the link is written and, if the map has keyboard focus, the view is described to a screen reader.

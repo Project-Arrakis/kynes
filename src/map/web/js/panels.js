@@ -5,7 +5,7 @@ import { CATEGORIES, SPENT_WORDS, positionWords } from "./names.js";
 import { chronicleKind } from "./icons.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
-import { allKinds, buildTree, hideAll, loadRemembered, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
+import { allKinds, buildTree, hideAll, loadRemembered, offFromOnly, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
 
@@ -100,6 +100,7 @@ export function createPanels(app) {
   function openMap(key, link) {
     const opening = openingState({ link, sets: loadSets(storage, key), remembered: loadRemembered(storage, key) });
     view.off = new Set(opening.state.off);
+    view.pendingOnly = opening.from === "link" && opening.state.only ? opening.state.only : null; // a short link (only=): resolved when the map's kinds are known
     Object.assign(view.layers, opening.state.opts);
     const remembered = loadRemembered(storage, key);
     view.open = new Set(remembered?.open || DEFAULT_OPEN);
@@ -190,6 +191,13 @@ export function createPanels(app) {
 
   function refreshLayers(force = false) {
     tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off });
+    view.allKinds = allKinds(tree); // what the page link may name (filters.js encodeFilters)
+    if (view.pendingOnly && s.loadedStaticOnce) {
+      view.off = offFromOnly(view.pendingOnly, view.allKinds); view.pendingOnly = null;
+      saveRemembered(storage, mapKey(), { off: view.off, opts: view.layers }, view.open);
+      tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off });
+      app.filtersChanged();
+    }
     const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted]);
     if (!force && sig === treeSig) { refreshFcount(); return; }
     treeSig = sig;

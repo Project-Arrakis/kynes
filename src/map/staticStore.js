@@ -155,8 +155,16 @@ const NO_PLACES = Object.freeze({});
 // villages and the like) as a plain landmark. The same place is not drawn twice.
 const ALSO_SERVED_AS = Object.freeze({ EnemyOutpost: ["ExplorationPointOfInterest"], EnemyLaborOutpost: ["ExplorationPointOfInterest"] });
 
+// A places-file subtype that stands in for a row of the Console's: the Console serves the Trial of Aql's caves as plain Sietches, so the Console's Sietch at
+// the same spot is dropped and the place is drawn as what it is (the Trial of Aql), not filed under Sietch.
+const REPLACES = Object.freeze({ AqlTrialCave: ["Sietch"], AqlSietchTalab: ["Sietch"] });
+
 export function mergePlaces(consoleRows, placeRows) {
-  const out = [...consoleRows];
+  let out = [...consoleRows];
+  for (const p of placeRows) {
+    const gone = REPLACES[p.subtype];
+    if (gone) out = out.filter((r) => !(r.type === p.type && gone.includes(r.subtype) && Math.hypot(r.x - p.x, r.y - p.y) <= SAME_PLACE_UU));
+  }
   const byKind = new Map(); // "type|subtype" -> Console rows
   for (const r of consoleRows) {
     const k = `${r.type}|${r.subtype}`;

@@ -417,7 +417,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const key = String(d.item.uid ?? d.item.id ?? keep.size);
       keep.add(key);
       inView.push({ key, sx, sy, R });
-      stormCloud.draw(ctx, { key, sx, sy, R, Ruu, t: perf, skin: view.skin, reduced, width: cam.w, height: cam.h });
+      stormCloud.draw(ctx, { key, sx, sy, R, Ruu, heading: d.item.h, t: perf, skin: view.skin, reduced, width: cam.w, height: cam.h });
     }
     // One strike at a time for the whole view, in one of the storms on screen (never one clock per storm: the flash limit is for the page).
     stormCloud.strike(ctx, { t: perf, storms: inView, width: cam.w, height: cam.h, skin: view.skin, reduced, lightning: view.layers.lightning === true });

@@ -70,9 +70,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .dossier { flex: 0 1 auto; min-height: 0; }
 .chron { flex: none; margin-top: auto; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .chron .chron-head { margin: 0; }
-.chron-head button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px; background: none; border: 0; text-align: left; font-size: 0.8125rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
-.chron-title { flex: none; }
-.chron-latest { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; line-height: 1.25; padding: 4px 0; text-transform: none; letter-spacing: 0; font-size: 0.75rem; color: var(--ink); }
+.chron-head button { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; width: 100%; min-height: 44px; padding: 0 12px; background: none; border: 0; text-align: left; font-size: 0.8125rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+.chron-title { flex: 1 1 auto; } /* the title and the arrow share the first row; the newest entry has the whole width of the row under them */
+.chron-latest { order: 3; flex: 1 1 100%; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow-wrap: break-word; line-height: 1.35; padding: 0 0 8px; text-transform: none; letter-spacing: 0; font-size: 0.75rem; color: var(--ink); }
 .chev { flex: none; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px); }
 .chron:not(.collapsed) .chev { transform: rotate(-135deg); }
 .chron:not(.collapsed) .chron-latest { display: none; }
@@ -199,11 +199,12 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 
 /* ---- chronicle ---- */
 .chron-list { list-style: none; margin: 0; padding: 0; }
-.chron-list li button { display: grid; grid-template-columns: 48px 20px 1fr; gap: 8px; width: 100%; background: none; border: 0; text-align: left; padding: 5px 2px; border-bottom: 1px solid var(--line); font-size: 0.8125rem; }
+.chron-list li button { display: grid; grid-template-columns: 56px 20px minmax(0, 1fr); gap: 8px; width: 100%; overflow-wrap: break-word; line-height: 1.35; background: none; border: 0; text-align: left; padding: 5px 2px; border-bottom: 1px solid var(--line); font-size: 0.8125rem; }
 .chron-list li button:hover { color: var(--accent); }
 .chron-list .ico { width: 20px; height: 20px; margin-top: 1px; }
-.chron-list time { font-family: var(--mono); font-size: 0.75rem; color: var(--ink-2); padding-top: 1px; }
+.chron-list time { font-family: var(--mono); font-size: 0.75rem; color: var(--ink-2); padding-top: 1px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chron-list li.fresh { animation: fresh 2.4s ease-out; }
+@media (prefers-reduced-motion: reduce) { .chron-list li.fresh { animation: none; } }
 @keyframes fresh { from { background: var(--glow); } }
 
 /* ---- HUD + dock ---- */
@@ -219,7 +220,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .zoomctl button.fit { width: auto; padding: 0 10px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: .08em; }
 .zoomctl button:hover { border-color: var(--accent); color: var(--accent); }
 .skin-survey .zoomctl button:hover { color: #7a3f08; }
-.readout { font-family: var(--mono); font-size: 0.75rem; color: var(--ink-2); max-width: 124px; overflow-wrap: anywhere; }
+.readout { font-family: var(--mono); font-size: 0.75rem; line-height: 1.2; color: var(--ink-2); width: 22ch; height: 2.4em; white-space: pre; overflow: hidden; } /* two lines, always (the sector or a dash over the position), no wrapping inside a number: the box never changes size */
 .scale { display: flex; flex-direction: column; gap: 2px; font-size: 0.75rem; font-family: var(--mono); }
 .scale i { display: block; height: 7px; border: 2px solid var(--ink); border-top: 0; }
 .dock { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--dock-h); display: flex; align-items: center; gap: 12px; padding: 0 14px;

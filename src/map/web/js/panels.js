@@ -200,6 +200,11 @@ export function createPanels(app) {
     return h("label", { class: "sub pref", title }, h("span", { class: "name" }, text), h("input", { type: "checkbox", class: "tsw", checked: view.layers[key] !== false, onchange: (e) => { view.layers[key] = e.target.checked; changed({ rebuild: false }); } }));
   }
 
+  // Pointing at a category's header highlights every marker of every kind it holds, the same way a single row highlights its kind.
+  function overCategory(head, keys) {
+    head.addEventListener("pointerenter", () => { if (view.layers.hover && keys.length) { view.hoverKind = new Set(keys); app.invalidate(); } });
+    head.addEventListener("pointerleave", () => { if (view.hoverKind) { view.hoverKind = null; app.invalidate(); } });
+  }
   function refreshLayers(force = false) {
     tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off, mapKey: mapKey() });
     view.allKinds = allKinds(tree); // what the page link may name (filters.js encodeFilters)
@@ -212,6 +217,8 @@ export function createPanels(app) {
     const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted]);
     if (!force && sig === treeSig) { refreshFcount(); return; }
     treeSig = sig;
+    // the headers are rebuilt below and the old ones never get a pointerleave: drop any highlight left over from them
+    if (view.hoverKind) { view.hoverKind = null; app.invalidate(); }
     const host = $("layers");
     // Keep the scroll place and the focused control across the rebuild.
     const body = [];
@@ -220,6 +227,7 @@ export function createPanels(app) {
     const liveKeys = tree.live.flatMap((l) => l.rows.map((r) => r.key));
     const liveOpen = view.open.has("live");
     const liveGrp = h("div", { class: "grp" }, h("div", { class: "head" }, chev("live", "Live layers"), h("span", { class: "name" }, "Live layers"), h("span", { class: "livedot", "aria-hidden": "true" }), groupSwitch(liveKeys, "Live layers")));
+    overCategory(liveGrp.querySelector(".head"), liveKeys);
     if (liveOpen) {
       const items = h("div", { class: "items" });
       for (const layer of tree.live) {
@@ -245,6 +253,7 @@ export function createPanels(app) {
       const count = shownText(g.v, g.n, g.key === "resource" ? "none yet" : "none");
       const head = h("div", { class: "head" }, g.rows.length > 1 ? chev(g.key, g.label) : h("span", { class: "chev-none" }), h("span", { class: "dot", style: null }), h("span", { class: "name", title: g.label }, g.label), h("span", { class: "n", title: shownTitle(g.v, g.n, g.emptyWords) + (g.sp ? `. ${spentText(g.n, g.sp)}` : "") + (g.key === "resource" && s.resourcesOmitted ? `. Plants are thinned to keep the map light: ${s.resourcesOmitted} more nodes are not shown` : "") }, count), groupSwitch(keys, g.label));
       head.querySelector(".dot").style.setProperty("--dot", g.color);
+      overCategory(head, keys);
       if (g.key === "enemy" || g.key === "hazard") head.querySelector(".dot").dataset.hostile = "1";
       const grp = h("div", { class: "grp" }, head);
       if (open && g.rows.length > 1) grp.append(h("div", { class: "items" }, g.rows.map((r) => kindRow(r, { emptyWords: g.emptyWords, color: g.color }))));

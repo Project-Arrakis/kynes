@@ -11,7 +11,7 @@
 import { CATEGORIES } from "./names.js";
 import { PAINT, badgeText, dotPaint, isHostile, isLandmark } from "./icons.js";
 import { icons } from "./iconPaint.js";
-import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, createClusterCache, fanOffset, fieldPx, groupPx, levelIndexFor, nudgeOffset } from "./cluster.js";
+import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, createClusterCache, fanOffset, fieldPx, groupMark, groupPx, levelIndexFor, nudgeOffset } from "./cluster.js";
 import { CANONICAL } from "./kinds.js";
 import { itemShown } from "./filters.js";
 import { SECTOR_GRID } from "./place.js";
@@ -118,7 +118,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // An item is drawn when its kind is on and it matches the words typed in the search box. Pointing at a row of the
   // panel (when Highlight on hover is on) rings that kind and dims the rest.
   function visible(item) { return itemShown(item, view.off, view.tokens); }
-  function lit(item) { return !view.hoverKind || item.kk === view.hoverKind; }
+  // view.hoverKind is one kind (a row of the panel) or a set of kinds (a category: every kind it holds)
+  const hoverHas = (kk) => !view.hoverKind || (typeof view.hoverKind === "string" ? kk === view.hoverKind : view.hoverKind.has(kk));
+  function lit(item) { return hoverHas(item.kk); }
   const spotlightOn = () => Boolean(view.hoverKind) || view.tokens.length > 0;
 
   function stormsNow(list) {
@@ -713,7 +715,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
           const { sx, sy } = g;
           const first = g.items[0];
           if (g.fold) {
-            const on = !view.hoverKind;
+            const on = hoverHas(g.topKk);
             // the plate wears the picture of the largest kind it holds, at a single place's size, with the +N on its corner
             ctx.globalAlpha = on ? 1 : 0.16;
             const fr = drawMark(g.topKk, sx, sy, size, level.dots);
@@ -723,7 +725,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
             continue;
           }
           if (g.n === 1) { single(first, sx, sy); continue; }
-          const on = !view.hoverKind || g.kk === view.hoverKind;
+          const on = hoverHas(g.kk);
           let alpha = on ? 1 : 0.16;
           alpha *= stormFade(g.x, g.y, g.kk, perf, reduced, storms);
           if (g.sp === g.n && on) alpha *= SPENT_ALPHA;
@@ -734,7 +736,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
           if (on && view.hoverKind && entry.markers <= 400) halo(sx, sy, Math.max(r, 7) * 2.4, CATEGORIES[first.cat].color, perf, reduced);
           ctx.globalAlpha = 1;
           addPlate(badgeText(g.shown), g.shown, sx, sy, level.dots ? 8 : msize, isHostile(g.kk), alpha);
-          drawn.push({ cluster: true, kk: g.kk, n: g.shown, sp: g.sp, label: first.kindLabel || first.title, group: first.group, items: g.items, sx, sy, r: Math.max(r + 6, 14), x: g.x, y: g.y });
+          drawn.push({ ...groupMark(g), sx, sy, r: Math.max(r + 6, 14), x: g.x, y: g.y });
         }
       }
       if (picked && visible(picked) && !drawn.some((d) => d.item === picked)) {

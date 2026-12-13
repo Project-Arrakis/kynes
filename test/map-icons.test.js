@@ -731,7 +731,8 @@ test("chart: the worst case, every resource on and the nodes crowded into a few 
   const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
   const blobs = Array.from({ length: 60 }, () => [-1100000 + rnd() * 2200000, -1100000 + rnd() * 2200000]);
   const many = Array.from({ length: 12000 }, (_, i) => { const [bx, by] = blobs[i % blobs.length]; return { uid: `w${i}`, kk: kinds[(i * 7) % kinds.length], kindLabel: "x", cat: "ore", group: "resource", x: bx + rnd() * 40000, y: by + rnd() * 40000 }; });
-  for (const z of [0.6, 1, 2, 3, 5]) {
+  // (zoomed in far enough the page draws every node on its own, up to its own larger cap: that case is not a grouping one)
+  for (const z of [0.6, 1, 2, 3]) {
     const r = chartAt(many, { z, centre: [0, 0] });
     assert.ok(r.renderer.visibleCount() <= MAX_MARKERS, `z=${z}: ${r.renderer.visibleCount()} markers (cap ${MAX_MARKERS}), cell ${r.renderer.cellWidth()}, groups ${r.renderer.stops(Infinity).length}`);
   }

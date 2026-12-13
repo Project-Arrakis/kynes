@@ -9,7 +9,7 @@
 
 import { SECTOR_GRID } from "./place.js";
 
-export const SALVAGE_UNNAMED = "Salvage (unnamed)";
+export const SCRAP_ELECTRONICS_NAME = "Salvaged Mechanisms";
 
 // `ore`: filed as an ore by the Console (its marker type ends in Ore, Rock or Crystal). No mechanics are written here (what a node gives, how it is refined): that needs a cited rule, so the hover line says only where the resource is marked.
 export const RESOURCE_INFO = Object.freeze({
@@ -26,9 +26,9 @@ export const RESOURCE_INFO = Object.freeze({
   glacialice: { name: "Glacial Ice", ore: true },
   scrapmetal: { name: "Salvaged Metal" },
   fuelcell: { name: "Fuel Cell" },
-  // The game removed this item (scrap electronics); its marker text is an unshipped placeholder (XX_) and the name a player sees is unconfirmed, so the page
-  // claims none: this ONE constant is the label, and changing it changes every legend row, title and card.
-  scrapelectronics: { name: SALVAGE_UNNAMED },
+  // The game's own marker-table text for these piles (the trainer shows the same), with the XX_ placeholder prefix the game puts in front of some names removed. The item itself
+  // was removed by the game; the in-game check of this name is pending. This ONE constant is the label: changing it changes every legend row, title and card.
+  scrapelectronics: { name: SCRAP_ELECTRONICS_NAME },
   salvagedplastic: { name: "Salvaged Plastic" },
   irradiatedparts: { name: "Chromium Wreckage" },
   flour: { name: "Flour Sand" },

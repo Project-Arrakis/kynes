@@ -104,7 +104,7 @@ test("icons: the chronicle's lines wear the picture of the kind they are about",
 
 test("icons: a subtype the feed spells differently still finds its kind and its picture (Wreckage suffixes, every name the fake feeds emit)", () => {
   for (const [type, sub, kk] of [
-    ["scrap", "ScrapElectronics", "res-scrapelectronics"], ["scrap", "ScrapElectronicsWreckage", "res-scrapelectronics"],
+    ["scrap", "ScrapElectronics", "res-scrapmetal"], ["scrap", "ScrapElectronicsWreckage", "res-scrapmetal"],
     ["scrap", "SalvagedPlastic", "res-salvagedplastic"], ["scrap", "SalvagedPlasticWreckage", "res-salvagedplastic"],
     ["scrap", "ScrapMetalWreckage", "res-scrapmetal"], ["scrap", "FuelCellWreckage", "res-fuelcell"],
     ["flora", "PlantFiber", "res-plantfiber"], ["flora", "SaguaroSeed", "res-saguaro"]

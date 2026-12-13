@@ -5,7 +5,7 @@
 // or searches goes through classify().
 
 import { nodeResource, oreSlug, staticKind, liveKind } from "./kinds.js";
-import { RESOURCE_INFO, resourceName } from "./resources.js";
+import { RESOURCE_INFO, aliasSub, resourceName } from "./resources.js";
 
 // category key -> label, colour (fallback dot / halo), landmark (always drawn as a full icon with a label)
 export const CATEGORIES = {
@@ -136,7 +136,8 @@ function staticTitle(row, cat) {
     const known = nodeResource(sub); // the one table of internal names (resources.js)
     if (known) return RESOURCE_INFO[known.slug].name;
     // the game's own name for the node (resources.js), when the page knows the kind
-    const slug = Object.keys(RESOURCE_INFO).find((k) => !RESOURCE_INFO[k].ore && (sub.startsWith(k) || (k === "brittlebush" && sub.startsWith("brittle"))));
+    const sa = aliasSub(sub);
+    const slug = Object.keys(RESOURCE_INFO).find((k) => !RESOURCE_INFO[k].ore && (sa.startsWith(k) || (k === "brittlebush" && sa.startsWith("brittle"))));
     if (slug) return RESOURCE_INFO[slug].name;
   }
   if (cat === "house") return humanize(row.subtype || row.name).replace(/^House Representative\s*/i, "House ") || "House Representative";

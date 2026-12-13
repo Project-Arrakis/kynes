@@ -25,7 +25,7 @@ export const ICON_BY_KIND = Object.freeze({
   "res-erythrite": "erythriteore.webp", "res-jasmium": "jasmiumore.webp", "res-magnetite": "magnetiteore.webp", "res-rhyolite": "rhyoliteore.webp",
   "res-stravidium": "stravidiumore.webp", "res-titanium": "titaniumore.webp",
   "res-scrapmetal": "scrapmetalwreckage.webp", "res-fuelcell": "fuelcellwreckage.webp",
-  "res-scrapelectronics": "scrapelectronicswreckage.webp", "res-salvagedplastic": "salvagedplastic.webp",
+  "res-salvagedplastic": "salvagedplastic.webp",
   "res-plantfiber": "plantfiber.webp", "res-primrose": "primrosefield.webp", "res-brittlebush": "plantfiber.webp", "res-saguaro": "saguaroseed.webp", "res-flour": "floursand.webp",
   // spice: one picture for every blow state
   "spice-active": "spicefieldlarge.webp", "spice-idle": "spicefieldlarge.webp", "spice-live": "spicefieldlarge.webp",

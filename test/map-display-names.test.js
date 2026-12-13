@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { classifyStatic, shownName } from "../src/map/web/js/names.js";
-import { NODE_NAMES, RESOURCE_INFO, SCRAP_ELECTRONICS_NAME } from "../src/map/web/js/resources.js";
+import { NODE_NAMES, RESOURCE_INFO } from "../src/map/web/js/resources.js";
 import { nodeResource } from "../src/map/web/js/kinds.js";
 
 // Every (type, subtype) the public data of the three maps held on 2026-12-13 -> the game's display name for it (its own marker tables, "XX_" placeholder
@@ -13,7 +13,7 @@ const CENSUS = [
   ["ore", "DolomiteOre", "Carbon Ore"], ["ore", "ErythriteOre", "Erythrite Crystal"], ["ore", "GlacialIce", "Glacial Ice"], ["ore", "IrradiatedParts", "Chromium Wreckage"],
   ["ore", "JasmiumOre", "Jasmium Crystal"], ["ore", "MagnetiteOre", "Iron Ore"], ["ore", "RhyoliteOre", "Granite Stone"], ["ore", "RhyolitePickup", "Granite Stone"],
   ["ore", "SalvagedPlastic", "Salvaged Plastic"], ["ore", "StravidiumOre", "Stravidium Mass"], ["ore", "TitaniumOre", "Titanium Ore"],
-  ["scrap", "FuelCellPart", "Fuel Cell"], ["scrap", "FuelCellWreckage", "Fuel Cell"], ["scrap", "ScrapElectronics", SCRAP_ELECTRONICS_NAME],
+  ["scrap", "FuelCellPart", "Fuel Cell"], ["scrap", "FuelCellWreckage", "Fuel Cell"], ["scrap", "ScrapElectronics", "Salvaged Metal"], ["scrap", "ScrapElectronicsWreckage", "Salvaged Metal"], ["scrap", "ImpureFuel", "Fuel Cell"],
   ["scrap", "ScrapMetal", "Salvaged Metal"], ["scrap", "ScrapMetalPart", "Salvaged Metal"], ["scrap", "ScrapMetalWreckage", "Salvaged Metal"],
   ["flora", "BrittleBush", "Brittle Bush"], ["flora", "PrimroseField", "Primrose Field"], ["flora", "Saguaro", "Agave Seeds"]
 ];
@@ -45,7 +45,7 @@ test("display names (86): a real place name still shows, and a name that only re
   assert.equal(shownName(cave), "Among the Stones");
   const camp = classifyStatic({ id: "e", type: "enemy", subtype: "EnemyCamp", name: "EnemyCamp", x: 0, y: 0 });
   assert.equal(shownName(camp), "", "a place whose name is its subtype repeated");
-  assert.equal(shownName({ name: SCRAP_ELECTRONICS_NAME, title: SCRAP_ELECTRONICS_NAME, cat: "scrap", subtype: "ScrapElectronics" }), "");
+  assert.equal(shownName({ name: "Salvaged Metal", title: "Salvaged Metal", cat: "scrap", subtype: "ScrapElectronics" }), "");
   assert.equal(shownName(null), "");
 });
 

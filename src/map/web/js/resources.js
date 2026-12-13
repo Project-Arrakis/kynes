@@ -9,8 +9,6 @@
 
 import { SECTOR_GRID } from "./place.js";
 
-export const SCRAP_ELECTRONICS_NAME = "Salvaged Mechanisms";
-
 // `ore`: filed as an ore by the Console (its marker type ends in Ore, Rock or Crystal). No mechanics are written here (what a node gives, how it is refined): that needs a cited rule, so the hover line says only where the resource is marked.
 export const RESOURCE_INFO = Object.freeze({
   azurite: { name: "Copper Ore", ore: true },
@@ -26,9 +24,6 @@ export const RESOURCE_INFO = Object.freeze({
   glacialice: { name: "Glacial Ice", ore: true },
   scrapmetal: { name: "Salvaged Metal" },
   fuelcell: { name: "Fuel Cell" },
-  // The game's own marker-table text for these piles (the trainer shows the same), with the XX_ placeholder prefix the game puts in front of some names removed. The item itself
-  // was removed by the game; the in-game check of this name is pending. This ONE constant is the label: changing it changes every legend row, title and card.
-  scrapelectronics: { name: SCRAP_ELECTRONICS_NAME },
   salvagedplastic: { name: "Salvaged Plastic" },
   irradiatedparts: { name: "Chromium Wreckage" },
   flour: { name: "Flour Sand" },
@@ -50,8 +45,8 @@ export const NODE_NAMES = Object.freeze({
   irradiatedparts: ["irradiatedparts", 0],
   salvagedplastic: ["salvagedplastic", 0], salvagedplasticwreckage: ["salvagedplastic", 0],
   scrapmetal: ["scrapmetal", 0], scrapmetalpart: ["scrapmetal", 0], scrapmetalwreckage: ["scrapmetal", 0],
-  fuelcell: ["fuelcell", 0], fuelcellpart: ["fuelcell", 0], fuelcellwreckage: ["fuelcell", 0],
-  scrapelectronics: ["scrapelectronics", 0], scrapelectronicspart: ["scrapelectronics", 0], scrapelectronicswreckage: ["scrapelectronics", 0],
+  fuelcell: ["fuelcell", 0], fuelcellpart: ["fuelcell", 0], fuelcellwreckage: ["fuelcell", 0], impurefuel: ["fuelcell", 0],
+  scrapelectronics: ["scrapmetal", 0], scrapelectronicspart: ["scrapmetal", 0], scrapelectronicswreckage: ["scrapmetal", 0], // filed under Salvaged Metal (NODE_ALIASES)
   primrose: ["primrose", 0], primrosefield: ["primrose", 0],
   brittle: ["brittlebush", 0], brittlebush: ["brittlebush", 0],
   saguaro: ["saguaro", 0], saguaroseed: ["saguaro", 0]
@@ -60,10 +55,10 @@ export const NODE_NAMES = Object.freeze({
 // What can occur on each map: an explicit list per map, in the order its legend shows. Nothing is shared between maps, so a resource is on a map's list
 // only because that map's own data has it (read from the live data of all three maps on 2026-12-13; test/map-legend-per-map.test.js holds that census and
 // fails when a list and the census differ). Hagga Basin: no titanium or stravidium. Deep Desert: no jasmium and NO primrose. Polar Sink: its own set
-// (its ice, Salvaged Plastic and Irradiated Parts are filed by the Console as ore), no saguaro, no flour, no scrap electronics.
+// (its ice, Salvaged Plastic and Irradiated Parts are filed by the Console as ore), no saguaro, no flour.
 export const MAP_RESOURCES = Object.freeze({
-  HaggaBasin: Object.freeze(["azurite", "basalt", "bauxite", "dolomite", "erythrite", "jasmium", "magnetite", "rhyolite", "scrapmetal", "fuelcell", "scrapelectronics", "flour", "primrose", "brittlebush", "saguaro"]),
-  DeepDesert: Object.freeze(["azurite", "basalt", "bauxite", "dolomite", "erythrite", "magnetite", "rhyolite", "stravidium", "titanium", "scrapmetal", "fuelcell", "scrapelectronics", "flour", "brittlebush", "saguaro"]),
+  HaggaBasin: Object.freeze(["azurite", "basalt", "bauxite", "dolomite", "erythrite", "jasmium", "magnetite", "rhyolite", "scrapmetal", "fuelcell", "flour", "primrose", "brittlebush", "saguaro"]),
+  DeepDesert: Object.freeze(["azurite", "basalt", "bauxite", "dolomite", "erythrite", "magnetite", "rhyolite", "stravidium", "titanium", "scrapmetal", "fuelcell", "flour", "brittlebush", "saguaro"]),
   PolarCap: Object.freeze(["azurite", "basalt", "erythrite", "rhyolite", "glacialice", "scrapmetal", "fuelcell", "salvagedplastic", "irradiatedparts", "primrose", "brittlebush"])
 });
 
@@ -71,6 +66,10 @@ export const MAP_RESOURCES = Object.freeze({
 export const MAP_HAS_SPICE = Object.freeze({ HaggaBasin: true, DeepDesert: true, PolarCap: false });
 
 const LISTED = new Set(Object.values(MAP_RESOURCES).flat());
+// Nodes the game files under another resource, kept as the operator's own map keeps them: scrap electronics piles are Salvaged Metal (same row, same picture), and
+// "impure fuel" is the Fuel Cell. aliasSub("ScrapElectronicsWreckage") -> "scrapmetalwreckage" (lower case, letters and digits only, as the subtype keys are).
+export const NODE_ALIASES = Object.freeze({ scrapelectronics: "scrapmetal", impurefuel: "fuelcell" });
+export const aliasSub = (s) => { const k = Object.keys(NODE_ALIASES).find((a) => s.startsWith(a)); return k ? NODE_ALIASES[k] + s.slice(k.length) : s; };
 export const resourceName = (slug) => RESOURCE_INFO[slug]?.name || "";
 const MAP_LABELS = Object.freeze({ HaggaBasin: "Hagga Basin", DeepDesert: "Deep Desert", PolarCap: "Polar Sink" });
 // The hover line of a resource: the maps it is marked on (from the lists above, which follow the game's density tables). Nothing about what it gives or how it is used.

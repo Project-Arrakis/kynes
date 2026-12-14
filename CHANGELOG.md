@@ -10,6 +10,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
+- **Marks under a storm stay still (#98).** A mark under a storm used to be redrawn every frame at a strength that swung between about a third and four fifths on its own rhythm (a sine of the clock, a different phase for each mark, switched on and off at the front's edge), so the marks flickered, their names and count plates came and went as the strength crossed a half, and the pictures seemed to bounce. A static mark under the storm's gust front is now at a steady fifth of its strength, with a short soft ramp inside the front's edge, and the cloud stays under them, so a mark in a storm is a fifth visible, in both looks. Hagga Basin, the Deep Desert and the Polar Sink's blizzards all work the same way.
 - **The rows of the navigation are read in full in every look.** A row's name (the Spice rows: "Spice field (large)", "(medium)", "(small)") was cut to an ellipsis in Thumper, whose monospace letters are wider than the Survey's serif. A name now wraps to a second line instead.
 
 ## [0.1.2] - 2026-12-13

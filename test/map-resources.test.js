@@ -63,7 +63,7 @@ const feedRows = [{ id: "ra", type: "ore", x: 9, y: 9, subtype: "BasaltOre", spe
 
 test("merge rule: a usable list replaces ore, scrap nodes and plants and nothing else", () => {
   const out = mergeResources(consoleRows, feedRows, true);
-  assert.deepEqual(out.map((r) => r.id), ["3", "5", "6", "7", "ra"], "the shipwreck place, the poi, the trainer and the spice stay");
+  assert.deepEqual(out.map((r) => r.id), ["3", "5", "6", "7", "ra"], "the shipwreck place, the poi, the Trainers row and the spice stay");
   assert.equal(out.find((r) => r.id === "ra").spent, true);
 });
 

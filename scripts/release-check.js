@@ -124,9 +124,17 @@ export function tableProblems(body) {
 
 // The problems of a section as the formal record of a release: empty when it starts with its first ### section (no introduction, no TL;DR), has the changes by
 // area, the known issues and the table of every pull request.
+// Public text must not name the private tools the project was checked against (kynes#120): the word for the first one in the singular (the game's skill trainers, plural, are
+// the NPCs and are fine), the name of the second as a word, and the names of the two private projects. The words are built from pieces so that this file does not hold them.
+const PRIVATE_WORDS = ['train' + 'er', 'ta' + 'u'];
+const PRIVATE_NAMES = new RegExp(`\\b(?:${PRIVATE_WORDS[0]}|${PRIVATE_WORDS[1]})\\b|\\bta` + `br[-_ ](?:${PRIVATE_WORDS[0]}|${PRIVATE_WORDS[1]})\\b`, 'i');
+export const namesPrivateTool = (text) => PRIVATE_NAMES.test(String(text));
+const PRIVATE_MESSAGE = (where) => `${where} names one of the private tools the project was checked against: say it neutrally (as in the game, calibrated sizes); the game's skill trainers (plural) are fine`;
+
 export function formatProblems(section) {
   const problems = [];
   const text = section || '';
+  if (namesPrivateTool(text)) problems.push(PRIVATE_MESSAGE('the release notes'));
   if (TLDR_LABEL.test(text)) problems.push('the release notes must not have a TL;DR: it is for Discord only, put it in docs/discord/X.Y.Z.md');
   const lines = text.split(/\r?\n/);
   const first = lines.findIndex((l) => l.startsWith('### '));
@@ -173,6 +181,7 @@ export function discordProblems(text, core) {
   const t = String(text).trim();
   if (t.length < DISCORD_MIN) problems.push(`${discordFile(core)} must be at least ${DISCORD_MIN} characters`);
   if (t.length > DISCORD_MAX) problems.push(`${discordFile(core)} is ${t.length} characters: at most ${DISCORD_MAX.toLocaleString('en-US')}, so the post can carry it`);
+  if (namesPrivateTool(t)) problems.push(PRIVATE_MESSAGE(discordFile(core)));
   if (holdsLink(t)) problems.push(`${discordFile(core)} must not hold a link or address: the post adds the link to the release page itself, write plain text`);
   if (/\*\*|\]\(/.test(t)) problems.push(`${discordFile(core)} must be plain text (no bold, no links: the post adds the link to the release page itself)`);
   return problems;

@@ -1,4 +1,4 @@
-// The Spice group is the trainer's: one row for each size of field (Large, Medium, Small) and the Inactive fields box (kynes#90).
+// The Spice group has one row for each size of field (Large, Medium, Small) and the Inactive fields box (kynes#90).
 // Each size row switches the fields of that size on every map that has spice, and each is tested here, on the tree, on the search and on the page link.
 
 import test from "node:test";
@@ -18,7 +18,7 @@ const spiceGroup = (tree) => tree.groups.find((g) => g.key === "spice");
 const row = (tree, key) => spiceGroup(tree).rows.find((r) => r.key === key);
 const MAPS_WITH_SPICE = ["HaggaBasin", "DeepDesert"];
 
-test("size rows: the trainer's three rows, named and ordered as the trainer has them, then the Inactive fields box", () => {
+test("size rows: the three size rows, named and ordered like the game's, then the Inactive fields box", () => {
   assert.deepEqual(SPICE_SIZES.map((r) => r[1]), ["Spice field (large)", "Spice field (medium)", "Spice field (small)"]);
   assert.deepEqual(INACTIVE_ROW, ["spice-idle", "Inactive fields"]);
   for (const key of MAPS_WITH_SPICE) {
@@ -61,7 +61,7 @@ test("inactive fields: a field that is not blooming needs its size row and Inact
   const idle = field("medium", "spice", 1);
   const active = field("medium", "spice_active", 2);
   const bubbling = live("medium");
-  const dflt = defaultState().off; // Inactive fields off, as the trainer has it
+  const dflt = defaultState().off; // Inactive fields off, as in the game
   assert.equal(itemShown(idle, dflt, []), false);
   assert.equal(itemShown(active, dflt, []), true);
   assert.equal(itemShown(bubbling, dflt, []), true);
@@ -88,7 +88,7 @@ test("the state kinds of an older link or a remembered filter no longer hide any
   assert.deepEqual(offKeys(active, off), []);
 });
 
-test("flour sand has no sizes in the trainer's panel: it stays the one Flour sand row of Resources, for the saved and the live fields", () => {
+test("flour sand has no sizes: it stays the one Flour sand row of Resources, for the saved and the live fields", () => {
   const saved = classifyStatic({ id: "fl1", type: "flour_sand", subtype: "FlourSand", name: "FlourSand", x: 0, y: 0, z: 0 });
   const liveFlour = live("flour");
   assert.equal(liveFlour.sz, "res-flour");

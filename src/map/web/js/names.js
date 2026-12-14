@@ -129,7 +129,7 @@ function staticTitle(row, cat) {
   if (cat === "ore") {
     const material = oreSlug(sub);
     if (material) return `${resourceName(material)}${/pickup/.test(sub) ? " (loose)" : ""}`;
-    const own = displayName(sub); // another marker type of the game's table (the trainer names it by its own marker)
+    const own = displayName(sub); // another marker type of the game's table (it is named by its own marker)
     if (own) return own;
   }
   if (cat === "spice") return `${row.subtype || titleCase(spiceSize(row)) || "Large"} spice field`;

@@ -118,7 +118,7 @@ test("page: one Look button in the bar at every width, with the two choices in a
 test("page: the look is applied from main.js: stored theme and mode, Auto follows the device live, Escape and an outside tap close the sheet, the page link carries the theme only", () => {
   const main = web("js/main.js");
   assert.match(main, /import \{[^}]*resolveLook[^}]*\} from "\.\/look\.js"/);
-  assert.match(main, /function setLook\(/);
+  assert.match(main, /function applyLook\(/); assert.match(main, /function setMode\(/);
   assert.match(main, /DARK\.addEventListener\?\.\("change"/, "a device that switches while the page is open is followed in Auto");
   assert.match(main, /lsSet\(STORAGE\.mode, /);
   assert.match(main, /Escape/); assert.match(main, /look-btn/);

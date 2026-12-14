@@ -61,14 +61,14 @@ test("storm dim: the page uses it, steady (no sine, no clock, no per-mark phase)
   assert.ok(UU_PER_M === 100);
 });
 
-test("storm layer: the cloud is drawn over the marks it covers (after the static marks, before the live ones and the plates), in both skins", () => {
+test("storm layer: the cloud is drawn BEFORE the static marks (so a mark at a fifth of its strength stays a fifth visible: the cloud is near opaque at its centre, over a mark it would leave about 1 percent), and the names and plates come after it, in both skins", () => {
   const render = text("src/map/web/js/render.js");
   const iStatic = render.indexOf("drawStatic(S, perf, storms, reduced);");
   const iStorms = render.indexOf("drawStorms(storms, S, perf, reduced);");
   const iLive = render.indexOf("drawLive(objects, S, perf, wall, storms, reduced, chips);");
   const iTrails = render.indexOf("drawTrails(objects, S, wall);");
-  assert.ok(iTrails > 0 && iStatic > iTrails, "trails, then the static marks");
-  assert.ok(iStorms > iStatic, "the cloud after the static marks");
-  assert.ok(iStorms < iLive, "and before the live marks: a storm's own picture and the worms stay on top");
+  assert.ok(iStorms > 0 && iTrails > iStorms, "the cloud, then the trails");
+  assert.ok(iStatic > iTrails, "then the static marks, dimmed to a fifth, drawn on the cloud: the net visibility under the storm is that fifth");
+  assert.ok(iStorms < iStatic && iStatic < iLive, "and the live marks (a storm's own picture, the worms) last");
   assert.equal((render.match(/drawStorms\(storms, S, perf, reduced\);/g) || []).length, 1, "drawn once");
 });

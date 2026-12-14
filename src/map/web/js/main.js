@@ -132,7 +132,7 @@ DARK.addEventListener?.("change", () => { if (view.mode === "system") applyLook(
 const lookBtn = $("look-btn"); const lookSheet = $("look");
 function setLookOpen(open) {
   lookSheet.hidden = !open; lookBtn.setAttribute("aria-expanded", String(open));
-  if (open) { closeSheets(); setChron(false, true); lookSheet.querySelector('[aria-pressed="true"]')?.focus(); } // the Look panel and the Chronicle never cover each other (#127); folding it here does not change the saved choice
+  if (open) { closeSheets(); lookSheet.querySelector('[aria-pressed="true"]')?.focus(); } // the Look panel and a sheet are never open together (#127)
 }
 lookBtn.addEventListener("click", () => setLookOpen(lookSheet.hidden));
 $("look-close").addEventListener("click", () => { setLookOpen(false); lookBtn.focus(); });
@@ -378,15 +378,14 @@ $("zoom-in").addEventListener("click", () => zoomBy(1.4));
 $("zoom-out").addEventListener("click", () => zoomBy(1 / 1.4));
 $("zoom-fit").addEventListener("click", () => { cam.fit(); view.followUid = null; dirty = true; scheduleHash(); });
 
-// ---- desktop: the Chronicle folds down to one line ----------------------------------------------------------
-const CHRON_KEY = "arrakisSurvey.chron";
-function setChron(open, keepChoice = false) {
-  $("chron").classList.toggle("collapsed", !open);
-  $("chron-toggle").setAttribute("aria-expanded", String(open));
-  if (!keepChoice) lsSet(CHRON_KEY, open ? "open" : "closed");
+// ---- the Chronicle: a card in the Atlas on a wide window, a sheet of its own on a narrow one (#127) -------------------------------------------------------------
+const chronCard = $("chron");
+function placeChronicle() {
+  if (PHONE.matches) { $("rail").append(chronCard); chronCard.classList.add("panel"); } // a sheet, opened by the dock's Chronicle button
+  else { $("filters").before(chronCard); chronCard.classList.remove("panel"); } // a card of the Atlas, always there, so the panel does not jump
 }
-$("chron-toggle").addEventListener("click", () => setChron($("chron").classList.contains("collapsed")));
-if (lsGet(CHRON_KEY) === "open") setChron(true);
+placeChronicle();
+PHONE.addEventListener("change", placeChronicle);
 
 // ---- phone: sheets above the dock (peek, full, closed) ------------------------------------------------------
 function visibleSheet() {
@@ -453,7 +452,7 @@ $("atlas-tab").addEventListener("click", () => {
   if (renderer) resize();
 });
 
-// ---- HUD: scale bar + compass ---------------------------------------------------------------------------
+// ---- map controls: scale bar ---------------------------------------------------------------------------
 const NICE = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
 let lastScaleZoom = 0;
 function updateScale() {
@@ -465,42 +464,6 @@ function updateScale() {
   $("scale-bar").style.width = `${Math.max(8, pick * pxPerM)}px`;
   $("scale-label").textContent = fmtDist(pick * 100);
 }
-const NS = "http://www.w3.org/2000/svg";
-function buildCompass() {
-  const svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("viewBox", "-38 -38 76 76"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Compass");
-  const mk = (tag, attrs) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); svg.append(el); return el; };
-  mk("circle", { r: 22, fill: "none", stroke: "currentColor", "stroke-width": 1.5 });
-  // the degree ring: a tick every 10 degrees, longer every 30 and longest at the four points; N, E, S and W outside it
-  for (let deg = 0; deg < 360; deg += 10) {
-    const len = deg % 90 === 0 ? 5 : deg % 30 === 0 ? 3.5 : 2; const a = (deg * Math.PI) / 180;
-    mk("line", { x1: (22 * Math.sin(a)).toFixed(2), y1: (-22 * Math.cos(a)).toFixed(2), x2: ((22 + len) * Math.sin(a)).toFixed(2), y2: (-(22 + len) * Math.cos(a)).toFixed(2), stroke: "currentColor", "stroke-width": deg % 90 === 0 ? 1.6 : 1 });
-  }
-  for (const [txt, x, y] of [["N", 0, -32], ["E", 32, 0], ["S", 0, 32], ["W", -32, 0]]) {
-    const t = mk("text", { x, y, "text-anchor": "middle", "dominant-baseline": "central", fill: "currentColor", class: txt === "N" ? "pt north" : "pt" });
-    t.textContent = txt;
-  }
-  mk("circle", { r: 17, fill: "none", stroke: "currentColor", "stroke-width": .5, "stroke-dasharray": "2 3" });
-  mk("path", { d: "M0,-19 L3.5,0 L0,3.5 L-3.5,0 Z", fill: "currentColor" });
-  const wind = mk("path", { d: "M0,-16 L4.5,-6 L0,-8.5 L-4.5,-6 Z", fill: "var(--accent)", id: "wind" });
-  wind.style.display = "none";
-  $("compass").replaceChildren(svg);
-  $("compass").style.color = "var(--ink)";
-}
-function updateCompass() {
-  const storm = [...store.s.live.values()].find((o) => o.cat === "storm" || o.cat === "coriolis");
-  const arrow = document.getElementById("wind");
-  if (!arrow) return;
-  const pts = storm ? store.trail(storm.id) : [];
-  if (pts.length < 2) { arrow.style.display = "none"; return; }
-  const a = pts[Math.max(0, pts.length - 6)]; const z = pts[pts.length - 1];
-  if (Math.hypot(z[0] - a[0], z[1] - a[1]) < 50) { arrow.style.display = "none"; return; }
-  arrow.style.display = "";
-  arrow.style.transformOrigin = "0 0";
-  arrow.style.transform = `rotate(${(Math.atan2(z[1] - a[1], z[0] - a[0]) * 180) / Math.PI + 90}deg)`;
-  $("compass").title = "North is up. The orange arrow shows the way the storm drifts.";
-}
-
 // ---- frame loop -----------------------------------------------------------------------------------------------
 function frame(perf) {
   requestAnimationFrame(frame);
@@ -599,7 +562,7 @@ async function boot() {
   if (cfg.homeUrl) { const home = $("home"); home.href = cfg.homeUrl; home.hidden = false; }
   renderer = createRenderer({ canvas, cam, store, view, onNeedFrame: () => { dirty = true; } });
   panels = createPanels(app);
-  buildTabs(); buildCompass();
+  buildTabs();
   const hs = readHash();
   if (hs.skin === "thumper" || hs.skin === "survey") view.skin = hs.skin;
   setSkin(view.skin, false);
@@ -624,7 +587,7 @@ async function boot() {
   store.on("history", () => panels.refreshDock());
   store.on("bloom", (item) => { renderer.erupt(item.x, item.y, performance.now()); dirty = true; });
   store.on("scrub", () => { dirty = true; });
-  setInterval(() => { panels.refreshDock(); panels.refreshChronicle(false); updateCompass(); }, 1000);
+  setInterval(() => { panels.refreshDock(); panels.refreshChronicle(false); }, 1000);
 
   requestAnimationFrame(frame);
   initSignIn();

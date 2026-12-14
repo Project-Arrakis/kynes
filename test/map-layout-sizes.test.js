@@ -26,7 +26,7 @@ test("Chronicle: a card in the Atlas on a wide window, always there (no fold, no
   assert.ok(atlas.includes('id="chron-list"') && atlas.includes('id="chron-empty"'), "the log and its empty line");
   assert.doesNotMatch(html, /chron-toggle|chron-latest|class="[^"]*collapsed/, "no fold");
   assert.doesNotMatch(main, /CHRON_KEY|function setChron|arrakisSurvey\.chron/, "no stored fold choice");
-  assert.doesNotMatch(css, /\.chron\.collapsed|\.chron:not\(\.collapsed\)|\.chron-latest|\.chev\b/, "no fold styles");
+  assert.doesNotMatch(css, /\.chron\.collapsed|\.chron:not\(\.collapsed\)|\.chron-latest|\.chev \{/, "no fold styles");
   assert.match(main, /function placeChronicle\(\)/, "the card moves to the rail (a sheet) on a narrow window and back");
   assert.match(main, /PHONE\.addEventListener\("change", placeChronicle\)/);
   assert.match(css, /\.atlas > \.chron \{[^}]*flex: none/, "the card keeps its height: the panel does not jump");

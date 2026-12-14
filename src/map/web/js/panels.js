@@ -415,8 +415,6 @@ export function createPanels(app) {
       h("button", { type: "button", onclick: () => { if (e.x || e.y) app.flyTo(e.x, e.y, null, { zoomBoost: 4 }); } }, h("time", {}, ago(Date.now() - e.t)), chronicleIcon(e), h("span", {}, e.text))));
     list.replaceChildren(...rows);
     $("chron-empty").hidden = rows.length > 0;
-    const top = s.chronicle[0];
-    $("chron-latest").textContent = top ? `${ago(Date.now() - top.t)} · ${top.text}` : "Quiet since the table was lit";
   }
 
   // ---- prescience dock -----------------------------------------------------------------------

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """The fixed-sizes layout check for the map page (#127): at a fixed list of window sizes and text sizes, no panel covers another and none leaves the window.
+The Chronicle is a card inside the Atlas on a wide window (it must lie inside it and always be there, and the filters must keep room) and a sheet on a narrow one.
 
     python3 scripts/map-layout-check.py [BASE_URL] [--shots DIR]
 
@@ -8,7 +9,7 @@ the Python `playwright` package with a Chromium. It is NOT part of `npm test` (t
 
 The text sizes are real: Chromium is started with a larger default font size, so rem sizes and the page's em breakpoints both follow it, as a visitor's browser setting does.
 
-What is checked, in every state: the Atlas (side panel), the compass card (HUD), the Chronicle, the top bar and the dock do not overlap one another; the Look panel does not
+What is checked, in every state: the Atlas (side panel), the map controls (HUD: zoom buttons, scale, position readout), the Chronicle, the top bar and the dock do not overlap one another; the Look panel does not
 overlap the Chronicle; nothing is outside the window. The first-run hint is a transient note and is not checked. A size whose top bar and dock alone fill the window
 (a phone held wide at a 200 % text size) is listed as SKIP, never as a pass.
 
@@ -30,9 +31,10 @@ SIZES = [
     ("phone-landscape-844x390", 844, 390), ("phone-landscape-667x375", 667, 375), ("phone-landscape-640x360", 640, 360),
 ]
 TEXT_PX = [16, 20, 24]  # the browser's default font size: 100 %, 125 %, 150 %
-STATES = [("default", []), ("chronicle-open", ["chron"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("chronicle-open-and-look-open", ["chron", "look"])]
-PANELS = {"hud": "#hud", "chron": "#chron", "atlas": "#atlas", "look": ".look", "bar": "#bar", "dock": "#dock"}
-NO_OVERLAP = [("hud", "chron"), ("hud", "atlas"), ("hud", "bar"), ("hud", "dock"), ("chron", "atlas"), ("chron", "bar"), ("chron", "dock"), ("atlas", "dock"), ("look", "chron")]
+STATES = [("default", []), ("chronicle-sheet-open", ["chron"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("chronicle-sheet-open-and-look-open", ["chron", "look"])]
+PANELS = {"hud": "#hud", "chron": "#chron", "atlas": "#atlas", "filters": "#filters", "look": ".look", "bar": "#bar", "dock": "#dock"}
+NO_OVERLAP = [("hud", "chron"), ("hud", "atlas"), ("hud", "bar"), ("hud", "dock"), ("chron", "bar"), ("chron", "dock"), ("atlas", "dock"), ("look", "chron")]
+MIN_FILTERS_PX = 120  # a wide window: the filters keep at least this much height beside the Chronicle card
 
 RECTS = """(sel) => { const out = {}; for (const [k, s] of Object.entries(sel)) { const e = document.querySelector(s); if (!e) continue;
   const cs = getComputedStyle(e); const r = e.getBoundingClientRect();
@@ -45,10 +47,10 @@ def overlap(a, b):
     return (round(w), round(h)) if w > 1 and h > 1 else None
 
 
-def open_state(pg, width, acts):
+def open_state(pg, narrow, acts):
     for act in acts:
         if act == "chron":
-            pg.evaluate("(w) => (w > 900 ? document.getElementById('chron-toggle') : document.querySelector('[data-sheet=chron]'))?.click()", width)
+            if narrow: pg.evaluate("document.querySelector('[data-sheet=chron]')?.click()")
         elif act == "look":
             pg.evaluate("document.getElementById('look-btn')?.click()")
         elif act == "atlas-shut":
@@ -70,7 +72,8 @@ def main():
                 for state, acts in STATES:
                     pg = br.new_page(viewport={"width": w, "height": h})
                     pg.goto(base + "#map=DeepDesert"); pg.wait_for_timeout(1500)
-                    open_state(pg, w, acts)
+                    narrow = pg.evaluate("matchMedia('(max-width: 900px), (max-width: 56.25em)').matches")
+                    open_state(pg, narrow, acts)
                     rects = pg.evaluate(RECTS, PANELS)
                     label = f"text {text}px {name} {state}"
                     runs += 1
@@ -79,11 +82,20 @@ def main():
                         skips += 1; print(f"SKIP {label}: the top bar and the dock alone fill the window ({round(chrome)} of {h} px)")
                         pg.close(); continue
                     bad = []
+                    chron_in_atlas = pg.evaluate("!!document.getElementById('chron')?.closest('#atlas')")
+                    if chron_in_atlas != (not narrow): bad.append("the Chronicle is not where this layout puts it (a card in the Atlas on a wide window, a sheet on a narrow one)")
+                    if chron_in_atlas and "chron" in rects and "atlas" in rects:
+                        c, a_ = rects["chron"], rects["atlas"]
+                        if c[0] < a_[0] - 1 or c[2] > a_[2] + 1 or c[1] < a_[1] - 1 or c[3] > a_[3] + 1: bad.append("the Chronicle card is not inside the Atlas")
+                    if not narrow and state != "atlas-shut":
+                        if "chron" not in rects: bad.append("the Chronicle card is missing (it is always there on a wide window)")
+                        if "filters" in rects and rects["filters"][3] - rects["filters"][1] < MIN_FILTERS_PX: bad.append(f"the filters have only {round(rects['filters'][3] - rects['filters'][1])} px beside the Chronicle card")
                     for a, b in NO_OVERLAP:
                         if a in rects and b in rects:
                             o = overlap(rects[a], rects[b])
                             if o: bad.append(f"{a} over {b} by {o[0]}x{o[1]}")
                     for k, r in rects.items():
+                        if k == "filters": continue
                         if r[0] < -1 or r[1] < -1 or r[2] > w + 1 or r[3] > h + 1: bad.append(f"{k} leaves the window")
                     if bad:
                         fails += 1; print(f"FAIL {label}: " + "; ".join(bad))

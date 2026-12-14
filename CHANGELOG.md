@@ -4,16 +4,28 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+#### Map
+
+- **The Chronicle is a card in the Atlas (#127).** It moved out of the overlay at the bottom right into the side panel, above the filters, with a fixed height so the panel does not jump. Its lines and wording are unchanged (it is a log of what has happened, not a forecast), and a line still flies the map to its place. It no longer folds to one line, so the stored "Chronicle is open" choice is gone. On a window narrower than 900 px it is a sheet of its own, opened by the dock's Chronicle button, as before.
+
 ### Fixed
 
 #### Map
 
-- **The side panels no longer cover each other at a larger text size or a short window (#127).** The layout switched to sheets at 900 px wide whatever the text size, so with the browser text size raised 50 percent the compass card ran into the Chronicle at about 920 px wide, and on a phone held wide the compass card ran up into the top bar. The switch is now at 900 px or 56.25 em (the same at the default text size, earlier at a larger one), and in a short window the compass card shrinks to a small compass and the zoom buttons. The Look panel and the Chronicle were also open on top of each other; they are never open together now (opening the Look panel folds the Chronicle without changing the saved choice).
+- **The panels no longer cover each other at a larger text size, a short window or with the appearance panel open (#127).** The layout switched to sheets at 900 px wide whatever the text size, so with the browser text size raised 50 percent the side panels met at about 920 px wide, and on a phone held wide the map controls ran up into the top bar. The switch is now at 900 px or 56.25 em (the same at the default text size, earlier at a larger one), and in a short window the scale bar is dropped. The appearance panel and a sheet are never open together.
 - A fixed-sizes layout check, `scripts/map-layout-check.py` (15 window sizes, three text sizes, five states), keeps it from coming back. It is not part of `npm test` and needs the Python `playwright` package.
+
+### Removed
+
+#### Map
+
+- **The compass (#127).** The ring, N, E, S and W, the arrow and the card are gone. The arrow was the only thing it gave: the way the nearest storm drifts. A storm's heading belongs on the storm; that is #133. The zoom buttons, the scale bar and the position readout stay, as one small group at the bottom left of the map.
 
 ### Other operators and users
 
-- Nothing to change or install. A wide window at the default text size looks exactly as before.
+- Nothing to change or install. A visitor's stored "Chronicle is open" choice is ignored. A wide window at the default text size looks the same apart from the Chronicle's place and the missing compass.
 
 ## [0.1.4] - 2026-12-14
 

@@ -61,6 +61,18 @@
   </div>
   <p class="searchnote" id="search-note" role="status" hidden><span id="search-note-text">The map shows matches only</span> &middot; <button type="button" class="link" id="search-clear">Clear</button></p>
   <ul class="results" id="results" aria-live="polite" hidden></ul>
+  <section class="chron" id="chron" aria-label="The Mentat's Chronicle">
+    <div class="sheet-head">
+      <span class="grab" aria-hidden="true"><i></i></span>
+      <span class="sheet-title">The Chronicle</span>
+      <button type="button" class="sheet-close" data-close="chron" aria-label="Close the Chronicle">&times;</button>
+    </div>
+    <h2 class="chron-head">The Chronicle</h2>
+    <div class="chron-body" id="chron-body">
+      <ol id="chron-list" class="chron-list" aria-live="polite"></ol>
+      <p class="muted" id="chron-empty">Nothing has stirred since the table was lit.</p>
+    </div>
+  </section>
   <div class="filters" id="filters">
     <div class="filters-head"><span class="filters-title">Filters</span><span class="fcount" id="fcount"></span></div>
     <div class="bulk">
@@ -83,22 +95,9 @@
 <div class="rail" id="rail">
   <aside class="panel dossier" id="dossier" aria-label="Dossier" hidden></aside>
 
-  <aside class="panel chron collapsed" id="chron" aria-label="The Mentat's Chronicle">
-    <div class="sheet-head">
-      <span class="grab" aria-hidden="true"><i></i></span>
-      <span class="sheet-title">The Chronicle</span>
-      <button type="button" class="sheet-close" data-close="chron" aria-label="Close the Chronicle">&times;</button>
-    </div>
-    <h2 class="chron-head"><button type="button" id="chron-toggle" aria-expanded="false" aria-controls="chron-body"><span class="chron-title">The Chronicle</span><span class="chron-latest" id="chron-latest"></span><span class="chev" aria-hidden="true"></span></button></h2>
-    <div class="chron-body" id="chron-body">
-      <ol id="chron-list" class="chron-list" aria-live="polite"></ol>
-      <p class="muted" id="chron-empty">Nothing has stirred since the table was lit.</p>
-    </div>
-  </aside>
 </div>
 
 <div class="hud" id="hud">
-  <div class="compass" id="compass" title="North is up. The arrow shows the way the nearest storm drifts."></div>
   <div class="hud-main">
     <div class="zoomctl" role="group" aria-label="Zoom">
       <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in (+)">+</button>

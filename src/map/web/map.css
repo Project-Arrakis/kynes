@@ -95,18 +95,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .atlas { top: calc(var(--bar-h) + var(--gap)); left: var(--gap); width: var(--side-w); bottom: calc(var(--dock-h) + var(--gap)); display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
 .panel h2 { margin: 0 0 6px; font-size: 0.8125rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
 
-/* The right-hand rail: the dossier on top, the Chronicle anchored at the bottom. One fixed anchor in both skins. */
+/* The right-hand rail: the dossier. (The Chronicle is a card in the Atlas on a wide window; on a narrow one it is a sheet, and the script moves it into the rail.) */
 .rail { position: fixed; z-index: 4; top: calc(var(--bar-h) + var(--gap)); right: var(--gap); bottom: calc(var(--dock-h) + var(--gap)); width: var(--side-w); display: flex; flex-direction: column; gap: var(--gap); pointer-events: none; }
 .rail > .panel { position: relative; pointer-events: auto; }
 .dossier { flex: 0 1 auto; min-height: 0; }
-.chron { flex: none; margin-top: auto; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-.chron .chron-head { margin: 0; }
-.chron-head button { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; width: 100%; min-height: 44px; padding: 0 12px; background: none; border: 0; text-align: left; font-size: 0.8125rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
-.chron-title { flex: 1 1 auto; } /* the title and the arrow share the first row; the newest entry has the whole width of the row under them */
-.chron-latest { order: 3; flex: 1 1 100%; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow-wrap: break-word; line-height: 1.35; padding: 0 0 8px; text-transform: none; letter-spacing: 0; font-size: 0.75rem; color: var(--ink); }
-.chev { flex: none; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px); }
-.chron:not(.collapsed) .chev { transform: rotate(-135deg); }
-.chron:not(.collapsed) .chron-latest { display: none; }
+.chron { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.chron-head { margin: 0; padding: 10px 12px 4px; font-size: 0.8125rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
 .chron-body { padding: 0 12px 10px; flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
 .chron-body .muted { margin: 4px 0; font-size: 0.8125rem; }
 .sheet-head { display: none; }
@@ -241,17 +235,13 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 /* ---- HUD + dock ---- */
 .hud { position: fixed; z-index: 3; left: calc(var(--side-w) + 2 * var(--gap)); bottom: calc(var(--dock-h) + var(--gap)); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 8px;
   background: var(--solid); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
-.compass { width: 76px; height: 76px; flex: none; position: relative; }
-.compass svg { display: block; }
-.compass .pt { font: 700 13px var(--mono); }
-.compass .pt.north { font-weight: 800; }
 .hud-main { display: grid; gap: 4px; justify-items: start; }
 .zoomctl { display: flex; gap: 4px; }
 .zoomctl button { width: var(--tap); height: var(--tap); padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--chip); font-size: 1.25rem; line-height: 1; }
 .zoomctl button.fit { width: auto; padding: 0 10px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: .08em; }
 .zoomctl button:hover { border-color: var(--accent); color: var(--accent); }
 .skin-survey .zoomctl button:hover { color: #7a3f08; }
-.readout { font-family: var(--mono); font-size: 0.75rem; line-height: 1.2; color: var(--ink-2); width: 22ch; height: 2.4em; white-space: pre; overflow: hidden; } /* two lines, always (the sector or a dash over the position), no wrapping inside a number: the box never changes size */
+.readout { font-family: var(--mono); font-size: 0.75rem; line-height: 1.2; color: var(--ink-2); width: 22ch; height: 2.4em; white-space: pre; overflow: hidden; pointer-events: none; } /* two lines, always (the sector or a dash over the position), no wrapping inside a number: the box never changes size */
 .scale { display: flex; flex-direction: column; gap: 2px; font-size: 0.75rem; font-family: var(--mono); }
 .scale i { display: block; height: 7px; border: 2px solid var(--ink); border-top: 0; }
 .dock { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--dock-h); display: flex; align-items: center; gap: 12px; padding: 0 14px;
@@ -305,11 +295,11 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 .auth[hidden], .auth [hidden] { display: none; }
 #signin { text-decoration: none; color: inherit; font-size: 0.75rem; }
 
-/* ---- desktop: the Chronicle folds down to one line ---- */
+/* ---- desktop: the Chronicle is a card in the Atlas ---- */
 /* The two layouts switch at 900 px, and at 56.25 em as well, so a larger browser text size (which makes every panel wider) gets the sheets earlier and the side panels never meet (#127). At the default text size 56.25 em is 900 px. */
 @media (min-width: 901px) and (min-width: 56.3125em) {
-  .chron:not(.collapsed) { height: 236px; }
-  .chron.collapsed .chron-body { display: none; }
+  .atlas > .chron { flex: none; margin: 0 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--chip); } /* a card of the panel: a fixed height, so the panel does not jump */
+  .atlas > .chron .chron-body { flex: none; height: 8.5rem; padding-bottom: 8px; }
 }
 
 /* ---- small screens: panels become sheets above one opaque dock ---- */
@@ -382,7 +372,6 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 
   /* HUD: a small card over the map, above the dock */
   .hud { left: 8px; bottom: calc(var(--dock-h) + 8px); flex-direction: row; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; }
-  .compass { width: 68px; height: 68px; }
   .zoomctl button.fit { min-width: 44px; }
   .dossier .actions .primary { min-height: 44px; }
   body.sheet-atlas .hud, body.sheet-chron .hud, body.sheet-dossier .hud { visibility: hidden; }
@@ -410,10 +399,9 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .dlg-foot .btn { width: 100%; }
 }
 
-/* A short window (a phone held wide, at any text size): the compass card is a small compass and the zoom buttons, so it stays between the top bar and the dock (#127). */
+/* A short window (a phone held wide, at any text size): the controls are the zoom buttons and the position readout, so they stay between the top bar and the dock (#127). */
 @media (max-width: 900px) and (max-height: 26em), (max-width: 56.25em) and (max-height: 26em) {
   .hud { gap: 6px; padding: 4px 8px 4px 4px; }
-  .compass { width: 44px; height: 44px; }
   .scale { display: none; }
 }
 

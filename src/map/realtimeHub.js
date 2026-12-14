@@ -72,6 +72,7 @@ export function createRealtimeHub({
   const membership = new Set(); // map keys whose set of objects changed
   let sourcesByMap = new Map();
   let polledConnected = false;
+  let polledReady = new Set(); // map keys that a ready source of the last polled answer covers: only on these are 'no storm' and 'a storm' both known
   let connected = false;
   let reason = "starting";
   let lastEventAt = 0;
@@ -126,6 +127,8 @@ export function createRealtimeHub({
       sources: sourcesByMap.get(viewer.map) || [],
       live: connected,
       feed: feedConnected,
+      // Whether this map's storms are known: the kind is on, the poll is up and a ready source of this map answered. Without it, no storm in the list means nothing.
+      storms: allowed.has("storm") && polledConnected && polledReady.has(viewer.map),
       // The server's own clock, so a countdown is right on a browser whose clock is off.
       serverT: now()
     });
@@ -281,6 +284,9 @@ export function createRealtimeHub({
       membership.add(o.m); index.delete(id); dirty.delete(id);
     }
     for (const [id, o] of next) index.set(id, o);
+    const ready = new Set(sources.filter((src) => src && typeof src === "object" && src.ready !== false).map((src) => mapKeyForRealtime(src.map)).filter(Boolean));
+    for (const key of new Set([...ready, ...polledReady])) if (ready.has(key) !== polledReady.has(key) || !polledConnected) membership.add(key); // viewers are told when a map's storms become known or unknown
+    polledReady = ready;
     polledConnected = true;
     return true;
   }
@@ -292,6 +298,8 @@ export function createRealtimeHub({
       dirty.delete(id);
       membership.add(o.m);
     }
+    for (const key of polledReady) membership.add(key);
+    polledReady = new Set();
     polledConnected = false;
   }
 

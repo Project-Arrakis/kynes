@@ -582,13 +582,13 @@ async function boot() {
     if (pendingSel && store.s.byUid.has(pendingSel)) { const item = store.s.byUid.get(pendingSel); pendingSel = null; app.selectItem(item); }
   });
   let liveTimer = null;
-  store.on("live", () => { dirty = true; if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = null; panels.refreshLayers(); panels.refreshResults(); }, 2500); });
+  store.on("live", () => { panels.refreshWeather(); dirty = true; if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = null; panels.refreshLayers(); panels.refreshResults(); }, 2500); });
   store.on("status", () => { panels.refreshStatus(); dirty = true; });
   store.on("chron", (e) => panels.refreshChronicle(Boolean(e)));
   store.on("history", () => panels.refreshDock());
   store.on("bloom", (item) => { renderer.erupt(item.x, item.y, performance.now()); dirty = true; });
   store.on("scrub", () => { dirty = true; });
-  setInterval(() => { panels.refreshDock(); panels.refreshChronicle(false); updateCompass(); }, 1000);
+  setInterval(() => { panels.refreshDock(); panels.refreshWeather(); panels.refreshChronicle(false); updateCompass(); }, 1000);
 
   requestAnimationFrame(frame);
   initSignIn();

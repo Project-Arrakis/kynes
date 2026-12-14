@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+- **A "now" line for storms, per map (#72, first step).** The HUD says "Sandstorm blowing now", "No sandstorm now" or "Sandstorm: unknown" ("Blizzard" on the Polar Sink; "Coriolis storm blowing now" during the Coriolis storm), and nothing while a replay is shown. "Unknown" is said when the storm kind is switched off, the Console's poll is down or no ready source of that map has answered: the server now tells each viewer whether the map's storms are known. It is **not a countdown**: the Console and the feed give no time for the next ordinary storm, so the issue stays open for a source of that time. The weekly Coriolis countdown beside the timeline is unchanged.
+
 ### Fixed
 
 - **The Spice rows are the trainer's, with a filter for each size (#90).** The Spice group now has one row for each size of field ("Spice field (large)", "(medium)", "(small)"), each switching every field of that size on Hagga Basin and the Deep Desert, and the "Inactive fields" box for the fields that are not blooming (off to start with, as before). The old "Active blows", "Bubbling / erupting" and "Idle spice fields" rows are gone; an old link that names them still opens and they filter nothing (a short link that lists them under `only=` shows every size of spice field). Flour sand has no sizes in the trainer's panel and stays one row of Resources.

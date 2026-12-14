@@ -31,6 +31,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     frames: [], chronicle: [], seed: null, nextCycleAt: null, stale: false, resources: null, resourcesOmitted: 0,
     status: { connected: false, reason: "connecting", objects: 0 },
     scrub: null, // null = live; otherwise epoch ms being replayed
+    stormsKnown: false, // the server says this map's storms are known
     followTrails: new Map(), // id -> [[t,x,y]] for kinds history does not keep
     etag: null, es: null, poll: null, framer: null, gen: 0, loadedStaticOnce: false, noStatic: false
   };
@@ -83,6 +84,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     const next = new Map();
     if (Number.isFinite(p.serverT)) s.skew = p.serverT - t;
     s.feedLive = Boolean(p.feed);
+    s.stormsKnown = p.storms === true; // the server says whether this map's storms are known; without it, no storm in the list is not 'none'
     const sn = serverNow();
     for (const o of p.objects || []) {
       // A breach that has already run its course shows nothing (a page opened late, a stale feed).
@@ -209,7 +211,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     const gen = s.gen;
     s.es?.close();
     clearInterval(s.poll); clearInterval(s.framer);
-    Object.assign(s, { mapKey: def.key, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], chronicle: [], etag: null, scrub: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false });
+    Object.assign(s, { mapKey: def.key, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], chronicle: [], etag: null, scrub: null, stormsKnown: false, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false });
     emit("map", s);
     connect(gen);
     await Promise.allSettled([

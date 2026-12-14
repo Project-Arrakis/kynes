@@ -3,6 +3,7 @@
 
 import { CATEGORIES, SPENT_WORDS, positionWords, shownName } from "./names.js";
 import { stormSizeNote } from "./stormZones.js";
+import { weatherLine } from "./weather.js";
 import { chronicleKind } from "./icons.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
@@ -467,6 +468,11 @@ export function createPanels(app) {
     f.replaceChildren(...(left && left > 0 ? ["Coriolis ", h("b", {}, clock(left))] : []));
   }
 
+  // The "now" line in the HUD: a storm blowing, none, or not known. It is never a countdown (the next storm's time is not in the data).
+  function refreshWeather() {
+    $("weather").textContent = weatherLine({ known: s.stormsKnown, live: [...s.live.values()], mapKey: s.mapKey, scrubbing: s.scrub !== null });
+  }
+
   function refreshStatus() {
     const st = s.status;
     const el = $("status");
@@ -476,7 +482,7 @@ export function createPanels(app) {
   }
 
 
-  function refreshAll() { refreshResults(); refreshLayers(); refreshChronicle(false); refreshDock(); refreshStatus(); }
+  function refreshAll() { refreshResults(); refreshLayers(); refreshChronicle(false); refreshDock(); refreshStatus(); refreshWeather(); }
 
-  return { updateFade, refreshAll, refreshResults, refreshLayers, refreshChronicle, refreshDock, refreshStatus, showDossier, setLive, openMap, resultButtons: () => [...document.querySelectorAll(`#results button[${GO}]`)] };
+  return { updateFade, refreshAll, refreshResults, refreshLayers, refreshChronicle, refreshDock, refreshStatus, refreshWeather, showDossier, setLive, openMap, resultButtons: () => [...document.querySelectorAll(`#results button[${GO}]`)] };
 }

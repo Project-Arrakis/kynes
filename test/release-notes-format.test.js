@@ -391,3 +391,34 @@ test('notes format (109, Copilot): the Pull requests section must hold a real ma
   const s013 = log.slice(log.indexOf('## [0.1.3]'), log.indexOf('\n## [0.1.2]'));
   assert.deepEqual(formatProblems(s013.slice(s013.indexOf('### '))), [], 'the repository\'s own 0.1.3 section still passes');
 });
+
+// ---- public text: the notes and the Discord text must not name the private tools (kynes#120) ----
+const T = 'train' + 'er';
+const PRIV = ['ta' + 'u', 'Ta' + 'u', 'ta' + 'br-' + T, 'Ta' + 'br-' + 'ta' + 'u'];
+test('notes (120): a release section that names a private tool fails, in a line of any section and in any case', () => {
+  assert.deepEqual(formatProblems(GOOD), []);
+  const withLine = (line) => GOOD.replace('### Added\n', `### Added\n\n${line}\n`);
+  for (const line of [`- The sizes are like the ${T}'s map.`, `- As in the ${T}.`, `- ${T.toUpperCase()} sizes.`, `- Checked against ${PRIV[0]}.`, `- ${PRIV[1]} parity.`, `- From ${PRIV[2]}.`, `- ${PRIV[3]} too.`]) {
+    const problems = formatProblems(withLine(line));
+    assert.ok(problems.some((p) => /private/i.test(p)), `${line}: ${problems.join(' | ')}`);
+  }
+});
+
+test('notes (120): the game\'s skill trainers (plural), a place called Sietch Tabr and words that only contain the letters are fine', () => {
+  const withLine = (line) => GOOD.replace('### Added\n', `### Added\n\n${line}\n`);
+  for (const line of [`- Trainers are a kind of their own.`, `- Skill ${T}s are shown with their role.`, '- Sietch Tabr is a place in the game.', '- A tautology, a plateau and a stau are not names.']) {
+    assert.deepEqual(formatProblems(withLine(line)), [], line);
+  }
+});
+
+test('discord text (120): a text that names a private tool fails, a neutral one passes', () => {
+  assert.deepEqual(discordProblems(DISCORD, '0.2.0'), []);
+  for (const bad of [`${DISCORD}Sizes as in the ${T}'s map.`, `${DISCORD}Like the ${T}.`, `${DISCORD}${PRIV[0]} parity.`, `${DISCORD}${PRIV[1]}`]) {
+    assert.ok(discordProblems(bad, '0.2.0').some((p) => /private/i.test(p) && /docs\/discord\/0\.2\.0\.md/.test(p)), bad);
+  }
+});
+
+test('docs (120): docs/RELEASING.md says the notes and the Discord text must not name the private tools', () => {
+  const docs = readFileSync(join(root, 'docs/RELEASING.md'), 'utf8');
+  assert.match(docs, /private tools/i);
+});

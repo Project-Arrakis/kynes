@@ -58,7 +58,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 ### Known issues
 
 - Resource markers look sparse on the Hagga Basin: the reader's size cap leaves out a large share of plants (#81).
-- The Polar Sink is missing some resource nodes the trainer shows (#93).
+- The Polar Sink is missing some resource nodes that are in the game (#93).
 - Storm zone sizes are our own measurements, not cross-checked against an outside source; the Polar Sink's storm size is an estimate.
 - Storms and blizzards were not checked on a live storm together with the two new looks; a cloud palette made for each new look is not done.
 
@@ -134,7 +134,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 |---|---|
 | 88 | Storm motion: carry a storm along its measured speed (#85) |
 | 87 | Per-map legend: only what each map has (#82, #83, #84) |
-| 91 | Names: the trainer's naming ported, generated from the game's marker tables (#86) |
+| 91 | Names: generated from the game's marker tables, with the game's own lookup order (#86) |
 | 89 | Storm zones: gust front, wall and body at measured sizes; Polar Blizzard (#85, #55) |
 | 96 | Docs: README and quick start describe the Console and the feed reader (#92) |
 | 95 | Nav: the Spice rows by size, with Inactive fields (#90) |

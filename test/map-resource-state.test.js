@@ -120,6 +120,28 @@ test("store: resourceStates names every map, none when no reader is set up, the 
   assert.deepEqual(states.PolarCap, { state: "none" });
 });
 
+test("store (review): a complete list that holds no usable row is reported empty and not used, because the Console's rows are what is drawn", async () => {
+  for (const [label, rows] of [["no row at all", []], ["only rejected rows", [{ i: "z", t: "tree", s: "X", x: 1, y: 2, z: 3, sp: 0 }, { i: "y", t: "ore", s: "BasaltOre", x: "far", y: 2, z: 3, sp: 0 }]]]) {
+    const { queue, source } = scripted({ t: 1_000_000 });
+    queue.push({ body: body({ rows }), etag: "" });
+    await source.ensure("HaggaBasin");
+    const store = storeWith(source);
+    assert.equal(source.inspect("HaggaBasin").used, true, "the source alone cannot tell: " + label);
+    const view = await store.get("HaggaBasin");
+    assert.equal(view.resources, null, "the page is shown the Console's rows: " + label);
+    const st = store.resourceStates().HaggaBasin;
+    assert.equal(st.state, "empty", label);
+    assert.equal(st.used, false, label);
+    assert.equal(st.rows, rows.length, label);
+  }
+  const { queue, source } = scripted({ t: 1_000_000 });
+  queue.push({ body: body(), etag: "" });
+  await source.ensure("HaggaBasin");
+  const store = storeWith(source);
+  await store.get("HaggaBasin");
+  assert.deepEqual([store.resourceStates().HaggaBasin.state, store.resourceStates().HaggaBasin.used], ["live", true], "a list with usable rows is still live");
+});
+
 async function serve(store) {
   const config = { publicKinds: DEFAULT_PUBLIC_KINDS, feed: null, publicTypes: ["ore"], pushHz: 2, stormRadiusUu: 1, wormRingUu: 1, homeUrl: "", assetsDir: "", maxViewers: 2, maxViewersPerIp: 1, clientIpHeader: "" };
   const app = createMapApp({ config, hub: { status: () => ({ connected: true }) }, store });
@@ -159,4 +181,5 @@ test("docs: docs/map.md describes the resources field of the status and each sta
   const docs = readFileSync(new URL("../docs/map.md", import.meta.url), "utf8");
   for (const word of ["resources", "live", "stale", "incomplete", "not ready", "route off", "failed", "none", "ageSeconds"]) assert.ok(docs.includes(word), word);
   assert.match(docs, /\/api\/map\/status/);
+  assert.ok(docs.includes("| `empty` |"), "the empty state is a row of the table");
 });

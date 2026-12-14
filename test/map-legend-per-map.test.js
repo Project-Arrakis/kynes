@@ -110,7 +110,7 @@ test("legend (84): a map's legend lists what its data has: no data, no resource 
   }
 });
 
-test("names: a leading XX_ placeholder prefix is never shown (as in the trainer), and scrap electronics are filed under Salvaged Metal", async () => {
+test("names: a leading XX_ placeholder prefix is never shown (as in the game), and scrap electronics are filed under Salvaged Metal", async () => {
   const { cleanMarkerName, classifyStatic } = await import("../src/map/web/js/names.js");
   assert.equal(cleanMarkerName("XX_Copper Ore"), "Copper Ore");
   assert.equal(cleanMarkerName("XX_Salvaged Mechanisms"), "Salvaged Mechanisms");

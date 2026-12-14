@@ -6,4 +6,5 @@
 | `map-fake-console.js` | A stand-in for the Console, for development and tests (`npm run map:fake-console`). |
 | `sync-map-assets.sh` | Copies the map pictures from a Console install into the folder the service serves. |
 | `release-check.js` | The release tag check (see [docs/RELEASING.md](../docs/RELEASING.md)). |
+| `discord-announce.js` | The release news for Discord: `build` prints the message of a final release (a dry run, no secret), `post` sends it to the webhook address in `DISCORD_RELEASE_WEBHOOK_URL` (see [docs/RELEASING.md](../docs/RELEASING.md)). |
 | `check-commit-messages.sh` | The commit-message check CI runs. |

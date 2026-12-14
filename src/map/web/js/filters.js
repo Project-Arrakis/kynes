@@ -36,7 +36,7 @@ export function buildTree({ items = [], live = [], off = new Set(), mapKey = nul
   for (const [groupKey, list] of Object.entries(mapKey ? canonicalFor(mapKey) : CANONICAL)) for (const [key, label] of list) addRow(groupKey, key, label, null);
   for (const item of items) {
     if (!item.kk || BETA_HIDDEN.has(item.cat)) continue;
-    // a spice field is a count of its size row (the trainer's rows), and of the Inactive fields box too when it is not blooming
+    // a spice field is a count of its size row (the size rows of the Spice group), and of the Inactive fields box too when it is not blooming
     const sz = item.sz || (item.group === "spice" ? spiceSizeKey(item.sub) : "");
     const row = sz ? addRow(item.group, sz, SIZE_LABEL[sz] || item.kindLabel, item) : addRow(item.group, item.kk, item.kindLabel, item);
     row.n += 1;

@@ -91,7 +91,7 @@ test('message: title with the version and an emoji, one embed, empty content', (
   assert.equal(p.content, '');
   assert.equal(p.embeds.length, 1);
   assert.match(p.embeds[0].title, /^\p{Extended_Pictographic}/u);
-  assert.match(p.embeds[0].title, /Kynes 0\.2\.0/);
+  assert.match(p.embeds[0].title, /Kynes patch notes: v0\.2\.0/);
   assert.equal(p.embeds[0].url, RELEASE_URL);
 });
 

@@ -8,18 +8,60 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **Plants by area, and lists of any size up to 150,000 rows (#81).** The service accepts the feed reader's full list (the Hagga Basin has about 99,000 nodes), refuses a bigger one whole and says why in `/api/map/status` (`too many rows`, `too large`, `unusable`), keeps the plants in an index of their own that is not built again when only a spent ore changes, and answers `/api/map/plants` with counts per cell (a quadtree that splits as the view gets closer) and the rows of one cell, and `/api/map/data?plants=area` without the plants. The page does not use it yet: this is the service half, and nothing changes for a visitor.
 - **Every resource row says live, farmed or possible, and plants are counted as plant spots (#81).** An ore or scrap node is `live`, or `farmed` once harvested and not back yet; a plant row is `possible`: a plant spot, a place where a plant can grow, because the reader cannot see whether one stands there now. The plants answers carry `"state": "possible"`; the Console's own rows carry no state. Documented in docs/map.md ("States").
+
+### Known issues
+
+- Plants standing now are not known: every plant on the map is a plant spot from the reader's list, so a count of plants is a count of plant spots (#81).
+
+## [0.1.4] - 2026-12-14
+
+### Added
+
+#### Releases
+
 - **Release news on Discord (#103).** When a final release is published, the release workflow posts one message to a Discord channel: the text of `docs/discord/X.Y.Z.md` (a short plain-text summary written for Discord) and a link to the release page, which is the formal record and lists every change. The post never reads the changelog. It needs the secret `DISCORD_RELEASE_WEBHOOK_URL` in the GitHub environment `discord-release` (limited to `v*` tags); without it the step does nothing, and a failed post only prints a warning on the run, so a release is never held up by it. A candidate is never announced. `node scripts/discord-announce.js build --tag vX.Y.Z --repo owner/name` prints the message without posting. See `docs/RELEASING.md`.
+
+#### Status
+
 - **The status says where each map's resource list comes from (#112).** `/api/map/status` now has a `resources` entry per map: live, stale, incomplete (the reader marked its list incomplete, so the Console's list is shown), empty (a complete list with no usable row: the Console's list is shown), not ready, route off, failed or none, with the list's age, row count and how many nodes were left out for the size cap. Counts only, never a row. Nothing that is drawn changes.
 
 ### Changed
 
+#### Releases
+
 - **Release notes are a formal record, checked before a release (#109).** From 0.1.3 the release page lists only that release's changes: Added, Changed, Fixed and Removed by area, Known issues, and a table of every pull request, with no summary or introduction. The pre-tag check fails when a pull request merged since the previous release is missing from the table, when the notes carry a summary for Discord, when a `###` section other than the six listed is there, or when the release's short Discord text (`docs/discord/X.Y.Z.md`) is missing or too long. `docs/KNOWN-ISSUES.md` is the living list of what is wrong or unfinished.
+- **The release check refuses the names of private tools (#120).** The release check now fails when the release notes or the Discord text name one of the private tools the project was checked against, and a repository test keeps the repository's own text clean. The repository's text (changelog lines, docs, comments, test titles, the icons manifest and the older issue and pull request texts) was reworded to say it neutrally ("as in the game"); no history was rewritten. The published 0.1.3 release pages were reworded in the same way after they went out, which is a change to text already published, made only to remove a mention of a private tool.
+
+#### Storms
+
 - **The storm card says only what is true about a storm's size (#113).** The Polar Sink's "size estimated" hover note and its Size line are gone, because the storm itself is the indicator. On the Deep Desert and the Hagga Basin the Size line reads "Calibrated sizes" (the sizes are the calibrated sizes and did not change; the old "Measured from recorded storms" wording and the docs' "our own measurements" were wrong). The card's note and the tip of "Show storm area" now say that the server reports a storm's position and heading, not its size, in place of "the game does not report a storm's size".
+
+### Fixed
+
+- The storm card and the docs no longer claim the storm sizes are our own measurements: they are calibrated sizes (see Storms above and Known issues). (#113)
+
+### Removed
+
+- The Polar Sink's "size estimated" hover note and its Size line on a storm card. (#113)
 
 ### Known issues
 
-- No storm size has been recorded for the Polar Sink, which uses the Hagga Basin's factors (an estimate).
-- Plants standing now are not known: every plant on the map is a plant spot from the reader's list, so a count of plants is a count of plant spots (#81).
+- Resource markers look sparse on the Hagga Basin and the Deep Desert: the reader's size cap leaves out a large share of the plants (#81). The page says how many.
+- The Polar Sink is missing some resource nodes that are in the game (#93). The status now says where each map's list comes from (#112).
+- Storm zone sizes are calibrated values (fitted to recorded storm crossings on the Deep Desert; the Hagga Basin's are scaled from them), not our own measurements and not cross-checked (#110). No storm size has been recorded for the Polar Sink, which uses the Hagga Basin's factors (an estimate); the page says nothing about it on the map or the card.
+- Storms and blizzards were not checked on a live storm together with the two newer looks; a cloud palette made for each new look is not done.
+- Some Trial of Aql caves may still be filed as plain Sietches (#70); the Trial of Aql and the exploration objective share one picture (#24).
+
+### Pull requests in this release
+
+| PR | What |
+|---|---|
+| 105 | Release: post the news to Discord on a final release (#103) |
+| 111 | Release notes: the formal record, known issues and a check that every merged PR is listed (#109) |
+| 114 | Status: say per map where the resource list comes from and why (#112) |
+| 117 | Storm card: calibrated sizes, no size status words, no Polar size line (#113) |
+| 121 | Public text must not name the private tools: release check refuses them, the repository says it neutrally (#120) |
+| 123 | Release 0.1.4: version, changelog, README version, Discord text, known issues (#122) |
 
 ## [0.1.3] - 2026-12-13
 

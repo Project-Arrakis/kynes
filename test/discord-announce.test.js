@@ -6,8 +6,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { changelogSection } from '../scripts/release-check.js';
-import { MAX_DESCRIPTION_CHARS, WEBHOOK_ENV, neutralise, redact, validateWebhook, buildFromChangelog, post, main } from '../scripts/discord-announce.js';
+import { MAX_DESCRIPTION_CHARS, WEBHOOK_ENV, neutralise, redact, validateWebhook, buildFromText, post, main } from '../scripts/discord-announce.js';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'discord-announce.js');
 const REPO = 'acme/kynes';
@@ -16,55 +15,17 @@ const RELEASE_URL = 'https://github.com/acme/kynes/releases/tag/v0.2.0';
 const TOKEN = 'SECRETTOKENxyz-12345';
 const FAKE_URL = `https://discord.com/api/webhooks/987654321/${TOKEN}`;
 
-const TLDR = [
-  '**TL;DR:** the map is easier to read: a Look button and rulers for the Deep Desert grid.',
+// the Discord text of a release (docs/discord/X.Y.Z.md): plain text; the announcer reads this file and nothing else
+const TEXT = [
+  'The map is easier to read: a Look button and rulers for the Deep Desert grid.',
   '',
-  '- **One Look button**: pick the mode and the theme.',
-  '- **Deep Desert rulers**: squares named 1 to 9 across and I to A down the side.',
+  '- One Look button: pick the mode and the theme.',
+  '- Deep Desert rulers: squares named 1 to 9 across and I to A down the side.',
   '',
   'Still open: sparse plants on the Hagga Basin (#81).',
 ].join('\n');
 
-const CHANGELOG = [
-  '# Changelog',
-  '',
-  '## Unreleased',
-  '',
-  '- later',
-  '',
-  '## [0.2.0] - 2026-12-20',
-  '',
-  TLDR,
-  '',
-  '### Added',
-  '',
-  '- **Storm radar (#12).** The page shows a radar ring round each storm, with a long explanation that must not appear.',
-  '',
-  '### Fixed',
-  '',
-  '- **The `Spice` rows work (#90).** Details that must not appear.',
-  '',
-  '### Removed',
-  '',
-  '- **The old switch (#3).** Details that must not appear.',
-  '',
-  '### Known issues',
-  '',
-  '- A known problem that must not appear in the post.',
-  '',
-  '### Pull requests in this release',
-  '',
-  '| PR | What |',
-  '|---|---|',
-  '| 12 | radar (#12) |',
-  '',
-  '## [0.1.0] - 2026-12-01',
-  '',
-  '**TL;DR:** the old release, which must not appear in the post.',
-  '',
-].join('\n');
-
-const build = (changelog = CHANGELOG, tag = 'v0.2.0') => buildFromChangelog(tag, changelog, REPO);
+const build = (text = TEXT, tag = 'v0.2.0') => buildFromText(tag, text, REPO);
 const lines = (payload) => payload.embeds[0].description.split('\n');
 
 function fakeFetch(behaviour) {
@@ -79,12 +40,12 @@ function io() {
   return { out: (s) => out.push(String(s)), err: (s) => err.push(String(s)), outText: () => out.join('\n'), errText: () => err.join('\n') };
 }
 
-function withChangelog(text, fn) {
+function withText(text, fn) {
   const dir = mkdtempSync(join(tmpdir(), 'discord-announce-'));
-  try { const file = join(dir, 'CHANGELOG.md'); writeFileSync(file, text); return fn(file); } finally { rmSync(dir, { recursive: true, force: true }); }
+  try { const file = join(dir, '0.2.0.md'); writeFileSync(file, text); return fn(file); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-const args = (file, cmd = 'post', tag = 'v0.2.0') => [cmd, '--tag', tag, '--changelog', file, '--repo', REPO];
+const args = (file, cmd = 'post', tag = 'v0.2.0') => [cmd, '--tag', tag, '--text', file, '--repo', REPO];
 
 test('message: title with the version and an emoji, one embed, empty content', () => {
   const p = build();
@@ -95,24 +56,16 @@ test('message: title with the version and an emoji, one embed, empty content', (
   assert.equal(p.embeds[0].url, RELEASE_URL);
 });
 
-test('message: the description is the TL;DR block and the link, and nothing from the sections below it', () => {
+test('message: the description is the Discord text as written and the link, and nothing else', () => {
   const text = build().embeds[0].description;
-  assert.ok(text.startsWith(TLDR), text);
-  assert.ok(text.endsWith(`📜 Full list of every change: ${RELEASE_URL}`));
-  for (const gone of ['Storm radar', 'Spice', 'old switch', 'known problem', 'Pull requests', 'old release', '| PR |']) assert.ok(!text.includes(gone), `${gone} must not be in the post`);
-  assert.equal(text, `${TLDR}\n\n📜 Full list of every change: ${RELEASE_URL}`);
+  assert.equal(text, `${TEXT}\n\n📜 Full list of every change: ${RELEASE_URL}`);
+  assert.match(text, /^- Deep Desert rulers/m, 'the list stays a list');
 });
 
-test('message: the maintainer\'s markdown (bold, the list) is kept as written', () => {
-  const text = build().embeds[0].description;
-  assert.match(text, /\*\*One Look button\*\*/);
-  assert.match(text, /^- \*\*Deep Desert rulers\*\*/m);
-});
-
-test('message: a section with no TL;DR block cannot be announced, and a block that does not start with the TL;DR label is no block', () => {
-  assert.throws(() => build(CHANGELOG.replace(TLDR, '')), /no \*\*TL;DR:\*\* block/);
-  assert.throws(() => build(CHANGELOG.replace('**TL;DR:** the map', 'The map')), /TL;DR/);
-  assert.throws(() => build('## [0.2.0] - 2026-12-20\n\n### Added\n\n- **x.** y.\n'), /TL;DR/);
+test('message: a text that is empty or has under 20 characters cannot be announced', () => {
+  assert.throws(() => build(''), /no text|at least 20/);
+  assert.throws(() => build('  \n  '), /no text|at least 20/);
+  assert.throws(() => build('short'), /no text|at least 20/);
 });
 
 test('link: the description ends with the link to the release page', () => {
@@ -128,21 +81,21 @@ test('length: a block that fits is not cut, and the whole description stays with
 });
 
 test('length: a block that is too long loses whole lines from the end, keeps its first paragraph and the link, and stays within the limit', () => {
-  const many = Array.from({ length: 100 }, (_, i) => `- **Headline number ${i}** with some words to fill the space.`).join('\n');
-  const log = `## [0.2.0] - 2026-12-20\n\n**TL;DR:** the first paragraph that must stay in the post.\n\n${many}\n\n### Added\n\n- x\n`;
+  const many = Array.from({ length: 100 }, (_, i) => `- Headline number ${i} with some words to fill the space.`).join('\n');
+  const log = `The first paragraph that must stay in the post.\n\n${many}\n`;
   const text = build(log).embeds[0].description;
   assert.ok(text.length <= MAX_DESCRIPTION_CHARS, `length ${text.length}`);
   assert.ok(text.length > 1500, 'the cut is close to the limit, not far below it');
-  assert.ok(text.startsWith('**TL;DR:** the first paragraph that must stay in the post.'));
+  assert.ok(text.startsWith('The first paragraph that must stay in the post.'));
   assert.ok(text.endsWith(`📜 Full list of every change: ${RELEASE_URL}`));
-  const shown = text.split('\n').filter((l) => /^- \*\*Headline number \d+\*\* with some words to fill the space\.$/.test(l));
+  const shown = text.split('\n').filter((l) => /^- Headline number \d+ with some words to fill the space\.$/.test(l));
   assert.ok(shown.length > 5 && shown.length < 100, `shown ${shown.length}`);
-  shown.forEach((l, i) => assert.ok(l.includes(`number ${i}*`), l));
+  shown.forEach((l, i) => assert.ok(l.includes(`number ${i} `), l));
   assert.ok(text.includes('…'), 'a mark that the list goes on in the full notes');
 });
 
 test('length: one paragraph longer than the limit is shortened at a word with an ellipsis, never over the limit, the link kept', () => {
-  const log = `## [0.2.0] - 2026-12-20\n\n**TL;DR:** ${'word '.repeat(2000)}\n\n### Added\n\n- x\n`;
+  const log = `${'word '.repeat(2000)}\n`;
   const text = build(log).embeds[0].description;
   assert.ok(text.length <= MAX_DESCRIPTION_CHARS, `length ${text.length}`);
   assert.ok(text.includes('…'));
@@ -150,7 +103,7 @@ test('length: one paragraph longer than the limit is shortened at a word with an
 });
 
 test('mentions: allowed_mentions parses nothing and @everyone, @here and role or user mentions are neutralised', () => {
-  const log = CHANGELOG.replace('**One Look button**', '**Ping @everyone and @here and <@&12345> and <@!678> and <@678> and @Everyone.**');
+  const log = TEXT.replace('One Look button', 'Ping @everyone and @here and <@&12345> and <@!678> and <@678> and @Everyone.');
   const p = build(log);
   assert.deepEqual(p.allowed_mentions, { parse: [] });
   const text = JSON.stringify(p);
@@ -165,11 +118,7 @@ test('neutralise: plain text is unchanged', () => {
 });
 
 test('only a final release is announced', () => {
-  for (const tag of ['v0.2.0-rc.1', 'v0.2.0-beta.2', 'v0.2.0-alpha.1', 'nonsense', '0.2.0']) assert.throws(() => build(CHANGELOG, tag), /final|release tag/, tag);
-});
-
-test('a version without a changelog section cannot be built', () => {
-  assert.throws(() => build(CHANGELOG, 'v0.9.9'), /no .*section/i);
+  for (const tag of ['v0.2.0-rc.1', 'v0.2.0-beta.2', 'v0.2.0-alpha.1', 'nonsense', '0.2.0']) assert.throws(() => build(TEXT, tag), /final|release tag/, tag);
 });
 
 test('webhook check: only https discord.com and discordapp.com webhook addresses pass', () => {
@@ -250,7 +199,7 @@ test('post: a post that never answers times out', async () => {
 test('main build: prints the payload as JSON, needs no secret and posts nothing', async () => {
   const f = fakeFetch(() => ({ ok: true, status: 204 }));
   const o = io();
-  const code = await withChangelog(CHANGELOG, (file) => main(args(file, 'build'), { env: {}, fetch: f, io: o }));
+  const code = await withText(TEXT, (file) => main(args(file, 'build'), { env: {}, fetch: f, io: o }));
   assert.equal(code, 0);
   assert.equal(f.calls.length, 0);
   const p = JSON.parse(o.outText());
@@ -260,7 +209,7 @@ test('main build: prints the payload as JSON, needs no secret and posts nothing'
 
 test('main build: a candidate tag is refused (exit 1)', async () => {
   const o = io();
-  const code = await withChangelog(CHANGELOG, (file) => main(args(file, 'build', 'v0.2.0-rc.1'), { env: {}, io: o }));
+  const code = await withText(TEXT, (file) => main(args(file, 'build', 'v0.2.0-rc.1'), { env: {}, io: o }));
   assert.equal(code, 1);
   assert.match(o.errText(), /final/);
 });
@@ -269,7 +218,7 @@ test('main post: no secret set is skipped with exit 0 and no request', async () 
   for (const env of [{}, { [WEBHOOK_ENV]: '' }, { [WEBHOOK_ENV]: '   ' }]) {
     const f = fakeFetch(() => ({ ok: true, status: 204 }));
     const o = io();
-    const code = await withChangelog(CHANGELOG, (file) => main(args(file), { env, fetch: f, io: o }));
+    const code = await withText(TEXT, (file) => main(args(file), { env, fetch: f, io: o }));
     assert.equal(code, 0);
     assert.equal(f.calls.length, 0);
     assert.ok(o.outText().includes('DISCORD_RELEASE_WEBHOOK_URL not set: skipping'), o.outText() + o.errText());
@@ -280,7 +229,7 @@ test('main post: an address that is not a Discord webhook is refused with exit 0
   const f = fakeFetch(() => ({ ok: true, status: 204 }));
   const bad = 'http://internal.example.test/api/webhooks/987654321/' + TOKEN;
   const o = io();
-  const code = await withChangelog(CHANGELOG, (file) => main(args(file), { env: { [WEBHOOK_ENV]: bad }, fetch: f, io: o }));
+  const code = await withText(TEXT, (file) => main(args(file), { env: { [WEBHOOK_ENV]: bad }, fetch: f, io: o }));
   assert.equal(code, 0);
   assert.equal(f.calls.length, 0);
   assert.match(o.outText() + o.errText(), /warning/i);
@@ -291,7 +240,7 @@ test('main post: an address that is not a Discord webhook is refused with exit 0
 test('main post: a good post exits 0 and prints neither the address nor its token', async () => {
   const f = fakeFetch(() => ({ ok: true, status: 204 }));
   const o = io();
-  const code = await withChangelog(CHANGELOG, (file) => main(args(file), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: f, io: o }));
+  const code = await withText(TEXT, (file) => main(args(file), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: f, io: o }));
   assert.equal(code, 0);
   assert.equal(f.calls.length, 1);
   assert.equal(f.calls[0].url, FAKE_URL);
@@ -303,7 +252,7 @@ test('main post: a good post exits 0 and prints neither the address nor its toke
 test('main post: a failing fetch (rejects with the address in its message) warns, exits 0 and leaks nothing', async () => {
   const f = fakeFetch(() => { throw new Error(`connect failed: ${FAKE_URL}`); });
   const o = io();
-  const code = await withChangelog(CHANGELOG, (file) => main(args(file), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: f, io: o }));
+  const code = await withText(TEXT, (file) => main(args(file), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: f, io: o }));
   assert.equal(code, 0);
   const all = o.outText() + o.errText();
   assert.match(all, /warning/i);
@@ -313,7 +262,7 @@ test('main post: a failing fetch (rejects with the address in its message) warns
 test('main post: a 500 answer warns, exits 0 and leaks nothing', async () => {
   const f = fakeFetch(() => ({ ok: false, status: 500, text: async () => FAKE_URL }));
   const o = io();
-  const code = await withChangelog(CHANGELOG, (file) => main(args(file), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: f, io: o }));
+  const code = await withText(TEXT, (file) => main(args(file), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: f, io: o }));
   assert.equal(code, 0);
   const all = o.outText() + o.errText();
   assert.match(all, /warning/i);
@@ -324,16 +273,16 @@ test('main post: a 500 answer warns, exits 0 and leaks nothing', async () => {
 test('main post: a candidate tag is not announced (exit 0, no request)', async () => {
   const f = fakeFetch(() => ({ ok: true, status: 204 }));
   const o = io();
-  const code = await withChangelog(CHANGELOG, (file) => main(args(file, 'post', 'v0.2.0-rc.1'), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: f, io: o }));
+  const code = await withText(TEXT, (file) => main(args(file, 'post', 'v0.2.0-rc.1'), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: f, io: o }));
   assert.equal(code, 0);
   assert.equal(f.calls.length, 0);
   assert.match(o.outText() + o.errText(), /final/);
 });
 
-test('main post: a changelog that cannot be read or has no section is a warning with exit 0 (never fails a release), no request', async () => {
+test('main post: a text file that cannot be read is a warning with exit 0 (never fails a release), no request', async () => {
   const f = fakeFetch(() => ({ ok: true, status: 204 }));
   const o = io();
-  const code = await main(args(join(tmpdir(), 'no-such-changelog-file.md')), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: f, io: o });
+  const code = await main(args(join(tmpdir(), 'no-such-discord-text.md')), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: f, io: o });
   assert.equal(code, 0);
   assert.equal(f.calls.length, 0);
   assert.ok(!(o.outText() + o.errText()).includes(TOKEN));
@@ -351,15 +300,15 @@ test('main: wrong usage is exit 2', async () => {
 test('the command line: build prints JSON; post with no secret skips; post with a foreign host is refused (no network in any of them)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'discord-announce-cli-'));
   try {
-    const file = join(dir, 'CHANGELOG.md');
-    writeFileSync(file, CHANGELOG);
+    const file = join(dir, '0.2.0.md');
+    writeFileSync(file, TEXT);
     const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot };
-    const built = execFileSync(process.execPath, [SCRIPT, 'build', '--tag', 'v0.2.0', '--changelog', file, '--repo', REPO], { encoding: 'utf8', env });
+    const built = execFileSync(process.execPath, [SCRIPT, 'build', '--tag', 'v0.2.0', '--text', file, '--repo', REPO], { encoding: 'utf8', env });
     assert.equal(JSON.parse(built).embeds[0].url, RELEASE_URL);
-    const skipped = spawnSync(process.execPath, [SCRIPT, 'post', '--tag', 'v0.2.0', '--changelog', file, '--repo', REPO], { encoding: 'utf8', env });
+    const skipped = spawnSync(process.execPath, [SCRIPT, 'post', '--tag', 'v0.2.0', '--text', file, '--repo', REPO], { encoding: 'utf8', env });
     assert.equal(skipped.status, 0);
     assert.ok(skipped.stdout.includes('DISCORD_RELEASE_WEBHOOK_URL not set: skipping'));
-    const foreign = spawnSync(process.execPath, [SCRIPT, 'post', '--tag', 'v0.2.0', '--changelog', file, '--repo', REPO], { encoding: 'utf8', env: { ...env, [WEBHOOK_ENV]: `https://example.invalid/api/webhooks/987654321/${TOKEN}` } });
+    const foreign = spawnSync(process.execPath, [SCRIPT, 'post', '--tag', 'v0.2.0', '--text', file, '--repo', REPO], { encoding: 'utf8', env: { ...env, [WEBHOOK_ENV]: `https://example.invalid/api/webhooks/987654321/${TOKEN}` } });
     assert.equal(foreign.status, 0);
     assert.ok(!(foreign.stdout + foreign.stderr).includes(TOKEN));
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -379,10 +328,10 @@ test('post: the timeout keeps the process alive until it fires (a fetch that nev
   assert.match(done.stdout, /timed out/);
 });
 
-// ---- the text of the block: nothing in it can ping, move the reader or call Discord (review findings M1, L5, kept for the TL;DR) ----
+// ---- the text of the block: nothing in it can ping, move the reader or call Discord (review findings M1, L5) ----
 // invisible characters are written as code points, never typed into the source (a file with bidi characters is flagged by the scanners)
 const CP = (n) => String.fromCodePoint(n);
-const withTldr = (text) => `## [0.2.0] - 2026-12-20\n\n**TL;DR:** ${text}\n\n### Added\n\n- x\n`;
+const withTldr = (text) => `The notes of this release: ${text}\n`;
 
 test('text: Discord <...> tokens (channels, commands, timestamps) are dropped from the block', () => {
   const text = build(withTldr('see <#123456> and </cmd:99> at <t:1700000000:R> and <https://example.test/x> done, a < b stays')).embeds[0].description;
@@ -414,14 +363,14 @@ test('annotations: every refusal and failure is a ::warning:: line the run shows
   ];
   for (const [name, env, behaviour] of cases) {
     const o = io();
-    const code = await withChangelog(CHANGELOG, (file) => main(args(file), { env, fetch: fakeFetch(behaviour), io: o }));
+    const code = await withText(TEXT, (file) => main(args(file), { env, fetch: fakeFetch(behaviour), io: o }));
     assert.equal(code, 0, name);
     assert.ok(o.errText().startsWith('::warning::'), `${name}: ${o.errText()}`);
     assert.ok(!o.errText().includes('\n'), 'one line');
     assert.ok(!(o.outText() + o.errText()).includes(TOKEN), name);
   }
   const o = io();
-  await main(args(join(tmpdir(), 'no-such-changelog-file.md')), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: fakeFetch(() => ({ ok: true, status: 204 })), io: o });
+  await main(args(join(tmpdir(), 'no-such-discord-text.md')), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: fakeFetch(() => ({ ok: true, status: 204 })), io: o });
   assert.ok(o.errText().startsWith('::warning::'), o.errText());
 });
 
@@ -503,12 +452,23 @@ test('docs: the secret lives in the discord-release environment, limited to v* t
   assert.match(docs, /Environments/);
   assert.match(docs, /\bv\*/);
   assert.ok(!/New repository secret/i.test(docs));
-  assert.ok(docs.includes('TL;DR'), 'the docs say the post is the TL;DR block');
+  assert.ok(docs.includes('docs/discord'), 'the docs say the post is the text of docs/discord/X.Y.Z.md');
   assert.ok(!docs.includes('### Player notes'), 'the old Player notes block is gone from the docs');
 });
 
-test('the announcer takes its text from the TL;DR block the release check enforces (one place), and has no second way to build a post', () => {
+test('the announcer reads only the Discord file: it does not import the changelog code, and --changelog is not an argument', async () => {
   const script = readFileSync(SCRIPT, 'utf8');
-  assert.match(script, /import \{[^}]*tldrBlock[^}]*\} from '\.\/release-check\.js'/);
-  assert.doesNotMatch(script, /Player notes|collect\(|PARTS/);
+  assert.doesNotMatch(script, /changelogSection|tldrBlock|Player notes|collect\(|PARTS/);
+  assert.doesNotMatch(script, /CHANGELOG\.md/);
+  const o = io();
+  assert.equal(await main(['build', '--tag', 'v0.2.0', '--changelog', 'CHANGELOG.md', '--repo', REPO], { env: {}, io: o }), 2);
+  assert.match(o.errText(), /unknown argument --changelog/);
+});
+
+test('workflow: the announce step posts docs/discord/X.Y.Z.md of the tag, not the changelog', () => {
+  const block = jobBlock('announce');
+  const run = block.find((l) => l.includes('discord-announce.js post'));
+  assert.ok(run, 'the post step');
+  assert.match(run, /--text "docs\/discord\/\$\{TAG#v\}\.md"/);
+  assert.ok(!run.includes('CHANGELOG'));
 });

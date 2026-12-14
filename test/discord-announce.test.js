@@ -1,0 +1,403 @@
+// scripts/discord-announce.js: the release news posted to Discord after a FINAL release. No test touches the network: the post takes an injected fetch.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { MAX_DESCRIPTION_CHARS, WEBHOOK_ENV, neutralise, redact, validateWebhook, buildFromChangelog, post, main } from '../scripts/discord-announce.js';
+
+const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'discord-announce.js');
+const REPO = 'acme/kynes';
+const RELEASE_URL = 'https://github.com/acme/kynes/releases/tag/v0.2.0';
+// a made-up address with a recognisable token: the tests assert that neither the address nor the token is ever printed
+const TOKEN = 'SECRETTOKENxyz-12345';
+const FAKE_URL = `https://discord.com/api/webhooks/987654321/${TOKEN}`;
+
+const CHANGELOG = [
+  '# Changelog',
+  '',
+  '## Unreleased',
+  '',
+  '- later',
+  '',
+  '## [0.2.0] - 2026-12-20',
+  '',
+  '### Added',
+  '',
+  '- **Storm radar (#12).** The page shows a radar ring round each storm, with a long explanation that must not appear.',
+  '- **Short links, again (#82, #83).** More words that must not appear.',
+  '',
+  '### Fixed',
+  '',
+  '- **The `Spice` rows work (#90).** Details that must not appear.',
+  '- **A worm no longer jumps.** Details.',
+  '',
+  '### Changed',
+  '',
+  '- **Names follow the game (#55, #56).** Details.',
+  '',
+  '### Security',
+  '',
+  '- **The page checks a header (#7).** Details.',
+  '',
+  '### Removed',
+  '',
+  '- **The old switch (#3).** Details.',
+  '',
+  '## [0.1.0] - 2026-12-01',
+  '',
+  '### Added',
+  '',
+  '- **Old thing.** old.',
+  '',
+].join('\n');
+
+const WITH_NOTES = CHANGELOG.replace('### Removed', [
+  '### Player notes',
+  '',
+  '- New: A radar ring now shows round every storm.',
+  '- Fixed: Worms no longer jump about on the map.',
+  '- Changed: Names now match the game.',
+  '- Security: The page is safer to open.',
+  '- Removed: The old switch is gone.',
+  '- A plain line with no label.',
+  '',
+  '### Removed',
+].join('\n'));
+
+const build = (changelog = CHANGELOG, tag = 'v0.2.0') => buildFromChangelog(tag, changelog, REPO);
+const lines = (payload) => payload.embeds[0].description.split('\n');
+
+function fakeFetch(behaviour) {
+  const calls = [];
+  const fn = async (url, init) => { calls.push({ url, init }); return behaviour(url, init); };
+  fn.calls = calls;
+  return fn;
+}
+
+function io() {
+  const out = []; const err = [];
+  return { out: (s) => out.push(String(s)), err: (s) => err.push(String(s)), outText: () => out.join('\n'), errText: () => err.join('\n') };
+}
+
+function withChangelog(text, fn) {
+  const dir = mkdtempSync(join(tmpdir(), 'discord-announce-'));
+  try { const file = join(dir, 'CHANGELOG.md'); writeFileSync(file, text); return fn(file); } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+const args = (file, cmd = 'post', tag = 'v0.2.0') => [cmd, '--tag', tag, '--changelog', file, '--repo', REPO];
+
+test('message: title with the version and an emoji, one embed, empty content', () => {
+  const p = build();
+  assert.equal(p.content, '');
+  assert.equal(p.embeds.length, 1);
+  assert.match(p.embeds[0].title, /^\p{Extended_Pictographic}/u);
+  assert.match(p.embeds[0].title, /Kynes 0\.2\.0/);
+  assert.equal(p.embeds[0].url, RELEASE_URL);
+});
+
+test('message: one part per changelog heading, each with its emoji, in a fixed order', () => {
+  const text = build().embeds[0].description;
+  const at = ['✨ New', '🛠️ Fixed', '🔧 Changed', '🔒 Security', '🗑️ Removed'].map((h) => text.indexOf(h));
+  assert.ok(at.every((i) => i >= 0), `every part is present: ${at}`);
+  assert.deepEqual([...at].sort((a, b) => a - b), at, 'New, Fixed, Changed, Security, Removed in that order');
+});
+
+test('message: every entry line starts with an emoji', () => {
+  const entries = lines(build()).filter((l) => l && !l.startsWith('**') && !l.includes('http'));
+  assert.equal(entries.length, 7);
+  for (const l of entries) assert.match(l, /^\p{Extended_Pictographic}/u, l);
+});
+
+test('message: a part that the section does not have is left out', () => {
+  const text = build(CHANGELOG.replace(/### Security[\s\S]*?(?=### Removed)/, '')).embeds[0].description;
+  assert.ok(!text.includes('Security'));
+  assert.ok(text.includes('✨ New'));
+});
+
+test('fallback: the bold headline of each entry, without issue references, full stop or code formatting', () => {
+  const text = build().embeds[0].description;
+  for (const want of ['Storm radar', 'Short links, again', 'The Spice rows work', 'A worm no longer jumps', 'Names follow the game', 'The page checks a header', 'The old switch']) {
+    assert.ok(lines(build()).some((l) => l.endsWith(` ${want}`)), `a line ends with "${want}"`);
+  }
+  assert.ok(!/#\d/.test(text), 'no issue number');
+  assert.ok(!text.includes('`'), 'no code formatting');
+  assert.ok(!text.includes('must not appear'), 'only the headline, not the rest of the entry');
+  assert.ok(!text.includes('**Storm'), 'no bold marks round a headline');
+});
+
+test('fallback: an entry without a bold headline uses its first sentence', () => {
+  const log = CHANGELOG.replace('- **A worm no longer jumps.** Details.', '- A worm no longer jumps (#9). The rest is detail.');
+  assert.ok(lines(build(log)).some((l) => l.endsWith(' A worm no longer jumps')));
+});
+
+test('player notes: when the block exists only its lines are used', () => {
+  const p = build(WITH_NOTES);
+  const text = p.embeds[0].description;
+  for (const want of ['A radar ring now shows round every storm', 'Worms no longer jump about on the map', 'Names now match the game', 'The page is safer to open', 'The old switch is gone', 'A plain line with no label']) {
+    assert.ok(text.includes(want), want);
+  }
+  for (const gone of ['Storm radar', 'Short links', 'worm no longer jumps', 'Names follow the game', 'The page checks a header']) assert.ok(!text.includes(gone), `${gone} is not used`);
+  assert.ok(!text.includes('Player notes'), 'the block name is not shown');
+});
+
+test('player notes: the label picks the part, an unlabelled line goes under News, labels are not repeated in the line', () => {
+  const text = build(WITH_NOTES).embeds[0].description;
+  assert.ok(text.indexOf('✨ New') < text.indexOf('A radar ring'));
+  assert.ok(text.indexOf('🛠️ Fixed') < text.indexOf('Worms no longer jump'));
+  assert.ok(text.indexOf('📣 News') >= 0 && text.indexOf('📣 News') < text.indexOf('A plain line with no label'));
+  assert.ok(!text.includes('New: A radar'), 'the label is removed');
+  assert.ok(!text.includes('Fixed: Worms'), 'the label is removed');
+});
+
+test('player notes: an empty block falls back to the headlines', () => {
+  const log = CHANGELOG.replace('### Removed', '### Player notes\n\n### Removed');
+  assert.ok(build(log).embeds[0].description.includes('Storm radar'));
+});
+
+test('link: the description ends with the link to the release page', () => {
+  const l = lines(build());
+  assert.ok(l[l.length - 1].includes(RELEASE_URL));
+});
+
+test('truncation: whole lines only, never over the limit, a count of the rest and the link kept', () => {
+  const many = Array.from({ length: 300 }, (_, i) => `- **Entry number ${i} with a fairly long headline to fill the space (#${i}).** Details.`).join('\n');
+  const log = `## [0.2.0] - 2026-12-20\n\n### Added\n\n${many}\n\n### Fixed\n\n- **A fix.**\n`;
+  const p = build(log);
+  const text = p.embeds[0].description;
+  assert.ok(text.length <= MAX_DESCRIPTION_CHARS, `length ${text.length}`);
+  assert.ok(MAX_DESCRIPTION_CHARS <= 3800);
+  const l = lines(p);
+  const shown = l.filter((x) => /^\p{Extended_Pictographic}\S* Entry number \d+ with a fairly long headline to fill the space$/u.test(x));
+  assert.ok(shown.length > 10 && shown.length < 300, `shown ${shown.length}`);
+  // every entry line that is there is whole, and they are the first ones in order
+  shown.forEach((x, i) => assert.ok(x.endsWith(`Entry number ${i} with a fairly long headline to fill the space`), x));
+  const more = l.find((x) => /and \d+ more: see the full notes/.test(x));
+  assert.ok(more, 'a line says how many are left');
+  assert.equal(Number(/and (\d+) more/.exec(more)[1]), 301 - shown.length);
+  assert.ok(l[l.length - 1].includes(RELEASE_URL), 'the link is last');
+  assert.ok(!text.includes('🛠️ Fixed'), 'a heading whose entries were all cut is not shown');
+});
+
+test('truncation: a release that fits is not cut and has no "more" line', () => {
+  assert.ok(!build().embeds[0].description.includes('more: see the full notes'));
+});
+
+test('truncation: a single very long line is shortened with an ellipsis, never over the limit', () => {
+  const log = `## [0.2.0] - 2026-12-20\n\n### Added\n\n- **${'word '.repeat(2000)}**\n`;
+  const text = build(log).embeds[0].description;
+  assert.ok(text.length <= MAX_DESCRIPTION_CHARS);
+  assert.ok(text.includes('…'));
+});
+
+test('mentions: allowed_mentions parses nothing and @everyone, @here and role or user mentions are neutralised', () => {
+  const log = CHANGELOG.replace('**Storm radar (#12).**', '**Ping @everyone and @here and <@&12345> and <@!678> and <@678> and @Everyone.**');
+  const p = build(log);
+  assert.deepEqual(p.allowed_mentions, { parse: [] });
+  const text = JSON.stringify(p);
+  assert.ok(!/@everyone|@here|<@/i.test(text), text);
+  assert.ok(!/@(?!​)/.test(p.embeds[0].description), 'every @ is followed by a zero-width space');
+  assert.ok(p.embeds[0].description.includes('Ping'), 'the words stay');
+});
+
+test('neutralise: plain text is unchanged', () => {
+  assert.equal(neutralise('Storms are smoother'), 'Storms are smoother');
+  assert.ok(!neutralise('x @everyone y').includes('@everyone'));
+});
+
+test('only a final release is announced', () => {
+  for (const tag of ['v0.2.0-rc.1', 'v0.2.0-beta.2', 'v0.2.0-alpha.1', 'nonsense', '0.2.0']) assert.throws(() => build(CHANGELOG, tag), /final|release tag/, tag);
+});
+
+test('a version without a changelog section cannot be built', () => {
+  assert.throws(() => build(CHANGELOG, 'v0.9.9'), /no .*section/i);
+});
+
+test('webhook check: only https discord.com and discordapp.com webhook addresses pass', () => {
+  assert.equal(validateWebhook(FAKE_URL).ok, true);
+  assert.equal(validateWebhook(FAKE_URL.replace('discord.com', 'discordapp.com')).ok, true);
+  const bad = [
+    '', undefined, null, 42, 'not a url',
+    FAKE_URL.replace('https', 'http'),
+    FAKE_URL.replace('discord.com', 'example.com'),
+    FAKE_URL.replace('discord.com', 'discord.com.example.com'),
+    FAKE_URL.replace('discord.com', 'ptb.discord.com'),
+    `https://discord.com@example.com/api/webhooks/987654321/${TOKEN}`,
+    `https://user:pw@discord.com/api/webhooks/987654321/${TOKEN}`,
+    `https://example.com/?u=${FAKE_URL}`,
+    FAKE_URL.replace('discord.com', 'discord.com:8443'),
+    'https://discord.com/api/webhooks/987654321',
+    'https://discord.com/api/other/987654321/abc',
+    `${FAKE_URL}?x=1`,
+    `${FAKE_URL}#frag`,
+    `file:///api/webhooks/987654321/${TOKEN}`,
+  ];
+  for (const b of bad) assert.equal(validateWebhook(b).ok, false, String(b));
+});
+
+test('redact: the address, its token and the path are removed from any text', () => {
+  const text = redact(`failed for ${FAKE_URL} and ${TOKEN} again /api/webhooks/987654321/${TOKEN}`, FAKE_URL);
+  assert.ok(!text.includes(TOKEN));
+  assert.ok(!text.includes('987654321'));
+  assert.ok(!text.includes(FAKE_URL));
+  assert.equal(redact('nothing here', FAKE_URL), 'nothing here');
+});
+
+test('post: sends one JSON POST of the payload with a timeout signal and no redirects', async () => {
+  const f = fakeFetch(() => ({ ok: true, status: 204 }));
+  const payload = build();
+  const r = await post(payload, { url: FAKE_URL, fetch: f });
+  assert.equal(r.status, 'posted');
+  assert.equal(f.calls.length, 1);
+  const { url, init } = f.calls[0];
+  assert.equal(url, FAKE_URL);
+  assert.equal(init.method, 'POST');
+  assert.match(init.headers['content-type'], /application\/json/);
+  assert.deepEqual(JSON.parse(init.body), payload);
+  assert.ok(init.signal, 'a timeout signal');
+  assert.equal(init.redirect, 'error');
+  assert.ok(!JSON.stringify(r).includes(TOKEN));
+});
+
+test('post: a rejected fetch does not throw and the result holds no address', async () => {
+  const f = fakeFetch(() => { throw new TypeError(`fetch failed for ${FAKE_URL}`, { cause: new Error(`ECONNREFUSED ${FAKE_URL}`) }); });
+  const r = await post(build(), { url: FAKE_URL, fetch: f });
+  assert.equal(r.status, 'failed');
+  assert.ok(!JSON.stringify(r).includes(TOKEN));
+  assert.ok(!JSON.stringify(r).includes('987654321'));
+});
+
+test('post: a 500 answer is a failure, not a throw, and the body of the answer is not repeated', async () => {
+  const f = fakeFetch(() => ({ ok: false, status: 500, text: async () => `oops ${FAKE_URL}` }));
+  const r = await post(build(), { url: FAKE_URL, fetch: f });
+  assert.equal(r.status, 'failed');
+  assert.match(r.reason, /500/);
+  assert.ok(!JSON.stringify(r).includes(TOKEN));
+});
+
+test('post: a post that never answers times out', async () => {
+  const f = fakeFetch((_u, init) => new Promise((_res, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason))));
+  const r = await post(build(), { url: FAKE_URL, fetch: f, timeoutMs: 20 });
+  assert.equal(r.status, 'failed');
+  assert.match(r.reason, /time/i);
+});
+
+test('main build: prints the payload as JSON, needs no secret and posts nothing', async () => {
+  const f = fakeFetch(() => ({ ok: true, status: 204 }));
+  const o = io();
+  const code = await withChangelog(CHANGELOG, (file) => main(args(file, 'build'), { env: {}, fetch: f, io: o }));
+  assert.equal(code, 0);
+  assert.equal(f.calls.length, 0);
+  const p = JSON.parse(o.outText());
+  assert.equal(p.embeds[0].url, RELEASE_URL);
+  assert.deepEqual(p.allowed_mentions, { parse: [] });
+});
+
+test('main build: a candidate tag is refused (exit 1)', async () => {
+  const o = io();
+  const code = await withChangelog(CHANGELOG, (file) => main(args(file, 'build', 'v0.2.0-rc.1'), { env: {}, io: o }));
+  assert.equal(code, 1);
+  assert.match(o.errText(), /final/);
+});
+
+test('main post: no secret set is skipped with exit 0 and no request', async () => {
+  for (const env of [{}, { [WEBHOOK_ENV]: '' }, { [WEBHOOK_ENV]: '   ' }]) {
+    const f = fakeFetch(() => ({ ok: true, status: 204 }));
+    const o = io();
+    const code = await withChangelog(CHANGELOG, (file) => main(args(file), { env, fetch: f, io: o }));
+    assert.equal(code, 0);
+    assert.equal(f.calls.length, 0);
+    assert.ok(o.outText().includes('DISCORD_RELEASE_WEBHOOK_URL not set: skipping'), o.outText() + o.errText());
+  }
+});
+
+test('main post: an address that is not a Discord webhook is refused with exit 0, no request and no echo', async () => {
+  const f = fakeFetch(() => ({ ok: true, status: 204 }));
+  const bad = 'http://internal.example.test/api/webhooks/987654321/' + TOKEN;
+  const o = io();
+  const code = await withChangelog(CHANGELOG, (file) => main(args(file), { env: { [WEBHOOK_ENV]: bad }, fetch: f, io: o }));
+  assert.equal(code, 0);
+  assert.equal(f.calls.length, 0);
+  assert.match(o.outText() + o.errText(), /warning/i);
+  assert.ok(!(o.outText() + o.errText()).includes(TOKEN));
+  assert.ok(!(o.outText() + o.errText()).includes('internal.example.test'));
+});
+
+test('main post: a good post exits 0 and prints neither the address nor its token', async () => {
+  const f = fakeFetch(() => ({ ok: true, status: 204 }));
+  const o = io();
+  const code = await withChangelog(CHANGELOG, (file) => main(args(file), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: f, io: o }));
+  assert.equal(code, 0);
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].url, FAKE_URL);
+  const all = o.outText() + o.errText();
+  assert.ok(!all.includes(TOKEN) && !all.includes('987654321') && !all.includes('webhooks'), all);
+  assert.match(all, /v0\.2\.0/);
+});
+
+test('main post: a failing fetch (rejects with the address in its message) warns, exits 0 and leaks nothing', async () => {
+  const f = fakeFetch(() => { throw new Error(`connect failed: ${FAKE_URL}`); });
+  const o = io();
+  const code = await withChangelog(CHANGELOG, (file) => main(args(file), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: f, io: o }));
+  assert.equal(code, 0);
+  const all = o.outText() + o.errText();
+  assert.match(all, /warning/i);
+  assert.ok(!all.includes(TOKEN) && !all.includes('987654321') && !all.includes('webhooks'), all);
+});
+
+test('main post: a 500 answer warns, exits 0 and leaks nothing', async () => {
+  const f = fakeFetch(() => ({ ok: false, status: 500, text: async () => FAKE_URL }));
+  const o = io();
+  const code = await withChangelog(CHANGELOG, (file) => main(args(file), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: f, io: o }));
+  assert.equal(code, 0);
+  const all = o.outText() + o.errText();
+  assert.match(all, /warning/i);
+  assert.match(all, /500/);
+  assert.ok(!all.includes(TOKEN) && !all.includes('987654321'), all);
+});
+
+test('main post: a candidate tag is not announced (exit 0, no request)', async () => {
+  const f = fakeFetch(() => ({ ok: true, status: 204 }));
+  const o = io();
+  const code = await withChangelog(CHANGELOG, (file) => main(args(file, 'post', 'v0.2.0-rc.1'), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: f, io: o }));
+  assert.equal(code, 0);
+  assert.equal(f.calls.length, 0);
+  assert.match(o.outText() + o.errText(), /final/);
+});
+
+test('main post: a changelog that cannot be read or has no section is a warning with exit 0 (never fails a release), no request', async () => {
+  const f = fakeFetch(() => ({ ok: true, status: 204 }));
+  const o = io();
+  const code = await main(args(join(tmpdir(), 'no-such-changelog-file.md')), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: f, io: o });
+  assert.equal(code, 0);
+  assert.equal(f.calls.length, 0);
+  assert.ok(!(o.outText() + o.errText()).includes(TOKEN));
+});
+
+test('main: wrong usage is exit 2', async () => {
+  const o = io();
+  assert.equal(await main([], { env: {}, io: o }), 2);
+  assert.equal(await main(['frobnicate', '--tag', 'v0.2.0'], { env: {}, io: o }), 2);
+  assert.equal(await main(['build'], { env: {}, io: o }), 2);
+  assert.equal(await main(['build', '--tag', 'v0.2.0', '--bogus'], { env: {}, io: o }), 2);
+  assert.equal(await main(['build', '--tag', 'v0.2.0', '--repo', 'not a repo'], { env: {}, io: o }), 2);
+});
+
+test('the command line: build prints JSON; post with no secret skips; post with a foreign host is refused (no network in any of them)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'discord-announce-cli-'));
+  try {
+    const file = join(dir, 'CHANGELOG.md');
+    writeFileSync(file, CHANGELOG);
+    const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot };
+    const built = execFileSync(process.execPath, [SCRIPT, 'build', '--tag', 'v0.2.0', '--changelog', file, '--repo', REPO], { encoding: 'utf8', env });
+    assert.equal(JSON.parse(built).embeds[0].url, RELEASE_URL);
+    const skipped = spawnSync(process.execPath, [SCRIPT, 'post', '--tag', 'v0.2.0', '--changelog', file, '--repo', REPO], { encoding: 'utf8', env });
+    assert.equal(skipped.status, 0);
+    assert.ok(skipped.stdout.includes('DISCORD_RELEASE_WEBHOOK_URL not set: skipping'));
+    const foreign = spawnSync(process.execPath, [SCRIPT, 'post', '--tag', 'v0.2.0', '--changelog', file, '--repo', REPO], { encoding: 'utf8', env: { ...env, [WEBHOOK_ENV]: `https://example.invalid/api/webhooks/987654321/${TOKEN}` } });
+    assert.equal(foreign.status, 0);
+    assert.ok(!(foreign.stdout + foreign.stderr).includes(TOKEN));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

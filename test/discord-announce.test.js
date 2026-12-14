@@ -6,6 +6,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { discordProblems } from '../scripts/release-check.js';
 import { MAX_DESCRIPTION_CHARS, WEBHOOK_ENV, neutralise, redact, validateWebhook, buildFromText, post, main } from '../scripts/discord-announce.js';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'discord-announce.js');
@@ -331,10 +332,10 @@ test('post: the timeout keeps the process alive until it fires (a fetch that nev
 // ---- the text of the block: nothing in it can ping, move the reader or call Discord (review findings M1, L5) ----
 // invisible characters are written as code points, never typed into the source (a file with bidi characters is flagged by the scanners)
 const CP = (n) => String.fromCodePoint(n);
-const withTldr = (text) => `The notes of this release: ${text}\n`;
+const withNotes = (text) => `The notes of this release: ${text}\n`;
 
 test('text: Discord <...> tokens (channels, commands, timestamps) are dropped from the block', () => {
-  const text = build(withTldr('see <#123456> and </cmd:99> at <t:1700000000:R> and <https://example.test/x> done, a < b stays')).embeds[0].description;
+  const text = build(withNotes('see <#123456> and </cmd:99> at <t:1700000000:R> and <https://example.test/x> done, a < b stays')).embeds[0].description;
   assert.ok(!/<#|<\/|<t:|<https/.test(text), text);
   assert.ok(text.includes('see'));
   assert.ok(text.includes('done'));
@@ -342,13 +343,13 @@ test('text: Discord <...> tokens (channels, commands, timestamps) are dropped fr
 
 test('text: direction overrides, zero-width and other format characters are removed, the line breaks stay', () => {
   const dirty = `bid${CP(0x202e)}i zero${CP(0x200b)}width control${CP(7)}bell word${CP(0xfeff)}joiner`;
-  const text = build(withTldr(dirty)).embeds[0].description;
+  const text = build(withNotes(dirty)).embeds[0].description;
   assert.ok(text.includes('bidi zerowidth controlbell wordjoiner'), text);
   assert.ok(text.includes('\n\n'), 'paragraph breaks stay');
 });
 
 test('text: the only format character left in the message is the space that keeps a mention from pinging', () => {
-  const text = build(withTldr('ping @everyone and <@123> done')).embeds[0].description;
+  const text = build(withNotes('ping @everyone and <@123> done')).embeds[0].description;
   const left = [...text].filter((c) => /\p{Cf}/u.test(c));
   assert.ok(left.length > 0);
   assert.deepEqual([...new Set(left)], ['\u200b']);
@@ -471,4 +472,49 @@ test('workflow: the announce step posts docs/discord/X.Y.Z.md of the tag, not th
   assert.ok(run, 'the post step');
   assert.match(run, /--text "docs\/discord\/\$\{TAG#v\}\.md"/);
   assert.ok(!run.includes('CHANGELOG'));
+});
+
+// ---- review findings of the independent review of this change (M3, L1, L5, L6, N1) ----
+
+test('docs (review M3): every discord-announce.js command in RELEASING.md parses, takes --text docs/discord/X.Y.Z.md and never --changelog', async () => {
+  const docs = readFileSync(join(ROOT, 'docs', 'RELEASING.md'), 'utf8');
+  const commands = [...docs.matchAll(/node scripts\/discord-announce\.js ([^`\n]+)/g)].map((m) => m[1].trim());
+  assert.ok(commands.length >= 2, 'the build command and the manual post command are in the docs');
+  for (const c of commands) {
+    assert.ok(!c.includes('--changelog'), c);
+    assert.ok(c.includes('--text docs/discord/X.Y.Z.md'), c);
+    const argv = c.replace(/vX\.Y\.Z/g, 'v0.2.0').replace(/X\.Y\.Z/g, '0.2.0').replace('OWNER/REPO', REPO).split(/\s+/);
+    const o = io();
+    assert.notEqual(await main(argv, { env: {}, io: o }), 2, `${c}: ${o.errText()}`);
+  }
+});
+
+test('markdown (review L1): *, _, ~, | and ` are escaped, a heading, a quote and small-text mark at the start of a line too, a list dash stays, and it is done once', () => {
+  const text = build(['A *loud* word and _lean_ and ~~gone~~ and ||spoiler|| and `code`.', '# Heading', '> quoted', '-# small', '- a bullet stays', 'Hagga Basin (#81) mid-line stays.'].join('\n')).embeds[0].description;
+  const got = text.split('\n');
+  assert.equal(got[0], 'A \\*loud\\* word and \\_lean\\_ and \\~\\~gone\\~\\~ and \\|\\|spoiler\\|\\| and \\`code\\`.');
+  assert.equal(got[1], '\\# Heading');
+  assert.equal(got[2], '\\> quoted');
+  assert.equal(got[3], '\\-# small');
+  assert.equal(got[4], '- a bullet stays');
+  assert.equal(got[5], 'Hagga Basin (#81) mid-line stays.');
+  assert.ok(!text.includes('\\\\'), 'escaped once, not twice: ' + text);
+});
+
+test('links (review L1): a bare address in the text is refused by the announcer and by the pre-tag check; the release link the post adds is the only one', () => {
+  for (const bad of ['Fix at https://lookalike.example/fix now, thanks.', 'see http://lookalike.example/x for the rest', 'visit www.lookalike.example today for details']) {
+    assert.throws(() => build(bad + ' and more words to be long enough'), /link|address/i, bad);
+    assert.ok(discordProblems(bad + ' and more words to be long enough', '0.2.0').some((p) => /no links|address/i.test(p)), bad);
+  }
+  assert.deepEqual(discordProblems(TEXT, '0.2.0'), []);
+  assert.ok(build().embeds[0].description.endsWith(RELEASE_URL));
+});
+
+test('docs (review L5, L6): the environment may already exist without its rule, the tag rule rests on admin-only tag creation, and the first post is tried on a private channel', () => {
+  const docs = readFileSync(join(ROOT, 'docs', 'RELEASING.md'), 'utf8');
+  assert.match(docs, /before the first (final )?release/i);
+  assert.match(docs, /already exists/i);
+  assert.match(docs, /Tag rule[^.]*`v\*`[^.]*before[^.]*secret|before[^.]*secret[^.]*Tag rule/is);
+  assert.match(docs, /limited to (repository )?admin/i);
+  assert.match(docs, /private (test )?channel/i);
 });

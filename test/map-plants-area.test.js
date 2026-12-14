@@ -334,3 +334,42 @@ test("client (81): an oversized answer and an unreadable answer are told apart (
   await assert.rejects(client(big).getJsonConditional("/feed/v1/resources", { map: "HaggaBasin" }, { maxBytes: 1000 }), (e) => e.reason === "too large");
   await assert.rejects(client(bad).getJsonConditional("/feed/v1/resources", { map: "HaggaBasin" }), (e) => e.reason === "unusable");
 });
+
+// ---- Copilot review of this change ----
+test("source (review): a body that is JSON null, false or 0 is refused as unusable, not as an unexplained empty answer", async () => {
+  for (const body of [null, false, 0]) {
+    const a = scripted({ t: 1_000_000 });
+    a.queue.push({ body, etag: "" });
+    await a.source.ensure("HaggaBasin");
+    assert.deepEqual(a.source.inspect("HaggaBasin"), { state: "failed", status: 0, reason: "unusable" }, JSON.stringify(body));
+  }
+});
+
+test("source (review): a refused refresh after a good copy keeps the copy and the status says why it was refused (lastReason)", async () => {
+  const clock = { t: 1_000_000 };
+  const a = scripted(clock);
+  a.queue.push({ body: list(ore(3)), etag: '"a"' });
+  await a.source.ensure("HaggaBasin");
+  clock.t += 2 * 60_000;
+  a.queue.push({ body: { map: "HaggaBasin", rows: "no" }, etag: "" });
+  await a.source.ensure("HaggaBasin");
+  const st = a.source.inspect("HaggaBasin");
+  assert.equal(st.lastStatus, 0);
+  assert.equal(st.lastReason, "unusable");
+  clock.t += 60_000;
+  a.queue.push({ body: list(ore(3)), etag: '"b"' });
+  await a.source.ensure("HaggaBasin");
+  assert.equal(a.source.inspect("HaggaBasin").lastReason, undefined, "a good answer clears it");
+});
+
+test("index (review): the plants answers carry the frame the cells are laid over, so a client never has to guess it (the Deep Desert picture has another frame in /config)", async () => {
+  const { store } = await liveStore([...ore(5), ...plants(300)]);
+  const f = HAGGA;
+  const frame = { minX: f.minX, maxX: f.maxX, minY: f.minY, maxY: f.maxY };
+  assert.deepEqual((await store.get("HaggaBasin", { plants: "area" })).plantsByArea.frame, frame);
+  const s = await serve(store);
+  try {
+    assert.deepEqual(JSON.parse((await s.get("/api/map/plants?map=HaggaBasin&z=1")).text).frame, frame);
+    assert.deepEqual(JSON.parse((await s.get("/api/map/plants?map=HaggaBasin&z=1&x=0&y=0")).text).frame, frame);
+  } finally { s.stop(); }
+});

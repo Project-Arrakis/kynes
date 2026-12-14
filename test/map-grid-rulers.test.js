@@ -26,7 +26,9 @@ test("rulers: at the whole map there are nine column tabs 1 to 9 left to right a
   assert.deepEqual(cols.map((t) => t.text), ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
   assert.deepEqual(rows.map((t) => t.text), ["I", "H", "G", "F", "E", "D", "C", "B", "A"], "I is the top row, A the bottom row");
   for (const t of cols) assert.equal(t.y, c.area.t - RULER_STRIP / 2, "column tabs ride the strip above the map");
-  for (const t of rows) assert.equal(t.x, c.area.l - RULER_STRIP / 2, "row tabs ride the strip left of the map");
+  const mapLeft = c.toScreen(G.x0, 0)[0];
+  assert.ok(mapLeft > c.area.l + 100, "the whole map is narrower than the free area here, so the map does not touch the strip");
+  for (const t of rows) assert.equal(t.x, mapLeft - 3 - TAB / 2, "row tabs hug the map's left edge when the map stops short of the strip");
   assert.ok(cols.every((t, i) => i === 0 || t.x > cols[i - 1].x) && rows.every((t, i) => i === 0 || t.y > rows[i - 1].y));
   const all = [...cols, ...rows].map(rect);
   for (let i = 0; i < all.length; i += 1) for (let j = i + 1; j < all.length; j += 1) assert.ok(!overlap(all[i], all[j]), `tabs ${i} and ${j} overlap`);
@@ -121,4 +123,19 @@ test("page: a tap marks the world point that was touched, so the marked square s
   const r = src("js/render.js");
   assert.match(r, /gp\.wx !== undefined \? \[gp\.wx, gp\.wy\] : cam\.toWorld\(gp\.x, gp\.y\)/);
   assert.match(r, /ctx\.strokeStyle = S\.chipBg; ctx\.lineWidth = 6; corners\(\);/, "an underlay for the accent corners");
+});
+
+test("rulers: tabs hug the map's edge while the map stops short of the free area (a phone: the map is as wide as the screen, not as tall), and ride the strip once it fills it", () => {
+  // a free area much taller than the map: the map sits in the middle, a gap above it
+  const area = { l: 30, t: 130, r: 384, b: 700 };
+  const z = (area.r - area.l) / W;
+  const c = { toScreen: (x, y) => [(x - gridCentre[0]) * z + (area.l + area.r) / 2, (y - gridCentre[1]) * z + (area.t + area.b) / 2] };
+  const mapTop = c.toScreen(0, G.yTop - G.divisions * G.cellY)[1];
+  assert.ok(mapTop > area.t + 100, "there is a gap above the map");
+  const { cols, rows } = rulerTabs({ grid: G, toScreen: c.toScreen, area });
+  for (const t of cols) assert.equal(t.y, mapTop - 3 - TAB / 2, "column tabs sit just above the map, not at the far top of the free area");
+  for (const t of rows) assert.equal(t.x, area.l - RULER_STRIP / 2, "the map is as wide as the free area: row tabs are in the strip");
+  // zoomed so the map's top edge is far above the free area: back to the strip
+  const z2 = cam(Math.min(1060 / W, 730 / H) * 4, gridCentre);
+  for (const t of rulerTabs({ grid: G, toScreen: z2.toScreen, area: z2.area }).cols) assert.equal(t.y, z2.area.t - RULER_STRIP / 2);
 });

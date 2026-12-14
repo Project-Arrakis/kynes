@@ -286,8 +286,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     ctx.stroke();
     ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.lineJoin = "round"; ctx.lineWidth = 3;
     for (const n of sectorNames({ grid: SECTOR_GRID, toScreen, w: cam.w, h: cam.h })) {
-      ctx.font = `700 ${n.size.toFixed(1)}px system-ui, sans-serif`;
-      ctx.strokeStyle = "rgba(40,28,10,.85)"; ctx.strokeText(n.text, n.x, n.y);
+      ctx.font = `bold ${n.size.toFixed(1)}px system-ui, sans-serif`;
+      ctx.strokeStyle = "rgba(40, 28, 10, 0.85)"; ctx.strokeText(n.text, n.x, n.y);
       ctx.fillStyle = "#f2dc9a"; ctx.fillText(n.text, n.x, n.y);
     }
     ctx.restore();

@@ -7,7 +7,7 @@
 // Nothing here is a pointer target: the grid is drawn under the marks, and hover, click and touch (renderer.pick) look at the marks alone.
 //
 // `grid` is SECTOR_GRID, `toScreen(x, y)` the camera's.
-export const NAME_MIN_PX = 12; // the text floor for a name
+export const NAME_MIN_PX = 11; // the reference map's floor; the one place the page's 12 px text floor is not used (decided by the maintainer: mirror the reference exactly)
 export const NAME_MAX_PX = 30;
 export const NAME_PER_CELL = 0.11; // the name's size is this share of a square's width
 
@@ -40,8 +40,7 @@ export function sectorNames({ grid, toScreen, w, h }) {
   for (let r = grid.divisions - 1; r >= 0; r -= 1) {
     for (let c = 0; c < grid.divisions; c += 1) {
       const [px, py] = toScreen(grid.x0 + c * grid.cellX, grid.yTop - (r + 1) * grid.cellY);
-      const cellH = Math.abs(toScreen(0, grid.yTop - r * grid.cellY)[1] - py);
-      if (px > w || py > h || px + cellPx < 0 || py + cellH < 0) continue; // off the window
+      if (px > w || py > h || px + cellPx < 0 || py + cellPx < 0) continue; // off the window (the reference map's test)
       out.push({ text: squareName(r, c), x: px + size * 0.3, y: py + size * 0.25, size });
     }
   }

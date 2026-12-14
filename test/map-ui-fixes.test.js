@@ -84,14 +84,14 @@ test("#31 grid names (#130): a square's name is its letter then its number, A is
   assert.match(g, /squareName = \(r, c\) => `\$\{rowLetter\(r\)\}\$\{c \+ 1\}`/);
 });
 
-test("grid names (#130): drawn in plain outlined text at the 12 px floor, from the pure geometry, one weight of line, no heavier block lines, a line colour per skin", () => {
+test("grid names (#130): drawn in plain outlined text at the reference map's 11 px floor, from the pure geometry, one weight of line, no heavier block lines, a line colour per skin", () => {
   const src = web("js/render.js");
   assert.match(src, /ctx\.lineWidth = 1; ctx\.strokeStyle = S\.gridEdge;/);
-  assert.match(src, /ctx\.font = `700 \$\{n\.size\.toFixed\(1\)\}px system-ui, sans-serif`;/);
+  assert.match(src, /ctx\.font = `bold \$\{n\.size\.toFixed\(1\)\}px system-ui, sans-serif`;/);
   assert.doesNotMatch(src, /gridMajor|const block = /, "the nine heavier block edges are gone");
   assert.match(src, /gridEdge: "rgba\(58,42,20,\.59\)"/, "Survey: dark line on the parchment");
   assert.match(src, /gridEdge: "rgba\(255,255,255,\.59\)"/, "the dark skins: the reference's white line");
-  assert.match(web("js/gridLabels.js"), /NAME_MIN_PX = 12;/);
+  assert.match(web("js/gridLabels.js"), /NAME_MIN_PX = 11;/);
 });
 
 test("icons: plants, water and the scrap pictures are framed badges like the ores, not bare glyphs on a disc", () => {

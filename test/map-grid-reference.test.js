@@ -31,17 +31,17 @@ test("names: every square is named letter then number, A the bottom row, at its 
   assert.ok(byText.I1.x >= l && byText.I1.x < l + 30 && byText.I1.y >= t && byText.I1.y < t + 30, "I1 sits just inside its top left corner");
   assert.ok(byText.A1.y > byText.I1.y, "A is the bottom row");
   assert.ok(byText.A9.x > byText.A1.x, "9 is the right-hand column");
-  for (const n of names) assert.ok(n.size >= 12 && n.size <= 30, `${n.text} is ${n.size}px`);
+  for (const n of names) assert.ok(n.size >= 11 && n.size <= 30, `${n.text} is ${n.size}px`);
 });
 
-test("names: a square out of the window has no name, and the size follows the square (12 px floor, 30 px top)", () => {
+test("names: a square out of the window has no name, and the size follows the square (11 px floor, 30 px top, as the reference map)", () => {
   const c = fitted(6, squareCentre(4, 3)); // zoomed in on E4
   const names = sectorNames({ grid: G, toScreen: c.toScreen, w: W, h: H });
   assert.ok(names.length > 0 && names.length < 81);
   assert.ok(names.some((n) => n.text === "E4") && !names.some((n) => n.text === "A1"));
   const cellPx = G.cellX * c.zoom;
-  assert.equal(nameSize(cellPx), Math.max(12, Math.min(30, cellPx * 0.11)));
-  assert.equal(nameSize(20), 12, "a tiny square: the text floor");
+  assert.equal(nameSize(cellPx), Math.max(11, Math.min(30, cellPx * 0.11)));
+  assert.equal(nameSize(20), 11, "a tiny square: the text floor");
   assert.equal(nameSize(100000), 30, "a huge square: the top size");
 });
 
@@ -163,4 +163,24 @@ test("skins: the accent chip's ink still reads at 4.5:1 on the accent in every s
   const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0); };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   for (const [name, S] of Object.entries(SKINS)) assert.ok(ratio(S.accentInk, S.accent) >= 4.5, `${name}: ${ratio(S.accentInk, S.accent).toFixed(2)}:1`);
+});
+
+test("reference values: the grid is drawn with the reference map's own numbers (font, outline, colours, offsets, line weight); the only decided difference is the line colour on light skins", async () => {
+  const { readFileSync } = await import("node:fs");
+  const read = (f) => readFileSync(new URL(`../src/map/web/js/${f}`, import.meta.url), "utf8");
+  const render = read("render.js").replace(/\r\n/g, "\n");
+  const labels = read("gridLabels.js").replace(/\r\n/g, "\n");
+  const draw = /function drawSectorGrid\(S\) \{([\s\S]*?)\n  \}\n/.exec(render)[1];
+  assert.match(draw, /ctx\.lineWidth = 1; ctx\.strokeStyle = S\.gridEdge;/, "lines: 1 px");
+  assert.match(draw, /ctx\.lineJoin = "round"; ctx\.lineWidth = 3;/, "outline: 3 px, round join");
+  assert.match(draw, /ctx\.font = `bold \$\{n\.size\.toFixed\(1\)\}px system-ui, sans-serif`;/, "font: bold system-ui, sans-serif, one decimal");
+  assert.match(draw, /ctx\.strokeStyle = "rgba\(40, 28, 10, 0\.85\)"; ctx\.strokeText/, "outline colour");
+  assert.match(draw, /ctx\.fillStyle = "#f2dc9a"; ctx\.fillText/, "fill colour");
+  assert.match(draw, /ctx\.textAlign = "left"; ctx\.textBaseline = "top";/, "anchor: top left");
+  assert.match(labels, /x: px \+ size \* 0\.3, y: py \+ size \* 0\.25/, "offset 0.3 and 0.25 of the size");
+  assert.match(labels, /NAME_PER_CELL = 0\.11/); assert.match(labels, /NAME_MAX_PX = 30/); assert.match(labels, /NAME_MIN_PX = 11/);
+  assert.match(render, /gridEdge: "rgba\(255,255,255,\.59\)"/, "dark skins: white at 0.59");
+  assert.equal([...render.matchAll(/gridEdge: "rgba\(255,255,255,\.59\)"/g)].length, 2, "Survey Dark and Thumper");
+  assert.match(render, /gridEdge: "rgba\(58,42,20,\.59\)"/, "Survey (light): a dark line at the same 0.59");
+  assert.match(render, /gridEdge: "rgba\(10,107,73,\.59\)"/, "Thumper Light: a dark line at the same 0.59");
 });

@@ -374,8 +374,8 @@ test("index (review): the plants answers carry the frame the cells are laid over
   } finally { s.stop(); }
 });
 
-// ---- the three states, as the trainer's map has them: live, farmed (not live) and possible (issue 81, operator's rule: copy the trainer) ----
-test("state (81): a feed row says live, farmed or possible: ore and scrap from the spent flag, every plant is a possible place", async () => {
+// ---- the three states: live, farmed (not live) and possible, which is a plant spot (issue 81) ----
+test("state (81): a feed row says live, farmed or possible: ore and scrap from the spent flag, every plant row is a plant spot", async () => {
   const { store } = await liveStore([...ore(14, 1), { i: "s1", t: "scrap", s: "ScrapMetal", x: HAGGA.minX + 5000, y: HAGGA.minY + 5000, z: 1, sp: 1 }, ...plants(30)]);
   const full = await store.get("HaggaBasin");
   const nodes = full.rows.filter((r) => r.type === "ore" || r.type === "scrap");
@@ -402,7 +402,7 @@ test("state (81): the Console's own rows carry no state (the list does not say),
   assert.equal("spent" in f, false);
 });
 
-test("state (81): the plants answers name their state, so a count is 'possible places' and nothing else", async () => {
+test("state (81): the plants answers name their state, so a count is of plant spots and nothing else", async () => {
   const { store } = await liveStore([...ore(5), ...plants(200)]);
   const area = await store.get("HaggaBasin", { plants: "area" });
   assert.equal(area.plantsByArea.state, "possible");
@@ -418,15 +418,18 @@ test("state (81): the plants answers name their state, so a count is 'possible p
   } finally { s.stop(); }
 });
 
-test("docs (81): plants are 'possible plant places', the states are documented, and the known issue says plants standing now are not known", () => {
+test("docs (81): plants are 'plant spots', defined once, the states are documented, and the known issue says plants standing now are not known", () => {
   const docs = readFileSync(new URL("../docs/map.md", import.meta.url), "utf8");
-  assert.ok(docs.includes("possible plant places"));
+  assert.ok(docs.includes("A plant spot is a place where a plant can grow; whether one stands there now is not known."), "the plant spot is defined once, in these words");
+  assert.ok(!/possible plant places?/i.test(docs), "the old wording is gone from the docs");
+  assert.ok(!/trainer/i.test(docs.slice(docs.indexOf("**States (issue 81)."), docs.indexOf("**Plants by area (issue 81).**"))), "the states section names no private tool");
   assert.match(docs, /\| `state` \|/);
   assert.ok(!/of which about 84,000 are plants/.test(docs), "the count is of places, not of plants");
   const known = readFileSync(new URL("../docs/KNOWN-ISSUES.md", import.meta.url), "utf8");
   assert.match(known, /plants standing now are not known/i);
   const log = readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
   const unreleased = log.split(/^## \[/m)[0];
-  assert.match(unreleased, /possible plant places/);
+  assert.match(unreleased, /plant spots/);
+  assert.doesNotMatch(unreleased, /possible plant places?/i);
   assert.match(unreleased, /### Known issues[\s\S]*plants standing now are not known/i);
 });

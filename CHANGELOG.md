@@ -8,6 +8,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **Release news on Discord (#103).** When a final release is published, the release workflow posts one message to a Discord channel: the version, what is new, what was fixed and what changed, one emoji for each line, and a link to the full notes. The text comes from the version's changelog section: an optional `### Player notes` block (plain-language lines) when there is one, otherwise the bold headline of each entry. It needs the secret `DISCORD_RELEASE_WEBHOOK_URL` in the GitHub environment `discord-release` (limited to `v*` tags); without it the step does nothing, and a failed post only prints a warning on the run, so a release is never held up by it. A candidate is never announced. `node scripts/discord-announce.js build --tag vX.Y.Z --repo owner/name` prints the message without posting. See `docs/RELEASING.md`.
 
+## [0.1.3] - 2026-12-13
+
 ### Changed
 
 - **The grid square names are rulers (#50).** The Deep Desert's squares are named by a ruler along the top (1 to 9) and one down the left (I to A), always, at any zoom, in a strip outside the free area so they never lie over a marker or under the Atlas; the square under the pointer, or the last tap on a touch screen, gets corner brackets, a tint and an accent chip, and its tabs light up. A square carries its own name from about 120 px wide. The chip that sat in every square, under the marks, is gone. The map is fitted 22 px smaller to leave room for the strip; the Sector grid switch turns all of it off, and the strip with it.

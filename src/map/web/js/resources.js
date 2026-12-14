@@ -9,19 +9,19 @@
 
 import { SECTOR_GRID } from "./place.js";
 
-// THE RESOURCE NAMES: a port of the trainer's mechanism, not a table of our own. The names are the game's own marker-table text for each marker type (markerNames.js,
-// GENERATED from the export by scripts/gen-marker-names.mjs, "XX_" removed), and a resource is named the way the trainer's map names it (app.js): a node's type or
+// THE RESOURCE NAMES: the game's own mechanism, not a table of our own. The names are the game's own marker-table text for each marker type (markerNames.js,
+// GENERATED from the export by scripts/gen-marker-names.mjs, "XX_" removed), and a resource is named the way the game's own map names it: a node's type or
 // feed subtype -> LIVE_KEY (the few subtypes the markers call by another name) -> its material key (RESOURCE_KEYS, the first one the lower-case type starts with) ->
 // matName, the game's name for the material's ore, rock or wreckage rather than its pickup -> RESOURCE_LABEL when the game has no name -> the key in capitals.
 // A type that is no material (the Polar Sink's Glacial Ice, Salvaged Plastic and Chromium Wreckage, a core fragment, poor ice) has a row of its own, named by its
-// own marker type, or by its own words split apart (as the trainer does) when the game has no name for it.
+// own marker type, or by its own words split apart (as the game's own map does) when the game has no name for it.
 import { MARKER_NAMES, POLAR_ONLY_TYPES } from "./markerNames.js";
 
-// The trainer's RESOURCE_KEYS (spice is its own group on this page).
+// The resource keys (spice is its own group on this page).
 export const RESOURCE_KEYS = Object.freeze(["azurite", "rhyolite", "magnetite", "dolomite", "erythrite", "bauxite", "basalt", "jasmium", "stravidium", "titanium", "scrapmetal", "fuelcell", "primrose", "brittlebush", "saguaro", "flour"]);
-// The trainer's RESOURCE_LABEL: used only when the game has no name for a material.
+// The resource labels: used only when the game has no name for a material.
 const RESOURCE_LABEL = Object.freeze({ scrapmetal: "Scrap metal", fuelcell: "Fuel cell", brittlebush: "Brittle bush", flour: "Flour sand" });
-// The trainer's LIVE_KEY: a node's subtype that has another name among the markers. A scrap electronics pile is Salvaged Metal, impure fuel is the Fuel Cell.
+// The live-node keys: a node's subtype that has another name among the markers. A scrap electronics pile is Salvaged Metal, impure fuel is the Fuel Cell.
 export const NODE_ALIASES = Object.freeze({ impurefuel: "fuelcell", scrapelectronics: "scrapmetal", brittle: "brittlebush" });
 export const aliasSub = (s) => { const k = Object.keys(NODE_ALIASES).find((a) => s.startsWith(a)); return k ? NODE_ALIASES[k] + s.slice(k.length) : s; };
 
@@ -71,7 +71,7 @@ export const cleanMarkerName = (s) => (typeof s === "string" ? s.replace(/^XX_/,
 
 // THE function behind every resource name on the page. Give it a resource key ("azurite", "res-azurite"), a marker or node type ("AzuriteOre", "SaguaroSeed",
 // "ScrapMetalWreckage", "XX_Copper Ore") or a feed subtype, and it returns the game's own marker-table text for it ("Copper Ore", "Agave Seeds", "Salvaged Metal"),
-// the "XX_" prefix removed, by the trainer's lookup order above. It returns "" for something that is no resource of the table (the caller then splits the type's words).
+// the "XX_" prefix removed, by the lookup order above. It returns "" for something that is no resource of the table (the caller then splits the type's words).
 // The legend rows, the chips, the hover title, the card, the search text, the screen-reader line and the page title all take the name from here, so an internal
 // id (azurite, rhyolite, SaguaroSeed) never reaches the player's eyes.
 export function resourceSlug(any) {
@@ -84,7 +84,7 @@ export function displayName(any) {
   const k = resourceSlug(any);
   if (k) return resourceName(k);
   const id = aliasSub(idOf(cleanMarkerName(String(any ?? "")).replace(/^res-/i, "")));
-  const own = OWN_TYPE[id]; // another marker type of the table (the trainer names it by its own marker)
+  const own = OWN_TYPE[id]; // another marker type of the table (it is named by its own marker)
   return own ? MARKER_NAMES[own] : UNNAMED_TYPES[id] || "";
 }
 // Two Polar Sink types the game's marker tables do not name. The core fragment is the game's item "Core Fragments" (its text has the XX_ placeholder in front, which is never shown); poor ice is only a resource-spawner group in the game's files, with no name and no item, so the page invents none and shows it as an unnamed resource.

@@ -4,6 +4,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+## [0.1.2] - 2026-12-13
+
 ### Fixed
 
 - **The Spice rows are the trainer's, with a filter for each size (#90).** The Spice group now has one row for each size of field ("Spice field (large)", "(medium)", "(small)"), each switching every field of that size on Hagga Basin and the Deep Desert, and the "Inactive fields" box for the fields that are not blooming (off to start with, as before). The old "Active blows", "Bubbling / erupting" and "Idle spice fields" rows are gone; an old link that names them still opens and they filter nothing (a short link that lists them under `only=` shows every size of spice field). Flour sand has no sizes in the trainer's panel and stays one row of Resources.

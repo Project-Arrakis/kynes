@@ -22,7 +22,7 @@ const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
 
-const PHONE = matchMedia("(max-width: 900px)");
+const PHONE = matchMedia("(max-width: 900px), (max-width: 56.25em)"); // the same two widths as the stylesheet: a larger text size gets the sheets earlier
 // The look is two choices: the theme (Survey or Thumper, view.skin) and the mode (Auto, Light or Dark, view.mode; null until one is chosen). A
 // theme the visitor chose before wins; with none yet, a dark system scheme starts in Thumper (dark glass), otherwise Survey. A visitor who has
 // chosen no mode keeps today's look: Survey is light and Thumper is dark (look.js).
@@ -132,7 +132,7 @@ DARK.addEventListener?.("change", () => { if (view.mode === "system") applyLook(
 const lookBtn = $("look-btn"); const lookSheet = $("look");
 function setLookOpen(open) {
   lookSheet.hidden = !open; lookBtn.setAttribute("aria-expanded", String(open));
-  if (open) lookSheet.querySelector('[aria-pressed="true"]')?.focus();
+  if (open) { closeSheets(); setChron(false, true); lookSheet.querySelector('[aria-pressed="true"]')?.focus(); } // the Look panel and the Chronicle never cover each other (#127); folding it here does not change the saved choice
 }
 lookBtn.addEventListener("click", () => setLookOpen(lookSheet.hidden));
 $("look-close").addEventListener("click", () => { setLookOpen(false); lookBtn.focus(); });
@@ -380,10 +380,10 @@ $("zoom-fit").addEventListener("click", () => { cam.fit(); view.followUid = null
 
 // ---- desktop: the Chronicle folds down to one line ----------------------------------------------------------
 const CHRON_KEY = "arrakisSurvey.chron";
-function setChron(open) {
+function setChron(open, keepChoice = false) {
   $("chron").classList.toggle("collapsed", !open);
   $("chron-toggle").setAttribute("aria-expanded", String(open));
-  lsSet(CHRON_KEY, open ? "open" : "closed");
+  if (!keepChoice) lsSet(CHRON_KEY, open ? "open" : "closed");
 }
 $("chron-toggle").addEventListener("click", () => setChron($("chron").classList.contains("collapsed")));
 if (lsGet(CHRON_KEY) === "open") setChron(true);
@@ -414,7 +414,7 @@ function toggleSheet(name) {
   const cls = `sheet-${name}`;
   const open = document.body.classList.contains(cls);
   document.body.classList.remove("sheet-atlas", "sheet-chron", "sheet-full");
-  if (!open) { if (view.selectedUid) app.select(null); document.body.classList.add(cls); }
+  if (!open) { setLookOpen(false); if (view.selectedUid) app.select(null); document.body.classList.add(cls); }
   syncNav(); syncSheetInset();
 }
 for (const b of document.querySelectorAll("#mobile-nav button")) b.addEventListener("click", () => { hideHint(); toggleSheet(b.dataset.sheet); });

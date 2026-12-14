@@ -306,13 +306,14 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 #signin { text-decoration: none; color: inherit; font-size: 0.75rem; }
 
 /* ---- desktop: the Chronicle folds down to one line ---- */
-@media (min-width: 901px) {
+/* The two layouts switch at 900 px, and at 56.25 em as well, so a larger browser text size (which makes every panel wider) gets the sheets earlier and the side panels never meet (#127). At the default text size 56.25 em is 900 px. */
+@media (min-width: 901px) and (min-width: 56.3125em) {
   .chron:not(.collapsed) { height: 236px; }
   .chron.collapsed .chron-body { display: none; }
 }
 
 /* ---- small screens: panels become sheets above one opaque dock ---- */
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-width: 56.25em) {
   :root { --bar-h: 6.25rem; --dock-h: calc(6.75rem + env(safe-area-inset-bottom, 0px)); --tap: 44px; --gap: 8px; }
   .home, .brand-sub, .future, .slash, .readout { display: none; }
   .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -407,6 +408,13 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .toast { bottom: calc(var(--dock-h) + 16px); }
   .keys { grid-template-columns: 1fr; }
   .dlg-foot .btn { width: 100%; }
+}
+
+/* A short window (a phone held wide, at any text size): the compass card is a small compass and the zoom buttons, so it stays between the top bar and the dock (#127). */
+@media ((max-width: 900px), (max-width: 56.25em)) and (max-height: 26em) {
+  .hud { gap: 6px; padding: 4px 8px 4px 4px; }
+  .compass { width: 44px; height: 44px; }
+  .scale { display: none; }
 }
 
 @media (max-width: 380px) {

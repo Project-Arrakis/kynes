@@ -27,7 +27,7 @@ test("short window: a phone held wide compacts the compass card (a small compass
 
 test("Look and Chronicle: opening the Look panel closes the sheets and folds the Chronicle, and opening a sheet closes the Look panel, so they never cover each other", () => {
   const look = /function setLookOpen\(open\) \{([\s\S]*?)\n\}/.exec(main)[1];
-  assert.match(look, /if \(open\) \{[^}]*closeSheets\(\)[^}]*setChron\(false\)/, "opening the Look closes the sheets and folds the Chronicle");
+  assert.match(look, /if \(open\) \{[^}]*closeSheets\(\)[^}]*setChron\(false, true\)/, "opening the Look closes the sheets and folds the Chronicle");
   const toggle = /function toggleSheet\(name\) \{([\s\S]*?)\n\}/.exec(main)[1];
   assert.match(toggle, /setLookOpen\(false\)/, "opening a sheet closes the Look");
   assert.match(main, /function setChron\(open\)/);

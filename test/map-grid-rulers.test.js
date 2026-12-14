@@ -158,7 +158,6 @@ test("rulers: at the smallest zoom a phone allows (a square about 14 px) all nin
   const z = cam(14 / G.cellX, gridCentre, { l: 6 + RULER_STRIP, t: 100, r: 384, b: 700 });
   const [mapLeft] = z.toScreen(G.x0, 0);
   const clipped = rulerTabs({ grid: G, toScreen: z.toScreen, area: { ...z.area, l: mapLeft + 5 * 14 + 4 } }).cols.map((t) => t.text);
-  assert.ok(!clipped.includes("5") || true);
   assert.ok(clipped.length < 9 && !clipped.includes("1"), "columns left of the area have no tab: " + clipped);
 });
 
@@ -221,4 +220,14 @@ test("square names: a name that would lie over a marker is left out (the rulers 
   const r = src("js/render.js");
   assert.match(r, /drawPlates\(S, chips\);\n    drawGridNames\(S, occupied\);/);
   assert.match(r, /const occupied = \[/, "markers and plates are collected before the plates are drawn and cleared");
+});
+
+test("rulers: on a very narrow screen (a square about 11 px) the tabs are thinned to every other one rather than overlapped, and the first and last stay", () => {
+  const c = cam(10.8 / G.cellX, gridCentre, { l: 6 + RULER_STRIP, t: 100, r: 306, b: 700 });
+  const { cols, rows } = rulerTabs({ grid: G, toScreen: c.toScreen, area: c.area });
+  assert.deepEqual(cols.map((t) => t.text), ["1", "3", "5", "7", "9"]);
+  assert.deepEqual(rows.map((t) => t.text), ["I", "G", "E", "C", "A"]);
+  const all = [...cols, ...rows].map(rectOf);
+  for (let i = 0; i < all.length; i += 1) for (let j = i + 1; j < all.length; j += 1) assert.ok(!overlap(all[i], all[j]));
+  for (const t of [...cols, ...rows]) assert.ok(t.w >= 12 && t.h >= 12);
 });

@@ -6,6 +6,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { changelogSection } from '../scripts/release-check.js';
 import { MAX_DESCRIPTION_CHARS, WEBHOOK_ENV, neutralise, redact, validateWebhook, buildFromChangelog, post, main } from '../scripts/discord-announce.js';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'discord-announce.js');
@@ -167,8 +168,9 @@ test('truncation: whole lines only, never over the limit, a count of the rest an
   const log = `## [0.2.0] - 2026-12-20\n\n### Added\n\n${many}\n\n### Fixed\n\n- **A fix.**\n`;
   const p = build(log);
   const text = p.embeds[0].description;
+  assert.ok(text.length <= 4096, `Discord's limit for an embed description is 4096, this is ${text.length}`);
   assert.ok(text.length <= MAX_DESCRIPTION_CHARS, `length ${text.length}`);
-  assert.ok(MAX_DESCRIPTION_CHARS <= 3800);
+  assert.ok(text.length > 3000, 'the cut is made close to the limit, not far below it');
   const l = lines(p);
   const shown = l.filter((x) => /^\p{Extended_Pictographic}\S* Entry number \d+ with a fairly long headline to fill the space$/u.test(x));
   assert.ok(shown.length > 10 && shown.length < 300, `shown ${shown.length}`);
@@ -422,17 +424,6 @@ test('post: the timeout keeps the process alive until it fires (a fetch that nev
   assert.match(done.stdout, /timed out/);
 });
 
-test('the release workflow: the check-run gate of verify ignores the announce job, which must never block or hold up a release', () => {
-  const yml = readFileSync(join(dirname(SCRIPT), '..', '.github', 'workflows', 'release.yml'), 'utf8');
-  const job = /\n  announce:\n(?:    .*\n)*?    name: (.+)\n/.exec(yml);
-  assert.ok(job, 'the announce job has a name');
-  const gate = yml.split('\n').find((l) => l.includes('release-check.js checks'));
-  assert.ok(gate, 'the check-run gate is there');
-  assert.ok(gate.includes(`--ignore "${job[1].trim()}"`), `the gate ignores "${job[1].trim()}"`);
-  assert.match(yml, /\n  announce:\n(?:    .*\n)*?    continue-on-error: true\n/);
-  assert.match(yml, /\n  announce:\n(?:    .*\n)*?    permissions:\n      contents: read\n/);
-});
-
 // ---- review findings: markdown, links and invisible characters must not reach the public post (M1, L5) ----
 const entry = (headlineText) => `## [0.2.0] - 2026-12-20\n\n### Fixed\n\n- **${headlineText}** Details.\n`;
 const entryLines = (changelog) => lines(build(changelog)).filter((l) => l.startsWith('🩹'));
@@ -510,4 +501,92 @@ test('annotations: every refusal and failure is a ::warning:: line the run shows
   const o = io();
   await main(args(join(tmpdir(), 'no-such-changelog-file.md')), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: fakeFetch(() => ({ ok: true, status: 204 })), io: o });
   assert.ok(o.errText().startsWith('::warning::'), o.errText());
+});
+
+// ---- the release workflow and the docs (review M2, L1, L3, L4, L7) ----
+const ROOT = join(dirname(SCRIPT), '..');
+const WORKFLOW = readFileSync(join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
+
+// the text of one job of the workflow: from its "  name:" line to the next job (a two-space key) or the end
+function jobBlock(name) {
+  const all = WORKFLOW.split('\n');
+  const from = all.indexOf(`  ${name}:`);
+  assert.ok(from >= 0, `the job ${name} exists`);
+  let to = all.length;
+  for (let i = from + 1; i < all.length; i += 1) if (/^ {2}[a-z][\w-]*:$/.test(all[i])) { to = i; break; }
+  return all.slice(from, to);
+}
+const keyOf = (block, key) => block.find((l) => l.startsWith(`    ${key}:`))?.slice(`    ${key}:`.length).trim();
+
+// a GitHub "if" made of == comparisons joined by && (all the workflow uses); anything else throws, so a new form must be added here on purpose
+function evalIf(expr, ctx) {
+  return expr.split(' && ').every((clause) => {
+    const m = /^([\w.]+) == '([^']*)'$/.exec(clause.trim());
+    if (!m) throw new Error(`cannot evaluate: ${clause}`);
+    return String(m[1].split('.').reduce((o, k) => o?.[k], ctx) ?? '') === m[2];
+  });
+}
+
+test('workflow: announce runs for a final that this run published, and for nothing else', () => {
+  const block = jobBlock('announce');
+  assert.equal(keyOf(block, 'needs'), '[verify, release]');
+  const cond = keyOf(block, 'if');
+  const ctx = (stage, published) => ({ needs: { verify: { outputs: { stage } }, release: { outputs: { published } } } });
+  assert.equal(evalIf(cond, ctx('final', 'true')), true, 'a published final is announced');
+  assert.equal(evalIf(cond, ctx('final', '')), false, 'a final that was already published (no output) is not');
+  assert.equal(evalIf(cond, ctx('final', 'false')), false);
+  for (const stage of ['rc', 'beta', 'alpha']) assert.equal(evalIf(cond, ctx(stage, 'true')), false, `${stage} is never announced`);
+  assert.equal(keyOf(block, 'continue-on-error'), 'true');
+  assert.deepEqual(block.slice(block.indexOf('    permissions:'), block.indexOf('    permissions:') + 2).map((l) => l.trim()), ['permissions:', 'contents: read']);
+});
+
+test('workflow: the webhook comes from the discord-release environment, read in one step and nowhere else', () => {
+  const block = jobBlock('announce');
+  assert.equal(keyOf(block, 'environment'), 'discord-release');
+  assert.equal(keyOf(block, 'env'), undefined, 'no job-level env');
+  const uses = block.filter((l) => l.includes('DISCORD_RELEASE_WEBHOOK_URL'));
+  assert.equal(uses.length, 2, 'the comment and the one step env line');
+  assert.ok(uses.some((l) => /^ {10}DISCORD_RELEASE_WEBHOOK_URL: \$\{\{ secrets\.DISCORD_RELEASE_WEBHOOK_URL \}\}$/.test(l)));
+  assert.ok(!block.some((l) => /set -x|--webhook|echo .*WEBHOOK/.test(l)));
+  for (const other of ['verify', 'release']) assert.ok(!jobBlock(other).some((l) => l.includes('DISCORD_RELEASE_WEBHOOK_URL')), `${other} never sees it`);
+});
+
+test('workflow: announce checks out the verified commit, not the tag name', () => {
+  const block = jobBlock('announce');
+  const checkout = block.findIndex((l) => l.includes('actions/checkout@'));
+  assert.ok(checkout >= 0);
+  const ref = block.slice(checkout, checkout + 6).find((l) => l.trim().startsWith('ref:'));
+  assert.equal(ref.trim(), 'ref: ${{ needs.verify.outputs.sha }}');
+  assert.ok(/uses: actions\/checkout@[0-9a-f]{40} /.test(block[checkout]), 'pinned to a full commit');
+});
+
+test('workflow: published=true is set only by the final branch, right after the edit that publishes it, and the read-back cannot undo it', () => {
+  const block = jobBlock('release');
+  assert.equal(keyOf(block, 'outputs'), '');
+  assert.ok(block.includes('      published: ${{ steps.publish.outputs.published }}'));
+  const echoes = block.map((l, i) => [l, i]).filter(([l]) => l.includes('published=true'));
+  assert.equal(echoes.length, 1);
+  const at = echoes[0][1];
+  const publish = block.findIndex((l) => l.includes('gh release edit "$TAG" --draft=false --prerelease=false --latest') && !l.includes('--latest='));
+  const otherBranch = block.findIndex((l, i) => i > publish && l === '          else');
+  assert.ok(publish >= 0 && at === publish + 1, 'the line after the edit that makes the final public');
+  assert.ok(otherBranch > at, 'inside the final branch, before the candidate branch');
+  const view = block.filter((l) => l.includes('gh release view "$TAG"')).pop();
+  assert.ok(view.includes('||'), 'a failed read-back must not fail the job after the release is public (it would skip announce for good)');
+});
+
+test('docs: the secret lives in the discord-release environment, limited to v* tags, not in the repository secrets', () => {
+  const docs = readFileSync(join(ROOT, 'docs', 'RELEASING.md'), 'utf8');
+  assert.ok(docs.includes('discord-release'));
+  assert.match(docs, /Environments/);
+  assert.match(docs, /\bv\*/);
+  assert.ok(!/New repository secret/i.test(docs));
+  assert.ok(docs.includes('### Player notes'), 'the Player notes example is in the docs');
+});
+
+test('changelog: a released section is never rewritten (0.1.2 is out and has no Player notes)', () => {
+  const log = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8');
+  const released = changelogSection(log, '0.1.2');
+  assert.ok(released);
+  assert.ok(!released.includes('Player notes'));
 });

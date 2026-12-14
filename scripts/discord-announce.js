@@ -180,19 +180,24 @@ export function buildFromChangelog(tag, changelogText, repo) {
 // One POST of the payload. Never throws; the result never holds the address or anything the other side said.
 export async function post(payload, { url, fetch: doFetch = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
   let res;
+  // an explicit timer, not AbortSignal.timeout(): that one is unreferenced, so a request that never answers could end the process silently
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new DOMException('timed out', 'TimeoutError')), timeoutMs);
   try {
     res = await doFetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(payload),
       redirect: 'error',
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: controller.signal,
     });
   } catch (e) {
     if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return { status: 'failed', reason: `no answer within ${timeoutMs} ms (timed out)` };
     const kind = /^[A-Za-z]{1,40}$/.test(e?.name || '') ? e.name : 'error';
     const code = /^[A-Z0-9_]{1,40}$/.test(e?.cause?.code || e?.code || '') ? ` ${e?.cause?.code || e.code}` : '';
     return { status: 'failed', reason: `the request failed (${kind}${code})` };
+  } finally {
+    clearTimeout(timer);
   }
   if (!res || !res.ok) return { status: 'failed', reason: `Discord answered HTTP ${Number.isInteger(res?.status) ? res.status : 'unknown'}` };
   return { status: 'posted', httpStatus: res.status };

@@ -49,8 +49,13 @@ export function sanitizeRow(row, publicTypes) {
   if (confidence) out.confidence = confidence;
   // Only a resource node can be spent, and only a plain `true` says so.
   if (row.spent === true && RESOURCE_TYPES.has(row.type)) out.spent = true;
+  // The state of a resource row, as the trainer's map has it (issue 81): only the three words, and only on a resource row.
+  if (RESOURCE_STATES.has(row.state) && RESOURCE_TYPES.has(row.type)) out.state = row.state;
   return out;
 }
+
+// What a resource row says about itself: live (the node is there), farmed (harvested, not back yet: not live) or possible (a place where one can be).
+export const RESOURCE_STATES = new Set(["live", "farmed", "possible"]);
 
 // The types the resource feed supplies. Console rows of these types are replaced when the feed's list is complete and fresh.
 export const RESOURCE_TYPES = new Set(["ore", "scrap", "flora"]);
@@ -78,12 +83,15 @@ function subtypeOf(value) {
 
 // One row of the feed's list in the shape the page draws, or null. Read field by field: an unknown field is never copied.
 // Feed row: { i: id, t: "ore"|"scrap"|"flora", s: subtype, x, y, z: world cm, sp: 0|1 spent }.
+// The row's state comes from the feed alone: an ore or scrap node is live, or farmed when `sp` says it was harvested; a plant row is a possible place (the reader lists
+// every place the game put a plant, and a plant's harvest is not in its memory), so no plant is ever called live or farmed. The Console's own rows have no state.
 export function feedRowToRow(r, publicTypes) {
   if (!r || typeof r !== "object" || !RESOURCE_TYPES.has(r.t)) return null;
   const raw = typeof r.i === "string" || typeof r.i === "number" ? String(r.i) : "";
   if (!raw || raw.length > 63) return null; // a longer id would be cut short, and two nodes could end up sharing one
   const id = `r${raw}`;
-  return sanitizeRow({ id, type: r.t, subtype: subtypeOf(r.s), x: r.x, y: r.y, z: r.z, spent: r.sp === 1 || r.sp === true }, publicTypes);
+  const spent = r.t !== "flora" && (r.sp === 1 || r.sp === true);
+  return sanitizeRow({ id, type: r.t, subtype: subtypeOf(r.s), x: r.x, y: r.y, z: r.z, spent, state: r.t === "flora" ? "possible" : spent ? "farmed" : "live" }, publicTypes);
 }
 
 // The replace rule. `consoleRows` are the Console's (and any operator places); `feedRows` the feed's already converted rows.
@@ -316,7 +324,7 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
     // the answer of the area mode: the plants are not in the rows, the page asks for them by area (plantsByArea says how many there are and which list)
     e.view = {
       full: { rows, etag: tagOf("") },
-      area: live ? { rows: e.baseBuilt.rows.concat(spiceRows), etag: tagOf("area"), plantsByArea: { count: live.count, tag: live.tag, frame: live.frame } } : { rows, etag: tagOf(""), plantsByArea: null },
+      area: live ? { rows: e.baseBuilt.rows.concat(spiceRows), etag: tagOf("area"), plantsByArea: { count: live.count, tag: live.tag, frame: live.frame, state: "possible" } } : { rows, etag: tagOf(""), plantsByArea: null },
       live, seed: rest.seed, nextCycleAt: rest.nextCycleAt, resources: mode, omitted
     };
   }

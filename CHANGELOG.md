@@ -6,6 +6,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
+- **The Polar Sink's storm is a Blizzard (#85).** On the Polar Sink the storm is named Blizzard everywhere (subtitle "Blizzard (white-out)", the game's word) and drawn snow-white instead of sand-coloured, with the size flagged as estimated; it moves and is sized exactly as the other storms. Hagga Basin and the Deep Desert are unchanged.
 - **A storm moves smoothly between polls (#85).** The page used to ease each new storm position in half a second and then hold it for the rest of the 7-second poll, so a storm lurched and stood still. It now measures the storm's speed from its last two positions and carries it along that line, with guards (positions 1 to 60 s apart, a believable speed, the way it moved agreeing with the Console's heading) and a snap for a jump too big to be travel. The replay records the carried position, so it moves evenly too.
 
 ### Changed

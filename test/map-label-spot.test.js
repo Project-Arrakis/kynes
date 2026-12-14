@@ -51,6 +51,6 @@ test("render: live names are drawn on top; the sector names are the rulers and t
   assert.match(src, /drawSelection\(S, perf, objects, wall, reduced\);\n    drawOrigin\(S\);\n(    if \(skin === "survey"\) drawVignette\(S, perf, reduced, "over"\);\n)?(    \/\/ [^\n]*\n    const occupied = [^\n]*\n)?    drawPlates\(S, chips\);/);
   assert.doesNotMatch(src, /drawSectorLabels|sectorChips|bands\.push/, "the old band ruler is gone");
   assert.doesNotMatch(src, /ctx\.globalAlpha = 0\.13;/, "the big faint sector letters are gone");
-  assert.match(src, /function drawGridNames\(S\)/);
+  assert.match(src, /function drawGridNames\(S, occupied = \[\]\)/);
   assert.match(src, /drawPlates\(S, chips\);\n    drawGridNames\(S\);/, "the rulers and chips are drawn after every mark, plate and name");
 });

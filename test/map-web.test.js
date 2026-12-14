@@ -284,7 +284,7 @@ test("breach page: the word under a mark is a plate drawn before the rulers, and
   const src = web("js/render.js");
   assert.match(src, /function breachPlate\(/);
   assert.ok(src.indexOf("    drawStatic(S, perf, storms, reduced);") > 0 && src.indexOf("    drawStatic(S, perf, storms, reduced);") < src.indexOf("    drawPlates(S, chips);"), "plates are drawn after the grid");
-  assert.match(src, /drawPlates\(S, chips\);\n    drawGridNames\(S\);/, "the rulers are drawn last, above the plates");
+  assert.match(src, /drawPlates\(S, chips\);\n    drawGridNames\(S, occupied\);/, "the rulers are drawn last, above the plates");
   assert.match(src, /chipBg/);
   const rule = /\.chron-latest \{([^}]*)\}/.exec(web("map.css"))[1];
   assert.ok(!/white-space:\s*nowrap/.test(rule) && !/text-overflow:\s*ellipsis/.test(rule), "the folded line is not cut to one line");

@@ -72,9 +72,10 @@ test("paints: every paint has the full set of colours, in step with the icon pai
 test("paints: the page's colours for the two new looks (CSS) read at 4.5:1 for text and for the accent chip, and are separate from the native two", () => {
   const css = web("map.css");
   for (const [sel, paper] of [[".skin-survey.lk-dark", "dark"], [".skin-thumper.lk-light", "light"]]) {
-    const block = new RegExp(`${sel.replace(/\./g, "\\.")} \\{([^}]*)\\}`).exec(css);
-    assert.ok(block, `${sel} is defined`);
-    const v = (n) => new RegExp(`--${n}: (#[0-9a-f]{6})`, "i").exec(block[1])?.[1];
+    const at = css.indexOf(`${sel} {`);
+    assert.ok(at >= 0, `${sel} is defined`);
+    const body = css.slice(at, css.indexOf("}", at));
+    const v = (n) => { const k = body.indexOf(`--${n}: #`); return k < 0 ? undefined : body.slice(k + n.length + 4, k + n.length + 11); };
     for (const n of ["bg", "solid", "solid-2", "ink", "ink-2", "accent", "accent-ink"]) assert.ok(v(n), `${sel} --${n}`);
     for (const bg of [v("solid"), v("solid-2"), v("bg")]) { assert.ok(contrast(v("ink"), bg) >= 4.5, `${sel}: ink on ${bg}`); assert.ok(contrast(v("ink-2"), bg) >= 4.5, `${sel}: ink-2 on ${bg}`); }
     assert.ok(contrast(v("accent-ink"), v("accent")) >= 4.5, `${sel}: text on the accent`);
@@ -107,7 +108,7 @@ test("page: one Look button in the bar at every width, with the two choices in a
   assert.doesNotMatch(barEnd, /id="skin-survey"|id="skin-thumper"/, "the Survey/Thumper switch is not in the bar any more");
   const sheet = /<div class="look" id="look"[^>]*hidden[^>]*>([\s\S]*?)\n<\/div>/.exec(html)?.[1] || "";
   assert.match(sheet, /id="skin-survey"/); assert.match(sheet, /id="skin-thumper"/);
-  for (const m of MODES) assert.match(sheet, new RegExp(`data-mode="${m}"`));
+  for (const m of MODES) assert.ok(sheet.includes(`data-mode="${m}"`), m);
   assert.match(sheet, />Auto \(follows device\)</);
   assert.match(sheet, /Kept in this browser/);
   const css = web("map.css");
@@ -130,4 +131,18 @@ test("page: the look is applied from main.js: stored theme and mode, Auto follow
   assert.match(r, /const paintOf = \(\) => \(SKINS\[view\.paint\] \? view\.paint : view\.skin\)/, "a view with no paint is the theme's own");
   assert.doesNotMatch(r, /ctx\.fillStyle = skin === "survey" \? "#bfa570" : "#06241b"/, "no colour chosen by the theme name any more");
   assert.match(r, /const stormSkin = \(\) => \(paintOf\(\) === "thumper" \? "thumper" : "survey"\)/, "dark glass storms only on the dark radar; additive glow is invisible on a light map");
+});
+
+// ---- review of the first version (Copilot, PR 101) ------------------------------------------------------------------------------------------------
+test("look sheet: the Live status keeps its own contrast on the two new looks, the sheet scrolls on a short screen, and its close button is 44px on touch and on a phone", () => {
+  const css = web("map.css");
+  // the accent on the bar's translucent chip is 3.9 to 4.2:1 at worst on the two new looks: the text takes the ink, the border and the dot keep the accent
+  assert.ok(css.includes(".skin-survey.lk-dark .pill.live, .skin-thumper.lk-light .pill.live { color: var(--ink); }"), "Live status text is the ink on both");
+  assert.ok(!css.includes(".skin-survey.lk-dark .pill.live, .skin-survey.lk-dark .link"), "the dark Survey's Live status is not set to the accent any more");
+  const at = css.indexOf("\n.look {"); const look = css.slice(at, css.indexOf("}", at));
+  assert.ok(look.includes("max-height: calc(100vh - var(--bar-h) - 2 * var(--gap))") && look.includes("overflow-y: auto") && look.includes("overscroll-behavior: contain"), "a short screen (568 by 320) scrolls the sheet");
+  const touch = css.slice(css.indexOf("@media (pointer: coarse)"));
+  assert.ok(touch.includes(".look-head .sheet-close { width: 44px; height: 44px; }"), "44px on a coarse pointer");
+  const phone = css.slice(css.indexOf("@media (max-width: 900px)"), css.indexOf("@media (max-width: 380px)"));
+  assert.ok(phone.includes(".look-head .sheet-close { width: 44px; height: 44px; }"), "44px on a phone");
 });

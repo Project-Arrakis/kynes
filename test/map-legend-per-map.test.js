@@ -10,8 +10,8 @@ import { MAPS } from "../src/map/catalog.js";
 import { PLAIN_KINDS, hasIcon } from "../src/map/web/js/icons.js";
 
 // One sample node per resource: the legend lists what a map's data has, so a test gives it data.
-const SAMPLE = { azurite: ["ore", "AzuriteOre"], basalt: ["ore", "BasaltOre"], bauxite: ["ore", "BauxiteOre"], dolomite: ["ore", "DolomiteOre"], erythrite: ["ore", "ErythriteOre"], jasmium: ["ore", "JasmiumOre"], magnetite: ["ore", "MagnetiteOre"], rhyolite: ["ore", "RhyoliteOre"], stravidium: ["ore", "StravidiumOre"], titanium: ["ore", "TitaniumOre"], glacialice: ["ore", "GlacialIce"], scrapmetal: ["scrap", "ScrapMetal"], fuelcell: ["scrap", "FuelCellWreckage"], salvagedplastic: ["scrap", "SalvagedPlastic"], irradiatedparts: ["scrap", "IrradiatedParts"], primrose: ["flora", "PrimroseField"], brittlebush: ["flora", "BrittleBush"], saguaro: ["flora", "Saguaro"], flour: ["flour", "FlourSand"] };
-const itemsFor = (list) => list.map((s, i) => classifyStatic({ id: `s${i}`, type: SAMPLE[s][0], subtype: SAMPLE[s][1], x: 0, y: 0 }));
+const SAMPLE = { azurite: ["ore", "AzuriteOre"], basalt: ["ore", "BasaltOre"], bauxite: ["ore", "BauxiteOre"], dolomite: ["ore", "DolomiteOre"], erythrite: ["ore", "ErythriteOre"], jasmium: ["ore", "JasmiumOre"], magnetite: ["ore", "MagnetiteOre"], rhyolite: ["ore", "RhyoliteOre"], stravidium: ["ore", "StravidiumOre"], titanium: ["ore", "TitaniumOre"], glacialice: ["ore", "GlacialIce"], scrapmetal: ["scrap", "ScrapMetal"], fuelcell: ["scrap", "FuelCellWreckage"], salvagedplastic: ["scrap", "SalvagedPlastic"], irradiatedparts: ["scrap", "IrradiatedParts"], primrose: ["flora", "PrimroseField"], brittlebush: ["flora", "BrittleBush"], saguaro: ["flora", "Saguaro"], flour: ["flour_sand", null, "Flour Sand"] };
+const itemsFor = (list) => list.map((s, i) => classifyStatic({ id: `s${i}`, type: SAMPLE[s][0], ...(SAMPLE[s][1] ? { subtype: SAMPLE[s][1] } : {}), ...(SAMPLE[s][2] ? { name: SAMPLE[s][2] } : {}), x: 0, y: 0 }));
 const group = (tree, key) => tree.groups.find((g) => g.key === key);
 const ore = (subtype, extra = {}) => classifyStatic({ id: subtype, type: "ore", subtype, x: 0, y: 0, ...extra });
 

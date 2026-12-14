@@ -178,7 +178,7 @@ test('notes cross-check (109): the check also runs with the tag, and a section w
   } finally { r.cleanup(); }
 });
 
-test('notes cross-check (109): with no earlier final tag the pull request check is skipped and the format is still checked', () => {
+test('notes cross-check (109): with no earlier final tag there is nothing to list, and a patch release then fails loudly (review L4); version 0.1.2 needs no patch notes', () => {
   const r = makeRepo();
   try {
     r.git('tag', '-d', 'v0.1.2'); r.git('tag', '-d', 'v0.1.2-rc.1');
@@ -278,7 +278,7 @@ test('notes (109): this repository\'s own 0.1.3 section is in the format and has
 
 test('notes format (109, review M1): a TL;DR is a label, so a sentence that talks about the rule is fine, and the repository\'s own Unreleased text passes', () => {
   assert.deepEqual(formatProblems(GOOD.replace('- Rulers along the grid.', '- Rulers along the grid; the notes carry no TL;DR any more.')), []);
-  for (const bad of ['TL;DR: short.\n\n' + GOOD, '**TL;DR** short\n\n' + GOOD, GOOD.replace('### Known issues', '### TL;DR\n\n- x\n\n### Known issues'), GOOD.replace('- Rulers', '- **tldr:** rulers')]) {
+  for (const bad of ['TL;DR: short.\n\n' + GOOD, '> TL;DR: short.\n\n' + GOOD, '1. TL;DR short\n\n' + GOOD, GOOD.replace('- Rulers', '2) **TL;DR** rulers'), '**TL;DR** short\n\n' + GOOD, GOOD.replace('### Known issues', '### TL;DR\n\n- x\n\n### Known issues'), GOOD.replace('- Rulers', '- **tldr:** rulers')]) {
     assert.ok(formatProblems(bad).some((p) => /TL;DR/.test(p)), bad.slice(0, 60));
   }
   const log = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');

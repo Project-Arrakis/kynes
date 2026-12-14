@@ -122,7 +122,9 @@ test('notes cross-check (109): a pull request that is missing from the table fai
     assert.ok(missing.some((p) => /202/.test(p) && /not in the release notes|missing/.test(p)), missing.join('\n'));
     assert.ok(!missing.some((p) => /201|203/.test(p)), 'a listed pull request and the release pull request are fine: ' + missing.join('\n'));
     r.write('CHANGELOG.md', '# Changelog\n\n## [0.1.3] - 2026-12-14\n\n' + sectionWith([201, 202]) + '\n\n## [0.1.2] - 2026-12-13\n\nold\n');
-    const fixed = r.commit('Release 0.1.3: notes (#204)');
+    // the release pull request is one commit (its fix-up is amended into it): only the newest 'Release 0.1.3:' commit is exempt (review L3)
+    r.git('add', '-A'); r.git('-c', 'commit.gpgsign=false', 'commit', '-q', '--amend', '--no-edit');
+    const fixed = r.git('rev-parse', 'HEAD').trim();
     r.done(fixed);
     assert.deepEqual(check(r.dir, 'v0.1.3-rc.1', fixed, true, 'origin/main'), []);
   } finally { r.cleanup(); }
@@ -153,7 +155,9 @@ test('notes cross-check (109): a commit with no pull request number must carry i
     assert.equal(got.noPr[0].sha, direct.slice(0, 7));
     assert.ok(check(r.dir, 'v0.1.3-rc.1', tip, true, 'origin/main').some((p) => p.includes(direct.slice(0, 7))));
     r.write('CHANGELOG.md', '# Changelog\n\n## [0.1.3] - 2026-12-14\n\n' + sectionWith([], `\n| ${direct.slice(0, 7)} | the direct commit |`) + '\n');
-    const fixed = r.commit('Release 0.1.3: notes (#204)');
+    // the release pull request is one commit (its fix-up is amended into it): only the newest 'Release 0.1.3:' commit is exempt (review L3)
+    r.git('add', '-A'); r.git('-c', 'commit.gpgsign=false', 'commit', '-q', '--amend', '--no-edit');
+    const fixed = r.git('rev-parse', 'HEAD').trim();
     r.done(fixed);
     assert.deepEqual(check(r.dir, 'v0.1.3-rc.1', fixed, true, 'origin/main'), []);
   } finally { r.cleanup(); }

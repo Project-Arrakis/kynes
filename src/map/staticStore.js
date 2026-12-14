@@ -78,7 +78,7 @@ function subtypeOf(value) {
 
 // One row of the feed's list in the shape the page draws, or null. Read field by field: an unknown field is never copied.
 // Feed row: { i: id, t: "ore"|"scrap"|"flora", s: subtype, x, y, z: world cm, sp: 0|1 spent }.
-// The row's state comes from the feed alone: an ore or scrap node is live, or farmed when `sp` says it was harvested; a plant row is a possible place (the reader lists
+// The row's state comes from the feed alone: an ore or scrap node is live, or farmed when `sp` says it was harvested; a plant row is a plant spot, state possible (the reader lists
 // every place the game put a plant, and a plant's harvest is not in its memory), so no plant is ever called live or farmed. The Console's own rows have no state.
 export function feedRowToRow(r, publicTypes) {
   if (!r || typeof r !== "object" || !RESOURCE_TYPES.has(r.t)) return null;

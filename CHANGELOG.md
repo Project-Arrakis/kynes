@@ -7,7 +7,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 ### Added
 
 - **Plants by area, and lists of any size up to 150,000 rows (#81).** The service accepts the feed reader's full list (the Hagga Basin has about 99,000 nodes), refuses a bigger one whole and says why in `/api/map/status` (`too many rows`, `too large`, `unusable`), keeps the plants in an index of their own that is not built again when only a spent ore changes, and answers `/api/map/plants` with counts per cell (a quadtree that splits as the view gets closer) and the rows of one cell, and `/api/map/data?plants=area` without the plants. The page does not use it yet: this is the service half, and nothing changes for a visitor.
-- **Every resource row says live, farmed or possible, and plants are counted as possible places (#81).** The map follows the trainer's states: an ore or scrap node is `live`, or `farmed` once harvested and not back yet; a plant row is `possible`, a place where one can be, because the reader cannot see whether a plant stands there now. The plants answers carry `"state": "possible"`; the Console's own rows carry no state. Documented in docs/map.md ("States").
+- **Every resource row says live, farmed or possible, and plants are counted as plant spots (#81).** An ore or scrap node is `live`, or `farmed` once harvested and not back yet; a plant row is `possible`: a plant spot, a place where a plant can grow, because the reader cannot see whether one stands there now. The plants answers carry `"state": "possible"`; the Console's own rows carry no state. Documented in docs/map.md ("States").
 - **The status says where each map's resource list comes from (#112).** `/api/map/status` now has a `resources` entry per map: live, stale, incomplete (the reader marked its list incomplete, so the Console's list is shown), empty (a complete list with no usable row: the Console's list is shown), not ready, route off, failed or none, with the list's age, row count and how many nodes were left out for the size cap. Counts only, never a row. Nothing that is drawn changes.
 - **Release news on Discord (#103).** When a final release is published, the release workflow posts one message to a Discord channel: the text of `docs/discord/X.Y.Z.md` (a short plain-text summary written for Discord) and a link to the release page, which is the formal record and lists every change. The post never reads the changelog. It needs the secret `DISCORD_RELEASE_WEBHOOK_URL` in the GitHub environment `discord-release` (limited to `v*` tags); without it the step does nothing, and a failed post only prints a warning on the run, so a release is never held up by it. A candidate is never announced. `node scripts/discord-announce.js build --tag vX.Y.Z --repo owner/name` prints the message without posting. See `docs/RELEASING.md`.
 
@@ -17,7 +17,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Known issues
 
-- Plants standing now are not known: every plant on the map is a possible place from the reader's list, so a count of plants is a count of possible plant places (#81).
+- Plants standing now are not known: every plant on the map is a plant spot from the reader's list, so a count of plants is a count of plant spots (#81).
 
 ## [0.1.3] - 2026-12-13
 

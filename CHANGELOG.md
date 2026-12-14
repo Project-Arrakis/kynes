@@ -10,6 +10,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
+- **The rows of the navigation are read in full in every look.** A row's name (the Spice rows: "Spice field (large)", "(medium)", "(small)") was cut to an ellipsis in Thumper, whose monospace letters are wider than the Survey's serif. A name now wraps to a second line instead.
+
+## [0.1.2] - 2026-12-13
+
+### Fixed
+
 - **The Spice rows are the trainer's, with a filter for each size (#90).** The Spice group now has one row for each size of field ("Spice field (large)", "(medium)", "(small)"), each switching every field of that size on Hagga Basin and the Deep Desert, and the "Inactive fields" box for the fields that are not blooming (off to start with, as before). The old "Active blows", "Bubbling / erupting" and "Idle spice fields" rows are gone; an old link that names them still opens and they filter nothing (a short link that lists them under `only=` shows every size of spice field). Flour sand has no sizes in the trainer's panel and stays one row of Resources.
 - **The README and quick start describe both sources (#92).** They said Kynes talks only to the Console and "needs nothing else: no access to the game host". The map has a second, optional source: the feed reader, a separate program on the game host, which gives worm breaches, bubbling and erupting spice, fallen ships and complete resource lists. Each source is now described with what it gives and what works without it, in the README, the quick start, `docs/map.md` and `docs/console-integration.md`. No code changed.
 - **The Polar Sink's storm is a Blizzard (#85).** On the Polar Sink the storm is named Blizzard everywhere (subtitle "Blizzard (white-out)", the game's word) and drawn snow-white instead of sand-coloured, with the size flagged as estimated; it moves and is sized exactly as the other storms. Hagga Basin and the Deep Desert are unchanged.

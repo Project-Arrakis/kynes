@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync, mkdirSync
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { formatProblems, discordProblems, discordFile, releasePrs, previousFinal, patchNotesRequired, changelogSection, check, notes, main } from '../scripts/release-check.js';
+import { formatProblems, discordProblems, discordFile, releasePrs, previousFinal, patchNotesRequired, changelogSection, check, notes, main, crossCheckProblems } from '../scripts/release-check.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -122,7 +122,9 @@ test('notes cross-check (109): a pull request that is missing from the table fai
     assert.ok(missing.some((p) => /202/.test(p) && /not in the release notes|missing/.test(p)), missing.join('\n'));
     assert.ok(!missing.some((p) => /201|203/.test(p)), 'a listed pull request and the release pull request are fine: ' + missing.join('\n'));
     r.write('CHANGELOG.md', '# Changelog\n\n## [0.1.3] - 2026-12-14\n\n' + sectionWith([201, 202]) + '\n\n## [0.1.2] - 2026-12-13\n\nold\n');
-    const fixed = r.commit('Release 0.1.3: notes (#204)');
+    // the release pull request is one commit (its fix-up is amended into it): only the newest 'Release 0.1.3:' commit is exempt (review L3)
+    r.git('add', '-A'); r.git('-c', 'commit.gpgsign=false', 'commit', '-q', '--amend', '--no-edit');
+    const fixed = r.git('rev-parse', 'HEAD').trim();
     r.done(fixed);
     assert.deepEqual(check(r.dir, 'v0.1.3-rc.1', fixed, true, 'origin/main'), []);
   } finally { r.cleanup(); }
@@ -153,7 +155,9 @@ test('notes cross-check (109): a commit with no pull request number must carry i
     assert.equal(got.noPr[0].sha, direct.slice(0, 7));
     assert.ok(check(r.dir, 'v0.1.3-rc.1', tip, true, 'origin/main').some((p) => p.includes(direct.slice(0, 7))));
     r.write('CHANGELOG.md', '# Changelog\n\n## [0.1.3] - 2026-12-14\n\n' + sectionWith([], `\n| ${direct.slice(0, 7)} | the direct commit |`) + '\n');
-    const fixed = r.commit('Release 0.1.3: notes (#204)');
+    // the release pull request is one commit (its fix-up is amended into it): only the newest 'Release 0.1.3:' commit is exempt (review L3)
+    r.git('add', '-A'); r.git('-c', 'commit.gpgsign=false', 'commit', '-q', '--amend', '--no-edit');
+    const fixed = r.git('rev-parse', 'HEAD').trim();
     r.done(fixed);
     assert.deepEqual(check(r.dir, 'v0.1.3-rc.1', fixed, true, 'origin/main'), []);
   } finally { r.cleanup(); }
@@ -268,4 +272,95 @@ test('notes (109): this repository\'s own 0.1.3 section is in the format and has
   assert.match(releasing, /KNOWN-ISSUES\.md/);
   assert.ok(existsSync(join(root, 'docs', 'KNOWN-ISSUES.md')));
   assert.match(readFileSync(join(root, 'docs', 'KNOWN-ISSUES.md'), 'utf8'), /As of 20\d\d-\d\d-\d\d/);
+});
+
+// ---- review findings of the independent review of this change (M1, M2, L2, L3, L4, L9) ----
+
+test('notes format (109, review M1): a TL;DR is a label, so a sentence that talks about the rule is fine, and the repository\'s own Unreleased text passes', () => {
+  assert.deepEqual(formatProblems(GOOD.replace('- Rulers along the grid.', '- Rulers along the grid; the notes carry no TL;DR any more.')), []);
+  for (const bad of ['TL;DR: short.\n\n' + GOOD, '**TL;DR** short\n\n' + GOOD, GOOD.replace('### Known issues', '### TL;DR\n\n- x\n\n### Known issues'), GOOD.replace('- Rulers', '- **tldr:** rulers')]) {
+    assert.ok(formatProblems(bad).some((p) => /TL;DR/.test(p)), bad.slice(0, 60));
+  }
+  const log = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+  const unreleased = log.slice(log.indexOf('## Unreleased'), log.indexOf('\n## [0.1.3]'));
+  assert.ok(unreleased.length > 100);
+  assert.deepEqual(formatProblems(unreleased).filter((p) => /TL;DR/.test(p)), [], 'the next release moves this text into its notes: it must not fail on the word');
+  assert.ok(!/\bTL;?DR\b/i.test(unreleased), 'and the entry does not even use the word');
+});
+
+test('notes format (109, review M2): only the six known ### headings, once each and in order: an introduction cannot hide under a heading of its own', () => {
+  for (const name of ['Highlights', 'Summary', 'In short', 'Overview']) {
+    const problems = formatProblems(`### ${name}\n\nThe map is better.\n\n` + GOOD);
+    assert.ok(problems.some((p) => p.includes(`### ${name}`) && /Added, Changed, Fixed, Removed, Known issues/.test(p)), `${name}: ${problems.join(' | ')}`);
+  }
+  assert.ok(formatProblems(GOOD.replace('### Known issues', '### Highlights')).some((p) => /Highlights/.test(p)));
+  // out of order, and twice
+  const swapped = GOOD.replace('### Fixed', '### TEMP').replace('### Changed', '### Fixed').replace('### TEMP', '### Changed');
+  assert.ok(formatProblems(swapped).some((p) => /order/.test(p)), formatProblems(swapped).join(' | '));
+  assert.ok(formatProblems(GOOD + '\n\n### Fixed\n\n- again').some((p) => /twice|once|order/.test(p)));
+  // not every area has to be there
+  assert.deepEqual(formatProblems(GOOD.replace(/### Removed\n\n- The small chip in every square. \(#50\)\n\n/, '')), []);
+  assert.deepEqual(formatProblems(GOOD), []);
+});
+
+test('notes cross-check (109, review L2): only the first cell of a table row lists a pull request; an issue number or a mention in the What column does not', () => {
+  const found = { base: 'v0.1.2', prs: [{ n: 120, subject: 'Add (#120)' }], noPr: [] };
+  const withRow = (row) => GOOD.replace('| 104 | storm marks (#98) |', row);
+  assert.ok(crossCheckProblems(withRow('| 104 | follow-up to #120 |'), found).some((p) => /120/.test(p)));
+  assert.ok(crossCheckProblems(withRow('| 104 | storm marks, PR 120 |'), found).some((p) => /120/.test(p)));
+  assert.deepEqual(crossCheckProblems(withRow('| 120 | storm marks (#98) |'), found), []);
+  assert.deepEqual(crossCheckProblems(withRow('| #120 | storm marks |'), found), []);
+  assert.deepEqual(crossCheckProblems(withRow('| PR 120 | storm marks |'), found), []);
+  // a commit without a number: its short id in the first cell, not in a sentence
+  const direct = { base: 'v0.1.2', prs: [], noPr: [{ sha: 'abc1234', subject: 'direct' }] };
+  assert.ok(crossCheckProblems(withRow('| 104 | see abc1234 |'), direct).some((p) => /abc1234/.test(p)));
+  assert.deepEqual(crossCheckProblems(withRow('| abc1234 | the direct commit |'), direct), []);
+});
+
+test('notes cross-check (109, review L3): only the release pull request of THIS version is left out, and only the newest such commit', () => {
+  const r = makeRepo();
+  try {
+    r.commit('Release 0.1.4 prep: new feed parser (#130)'); // another version's subject: it is a real change and must be listed
+    r.commit('Release 0.1.3: an earlier try (#131)'); // a second commit with this version's subject: only the newest is exempt
+    const tip = r.commit('Release 0.1.3: version, changelog section, README version (#132)');
+    const got = releasePrs(r.dir, '0.1.3', tip);
+    assert.deepEqual(got.prs.map((p) => p.n), [130, 131], JSON.stringify(got));
+  } finally { r.cleanup(); }
+});
+
+test('notes cross-check (109, review L4): with no earlier final tag, or in a shallow clone, the check says so and fails; it never passes in silence', () => {
+  const r = makeRepo();
+  const clones = [];
+  try {
+    r.commit('Fix a thing (#201)');
+    r.setVersion('0.1.3');
+    r.write('CHANGELOG.md', '# Changelog\n\n## [0.1.3] - 2026-12-14\n\n' + sectionWith([201]) + '\n\n## [0.1.2] - 2026-12-13\n\nold\n');
+    const tip = r.commit('Release 0.1.3: v (#203)');
+    r.done(tip);
+    assert.deepEqual(check(r.dir, 'v0.1.3-rc.1', tip, true, 'origin/main'), []);
+    // the tags are missing (a clone made with --no-tags)
+    const noTags = mkdtempSync(join(tmpdir(), 'release-notes-clone-')); clones.push(noTags);
+    execFileSync('git', ['clone', '-q', '--no-tags', r.dir, join(noTags, 'c')]);
+    execFileSync('git', ['-C', join(noTags, 'c'), 'update-ref', 'refs/remotes/origin/main', tip]);
+    const noBase = check(join(noTags, 'c'), 'v0.1.3-rc.1', tip, true, 'origin/main');
+    assert.ok(noBase.some((p) => /no earlier final tag/.test(p) && /git fetch --tags/.test(p)), noBase.join(' | '));
+    // a shallow clone (file:// is needed for --depth to apply)
+    const shallow = mkdtempSync(join(tmpdir(), 'release-notes-shallow-')); clones.push(shallow);
+    execFileSync('git', ['clone', '-q', '--depth', '1', 'file://' + r.dir.replace(/\\/g, '/'), join(shallow, 'c')]);
+    execFileSync('git', ['-C', join(shallow, 'c'), 'update-ref', 'refs/remotes/origin/main', tip]);
+    const sh = check(join(shallow, 'c'), 'v0.1.3-rc.1', tip, true, 'origin/main');
+    assert.ok(sh.some((p) => /shallow/.test(p) && /--unshallow/.test(p)), sh.join(' | '));
+  } finally { r.cleanup(); for (const c of clones) rmSync(c, { recursive: true, force: true }); }
+});
+
+test('notes (109, review L9): the date line of the page is the dated section line, not an earlier undated one', () => {
+  const r = makeRepo();
+  try {
+    r.commit('Fix a thing (#201)');
+    r.setVersion('0.1.3');
+    r.write('CHANGELOG.md', '# Changelog\n\n## [0.1.3] - TBD\n\nnot the section\n\n## [0.1.3] - 2026-12-14\n\n' + sectionWith([201]) + '\n');
+    const tip = r.commit('Release 0.1.3: v (#203)');
+    const page = notes(r.dir, 'v0.1.3', tip);
+    assert.ok(page.startsWith('Released 2026-12-14.\n'), page.slice(0, 80));
+  } finally { r.cleanup(); }
 });

@@ -30,12 +30,12 @@ test("sanitizer: spent passes only as a plain true, only on a resource node, and
 
 test("feed rows: read field by field, bad rows dropped, ids and subtypes bounded", () => {
   const good = { i: "n1", t: "ore", s: "BauxiteOre", x: 10.4, y: -20.6, z: 300, sp: 1 };
-  assert.deepEqual(feedRowToRow(good, TYPES), { id: "rn1", type: "ore", x: 10, y: -21, z: 300, subtype: "BauxiteOre", spent: true });
+  assert.deepEqual(feedRowToRow(good, TYPES), { id: "rn1", type: "ore", x: 10, y: -21, z: 300, subtype: "BauxiteOre", spent: true, state: "farmed" });
   assert.equal("spent" in feedRowToRow({ ...good, sp: 0 }, TYPES), false);
   assert.equal("spent" in feedRowToRow({ ...good, sp: 2 }, TYPES), false, "only 1 means spent");
   // not copied: anything outside i, t, s, x, y, z, sp
   const withExtra = feedRowToRow({ ...good, owner: "someone", name: "n", sector: "A1", confidence: "x" }, TYPES);
-  assert.deepEqual(Object.keys(withExtra).sort(), ["id", "spent", "subtype", "type", "x", "y", "z"]);
+  assert.deepEqual(Object.keys(withExtra).sort(), ["id", "spent", "state", "subtype", "type", "x", "y", "z"]);
   // dropped
   for (const bad of [null, "x", [], { ...good, t: "poi" }, { ...good, t: "spice" }, { ...good, i: "" }, { ...good, i: "x".repeat(64) }, { ...good, i: {} }, { ...good, x: "a" }, { ...good, y: NaN }, { ...good, x: Infinity }]) {
     assert.equal(feedRowToRow(bad, TYPES), null, JSON.stringify(bad));
@@ -191,7 +191,7 @@ function storeWith(clock, resources, poi = consoleRows) {
   return createStaticStore({ client, publicTypes: TYPES, chronicle, now: () => clock.t, resources });
 }
 const feedBody = (rows, extra = {}) => ({ map: "HaggaBasin", seed: "s", readAt: 0, complete: true, rows, ...extra });
-const FEED = [{ i: "a", t: "ore", s: "BasaltOre", x: 10, y: 20, z: 1, sp: 0 }, { i: "b", t: "flora", s: "Primrose", x: 30, y: 40, z: 1, sp: 1 }];
+const FEED = [{ i: "a", t: "ore", s: "BasaltOre", x: 10, y: 20, z: 1, sp: 0 }, { i: "b", t: "ore", s: "BasaltOre", x: 30, y: 40, z: 1, sp: 1 }];
 
 test("store: with no feed the Console's rows are served as before", async () => {
   const clock = { t: 1_000_000 };

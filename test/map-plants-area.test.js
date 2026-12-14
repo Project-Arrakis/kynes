@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ConsoleError } from "../src/map/consoleClient.js";
 import { createResourceSource, RESOURCE_MAX_ROWS } from "../src/map/resourceSource.js";
-import { createStaticStore, sanitizeRow } from "../src/map/staticStore.js";
+import { createStaticStore, sanitizeRow, feedRowToRow } from "../src/map/staticStore.js";
 import { createMapApp } from "../src/map/server.js";
 import { DEFAULT_PUBLIC_KINDS } from "../src/map/config.js";
 import { buildPlantIndex, PLANTS_MAX_Z, PLANT_TILE_MAX_ROWS } from "../src/map/plantIndex.js";
@@ -393,10 +393,13 @@ test("state (81): the Console's own rows carry no state (the list does not say),
   const { store } = await liveStore([], { consoleRows });
   const rows = (await store.get("HaggaBasin")).rows.filter((r) => r.id === "c1");
   for (const r of rows) assert.equal(r.state, undefined, "the Console's rows say nothing about being live");
-  const bad = sanitizeRow({ id: "x", type: "ore", x: 1, y: 2, state: "alive-ish" }, new Set(["ore"]));
-  assert.equal(bad.state, undefined);
-  const poi = sanitizeRow({ id: "y", type: "poi", x: 1, y: 2, state: "live" }, new Set(["poi"]));
-  assert.equal(poi.state, undefined, "only a resource row has a state");
+  // sanitizeRow is what every Console row goes through: it never copies a state, whatever the row says; only a feed row is given one, by feedRowToRow
+  for (const state of ["live", "farmed", "possible", "alive-ish"]) assert.equal(sanitizeRow({ id: "x", type: "ore", x: 1, y: 2, state }, new Set(["ore"])).state, undefined, state);
+  assert.equal(sanitizeRow({ id: "y", type: "poi", x: 1, y: 2, state: "live" }, new Set(["poi"])).state, undefined);
+  // a plant row from the feed is possible even when its sp says 1: a plant is never farmed
+  const f = feedRowToRow({ i: "p", t: "flora", s: "Primrose", x: 1, y: 2, z: 3, sp: 1 }, new Set(["flora"]));
+  assert.equal(f.state, "possible");
+  assert.equal("spent" in f, false);
 });
 
 test("state (81): the plants answers name their state, so a count is 'possible places' and nothing else", async () => {

@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import { classifyStatic, shownName, tokensOf } from "../src/map/web/js/names.js";
 import { buildTree, rankResults } from "../src/map/web/js/filters.js";
 import { describeMark, stepText, summaryText } from "../src/map/web/js/describe.js";
-import { MAP_RESOURCES, NODE_ALIASES, NODE_NAMES, RESOURCE_INFO, cleanMarkerName, displayName, resourceSlug } from "../src/map/web/js/resources.js";
+import { MAP_RESOURCES, NODE_ALIASES, RESOURCE_INFO, RESOURCE_KEYS, cleanMarkerName, displayName, resourceSlug } from "../src/map/web/js/resources.js";
+import { MARKER_NAMES } from "../src/map/web/js/markerNames.js";
 
 const text = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
@@ -30,7 +31,7 @@ const MAPS = ["HaggaBasin", "DeepDesert", "PolarCap"];
 
 // The internal ids, from the tables: every node type, every resource key, every alias, and the subtype of every row of the data above.
 const subtypes = new Set(MAPS.flatMap((m) => rowsOf(m).flatMap((r) => [r.subtype, r.name, r.subtypeLabel])).filter((s) => s && /[a-z][A-Z]/.test(s)).map((s) => s.toLowerCase()));
-const INTERNAL = new Set([...Object.keys(NODE_NAMES), ...Object.keys(RESOURCE_INFO), ...Object.keys(NODE_ALIASES), ...subtypes]);
+const INTERNAL = new Set([...Object.keys(MARKER_NAMES).map((k) => k.toLowerCase()), ...RESOURCE_KEYS, ...Object.keys(RESOURCE_INFO), ...Object.keys(NODE_ALIASES), ...subtypes]);
 // ...except the words the game's own names are made of ("basalt" is in Basalt Stone, "flour" in Flour Sand, "primrose" in Primrose Field).
 const NAME_WORDS = new Set(Object.values(RESOURCE_INFO).flatMap((r) => r.name.toLowerCase().split(/[^a-z0-9]+/)));
 const LEAKY = new Set([...INTERNAL].filter((k) => !NAME_WORDS.has(k)));
@@ -90,8 +91,8 @@ test("display names (86): the one function gives the game's name for a key, a no
     ["BauxiteOre", "Aluminum Ore"], ["SaguaroSeed", "Agave Seeds"], ["Saguaro", "Agave Seeds"], ["ScrapMetalWreckage", "Salvaged Metal"], ["ScrapElectronicsPart", "Salvaged Metal"], ["ImpureFuel", "Fuel Cell"]]) assert.equal(displayName(type), name, type);
   assert.equal(displayName("Nothing"), "", "not a resource: the caller tidies the name");
   assert.equal(cleanMarkerName("XX_Copper Ore"), "Copper Ore");
-  // every node type the tables hold resolves to a name that is in the game's list
-  for (const k of Object.keys(NODE_NAMES)) assert.ok(displayName(k), `${k} has a display name`);
+  // every resource marker type of the game's table has a display name
+  for (const k of Object.keys(MARKER_NAMES)) assert.ok(displayName(k), `${k} has a display name`);
   for (const k of Object.keys(RESOURCE_INFO)) assert.equal(displayName(k), RESOURCE_INFO[k].name);
 });
 

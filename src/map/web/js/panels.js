@@ -375,7 +375,7 @@ export function createPanels(app) {
       const nb = live ? null : nearby(item, x, y);
       const kids = [
         h("div", { class: "grab", "aria-hidden": "true" }, h("i")),
-        h("header", {}, iconEl(item, true), h("div", {}, h("div", { class: "kind" }, info.label), h("h3", {}, item.title)), h("button", { type: "button", class: "close", "aria-label": "Close dossier", onclick: () => app.select(null) }, "×")),
+        h("header", {}, iconEl(item, true), h("div", {}, h("div", { class: "kind" }, item.kindLabel || info.label), h("h3", {}, item.title)), h("button", { type: "button", class: "close", "aria-label": "Close dossier", onclick: () => app.select(null) }, "×")),
         h("dl", {}, dd),
         // One main action, the rest quieter, and the raw world numbers behind a link: players think in sectors and metres.
         h("div", { class: "actions" },

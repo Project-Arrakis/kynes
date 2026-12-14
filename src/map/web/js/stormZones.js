@@ -51,5 +51,24 @@ export function insideStorm(info, headingDeg, dx, dy, fallbackR) {
   return (along / g.halfLength) ** 2 + (across / g.halfWidth) ** 2 < 1;
 }
 
+// What a storm is called and how it looks on each map. The Polar Sink is a winter map: its storm is a blizzard (the game's word is white-out), drawn
+// snow-white and ice-blue, with none of the desert storm's sand tones. It works exactly as the desert storms do (same motion, same nested zones, same
+// estimated size), only the name and the skin change. Hagga Basin and the Deep Desert keep the desert wording and look (null here).
+export const STORM_WORDS = Object.freeze({
+  PolarCap: Object.freeze({
+    look: "polar",
+    title: "Blizzard", // the card's heading, the hover title, the list, the screen-reader line
+    kindLabel: "Blizzard (white-out)", // the card's subtitle, once
+    short: "Blizzards", // the hover card's second line and the summary
+    plural: "Blizzards", // the legend row
+    layerTip: "The blizzards (white-outs) the server reports now",
+    synonyms: "storm blizzard whiteout white-out snow weather" // what a search for it matches
+  })
+});
+export const stormWords = (mapKey) => STORM_WORDS[mapKey] || null;
+export const stormLook = (mapKey) => STORM_WORDS[mapKey]?.look || "desert";
+// What the hover card adds about the size: "size estimated" on a map where no storm has been measured, nothing where it has.
+export const stormSizeFlag = (mapKey) => (STORM_SCALE[mapKey]?.estimate ? "size estimated" : "");
+
 // The words the page says about the size of a storm on a map.
 export const stormSizeNote = (mapKey) => (STORM_SCALE[mapKey]?.estimate ? "An estimate: no storm has been measured on this map" : "Measured from recorded storms");

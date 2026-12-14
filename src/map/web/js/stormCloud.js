@@ -47,6 +47,11 @@ const mix = (a, b, f) => [Math.round(a[0] + (b[0] - a[0]) * f), Math.round(a[1] 
 const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
 
 const AMBER = [236, 128, 8]; // the wash over the cloud in Thumper
+// The Polar Sink's storm is a blizzard, a white-out. It is the same cloud (shape, size, motion, edge) recoloured: the cloud is drawn as always, then every pixel of it
+// is washed one snow-white (Survey) or ice-blue phosphor (Thumper), which also takes out the desert storm's tan and its swirling texture, and laid over the map softly
+// so the marks under it stay readable. Nothing of the sand colours is left. o.look is "polar" for it, anything else is the desert storm.
+const SNOW_WHITE = [236, 244, 252], ICE_PHOSPHOR = [150, 214, 255];
+const POLAR_ALPHA = 0.5; // how much of the white-out lies over the survey map
 const THUMPER_GAIN = 0.55; // how much of the cloud's light reaches the dark glass: the cloud is near opaque, the phosphor look is dim and adds up where two overlap
 export const BURST = Object.freeze({ endMs: 320, reach: 1.4, rows: 6, specks: 14, alpha: 0.10 }); // the interference burst: inside 1.4 x the haze disc, no brighter than this, for this long
 
@@ -296,7 +301,8 @@ export function createStormCloud({ makeCanvas, storm = base }) {
     if (!(o.R >= 0.5) || !(o.Ruu > 0) || !Number.isFinite(o.R + o.sx + o.sy + o.t)) return; // a storm under half a pixel, or with no position or clock, is nothing to draw
     const W = o.width || ctx.canvas?.clientWidth || 1024, H = o.height || ctx.canvas?.clientHeight || 768;
     const seed = seedOf(o.key);
-    if (o.skin !== "thumper") { paintBase(ctx, o, 0, 0, W, H, seed, false); return; }
+    const polar = o.look === "polar";
+    if (o.skin !== "thumper" && !polar) { paintBase(ctx, o, 0, 0, W, H, seed, false); return; }
     const reach = 1.6 * (o.R / o.Ruu) * (o.zones && headingOk(o.heading) ? o.zones.extent : o.Ruu * (headingOk(o.heading) ? ELLIPSE_WIDE : 1)); // the base draws nothing past 1.6 radii of the farthest side
     const x0 = Math.max(0, Math.floor(o.sx - reach)), y0 = Math.max(0, Math.floor(o.sy - reach)), x1 = Math.min(W, Math.ceil(o.sx + reach)), y1 = Math.min(H, Math.ceil(o.sy + reach));
     const ow = x1 - x0, oh = y1 - y0;
@@ -306,15 +312,15 @@ export function createStormCloud({ makeCanvas, storm = base }) {
     let e = clouds.get(o.key);
     if (!e) { e = { canvas: makeCanvas(cw, ch), made: -1e9, seed, sig: "" }; clouds.set(o.key, e); }
     const frame = o.reduced ? 0 : Math.floor(o.t / RENDER_MS);
-    const sig = [x0, y0, ow, oh, o.sx.toFixed(1), o.sy.toFixed(1), o.R.toFixed(2), o.Ruu, o.zones ? o.zones.sig : "-", headingOk(o.heading) ? Math.round(o.heading * 10) : "-", o.reduced ? 1 : 0, sheetEpoch, frame].join("|");
+    const sig = [x0, y0, ow, oh, o.sx.toFixed(1), o.sy.toFixed(1), o.R.toFixed(2), o.Ruu, o.zones ? o.zones.sig : "-", headingOk(o.heading) ? Math.round(o.heading * 10) : "-", o.reduced ? 1 : 0, sheetEpoch, frame, polar ? o.skin : "d"].join("|");
     if (e.sig !== sig) {
       if (e.canvas.width !== cw || e.canvas.height !== ch) { e.canvas.width = cw; e.canvas.height = ch; }
       const g = e.canvas.getContext("2d");
       g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.clearRect(0, 0, cw, ch);
-      paintBase(g, c < 1 ? { ...o, sx: o.sx * c, sy: o.sy * c, R: o.R * c } : o, x0 * c, y0 * c, cw, ch, seed, true);
-      g.globalCompositeOperation = "source-atop"; // the amber wash: the cloud keeps its shading and its edge, the colour is the phosphor's
-      g.fillStyle = rgba(AMBER, 0.7); g.fillRect(0, 0, cw, ch);
-      if (!o.reduced) { // static: specks at screen size, a different set (and place) every rebuild, only where there is dust
+      paintBase(g, c < 1 ? { ...o, sx: o.sx * c, sy: o.sy * c, R: o.R * c } : o, x0 * c, y0 * c, cw, ch, seed, o.skin === "thumper");
+      g.globalCompositeOperation = "source-atop"; // the wash: the cloud keeps its soft edge, the colour is the phosphor's (amber), or on the Polar Sink snow-white / ice-blue
+      g.fillStyle = polar ? rgba(o.skin === "thumper" ? ICE_PHOSPHOR : SNOW_WHITE, 0.92) : rgba(AMBER, 0.7); g.fillRect(0, 0, cw, ch);
+      if (!o.reduced && o.skin === "thumper") { // static: specks at screen size, a different set (and place) every rebuild, only where there is dust
         const ts = SNOW, sx = unit(frame, seed, 61) * ts, sy = unit(frame, seed, 62) * ts, tile = snowTile(frame % SNOW_VARIANTS);
         g.globalAlpha = 0.55;
         for (let y = -sy; y < ch; y += ts) for (let x = -sx; x < cw; x += ts) g.drawImage(tile, x, y, ts + 1, ts + 1);
@@ -322,6 +328,10 @@ export function createStormCloud({ makeCanvas, storm = base }) {
       }
       g.globalCompositeOperation = "source-over";
       e.sig = sig;
+    }
+    if (o.skin !== "thumper") { // Polar Sink, Survey: the white-out laid softly over the map, with no scan lines and no static
+      ctx.save(); ctx.globalAlpha = POLAR_ALPHA; ctx.drawImage(e.canvas, x0, y0, ow, oh); ctx.restore();
+      return;
     }
     ctx.save();
     ctx.globalCompositeOperation = "lighter"; // phosphor glows: it adds light to the dark glass

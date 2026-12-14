@@ -21,7 +21,7 @@ import { fadeTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
 import { chartNotice } from "./notice.js";
 import { pickLabelSpot } from "./labelSpot.js";
 import { createStormCloud, loadStormSheets } from "./stormCloud.js";
-import { insideStorm, stormZones } from "./stormZones.js";
+import { insideStorm, stormLook, stormZones } from "./stormZones.js";
 // The fixed place of each resource kind among the others, for seating two kinds that share a cell.
 const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
 
@@ -398,6 +398,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   const STORM_MAP_SCALE = { HaggaBasin: 0.74 };
   function stormRadiusUu() { return (store.s.config?.stormRadiusUu || 424000) * (STORM_MAP_SCALE[store.s.mapKey] ?? 1); }
   let stormCloud = null;
+  // The colour of a storm's trail and of its dot when the picture is missing: sand, or on the Polar Sink the white-blue of a blizzard.
+  const stormInk = (S) => (stormLook(store.s.mapKey) === "polar" ? (view.skin === "thumper" ? "rgba(170,225,255,.85)" : "rgba(76,124,168,.95)") : S.sand);
   function drawStorms(storms, S, perf, reduced) {
     if (view.layers.stormArea === false) { stormCloud?.forget(new Set()); return; }
     if (!stormCloud) {
@@ -410,6 +412,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const R = Ruu * cam.zoom;
     const zones = stormZones(store.s.mapKey); // the map's measured zone sizes (null for a map without them: one ellipse or circle of the radius setting)
     const reach = Math.max(R * 1.6 * 1.18, zones ? zones.extent * cam.zoom * 1.6 : 0);
+    const look = stormLook(store.s.mapKey); // "polar" on the Polar Sink: a white-out, not a dust cloud
     const keep = new Set();
     const inView = [];
     for (const d of storms) {
@@ -419,11 +422,11 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const key = String(d.item.uid ?? d.item.id ?? keep.size);
       keep.add(key);
       inView.push({ key, sx, sy, R: zones && typeof d.item.h === "number" ? zones.strike * cam.zoom : R });
-      stormCloud.draw(ctx, { key, sx, sy, R, Ruu, zones, heading: d.item.h, t: perf, skin: view.skin, reduced, width: cam.w, height: cam.h });
+      stormCloud.draw(ctx, { key, sx, sy, R, Ruu, zones, heading: d.item.h, t: perf, skin: view.skin, look, reduced, width: cam.w, height: cam.h });
     }
     // One strike at a time for the whole view, in one of the storms on screen (never one clock per storm: the flash limit is for the page).
     stormCloud.strike(ctx, { t: perf, storms: inView, width: cam.w, height: cam.h, skin: view.skin, reduced, lightning: view.layers.lightning === true });
-    stormCloud.forget(view.skin === "thumper" ? keep : new Set()); // only Thumper keeps a picture per storm
+    stormCloud.forget(view.skin === "thumper" || look === "polar" ? keep : new Set()); // only Thumper and the Polar Sink keep a picture per storm
   }
 
   // Paths behind worms and storms: faint, thin, fading with age, and capped. One picked or hovered worm keeps its path
@@ -447,7 +450,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         : fadeTrail(store.trailTimed(d.item.id, until), { maxAgeMs: Infinity, maxPoints: 600 });
       if (pts.length < 2) continue;
       const focus = !dimming ? "none" : d.item.uid === pick ? "on" : "off";
-      ctx.strokeStyle = d.item.cat === "storm" ? S.sand : S.worm;
+      ctx.strokeStyle = d.item.cat === "storm" ? stormInk(S) : S.worm;
       ctx.setLineDash(worm || !history ? [] : [4, 5]);
       let [px, py] = cam.toScreen(pts[0].x, pts[0].y);
       for (let i = 1; i < pts.length; i += 1) {
@@ -805,7 +808,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         const [sx, sy] = cam.toScreen(d.x, d.y);
         const stormPic = paint.bitmap(item.kk, view.skin);
         if (stormPic) ctx.drawImage(stormPic, sx - 12, sy - 12, 24, 24);
-        else { ctx.fillStyle = S.sand; ctx.beginPath(); ctx.arc(sx, sy, 4, 0, TAU); ctx.fill(); }
+        else { ctx.fillStyle = stormInk(S); ctx.beginPath(); ctx.arc(sx, sy, 4, 0, TAU); ctx.fill(); }
         drawn.push({ item, sx, sy, r: 14, x: d.x, y: d.y });
         // no permanent name: the picture says what it is. The name shows on hover or select.
         if (view.layers.labels && (view.hoverUid === item.uid || view.selectedUid === item.uid)) liveLabels.push({ text: item.title, sx, sy, r: 14, boxes });

@@ -15,7 +15,3 @@ As of 2026-12-13 (version 0.1.3).
 - **Storm zone sizes are our own measurements**, from recorded storm crossings on the Deep Desert, not cross-checked against an outside source. The Hagga Basin's are scaled from them; the Polar Sink's storm size is an estimate.
 - **A storm cloud made for each new look is not done.** On the dark Survey and the light Thumper the storm cloud is the Survey cloud in its own dust colour. Storms and blizzards have not been checked on a live storm together with the two newer looks.
 - **The Trial of Aql and the exploration objective share one picture** (#24).
-
-## Not decided yet
-
-- Whether the small corner chips of the Deep Desert grid squares (removed in 0.1.3, replaced by rulers) come back.

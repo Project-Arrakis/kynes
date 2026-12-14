@@ -20,18 +20,20 @@ This repository follows the organization's release requirement, Requirement 34: 
 | `.github/workflows/release.yml` | On a `v*` tag (or run by hand with an existing tag): verify, then create or resume the release as a draft, fill the notes, promote assets for a final, publish. |
 | `test/release-check.test.js` | The tests of the script. |
 | `test/release-notes-format.test.js` | The tests of the release-notes format and the pull request cross-check. |
+| `docs/discord/X.Y.Z.md` | The short text of the Discord post for a release (plain text, at most 1,500 characters). |
 | `docs/KNOWN-ISSUES.md` | The living list of what is wrong or unfinished; each release copies it into its notes. |
 
 The tag check fails unless: the tag has the right shape; `package.json` at the commit equals the tag without `v` and without the stage, and so do both version fields of `package-lock.json`; `CHANGELOG.md` at the commit has a `## [X.Y.Z] - YYYY-MM-DD` section; the commit is on `origin/main`; the tag is annotated and points at that commit; and, for a final tag, an `-rc.N` tag of the same `X.Y.Z` points at the same commit. The workflow also requires every check run of the commit to have finished and succeeded, and the `test` check to be among them.
 
-## The release notes are patch notes
+## The release notes are the formal record
 
-Kynes is public and its players read the release page, so the notes of a release say **everything** that changed, plainly, and never hide a removal, a reversal or a known problem. The notes are the release's section of `CHANGELOG.md` (the workflow publishes that section as the release page; `node scripts/release-check.js notes` prints it). From 0.1.2 the section has this shape, and the pre-tag check fails without it (older releases keep the format they went out in):
+Kynes is public and its players read the release page, so the notes of a release are its **formal, official record**: they say **everything** that changed, plainly, and never hide a removal, a reversal or a known problem. They are the release's section of `CHANGELOG.md` (the workflow publishes that section as the release page; `node scripts/release-check.js notes` prints it, with "Released DATE." on top and each heading one level up). The page lists only that release's changes. It has **no TL;DR, no introduction, no editorial text and no emojis**, and it does not announce plans the maintainers have not decided: only facts. From 0.1.3 the section has this shape, and the pre-tag check fails without it (older releases keep the format they went out in):
 
-1. **`**TL;DR:**` paragraph first**, at most 1,500 characters including a short list of the headlines, before the first `###` heading. It is the text a Discord post carries (`node scripts/release-check.js tldr --tag vX.Y.Z` prints it), so it must stand alone and end with where to find the rest; the post adds the link to the release page.
-2. **`### Added`, `### Changed`, `### Fixed`, `### Removed`** (the ones that apply), each split by area with `####` headings (for example Look and feel, Storms, Navigation and legend, Names, Docs). One line per change, player-facing, with its issue and pull request numbers in brackets. A removal is always listed under Removed, never folded into Changed. Say what is an estimate or was not checked.
-3. **`### Known issues`**: what is still wrong or unfinished, copied from [KNOWN-ISSUES.md](KNOWN-ISSUES.md) as it stands on the day (write "None known." when there is none). Update KNOWN-ISSUES.md in the release pull request.
-4. **`### Pull requests in this release`**: a table of every pull request of the release, `| PR | What |`, with the issue numbers.
+1. **`### Added`, `### Changed`, `### Fixed`, `### Removed`** (the ones that apply), each split by area with `####` headings (for example Look and feel, Storms, Navigation and legend, Names, Docs). The section starts with its first `###` heading: nothing comes before it. One line per change, player-facing, with its issue and pull request numbers in brackets. A removal is always listed under Removed, never folded into Changed. Say what is an estimate or was not checked.
+2. **`### Known issues`**: what is still wrong or unfinished, copied from [KNOWN-ISSUES.md](KNOWN-ISSUES.md) as it stands on the day (write "None known." when there is none). Update KNOWN-ISSUES.md in the release pull request.
+3. **`### Pull requests in this release`**: a table of every pull request of the release, `| PR | What |`, with the issue numbers.
+
+**The Discord text is a separate file.** The short text of the Discord post is `docs/discord/X.Y.Z.md`: plain text (no bold, no links), 20 to 1,500 characters, saying what players will notice and what is still open; the post adds the link to the release page. It never goes on the release page, and the pre-tag check fails when the file is missing, too long or marked up, and when the release notes contain a TL;DR (`node scripts/release-check.js discord --tag vX.Y.Z` prints the file).
 
 **The cross-check.** The pre-tag check lists the commits after the previous final tag on the commit being released (`git log --first-parent`, the `(#N)` a squash merge puts at the end of the subject) and fails, naming the pull request, when its number is not in the table. The release pull request itself ("Release X.Y.Z: ...") is exempt (its number is not known when the table is written; add it to the release page afterwards). A commit that has no pull request number must have its 7-character id in the table. With no earlier final tag the cross-check is skipped. The check is a floor, not the notes: read the table against the changes before tagging.
 
@@ -39,7 +41,7 @@ Kynes is public and its players read the release page, so the notes of a release
 
 Nothing below is run by this repository's automation except the workflow after the tag is pushed. `<FULL_SHA>` is the full 40-digit commit id of the merged release PR.
 
-1. **Release PR** (branch `release/X.Y.Z`, own issue; the notes in the shape above, and `docs/KNOWN-ISSUES.md` brought up to date): set `package.json` and `package-lock.json` to `X.Y.Z` (`npm version X.Y.Z --no-git-tag-version`); in `CHANGELOG.md` move the entries under `## [X.Y.Z] - date` (the PR's merge date; the final does not change the file) and keep `## Unreleased` above it; link the evidence. The three audit layers of Requirement 20 apply to it as to any change. Merge it.
+1. **Release PR** (branch `release/X.Y.Z`, own issue; the notes in the shape above, `docs/discord/X.Y.Z.md`, and `docs/KNOWN-ISSUES.md` brought up to date): set `package.json` and `package-lock.json` to `X.Y.Z` (`npm version X.Y.Z --no-git-tag-version`); in `CHANGELOG.md` move the entries under `## [X.Y.Z] - date` (the PR's merge date; the final does not change the file) and keep `## Unreleased` above it; link the evidence. The three audit layers of Requirement 20 apply to it as to any change. Merge it.
 2. **Pre-tag check**, on the merged commit, before any tag exists:
 
    ```

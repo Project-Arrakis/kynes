@@ -60,10 +60,10 @@ test('notes format (109): the Discord text is a file per release, docs/discord/X
   assert.ok(discordProblems('See [the page](https://example.test/x) for more details today.', '0.1.3').some((p) => /plain text/.test(p)));
 });
 
-test('notes format (109): the format is required from 0.1.2, older releases keep the format they went out in', () => {
+test('notes format (109): the format is required from 0.1.3, older releases keep the format they went out in', () => {
   assert.equal(patchNotesRequired('0.1.1'), false);
   assert.equal(patchNotesRequired('0.1.0'), false);
-  assert.equal(patchNotesRequired('0.1.2'), true);
+  assert.equal(patchNotesRequired('0.1.2'), false);
   assert.equal(patchNotesRequired('0.1.3'), true);
   assert.equal(patchNotesRequired('0.2.0'), true);
   assert.equal(patchNotesRequired('1.0.0'), true);
@@ -159,7 +159,7 @@ test('notes cross-check (109): a commit with no pull request number must carry i
   } finally { r.cleanup(); }
 });
 
-test('notes cross-check (109): the check also runs with the tag, and a section without the format fails for a version from 0.1.2', () => {
+test('notes cross-check (109): the check also runs with the tag, and a section without the format fails for a version from 0.1.3', () => {
   const r = makeRepo();
   try {
     r.commit('Fix a thing (#201)');
@@ -248,16 +248,18 @@ test('notes (109): the release page is the formal record: "Released DATE." for a
   } finally { r.cleanup(); }
 });
 
-test('notes (109): this repository\'s own 0.1.2 and 0.1.3 sections are in the format, each has its Discord file, and the docs and the known-issues file exist', () => {
+test('notes (109): this repository\'s own 0.1.3 section is in the format and has its Discord file; 0.1.2 has no TL;DR and no introduction; the docs and the known-issues file exist', () => {
   const log = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
-  for (const core of ['0.1.2', '0.1.3']) {
-    const section = changelogSection(log, core);
-    assert.ok(section, core);
-    assert.deepEqual(formatProblems(section), [], core);
-    const file = join(root, discordFile(core));
-    assert.ok(existsSync(file), discordFile(core));
-    assert.deepEqual(discordProblems(readFileSync(file, 'utf8'), core), [], core);
-  }
+  const section = changelogSection(log, '0.1.3');
+  assert.ok(section);
+  assert.deepEqual(formatProblems(section), []);
+  const file = join(root, discordFile('0.1.3'));
+  assert.ok(existsSync(file), discordFile('0.1.3'));
+  assert.deepEqual(discordProblems(readFileSync(file, 'utf8'), '0.1.3'), []);
+  const older = changelogSection(log, '0.1.2');
+  assert.ok(older);
+  assert.ok(!/\bTL;?DR\b/i.test(older));
+  assert.ok(older.startsWith('### Added'), 'the 0.1.2 notes start with the first section');
   const releasing = readFileSync(join(root, 'docs', 'RELEASING.md'), 'utf8');
   assert.match(releasing, /TL;DR/);
   assert.match(releasing, /docs\/discord/);

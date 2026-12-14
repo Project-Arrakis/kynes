@@ -510,6 +510,22 @@ test('links (review L1): a bare address in the text is refused by the announcer 
   assert.ok(build().embeds[0].description.endsWith(RELEASE_URL));
 });
 
+test('links (verification N2): a link hidden by <...> or an invisible character is refused too, because the post strips those and would then carry a bare link', () => {
+  const pad = ' and more words to be long enough';
+  for (const bad of ['Fix at http<x>://lookalike.example/fix now', 'Fix at http\u200b://lookalike.example/fix now', 'Fix at ht<b>tps://lookalike.example/fix now', 'visit ww<i>w.lookalike.example today', 'visit w\u2060ww.lookalike.example today']) {
+    assert.throws(() => build(bad + pad), /link|address/i, JSON.stringify(bad));
+    assert.ok(discordProblems(bad + pad, '0.2.0').some((p) => /address/i.test(p)), JSON.stringify(bad));
+  }
+  assert.deepEqual(discordProblems('A tag like <b>bold</b> is not a link, and 5 < 6 > 3 is only maths here.', '0.2.0'), []);
+});
+
+test('docs (verification N3): the plain-text rule in RELEASING.md says that addresses are refused, as the code does', () => {
+  const docs = readFileSync(join(ROOT, 'docs', 'RELEASING.md'), 'utf8');
+  const line = docs.split('\n').find((l) => l.startsWith('**The Discord text is a separate file.**')) || '';
+  assert.match(line, /address/i);
+  assert.match(line, /www\./);
+});
+
 test('docs (review L5, L6): the environment may already exist without its rule, the tag rule rests on admin-only tag creation, and the first post is tried on a private channel', () => {
   const docs = readFileSync(join(ROOT, 'docs', 'RELEASING.md'), 'utf8');
   assert.match(docs, /before the first (final )?release/i);

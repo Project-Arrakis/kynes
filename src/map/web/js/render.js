@@ -291,7 +291,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const grid = SECTOR_GRID;
     const area = { l: cam.inset.l, t: cam.inset.t, r: cam.w - cam.inset.r, b: cam.h - cam.inset.b };
     const toScreen = cam.toScreen;
-    const sq = view.gridPoint ? squareAt(grid, ...cam.toWorld(view.gridPoint.x, view.gridPoint.y)) : null;
+    // The marked square: where the pointer is on the screen (it moves with the pointer as the map pans), or, after a tap, the world point that was touched.
+    const gp = view.gridPoint;
+    const sq = gp ? squareAt(grid, ...(gp.wx !== undefined ? [gp.wx, gp.wy] : cam.toWorld(gp.x, gp.y))) : null;
     ctx.save();
     ctx.font = `700 12px ${S.font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineWidth = 1;
     const tab = (x, y, w, text, strong) => {
@@ -308,13 +310,15 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         ctx.beginPath(); ctx.rect(area.l, area.t, area.r - area.l, area.b - area.t); ctx.clip();
         ctx.globalAlpha = 0.14; ctx.fillStyle = S.accent; ctx.fillRect(bx.l, bx.t, bx.r - bx.l, bx.b - bx.t);
         const len = Math.max(6, Math.min(18, (bx.r - bx.l) / 4));
-        ctx.globalAlpha = 1; ctx.strokeStyle = S.accent; ctx.lineWidth = 2.5;
+        const corners = () => {
         ctx.beginPath();
         ctx.moveTo(bx.l + 2, bx.t + len); ctx.lineTo(bx.l + 2, bx.t + 2); ctx.lineTo(bx.l + len, bx.t + 2);
         ctx.moveTo(bx.r - 2, bx.t + len); ctx.lineTo(bx.r - 2, bx.t + 2); ctx.lineTo(bx.r - len, bx.t + 2);
         ctx.moveTo(bx.l + 2, bx.b - len); ctx.lineTo(bx.l + 2, bx.b - 2); ctx.lineTo(bx.l + len, bx.b - 2);
         ctx.moveTo(bx.r - 2, bx.b - len); ctx.lineTo(bx.r - 2, bx.b - 2); ctx.lineTo(bx.r - len, bx.b - 2);
-        ctx.stroke();
+        ctx.stroke(); };
+        ctx.globalAlpha = 0.9; ctx.strokeStyle = S.chipBg; ctx.lineWidth = 6; corners(); // a light underlay, so the corners read on a busy picture
+        ctx.globalAlpha = 1; ctx.strokeStyle = S.accent; ctx.lineWidth = 3; corners();
         ctx.restore();
         ctx.lineWidth = 1;
       }

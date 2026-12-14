@@ -200,7 +200,7 @@ function endPointer(e) {
   if (wasClick) {
     const touch = e.pointerType === "touch";
     const hit = renderer.pick(x, y, touch ? TOUCH_SLACK : 5);
-    if (touch) { view.gridPoint = { x, y }; dirty = true; } // a finger has no hover: the tap marks the square it touched
+    if (touch) { const [wx, wy] = cam.toWorld(x, y); view.gridPoint = { wx, wy }; dirty = true; } // a finger has no hover: the tap marks the square it touched, wherever the map then moves
     if (hit?.cluster) {
       // A finger has no hover: say what the group was, then zoom into it.
       if (touch) app.toast(describeMark(hit, nearWords(hit.x, hit.y)).spoken);
@@ -238,7 +238,7 @@ function hover(x, y, e) {
   const b = store.s.mapDef?.bounds;
   const inside = b && wx >= b.minX && wx <= b.maxX && wy >= b.minY && wy <= b.maxY;
   const sector = store.s.mapDef?.grid ? sectorForWorldPoint(wx, wy) : null;
-  if (e.pointerType !== "touch") { const before = view.gridPoint ? sectorForWorldPoint(...cam.toWorld(view.gridPoint.x, view.gridPoint.y)) : null; view.gridPoint = { x, y }; if (before !== sector) dirty = true; }
+  if (e.pointerType !== "touch") { const g = view.gridPoint; const before = g ? sectorForWorldPoint(...(g.wx !== undefined ? [g.wx, g.wy] : cam.toWorld(g.x, g.y))) : null; view.gridPoint = { x, y }; if (before !== sector) dirty = true; }
   // always two lines, so the box above the map never changes height: the sector (or a dash) over the position
   $("readout").textContent = readoutText(inside, sector, wx, wy);
   const hit = renderer?.pick(x, y, e.pointerType === "touch" ? TOUCH_SLACK : 5);

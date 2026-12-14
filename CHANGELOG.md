@@ -8,7 +8,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Map
 
-- **The Chronicle is a card in the Atlas (#127).** It moved out of the overlay at the bottom right into the side panel, above the filters, with a fixed height so the panel does not jump. Its lines and wording are unchanged (it is a log of what has happened, not a forecast), and a line still flies the map to its place. It no longer folds to one line, so the stored "Chronicle is open" choice is gone. On a window narrower than 900 px it is a sheet of its own, opened by the dock's Chronicle button, as before.
+- **The Chronicle is a card in the Atlas (#127).** It moved out of the overlay at the bottom right into the side panel, as the first card, directly above the search and the filters (the slot the reference map gives its own card of that kind), with a heading, a one-line subtitle and a fixed height so the panel does not jump. Its lines and wording are unchanged (it is a log of what has happened, not a forecast), and a line still flies the map to its place. It no longer folds to one line, so the stored "Chronicle is open" choice is gone. On a window narrower than 900 px it is a sheet of its own, opened by the dock's Chronicle button, as before.
 
 ### Fixed
 

@@ -101,6 +101,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .dossier { flex: 0 1 auto; min-height: 0; }
 .chron { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .chron-head { margin: 0; padding: 10px 12px 4px; font-size: 0.8125rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+.chron-sub { margin: 0; padding: 0 12px 6px; font-size: 0.75rem; color: var(--ink-2); }
 .chron-body { padding: 0 12px 10px; flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
 .chron-body .muted { margin: 4px 0; font-size: 0.8125rem; }
 .sheet-head { display: none; }
@@ -348,7 +349,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .grab { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 120px; height: 24px; display: flex; align-items: center; justify-content: center; }
   .sheet-close { margin-left: auto; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--chip); font-size: 1.5rem; line-height: 1; padding: 0; }
   .chron .sheet-head { padding: 0 12px; }
-  .chron-head { display: none; }
+  .chron-head, .chron-sub { display: none; }
   .chron .chron-body { display: block; }
   .chron .chron-list li button { padding: 10px 2px; min-height: 44px; }
   .dossier .grab { display: block; position: relative; left: auto; transform: none; width: 100%; height: 22px; padding-top: 10px; }

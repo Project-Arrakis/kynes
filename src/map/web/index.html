@@ -53,6 +53,19 @@
     <span class="sheet-title">Atlas</span>
     <button type="button" class="sheet-close" data-close="atlas" aria-label="Close the Atlas">&times;</button>
   </div>
+  <section class="chron" id="chron" aria-label="The Mentat's Chronicle">
+    <div class="sheet-head">
+      <span class="grab" aria-hidden="true"><i></i></span>
+      <span class="sheet-title">The Chronicle</span>
+      <button type="button" class="sheet-close" data-close="chron" aria-label="Close the Chronicle">&times;</button>
+    </div>
+    <h2 class="chron-head">The Chronicle</h2>
+    <p class="chron-sub">What has happened, newest first</p>
+    <div class="chron-body" id="chron-body">
+      <ol id="chron-list" class="chron-list" aria-live="polite"></ol>
+      <p class="muted" id="chron-empty">Nothing has stirred since the table was lit.</p>
+    </div>
+  </section>
   <div class="search">
     <label class="sr" for="q">Find a known place</label>
     <input id="q" type="search" placeholder="Find a known place…" autocomplete="off" spellcheck="false">
@@ -61,18 +74,6 @@
   </div>
   <p class="searchnote" id="search-note" role="status" hidden><span id="search-note-text">The map shows matches only</span> &middot; <button type="button" class="link" id="search-clear">Clear</button></p>
   <ul class="results" id="results" aria-live="polite" hidden></ul>
-  <section class="chron" id="chron" aria-label="The Mentat's Chronicle">
-    <div class="sheet-head">
-      <span class="grab" aria-hidden="true"><i></i></span>
-      <span class="sheet-title">The Chronicle</span>
-      <button type="button" class="sheet-close" data-close="chron" aria-label="Close the Chronicle">&times;</button>
-    </div>
-    <h2 class="chron-head">The Chronicle</h2>
-    <div class="chron-body" id="chron-body">
-      <ol id="chron-list" class="chron-list" aria-live="polite"></ol>
-      <p class="muted" id="chron-empty">Nothing has stirred since the table was lit.</p>
-    </div>
-  </section>
   <div class="filters" id="filters">
     <div class="filters-head"><span class="filters-title">Filters</span><span class="fcount" id="fcount"></span></div>
     <div class="bulk">

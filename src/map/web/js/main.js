@@ -382,7 +382,7 @@ $("zoom-fit").addEventListener("click", () => { cam.fit(); view.followUid = null
 const chronCard = $("chron");
 function placeChronicle() {
   if (PHONE.matches) { $("rail").append(chronCard); chronCard.classList.add("panel"); } // a sheet, opened by the dock's Chronicle button
-  else { $("filters").before(chronCard); chronCard.classList.remove("panel"); } // a card of the Atlas, always there, so the panel does not jump
+  else { $("atlas").querySelector(".search").before(chronCard); chronCard.classList.remove("panel"); } // the first card of the Atlas, directly above the filters (the reference map's slot), always there, so the panel does not jump
 }
 placeChronicle();
 PHONE.addEventListener("change", placeChronicle);

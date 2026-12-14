@@ -2,7 +2,7 @@
 // Everything from the server is placed with textContent, never as markup.
 
 import { CATEGORIES, SPENT_WORDS, positionWords, shownName } from "./names.js";
-import { stormSizeNote } from "./stormZones.js";
+import { STORM_AREA_TIP, stormExtentNote, stormSizeNote } from "./stormZones.js";
 import { chronicleKind } from "./icons.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
@@ -237,7 +237,7 @@ export function createPanels(app) {
         const sub = h("div", { class: "lgroup" }, h("div", { class: "head sub-head" }, chev(layer.key, layer.label), h("span", { class: "name" }, layer.label), groupSwitch(keys, layer.label)));
         if (open) {
           const rows = h("div", { class: "items" }, layer.rows.map((r) => kindRow(r, { live: true })));
-          if (layer.key === "weather") rows.append(prefRow("stormArea", "Show storm area", "Draws the storm as a cloud over the area it covers: a circle at the storm's point, as big as a storm is. The game does not report a storm's real shape or heading."));
+          if (layer.key === "weather") rows.append(prefRow("stormArea", "Show storm area", STORM_AREA_TIP));
           if (layer.key === "weather") rows.append(prefRow("lightning", "Storm lightning", "Now and then a short, faint purple flash inside a storm in the Thumper look: at most two flashes in a second for the whole map, however many storms are showing, in a small patch. Off until you switch it on, and never shown when your system asks for reduced motion."));
           sub.append(rows);
         }
@@ -348,7 +348,10 @@ export function createPanels(app) {
       const info = CATEGORIES[item.cat];
       const dd = [];
       if (shownName(item)) dd.push(h("dt", {}, "Name"), h("dd", {}, shownName(item)));
-      if (item.cat === "storm") dd.push(h("dt", {}, "Size"), h("dd", {}, stormSizeNote(mapKey(), item.h)));
+      if (item.cat === "storm") {
+        const sizeNote = stormSizeNote(mapKey(), item.h);
+        if (sizeNote) dd.push(h("dt", {}, "Size"), h("dd", {}, sizeNote));
+      }
       dd.push(h("dt", {}, "Where"), h("dd", {}, where(item, x, y)));
       dd.push(h("dt", {}, "Metres"), h("dd", {}, `${Math.round(x / 100)}, ${Math.round(y / 100)}`));
       if (view.origin) { const dx = x - view.origin.x; const dy = y - view.origin.y; dd.push(h("dt", {}, "From origin"), h("dd", {}, `${fmtDist(Math.hypot(dx, dy))} ${bearing(dx, dy)}`)); }
@@ -387,7 +390,7 @@ export function createPanels(app) {
           h("button", { type: "button", class: "link", "aria-expanded": showWorld ? "true" : "false", onclick: () => { showWorld = !showWorld; render(); } }, showWorld ? "Hide world coordinates" : "Show world coordinates"),
           showWorld && h("div", { class: "raw" }, h("span", {}, `World ${Math.round(x)}, ${Math.round(y)}`), h("button", { type: "button", class: "btn", onclick: () => app.copy(`${Math.round(x)}, ${Math.round(y)}`, "Coordinates copied") }, "Copy")))
       ];
-      if (item.cat === "storm" || item.cat === "coriolis") kids.push(h("p", { class: "note" }, "Extent is approximate. The game does not report a storm's size."));
+      if (item.cat === "storm" || item.cat === "coriolis") kids.push(h("p", { class: "note" }, stormExtentNote(mapKey())));
       if (item.cat === "worm") kids.push(h("p", { class: "note" }, "The ring is a visual aid for where the ground carries its passing, not a game-reported danger radius."));
       if (item.cat === "breach") kids.push(h("p", { class: "note" }, "Drawn at the exact point the game reported, as it happened. A breach is shown for about a minute and a half."));
       if (nb) {

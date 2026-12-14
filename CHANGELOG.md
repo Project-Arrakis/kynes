@@ -4,6 +4,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+## [0.1.3] - 2026-12-13
+
 ### Changed
 
 - **The grid square names are rulers (#50).** The Deep Desert's squares are named by a ruler along the top (1 to 9) and one down the left (I to A), always, at any zoom, in a strip outside the free area so they never lie over a marker or under the Atlas; the square under the pointer, or the last tap on a touch screen, gets corner brackets, a tint and an accent chip, and its tabs light up. A square carries its own name from about 120 px wide. The chip that sat in every square, under the marks, is gone. The map is fitted 22 px smaller to leave room for the strip; the Sector grid switch turns all of it off, and the strip with it.

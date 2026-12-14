@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+- **Release news on Discord (#103).** When a final release is published, the release workflow posts one message to a Discord channel: the text of `docs/discord/X.Y.Z.md` (a short plain-text summary written for Discord) and a link to the release page, which is the formal record and lists every change. The post never reads the changelog. It needs the secret `DISCORD_RELEASE_WEBHOOK_URL` in the GitHub environment `discord-release` (limited to `v*` tags); without it the step does nothing, and a failed post only prints a warning on the run, so a release is never held up by it. A candidate is never announced. `node scripts/discord-announce.js build --tag vX.Y.Z --repo owner/name` prints the message without posting. See `docs/RELEASING.md`.
+
 ### Changed
 
 - **Release notes are a formal record, checked before a release (#109).** From 0.1.3 the release page lists only that release's changes: Added, Changed, Fixed and Removed by area, Known issues, and a table of every pull request, with no summary or introduction. The pre-tag check fails when a pull request merged since the previous release is missing from the table, when the notes carry a summary for Discord, when a `###` section other than the six listed is there, or when the release's short Discord text (`docs/discord/X.Y.Z.md`) is missing or too long. `docs/KNOWN-ISSUES.md` is the living list of what is wrong or unfinished.

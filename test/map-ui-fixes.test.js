@@ -48,8 +48,8 @@ test("#35 text size: the stylesheet sets type in rem, so the browser's text-size
 test("#36 first skin: a stored choice wins, otherwise a dark system scheme starts in Thumper; only a click or the S key is remembered", () => {
   const main = web("js/main.js");
   assert.match(main, /const DARK = matchMedia\("\(prefers-color-scheme: dark\)"\);/);
-  assert.match(main, /storedSkin === "thumper" \|\| storedSkin === "survey" \? storedSkin : DARK\.matches \? "thumper" : "survey"/);
-  assert.match(main, /function setSkin\(skin, remember = true\) \{\n  view\.skin = skin; if \(remember\) lsSet/);
+  assert.match(main, /skin: startingTheme\(\{ stored: choice\.theme, systemDark: DARK\.matches \}\)/, "the rule itself is tested in map-look.test.js");
+  assert.match(main, /function setSkin\(skin, remember = true\) \{\n  view\.skin = skin; if \(remember\) lsSet\(STORAGE\.theme, skin\)/);
   assert.match(main, /setSkin\(view\.skin, false\);/, "the starting skin is not stored as a choice");
 });
 
@@ -57,7 +57,7 @@ test("#37 touch targets: on a coarse pointer at any width the tabs, skin buttons
   const css = web("map.css");
   const touch = css.slice(css.indexOf("@media (pointer: coarse)"));
   assert.match(touch, /--tap: 44px/);
-  for (const sel of [".tabs button", ".seg button", ".icon-btn", ".chev-btn"]) {
+  for (const sel of [".tabs button", ".look-btn", ".look-opt", ".icon-btn", ".chev-btn"]) {
     assert.match(touch, new RegExp(`${sel.replace(".", "\\.")} \\{[^}]*(min-height|height): 44px`), sel);
   }
   assert.match(touch, /\.rail-tab \{[^}]*width: 44px/);

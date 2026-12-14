@@ -126,7 +126,8 @@ test("page: the look is applied from main.js: stored theme and mode, Auto follow
   assert.doesNotMatch(main, /p\.set\("mode"/, "the mode is not in the page link");
   assert.match(main, /if \(view\.skin !== "survey"\) p\.set\("skin", view\.skin\)/, "the theme still is");
   const r = web("js/render.js");
-  assert.match(r, /const S = SKINS\[view\.paint\]/, "the chart's colours are the paint's");
+  assert.match(r, /const S = SKINS\[paintOf\(\)\]/, "the chart's colours are the paint's");
+  assert.match(r, /const paintOf = \(\) => \(SKINS\[view\.paint\] \? view\.paint : view\.skin\)/, "a view with no paint is the theme's own");
   assert.doesNotMatch(r, /ctx\.fillStyle = skin === "survey" \? "#bfa570" : "#06241b"/, "no colour chosen by the theme name any more");
-  assert.match(r, /skin: view\.paint === "thumper" \? "thumper" : "survey"/, "dark glass storms only on the dark radar; additive glow is invisible on a light map");
+  assert.match(r, /const stormSkin = \(\) => \(paintOf\(\) === "thumper" \? "thumper" : "survey"\)/, "dark glass storms only on the dark radar; additive glow is invisible on a light map");
 });

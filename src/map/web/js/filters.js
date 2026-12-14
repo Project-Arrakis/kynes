@@ -5,9 +5,9 @@
 // that appears later shows up), and `opts` the display options. Nothing personal is in either, so both may travel in the
 // page link.
 
-import { resourceTip } from "./resources.js";
+import { resourceName, resourceTip } from "./resources.js";
 import { stormWords } from "./stormZones.js";
-import { BETA_HIDDEN, CANONICAL, canonicalFor, DEFAULT_OFF, EMPTY_WORDS, GROUPS, KIND_KEY, LIVE_LAYERS } from "./kinds.js";
+import { BETA_HIDDEN, CANONICAL, canonicalFor, DEFAULT_OFF, EMPTY_WORDS, GROUPS, INACTIVE_ROW, KIND_KEY, LIVE_LAYERS, SIZE_LABEL, SPICE_SIZES, STATE_ONLY, spiceSizeKey } from "./kinds.js";
 
 export const OPT_DEFAULTS = Object.freeze({ grid: true, trails: true, rings: true, labels: false, iceShelf: true, picture: true, hover: false, stormArea: true, lightning: false, counts: false });
 export const OPT_KEYS = Object.freeze(Object.keys(OPT_DEFAULTS));
@@ -18,6 +18,9 @@ const alpha = (a, b) => a.label.localeCompare(b.label, undefined, { numeric: tru
 
 export const defaultState = () => ({ off: new Set(DEFAULT_OFF), opts: { ...OPT_DEFAULTS } });
 
+// The kind keys that switch an item off: the size row of a spice field (`sz`) and its own kind (`kk`; the spice state kinds of an older link filter nothing).
+export const offKeys = (item, off) => [item.sz, item.kk && !STATE_ONLY.has(item.kk) ? item.kk : ""].filter((k) => k && off.has(k));
+
 // ---- the tree -------------------------------------------------------------------------------------------------
 // items: the static places; live: the live objects (any array of items). Returns the live layers and the category groups.
 export function buildTree({ items = [], live = [], off = new Set(), mapKey = null }) {
@@ -26,16 +29,25 @@ export function buildTree({ items = [], live = [], off = new Set(), mapKey = nul
   const addRow = (groupKey, key, label, sample) => {
     const g = groups.get(groupKey);
     let r = g.rows.get(key);
-    if (!r) { r = { key, label, group: groupKey, n: 0, v: 0, sp: 0, sample: null }; if (groupKey === "resource") r.tip = resourceTip(key.replace(/^res-/, "")); g.rows.set(key, r); rows.set(key, r); }
+    if (!r) { r = { key, label, group: groupKey, n: 0, v: 0, sp: 0, sample: null }; if (key === INACTIVE_ROW[0]) { r.option = true; r.tip = "Spice fields that are not blooming, drawn like the others. Each follows its size row above. Off to start with."; } if (groupKey === "resource") r.tip = resourceTip(key.replace(/^res-/, "")); g.rows.set(key, r); rows.set(key, r); }
     if (sample && !r.sample) r.sample = sample;
     return r;
   };
   for (const [groupKey, list] of Object.entries(mapKey ? canonicalFor(mapKey) : CANONICAL)) for (const [key, label] of list) addRow(groupKey, key, label, null);
   for (const item of items) {
     if (!item.kk || BETA_HIDDEN.has(item.cat)) continue;
-    const row = addRow(item.group, item.kk, item.kindLabel, item);
+    // a spice field is a count of its size row (the trainer's rows), and of the Inactive fields box too when it is not blooming
+    const sz = item.sz || (item.group === "spice" ? spiceSizeKey(item.sub) : "");
+    const row = sz ? addRow(item.group, sz, SIZE_LABEL[sz] || item.kindLabel, item) : addRow(item.group, item.kk, item.kindLabel, item);
     row.n += 1;
+    if (!offKeys(item, off).length) row.v += 1;
     if (item.spent) row.sp += 1;
+    if (item.kk === INACTIVE_ROW[0]) {
+      // the box counts an idle field as shown only when nothing hides it: its size row too, not just the box
+      const box = addRow("spice", INACTIVE_ROW[0], INACTIVE_ROW[1], null);
+      box.n += 1;
+      if (!offKeys(item, off).length) box.v += 1;
+    }
   }
   // live rows: only what the beta publishes
   const liveRows = new Map();
@@ -44,17 +56,22 @@ export function buildTree({ items = [], live = [], off = new Set(), mapKey = nul
   for (const o of live) {
     if (o.cat === "worm") liveRows.get("live-worm").n += 1;
     else if (o.cat === "storm" || o.cat === "coriolis") liveRows.get("live-storm").n += 1;
-    else if (o.cat === "field" && o.st !== "post") addRow("spice", "spice-live", "Bubbling / erupting", null).n += 1;
+    else if (o.cat === "field" && o.st !== "post") {
+      const r = o.sz === "res-flour" ? addRow("resource", "res-flour", resourceName("flour"), null) : addRow("spice", o.sz || "spice-large", SIZE_LABEL[o.sz] || SIZE_LABEL["spice-large"], null);
+      r.n += 1;
+      if (!offKeys(o, off).length) r.v += 1;
+    }
   }
-  for (const row of [...rows.values(), ...liveRows.values()]) row.v = off.has(row.key) ? 0 : row.n;
+  for (const row of liveRows.values()) row.v = off.has(row.key) ? 0 : row.n;
   const out = [];
   for (const g of groups.values()) {
-    const list = [...g.rows.values()].sort(alpha);
+    const list = [...g.rows.values()].sort((a, b) => (a.option ? 1 : 0) - (b.option ? 1 : 0) || alpha(a, b)); // an option box stays last
     // an always-listed group is dropped for a map that cannot have it (the Polar Sink has no spice)
     if (!list.length && (!g.always || (mapKey && canonicalFor(mapKey)[g.key]?.length === 0))) continue;
-    const n = list.reduce((a, r) => a + r.n, 0);
-    const v = list.reduce((a, r) => a + r.v, 0);
-    const sp = list.reduce((a, r) => a + r.sp, 0);
+    const counted = list.filter((r) => !r.option);
+    const n = counted.reduce((a, r) => a + r.n, 0);
+    const v = counted.reduce((a, r) => a + r.v, 0);
+    const sp = counted.reduce((a, r) => a + r.sp, 0);
     out.push({ key: g.key, label: g.label, color: g.color, rows: list, n, v, sp, emptyWords: EMPTY_WORDS[g.key] || "none" });
   }
   return { groups: out, live: liveLayers };
@@ -105,7 +122,7 @@ export function rankResults({ cands, ref, tokens, off, cap = 40 }) {
     const item = c.item;
     if (BETA_HIDDEN.has(item.cat) || !item.kk) continue;
     if (tokens.length && !tokens.every((t) => item.hay.includes(t))) continue;
-    rows.push({ item, x: c.x, y: c.y, d: Math.hypot(c.x - ref.x, c.y - ref.y), on: !off.has(item.kk) });
+    rows.push({ item, x: c.x, y: c.y, d: Math.hypot(c.x - ref.x, c.y - ref.y), on: !offKeys(item, off).length });
   }
   rows.sort((a, b) => (a.on === b.on ? a.d - b.d : a.on ? -1 : 1));
   return { rows: rows.slice(0, cap), total: rows.length, more: Math.max(0, rows.length - cap), offCount: rows.filter((r) => !r.on).length };
@@ -114,7 +131,7 @@ export function rankResults({ cands, ref, tokens, off, cap = 40 }) {
 // Is an item drawn? Its kind is on, and it matches the words typed in the search box.
 export function itemShown(item, off, tokens) {
   if (BETA_HIDDEN.has(item.cat)) return false;
-  if (item.kk && off.has(item.kk)) return false;
+  if (offKeys(item, off).length) return false;
   if (tokens.length && !tokens.every((t) => item.hay.includes(t))) return false;
   return true;
 }
@@ -146,6 +163,12 @@ export function encodeFilters(state, universe = null) {
   return params;
 }
 
+// An older link may name the retired spice state kinds in `only=`. They no longer have rows: a link that showed blooming (or idle) fields shows every size of
+// them now, so the size rows are named too. Without this the link names no size row and `offFromOnly` would hide every spice field.
+function retiredToSizes(keys) {
+  return keys.some((k) => k === "spice-active" || k === "spice-live" || k === INACTIVE_ROW[0]) ? [...keys, ...SPICE_SIZES.map((r) => r[0])] : keys;
+}
+
 // `get` reads one parameter (URLSearchParams#get). Returns null when the link carries no filter state.
 export function decodeFilters(get) {
   const f = get("f");
@@ -159,7 +182,7 @@ export function decodeFilters(get) {
   // `only`: the kinds that are on; the rest of the map's kinds are off once the page knows them (see offFromOnly). "-" says none is on.
   const only = get("only");
   // a value with no valid kind in it (a mangled link) is ignored; only "-" means none
-  if (only) { const keys = only === "-" ? [] : validKeys(split(only)); if (only === "-" || keys.length) state.only = new Set(keys); }
+  if (only) { const keys = only === "-" ? [] : validKeys(split(only)); if (only === "-" || keys.length) state.only = new Set(retiredToSizes(keys)); }
   for (const token of split(get("opt"))) {
     const off = token.startsWith("no");
     const key = OPT_KEYS.find((k) => k.toLowerCase() === (off ? token.slice(2) : token));

@@ -33,7 +33,17 @@ export const LIVE_LAYERS = Object.freeze([
 
 // Rows that are listed even when nothing of them is on the map, so a group does not look broken when it is empty.
 // "Resources" waits for the resource feed; its rows say so instead of reading as zero.
-const SPICE_ROWS = [["spice-active", "Active blows"], ["spice-live", "Bubbling / erupting"], ["spice-idle", "Idle spice fields"]];
+// The Spice group is the trainer's: one row for each size of field ("Spice field (large)", the game names all three alike) and the Inactive fields box. A field is
+// drawn when its size row is on and, if it is not blooming, when Inactive fields is on too (off to start with: the idle fields are the whole pool, mentat #500).
+// Flour sand has no sizes in the trainer's panel: it is the one Flour sand row of Resources, as here.
+export const SPICE_SIZES = Object.freeze([["spice-large", "Spice field (large)"], ["spice-medium", "Spice field (medium)"], ["spice-small", "Spice field (small)"]]);
+export const INACTIVE_ROW = Object.freeze(["spice-idle", "Inactive fields"]);
+export const SIZE_LABEL = Object.freeze(Object.fromEntries(SPICE_SIZES));
+// The size row a spice field belongs to; a field whose size is not known is the neutral Large, as its title has always said.
+export const spiceSizeKey = (size) => (/^(large|medium|small)$/.test(String(size)) ? `spice-${size}` : "spice-large");
+// The state kinds an older link or a remembered filter may still name: they filter nothing now (the size rows and Inactive fields do).
+export const STATE_ONLY = Object.freeze(new Set(["spice-active", "spice-live"]));
+const SPICE_ROWS = [...SPICE_SIZES, INACTIVE_ROW];
 const resourceRows = (slugs) => slugs.map((s) => [`res-${s}`, resourceName(s)]);
 // Every resource the game has (the list when no map is named)...
 export const CANONICAL = Object.freeze({ spice: SPICE_ROWS, resource: resourceRows(Object.keys(RESOURCE_INFO)) });

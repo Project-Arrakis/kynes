@@ -29,6 +29,7 @@ export const ICON_BY_KIND = Object.freeze({
   "res-plantfiber": "plantfiber.webp", "res-primrose": "primrosefield.webp", "res-brittlebush": "plantfiber.webp", "res-saguaro": "saguaroseed.webp", "res-flour": "floursand.webp",
   // spice: one picture for every blow state
   "spice-active": "spicefieldlarge.webp", "spice-idle": "spicefieldlarge.webp", "spice-live": "spicefieldlarge.webp",
+  "spice-large": "spicefieldlarge.webp", "spice-medium": "spicefieldlarge.webp", "spice-small": "spicefieldlarge.webp", // the size rows of the Spice group: the trainer too uses the one picture
   // points of interest
   "poi-cave": "cave.webp", "poi-sietch": "sietch.webp", "poi-station": "ecolab.webp", "poi-buriedstation": "ecolab.webp", "poi-wreck": "shipwreck.webp",
   "poi-aql": "explorationpointofinterest.png",

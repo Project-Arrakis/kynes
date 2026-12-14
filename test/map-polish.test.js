@@ -49,9 +49,9 @@ test("category hover (66): the header of a category highlights every kind it hol
   assert.match(panels, /overCategory\(liveGrp\.querySelector\("\.head"\), liveKeys\)/);
   assert.match(panels, /view\.hoverKind = row\.key/);
   const render = text("src/map/web/js/render.js");
-  assert.match(render, /const hoverHas = \(kk\) => !view\.hoverKind \|\| \(typeof view\.hoverKind === "string" \? kk === view\.hoverKind : view\.hoverKind\.has\(kk\)\)/);
-  assert.match(render, /function lit\(item\) \{ return hoverHas\(item\.kk\); \}/);
-  assert.match(render, /const on = hoverHas\(g\.kk\);/);
+  assert.match(render, /const hoverHas = \(kk, sz = ""\) => !view\.hoverKind \|\| \(typeof view\.hoverKind === "string" \? kk === view\.hoverKind \|\| \(sz && sz === view\.hoverKind\) : view\.hoverKind\.has\(kk\) \|\| \(sz && view\.hoverKind\.has\(sz\)\)\)/);
+  assert.match(render, /function lit\(item\) \{ return hoverHas\(item\.kk, item\.sz\); \}/);
+  assert.match(render, /const on = hoverHas\(g\.kk, g\.items\?\.\[0\]\?\.sz\);/);
   assert.doesNotMatch(render, /g\.kk === view\.hoverKind/);
   assert.doesNotMatch(render, /item\.kk === view\.hoverKind/);
   assert.match(render, /const on = hoverHas\(g\.topKk\);/, "the +N plates follow the highlight too");

@@ -6,7 +6,7 @@ import { stormSizeNote } from "./stormZones.js";
 import { chronicleKind } from "./icons.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
-import { allKinds, buildTree, carryIntoOnly, hideAll, loadRemembered, offFromOnly, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
+import { allKinds, buildTree, carryIntoOnly, hideAll, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
 
@@ -139,7 +139,7 @@ export function createPanels(app) {
     for (const c of r.rows) {
       const item = c.item;
       const go = () => {
-        if (!c.on) { view.off = turnOn(view.off, item.kk); changed(); }
+        if (!c.on) { for (const k of offKeys(item, view.off)) view.off = turnOn(view.off, k); changed(); }
         app.selectItem(item, { fly: true });
       };
       rows.push(h("li", { class: c.on ? "" : "off" }, h("button", { type: "button", [GO]: "1", title: c.on ? `${item.title}, ${item.kind}, ${where(item, c.x, c.y)}` : "Click to switch its kind on and go there", onclick: go },
@@ -249,7 +249,7 @@ export function createPanels(app) {
 
     // The category tree.
     for (const g of tree.groups) {
-      const keys = g.rows.map((r) => r.key);
+      const keys = g.rows.filter((r) => !r.option).map((r) => r.key); // an option box (Inactive fields) is not switched by its group's switch
       const open = view.open.has(g.key);
       const count = shownText(g.v, g.n, g.key === "resource" ? "none yet" : "none");
       const head = h("div", { class: "head" }, g.rows.length > 1 ? chev(g.key, g.label) : h("span", { class: "chev-none" }), h("span", { class: "dot", style: null }), h("span", { class: "name", title: g.label }, g.label), h("span", { class: "n", title: shownTitle(g.v, g.n, g.emptyWords) + (g.sp ? `. ${spentText(g.n, g.sp)}` : "") + (g.key === "resource" && s.resourcesOmitted ? `. Plants are thinned to keep the map light: ${s.resourcesOmitted} more nodes are not shown` : "") }, count), groupSwitch(keys, g.label));
@@ -273,7 +273,7 @@ export function createPanels(app) {
     const n = keys.filter((k) => view.off.has(k)).length;
     const isDefault = keys.filter((k) => view.off.has(k)).length === DEFAULT_OFF.length && DEFAULT_OFF.every((k) => view.off.has(k));
     $("fcount").textContent = isDefault ? "Default view" : n ? `${n} off` : "All on";
-    $("fcount").title = isDefault ? "Idle spice fields are off to start with; the live and active ones are on" : "Press Show all to see every kind";
+    $("fcount").title = isDefault ? "Inactive spice fields are off to start with; the blooming ones are on" : "Press Show all to see every kind";
   }
 
   // ---- Map display ------------------------------------------------------------------------

@@ -7,7 +7,7 @@
 
 import { resourceName, resourceTip } from "./resources.js";
 import { stormWords } from "./stormZones.js";
-import { BETA_HIDDEN, CANONICAL, canonicalFor, DEFAULT_OFF, EMPTY_WORDS, GROUPS, INACTIVE_ROW, KIND_KEY, LIVE_LAYERS, SIZE_LABEL, STATE_ONLY, spiceSizeKey } from "./kinds.js";
+import { BETA_HIDDEN, CANONICAL, canonicalFor, DEFAULT_OFF, EMPTY_WORDS, GROUPS, INACTIVE_ROW, KIND_KEY, LIVE_LAYERS, SIZE_LABEL, SPICE_SIZES, STATE_ONLY, spiceSizeKey } from "./kinds.js";
 
 export const OPT_DEFAULTS = Object.freeze({ grid: true, trails: true, rings: true, labels: false, iceShelf: true, picture: true, hover: false, stormArea: true, lightning: false, counts: false });
 export const OPT_KEYS = Object.freeze(Object.keys(OPT_DEFAULTS));
@@ -42,7 +42,12 @@ export function buildTree({ items = [], live = [], off = new Set(), mapKey = nul
     row.n += 1;
     if (!offKeys(item, off).length) row.v += 1;
     if (item.spent) row.sp += 1;
-    if (item.kk === INACTIVE_ROW[0]) addRow("spice", INACTIVE_ROW[0], INACTIVE_ROW[1], null).n += 1;
+    if (item.kk === INACTIVE_ROW[0]) {
+      // the box counts an idle field as shown only when nothing hides it: its size row too, not just the box
+      const box = addRow("spice", INACTIVE_ROW[0], INACTIVE_ROW[1], null);
+      box.n += 1;
+      if (!offKeys(item, off).length) box.v += 1;
+    }
   }
   // live rows: only what the beta publishes
   const liveRows = new Map();
@@ -58,8 +63,6 @@ export function buildTree({ items = [], live = [], off = new Set(), mapKey = nul
     }
   }
   for (const row of liveRows.values()) row.v = off.has(row.key) ? 0 : row.n;
-  const inactive = rows.get(INACTIVE_ROW[0]);
-  if (inactive) inactive.v = off.has(inactive.key) ? 0 : inactive.n; // a box, not a part of the group's total
   const out = [];
   for (const g of groups.values()) {
     const list = [...g.rows.values()].sort((a, b) => (a.option ? 1 : 0) - (b.option ? 1 : 0) || alpha(a, b)); // an option box stays last
@@ -160,6 +163,12 @@ export function encodeFilters(state, universe = null) {
   return params;
 }
 
+// An older link may name the retired spice state kinds in `only=`. They no longer have rows: a link that showed blooming (or idle) fields shows every size of
+// them now, so the size rows are named too. Without this the link names no size row and `offFromOnly` would hide every spice field.
+function retiredToSizes(keys) {
+  return keys.some((k) => k === "spice-active" || k === "spice-live" || k === INACTIVE_ROW[0]) ? [...keys, ...SPICE_SIZES.map((r) => r[0])] : keys;
+}
+
 // `get` reads one parameter (URLSearchParams#get). Returns null when the link carries no filter state.
 export function decodeFilters(get) {
   const f = get("f");
@@ -173,7 +182,7 @@ export function decodeFilters(get) {
   // `only`: the kinds that are on; the rest of the map's kinds are off once the page knows them (see offFromOnly). "-" says none is on.
   const only = get("only");
   // a value with no valid kind in it (a mangled link) is ignored; only "-" means none
-  if (only) { const keys = only === "-" ? [] : validKeys(split(only)); if (only === "-" || keys.length) state.only = new Set(keys); }
+  if (only) { const keys = only === "-" ? [] : validKeys(split(only)); if (only === "-" || keys.length) state.only = new Set(retiredToSizes(keys)); }
   for (const token of split(get("opt"))) {
     const off = token.startsWith("no");
     const key = OPT_KEYS.find((k) => k.toLowerCase() === (off ? token.slice(2) : token));

@@ -343,12 +343,6 @@
       "sha256": "3faf67e1564e045e1c26c8d16286771b60a549642d6e6ccb7149b9056663d2a4"
     },
     {
-      "file": "scrapelectronicswreckage.webp",
-      "source": "console-marker-set",
-      "texture": null,
-      "sha256": "fc46548342155769f92f89bf4daa708f87c88a0bfd92d04d61a761f1bdbdf9bf"
-    },
-    {
       "file": "scrapmetalwreckage.webp",
       "source": "console-marker-set",
       "texture": null,

@@ -14,6 +14,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { MAPS } from "./catalog.js";
+import { buildPlantIndex } from "./plantIndex.js";
 import { staticKind } from "./web/js/kinds.js";
 import { insidePlayable, playableArea, resourceAllowed } from "./web/js/resources.js";
 
@@ -205,7 +206,8 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
   // What the per-map filter dropped, per map and per source of rows ("console", "places", "feed"): so a wrong allow-list row shows up as a kind that vanished
   // from a map. Counts and game kinds only, nothing about a player.
   const dropped = new Map();
-  function judge(mapKey, source, rows, take) {
+  // The rows that may be on the map and what was dropped, as { out, tally }; `report` records the tally (so a list in two parts is reported once).
+  function sift(mapKey, rows) {
     const tally = { outside: 0, kind: 0, kinds: {} };
     const out = [];
     for (const row of rows) {
@@ -215,12 +217,24 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
       const slug = staticKind(row.type, row.subtype || row.name, "").key;
       tally.kinds[slug] = (tally.kinds[slug] || 0) + 1;
     }
+    return { out, tally };
+  }
+  const addTallies = (a, b) => {
+    const kinds = { ...a.kinds };
+    for (const [k, v] of Object.entries(b.kinds)) kinds[k] = (kinds[k] || 0) + v;
+    return { outside: a.outside + b.outside, kind: a.kind + b.kind, kinds };
+  };
+  function judge(mapKey, source, rows) {
+    const { out, tally } = sift(mapKey, rows);
+    report(mapKey, source, tally);
+    return out;
+  }
+  function report(mapKey, source, tally) {
     if (mapKey && tally.outside + tally.kind > 0) {
       if (!dropped.has(mapKey)) dropped.set(mapKey, {});
       dropped.get(mapKey)[source] = tally;
       log("map.resources.dropped", { map: mapKey, source, outside: tally.outside, kind: tally.kind, kinds: tally.kinds });
     } else if (mapKey && dropped.get(mapKey)) delete dropped.get(mapKey)[source];
-    return out;
   }
 
   function clean(rows, mapKey = null, source = "console") {
@@ -233,17 +247,32 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
     return judge(mapKey, source, kept);
   }
 
-  // The feed's rows as page rows, built once per copy (the same array of rows means the same result).
-  function feedRows(e, copy) {
-    if (e.feedBuilt?.source !== copy.rows) {
-      const built = [];
-      for (const r of copy.rows) {
+  // The feed's rows as page rows in two parts, built once per copy (the same array of rows means the same result): the ore and scrap (they change by the
+  // minute, as nodes are spent) and the plants (they never do: a plant is never spent, and they move only when the game places them again). The plants part is
+  // signed by its own rows, so a copy whose plants did not change keeps the plants it built before, and so their index: nothing of the 80,000 is converted,
+  // filtered or indexed again for a spent ore (issue 81).
+  function feedParts(e, copy) {
+    if (e.feedBuilt?.source === copy.rows) return e.feedBuilt;
+    const nodes = []; const plantsRaw = [];
+    const sig = createHash("sha1");
+    for (const r of copy.rows) {
+      if (r && r.t === "flora") { plantsRaw.push(r); sig.update(`${r.i}|${r.s}|${r.x}|${r.y}|${r.z}\n`); } else {
         const row = feedRowToRow(r, allowed);
-        if (row) built.push(row);
+        if (row) nodes.push(row);
       }
-      e.feedBuilt = { source: copy.rows, rows: judge(e.key, "feed", built) };
     }
-    return e.feedBuilt.rows;
+    const tag = sig.update(`${plantsRaw.length}`).digest("hex").slice(0, 16);
+    let plants = e.feedBuilt?.plants?.tag === tag ? e.feedBuilt.plants : null;
+    if (!plants) {
+      const built = [];
+      for (const r of plantsRaw) { const row = feedRowToRow(r, allowed); if (row) built.push(row); }
+      const sifted = sift(e.key, built);
+      plants = { tag, rows: sifted.out, tally: sifted.tally, index: sifted.out.length ? buildPlantIndex(sifted.out, MAPS[e.key]) : null };
+    }
+    const siftedNodes = sift(e.key, nodes);
+    report(e.key, "feed", addTallies(siftedNodes.tally, plants.tally));
+    e.feedBuilt = { source: copy.rows, nodes: siftedNodes.out, plants };
+    return e.feedBuilt;
   }
 
   // What the page is shown for ore, scrap and plants right now: "live" (the feed's list), "stale" (the feed's list, which
@@ -262,19 +291,30 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
     const base = e.baseBuilt;
     let copy = mode ? resources.peek(e.key).copy : null;
     // A "complete" list with nothing in it is a reader that found nothing, not a map without ore: keep the Console's rows.
-    if (copy && !feedRows(e, copy).length) { copy = null; mode = null; }
+    let parts = copy ? feedParts(e, copy) : null;
+    if (parts && !parts.nodes.length && !parts.plants.rows.length) { copy = null; mode = null; parts = null; }
     if (copy) omitted = copy.omitted || 0; // nodes the feed left out for its size cap, plants first: the page says so
     // The merged static part changes only when the Console's list, the places file or the feed's list changes.
     if (!base || base.poi !== e.poi || base.places !== placesNow || base.layout !== layoutNow || base.feed !== (copy ? copy.rows : null)) {
       const extra = clean(placesForMap(placesNow, e.key, layoutNow), e.key, "places").map((r) => ({ ...r, id: `p-${r.id}`.slice(0, 64) }));
       const merged = mergePlaces(e.poi?.rows || [], extra);
-      const fed = copy ? mergeResources(merged, feedRows(e, copy), true) : merged;
+      // the Console's ore, scrap and plants go, the feed's ore and scrap take their place (the plants are added below, from their own part)
+      const fed = copy ? mergeResources(merged, parts.nodes, true) : merged;
       e.baseBuilt = { poi: e.poi, places: placesNow, layout: layoutNow, feed: copy ? copy.rows : null, rows: fed, hash: createHash("sha1").update(JSON.stringify(fed)).digest("hex") };
     }
+    const plants = parts ? parts.plants : null;
+    const plantRows = plants ? plants.rows : [];
+    const live = plants && plants.rows.length ? { count: plants.rows.length, tag: plants.tag, index: plants.index } : null;
     const spiceRows = e.spice?.rows || [];
     const rest = { spice: spiceRows, seed: e.spice?.seed || null, nextCycleAt: e.spice?.nextCycleAt || null, resources: mode, omitted };
-    const etag = `"${createHash("sha1").update(e.baseBuilt.hash).update(JSON.stringify(rest)).digest("hex").slice(0, 16)}"`;
-    e.view = { rows: e.baseBuilt.rows.concat(spiceRows), seed: rest.seed, nextCycleAt: rest.nextCycleAt, resources: mode, omitted, etag };
+    const tagOf = (extra) => `"${createHash("sha1").update(e.baseBuilt.hash).update(plants ? plants.tag : "").update(JSON.stringify(rest)).update(extra).digest("hex").slice(0, 16)}"`;
+    const rows = e.baseBuilt.rows.concat(plantRows, spiceRows);
+    // the answer of the area mode: the plants are not in the rows, the page asks for them by area (plantsByArea says how many there are and which list)
+    e.view = {
+      full: { rows, etag: tagOf("") },
+      area: live ? { rows: e.baseBuilt.rows.concat(spiceRows), etag: tagOf("area"), plantsByArea: { count: live.count, tag: live.tag } } : { rows, etag: tagOf(""), plantsByArea: null },
+      live, seed: rest.seed, nextCycleAt: rest.nextCycleAt, resources: mode, omitted
+    };
   }
 
   async function refresh(key, e) {
@@ -312,8 +352,9 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
     resourceStates() { return Object.fromEntries(Object.keys(MAPS).map((k) => [k, resources ? resources.inspect(k) : { state: "none" }])); },
     // What the per-map filter dropped last time, per map and source: { HaggaBasin: { feed: { outside, kind, kinds } } }
     dropped() { return Object.fromEntries([...dropped].filter(([, v]) => Object.keys(v).length)); },
-    // { rows, seed, nextCycleAt, etag, stale }
-    async get(key) {
+    // { rows, seed, nextCycleAt, etag, stale }; with { plants: "area" } and a live list of plants the plants are left out of the rows and
+    // `plantsByArea` ({ count, tag }) says how many there are: they are asked for by area (plants(key)). Without a live list the rows hold the Console's plants.
+    async get(key, { plants: mode } = {}) {
       const e = entryFor(key);
       const fresh = e.poi && e.spice && now() - e.poi.at < POI_TTL_MS && now() - e.spice.at < SPICE_TTL_MS && !resources?.due(key);
       // A feed copy that has gone stale or past its grace changes what is shown even when nothing new was fetched.
@@ -326,7 +367,14 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
       }
       if (!e.view) throw new Error("no data");
       const stale = !(e.poi && e.spice && now() - e.spice.at < SPICE_TTL_MS * 4);
-      return { ...e.view, stale };
+      const v = mode === "area" ? e.view.area : e.view.full;
+      return { rows: v.rows, etag: v.etag, ...(mode === "area" ? { plantsByArea: v.plantsByArea } : { plantsByArea: null }), seed: e.view.seed, nextCycleAt: e.view.nextCycleAt, resources: e.view.resources, omitted: e.view.omitted, stale };
+    },
+    // The plants of a map by area: { tag, count, kinds, index, density(z), tile(z, x, y) }, or null when the plants are not a live list (they are in the rows then).
+    async plants(key) {
+      try { await this.get(key); } catch { return null; }
+      const live = entries.get(key)?.view?.live;
+      return live && live.index ? { tag: live.tag, count: live.count, kinds: live.index.kinds, index: live.index, density: live.index.density, tile: live.index.tile } : null;
     }
   };
 }

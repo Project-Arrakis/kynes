@@ -6,6 +6,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Added
 
+- **Plants by area, and lists of any size up to 150,000 rows (#81).** The service accepts the feed reader's full list (the Hagga Basin has about 99,000 nodes), refuses a bigger one whole and says why in `/api/map/status` (`too many rows`, `too large`, `unusable`), keeps the plants in an index of their own that is not built again when only a spent ore changes, and answers `/api/map/plants` with counts per cell (a quadtree that splits as the view gets closer) and the rows of one cell, and `/api/map/data?plants=area` without the plants. The page does not use it yet: this is the service half, and nothing changes for a visitor.
 - **The status says where each map's resource list comes from (#112).** `/api/map/status` now has a `resources` entry per map: live, stale, incomplete (the reader marked its list incomplete, so the Console's list is shown), not ready, route off, failed or none, with the list's age, row count and how many nodes were left out for the size cap. Counts only, never a row. Nothing that is drawn changes.
 
 ## [0.1.3] - 2026-12-13

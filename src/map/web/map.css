@@ -167,7 +167,7 @@ canvas.ico { border-radius: 0; } /* a picture of the registry, painted for the s
 .layers .sub:has(input:not(:checked)) .ico { opacity: .55; }
 .layers .sub.empty .name { color: var(--ink-2); } /* a zero-count row is quieter by colour and by its picture, never by text that falls under 4.5:1 */
 .layers .sub.empty .ico { color: var(--ink-2); opacity: .7; }
-.layers .sub .name, .items > label .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layers .sub .name, .items > label .name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.25; } /* a row name wraps rather than being cut: the monospace Thumper is wider than the serif Survey, and every look reads the row in full (the Spice rows) */
 .layers .sub .ico { width: 20px; height: 20px; }
 .layers .sub.empty .n { font-style: italic; white-space: normal; text-align: right; max-width: 55%; line-height: 1.2; }
 .items > label.disabled { opacity: .72; cursor: default; }

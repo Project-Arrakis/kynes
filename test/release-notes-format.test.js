@@ -178,7 +178,7 @@ test('notes cross-check (109): the check also runs with the tag, and a section w
   } finally { r.cleanup(); }
 });
 
-test('notes cross-check (109): with no earlier final tag the pull request check is skipped and the format is still checked', () => {
+test('notes cross-check (109): with no earlier final tag there is nothing to list, and a patch release then fails loudly (review L4); version 0.1.2 needs no patch notes', () => {
   const r = makeRepo();
   try {
     r.git('tag', '-d', 'v0.1.2'); r.git('tag', '-d', 'v0.1.2-rc.1');
@@ -278,7 +278,7 @@ test('notes (109): this repository\'s own 0.1.3 section is in the format and has
 
 test('notes format (109, review M1): a TL;DR is a label, so a sentence that talks about the rule is fine, and the repository\'s own Unreleased text passes', () => {
   assert.deepEqual(formatProblems(GOOD.replace('- Rulers along the grid.', '- Rulers along the grid; the notes carry no TL;DR any more.')), []);
-  for (const bad of ['TL;DR: short.\n\n' + GOOD, '**TL;DR** short\n\n' + GOOD, GOOD.replace('### Known issues', '### TL;DR\n\n- x\n\n### Known issues'), GOOD.replace('- Rulers', '- **tldr:** rulers')]) {
+  for (const bad of ['TL;DR: short.\n\n' + GOOD, '> TL;DR: short.\n\n' + GOOD, '1. TL;DR short\n\n' + GOOD, GOOD.replace('- Rulers', '2) **TL;DR** rulers'), '**TL;DR** short\n\n' + GOOD, GOOD.replace('### Known issues', '### TL;DR\n\n- x\n\n### Known issues'), GOOD.replace('- Rulers', '- **tldr:** rulers')]) {
     assert.ok(formatProblems(bad).some((p) => /TL;DR/.test(p)), bad.slice(0, 60));
   }
   const log = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
@@ -363,4 +363,31 @@ test('notes (109, review L9): the date line of the page is the dated section lin
     const page = notes(r.dir, 'v0.1.3', tip);
     assert.ok(page.startsWith('Released 2026-12-14.\n'), page.slice(0, 80));
   } finally { r.cleanup(); }
+});
+
+test('notes format (109, Copilot): the Pull requests section must hold a real markdown table: a header with a PR column, a separator row and a data row led by a pull request number or a commit id', () => {
+  const TABLE = '| PR | What |\n|---|---|\n| 99 | rulers (#50) |\n| 104 | storm marks (#98) |';
+  assert.ok(GOOD.includes(TABLE));
+  const swap = (table) => GOOD.replace(TABLE, table);
+  for (const [name, table] of [
+    ['prose', 'PR 201 and PR 202.'],
+    ['a list', '- PR 201\n- PR 202'],
+    ['no separator row', '| PR | What |\n| 99 | rulers (#50) |'],
+    ['a header and a separator and no row', '| PR | What |\n|---|---|'],
+    ['no PR column', '| Change | What |\n|---|---|\n| 99 | rulers (#50) |'],
+    ['a row that does not start with a pull request', '| PR | What |\n|---|---|\n| rulers | PR 99 |'],
+    ['nothing under the heading', ''],
+  ]) {
+    const problems = formatProblems(swap(table));
+    assert.ok(problems.some((p) => /table/.test(p) && /Pull requests in this release/.test(p)), `${name}: ${problems.join(' / ')}`);
+  }
+  for (const [name, table] of [
+    ['a spaced separator', '| PR | What |\n| --- | --- |\n| 99 | rulers (#50) |'],
+    ['an aligned separator', '| PR | What |\n|:--|--:|\n| #99 | rulers (#50) |'],
+    ['a Pull request header and PR n cells', '| Pull request | What |\n|---|---|\n| PR 99 | rulers (#50) |'],
+    ['a commit id', '| PR | What |\n|---|---|\n| 3049c3e | a change with no pull request |'],
+  ]) assert.deepEqual(formatProblems(swap(table)), [], name);
+  const log = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+  const s013 = log.slice(log.indexOf('## [0.1.3]'), log.indexOf('\n## [0.1.2]'));
+  assert.deepEqual(formatProblems(s013.slice(s013.indexOf('### '))), [], 'the repository\'s own 0.1.3 section still passes');
 });

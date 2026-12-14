@@ -22,7 +22,7 @@
 // only) or any text before its first ### heading; it has no Added, Changed, Fixed or Removed section, no Known issues section or no table of every pull request;
 // docs/discord/X.Y.Z.md is missing, under 20 or over 1,500 characters or not plain text; or a pull request merged since the previous final tag (the number in a
 // squash commit's `(#N)`) is missing from the table. The release pull request itself ("Release X.Y.Z: ...") is not listed; a commit without a pull request
-// number must carry its 7-character id in the table. With no earlier final tag the cross-check is skipped.
+// number must carry its 7-character id in the table. With no earlier final tag, or in a shallow clone, the check fails and says to fetch the tags (it is never skipped in silence).
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -90,7 +90,7 @@ const AREAS = /^### (Added|Changed|Fixed|Removed)\b/m;
 // The only ### sections of the notes, in this order (each at most once); the page has nothing else, so no introduction can hide under a heading of its own.
 const SECTIONS = ['Added', 'Changed', 'Fixed', 'Removed', 'Known issues', 'Pull requests in this release'];
 // A TL;DR is a label: at the start of a line or heading, after a list mark or bold marks. A sentence that talks about the rule is not one.
-const TLDR_LABEL = /^[ \t]*(?:#{1,6}[ \t]+|[-*+][ \t]+)?(?:\*\*|__|\*|_)?[ \t]*TL;?DR\b/im;
+const TLDR_LABEL = /^[ \t]*(?:#{1,6}[ \t]+|[-*+][ \t]+|>[ \t]*|\d+[.)][ \t]+)?(?:\*\*|__|\*|_)?[ \t]*TL;?DR\b/im;
 
 const coreParts = (core) => core.split('.').map(Number);
 const compareCore = (a, b) => { const x = coreParts(a); const y = coreParts(b); for (let i = 0; i < 3; i += 1) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
@@ -104,6 +104,22 @@ function everyChange(section) {
   const body = [];
   for (const line of lines.slice(start + 1)) { if (line.startsWith('### ')) break; body.push(line); }
   return body.join('\n');
+}
+
+// The Pull requests table must be a table: a header row with a PR column, a separator row (| --- |) and at least one data row led by a pull request number
+// (99, #99 or PR 99) or a 7-character commit id. Prose, a list or a table without its separator does not count.
+const TABLE_ROW = (line) => (/^\|(.*)\|?\s*$/.exec(line.trim())?.[1] ?? null);
+const cellsOf = (line) => { const m = TABLE_ROW(line); return m === null ? null : m.replace(/\|\s*$/, '').split('|').map((c) => c.trim()); };
+export function tableProblems(body) {
+  const lines = String(body || '').split(/\r?\n/).filter((l) => l.trim() !== '');
+  const bad = 'the ### Pull requests in this release section must be a markdown table: a header row with a PR column, a separator row (| --- | --- |) and one row per pull request, each starting with its number (99, #99 or PR 99) or, with no pull request, its 7-character commit id';
+  const header = lines[0] ? cellsOf(lines[0]) : null;
+  const separator = lines[1] ? cellsOf(lines[1]) : null;
+  if (!header || !header.some((c) => /^(PR|Pull requests?)$/i.test(c))) return [bad];
+  if (!separator || separator.length < 1 || !separator.every((c) => /^:?-+:?$/.test(c))) return [bad];
+  const rows = lines.slice(2).map(cellsOf).filter((c) => c && c[0] !== undefined);
+  if (!rows.some((c) => /^(?:PR\s*)?#?\d+$/i.test(c[0]) || /^[0-9a-f]{7}$/.test(c[0]))) return [bad];
+  return [];
 }
 
 // The problems of a section as the formal record of a release: empty when it starts with its first ### section (no introduction, no TL;DR), has the changes by
@@ -130,6 +146,7 @@ export function formatProblems(section) {
   if (!AREAS.test(text)) problems.push('the notes need a ### section for Added, Changed, Fixed or Removed');
   if (!/^### Known issues/m.test(text)) problems.push('the notes need a ### Known issues section (write "None known." when there is none)');
   if (!/^### Pull requests in this release/m.test(text)) problems.push('the notes need a ### Pull requests in this release table listing every pull request of the release');
+  else problems.push(...tableProblems(everyChange(text)));
   return problems;
 }
 

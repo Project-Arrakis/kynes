@@ -5,6 +5,7 @@
 //   node scripts/release-check.js notes --tag vX.Y.Z[-stage.N] [--ref REF]
 //   node scripts/release-check.js checks --json FILE [--ignore NAME ...] [--require NAME ...]
 //   node scripts/release-check.js rc-for --tag vX.Y.Z [--ref REF]
+//   node scripts/release-check.js tldr --tag vX.Y.Z[-stage.N] [--ref REF]
 //
 // `check` is the tag check (run in the release workflow, with the tag) and the pre-tag check (run by the maintainer on the commit before
 // the tag exists: `--pre-tag`). The manifest holds the target version and never the stage, so the tag's vX.Y.Z is compared with
@@ -16,6 +17,11 @@
 // `checks` reads the check runs of a commit (the output of `gh api repos/OWNER/REPO/commits/SHA/check-runs --paginate`) and fails unless every
 // run, apart from the ignored names, finished and succeeded (skipped and neutral are fine) and every required name is there.
 // `rc-for` prints the newest -rc.N tag of the same X.Y.Z that points at the commit (exit 1 when there is none).
+// `tldr` prints the TL;DR block of the changelog section (what comes before its first ### heading): the text a Discord post carries.
+// From 0.1.2 the changelog section is patch notes (issue 109), and `check` also fails when: the section has no **TL;DR:** block, no Known issues
+// section, no table of every pull request, or no Added, Changed, Fixed or Removed section; or when a pull request merged since the previous final tag (the
+// number in a squash commit's `(#N)`) is missing from the table of every pull request. The release pull request itself ("Release X.Y.Z: ...") is not
+// listed; a commit without a pull request number must carry its 7-character id in the table. With no earlier final tag the cross-check is skipped.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -75,6 +81,88 @@ function jsonAt(repo, sha, path) {
   try { return { value: JSON.parse(r.out) }; } catch { return { bad: true }; }
 }
 
+// The notes are patch notes from this version on (issue 109); the older releases keep the format they went out in.
+const PATCH_NOTES_FROM = [0, 1, 2];
+const TLDR_MAX = 1500; // characters; a Discord post takes 2,000 and carries a heading and the link too
+const AREAS = /^### (Added|Changed|Fixed|Removed)\b/m;
+
+const coreParts = (core) => core.split('.').map(Number);
+const compareCore = (a, b) => { const x = coreParts(a); const y = coreParts(b); for (let i = 0; i < 3; i += 1) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+export const patchNotesRequired = (core) => compareCore(core, PATCH_NOTES_FROM.join('.')) >= 0;
+
+// The text before the first ### heading of a section: the TL;DR paragraph and the short list under it. '' when the section starts with a heading.
+export function tldrBlock(section) {
+  const lines = (section || '').split(/\r?\n/);
+  const end = lines.findIndex((l) => l.startsWith('### '));
+  return (end < 0 ? lines : lines.slice(0, end)).join('\n').replace(/^\n+|\n+$/g, '');
+}
+
+// The text under the "### Pull requests in this release" heading, up to the next ### heading ('' when there is none).
+function everyChange(section) {
+  const lines = (section || '').split(/\r?\n/);
+  const start = lines.findIndex((l) => l.startsWith('### Pull requests in this release'));
+  if (start < 0) return '';
+  const body = [];
+  for (const line of lines.slice(start + 1)) { if (line.startsWith('### ')) break; body.push(line); }
+  return body.join('\n');
+}
+
+// The problems of a section as patch notes: empty when it has the TL;DR block, the changes by area, the known issues and the table of every pull request.
+export function formatProblems(section) {
+  const problems = [];
+  const block = tldrBlock(section);
+  if (!/^\*\*TL;DR:\*\* \S[^\n]{19,}/.test(block)) problems.push('the notes must start with a **TL;DR:** paragraph (at least 20 characters) before the first ### heading');
+  else if (block.length > TLDR_MAX) problems.push(`the TL;DR block is ${block.length} characters: at most ${TLDR_MAX.toLocaleString('en-US')}, so a Discord post can carry it`);
+  if (!AREAS.test(section || '')) problems.push('the notes need a ### section for Added, Changed, Fixed or Removed');
+  if (!/^### Known issues/m.test(section || '')) problems.push('the notes need a ### Known issues and next section (write "None known." when there is none)');
+  if (!/^### Pull requests in this release/m.test(section || '')) problems.push('the notes need a ### Pull requests in this release table listing every pull request of the release');
+  return problems;
+}
+
+// The newest final tag below `core` that the commit descends from (null when there is none).
+export function previousFinal(repo, core, sha) {
+  let best = null;
+  for (const name of git(repo, 'tag', '--list', 'v*').out.split('\n').filter(Boolean)) {
+    const p = parseTag(name);
+    if (!p || p.stage !== null || compareCore(p.core, core) >= 0) continue;
+    if (git(repo, 'merge-base', '--is-ancestor', `refs/tags/${name}^{commit}`, sha).code !== 0) continue;
+    if (best === null || compareCore(p.core, best.core) > 0) best = { name, core: p.core };
+  }
+  return best ? best.name : null;
+}
+
+// The pull requests of a release: the commits after the previous final tag, by the (#N) a squash merge puts at the end of the subject. The release pull
+// request itself ("Release X.Y.Z: ...") is left out. `noPr` are commits with no number. base is the previous final tag, or null (nothing to compare).
+export function releasePrs(repo, core, sha) {
+  const base = previousFinal(repo, core, sha);
+  if (!base) return { base: null, prs: [], noPr: [] };
+  const prs = []; const noPr = [];
+  const listed = git(repo, 'log', '--first-parent', '--format=%H%x09%s', `refs/tags/${base}..${sha}`).out.split('\n').filter(Boolean);
+  for (const row of listed) {
+    const [full, ...rest] = row.split('\t');
+    const subject = rest.join('\t');
+    if (/^Release \d+\.\d+\.\d+\b/.test(subject)) continue;
+    const m = /\(#(\d+)\)\s*$/.exec(subject) || /^Merge pull request #(\d+)\b/.exec(subject);
+    if (m) prs.push({ n: Number(m[1]), subject });
+    else noPr.push({ sha: full.slice(0, 7), subject });
+  }
+  return { base, prs, noPr };
+}
+
+// Every pull request of the release must be in the table of every pull request (as PR N or #N), every commit without a number by its short id.
+export function crossCheckProblems(section, found) {
+  const table = everyChange(section);
+  const problems = [];
+  const listed = new Set([...table.matchAll(/(?<![0-9A-Za-z])(?:PR\s*#?|#)(\d+)(?![0-9])/g)].map((m) => Number(m[1])));
+  for (const { n, subject } of found.prs) {
+    if (!listed.has(n)) problems.push(`pull request ${n} (${subject}) is missing from the release notes: add it to the Pull requests in this release table (since ${found.base})`);
+  }
+  for (const { sha, subject } of found.noPr) {
+    if (!table.includes(sha)) problems.push(`the commit ${sha} (${subject}) has no pull request number and is missing from the release notes: put its short id in the Pull requests in this release table (since ${found.base})`);
+  }
+  return problems;
+}
+
 // A list of problems; empty when the tag (or, with preTag, the commit) may be released.
 export function check(repo, tag, ref, preTag, defaultBranch) {
   const problems = [];
@@ -109,6 +197,10 @@ export function check(repo, tag, ref, preTag, defaultBranch) {
   const section = log.code === 0 ? changelogSection(log.out, core) : null;
   if (section === null) problems.push(`CHANGELOG.md has no '## [${core}] - YYYY-MM-DD' section at the commit`);
   else if (section.trim() === '') problems.push(`the CHANGELOG.md section for ${core} is empty`);
+  else if (patchNotesRequired(core)) {
+    problems.push(...formatProblems(section));
+    problems.push(...crossCheckProblems(section, releasePrs(repo, core, sha)));
+  }
   if (git(repo, 'merge-base', '--is-ancestor', sha, defaultBranch).code !== 0) problems.push(`the commit ${sha} is not on ${defaultBranch}`);
   if (stage === null) {
     const rcs = rcTags(repo, core);
@@ -117,6 +209,19 @@ export function check(repo, tag, ref, preTag, defaultBranch) {
     }
   }
   return problems;
+}
+
+export function tldr(repo, tag, ref) {
+  const parsed = parseTag(tag);
+  if (!parsed) throw new Error(`the tag '${tag}' is not a release tag`);
+  const sha = commitOf(repo, ref);
+  if (!sha) throw new Error(`cannot resolve ${ref}`);
+  const log = git(repo, 'show', `${sha}:CHANGELOG.md`);
+  const section = log.code === 0 ? changelogSection(log.out, parsed.core) : null;
+  if (section === null) throw new Error(`CHANGELOG.md has no '## [${parsed.core}] - YYYY-MM-DD' section`);
+  const block = tldrBlock(section);
+  if (!block.startsWith('**TL;DR:**')) throw new Error(`the CHANGELOG.md section for ${parsed.core} has no **TL;DR:** block`);
+  return block;
 }
 
 export function notes(repo, tag, ref) {
@@ -198,7 +303,7 @@ export function main(argv) {
     if (problems.length === 0) console.log('ok: every check run succeeded');
     return problems.length ? 1 : 0;
   }
-  if (!['check', 'notes', 'rc-for'].includes(args.cmd) || !args.tag) { console.error('usage: release-check.js check|notes|rc-for --tag TAG | checks --json FILE'); return 2; }
+  if (!['check', 'notes', 'rc-for', 'tldr'].includes(args.cmd) || !args.tag) { console.error('usage: release-check.js check|notes|rc-for|tldr --tag TAG | checks --json FILE'); return 2; }
   if (args.cmd === 'check') {
     const problems = check(args.repo, args.tag, args.ref, args.preTag, args.defaultBranch);
     for (const p of problems) console.log(`FAIL ${p}`);
@@ -207,6 +312,10 @@ export function main(argv) {
       console.log(`ok: ${args.tag} is releasable at ${sha}${args.preTag ? ' (pre-tag check; no tag was needed)' : ''}`);
     }
     return problems.length ? 1 : 0;
+  }
+  if (args.cmd === 'tldr') {
+    try { console.log(tldr(args.repo, args.tag, args.ref || `refs/tags/${args.tag}`)); } catch (e) { console.error(e.message); return 1; }
+    return 0;
   }
   if (args.cmd === 'notes') {
     try { process.stdout.write(notes(args.repo, args.tag, args.ref || `refs/tags/${args.tag}`)); } catch (e) { console.error(e.message); return 1; }

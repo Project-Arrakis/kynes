@@ -16,7 +16,7 @@ const GOOD = [
   '### Added', '', '- A ruler (#50, PR 99).', '',
   '### Changed', '', '- Marks under a storm are steady (#98, PR 104).', '',
   '### Known issues and next', '', '- Sparse plants on Hagga Basin (#81).', '',
-  '### Every change (pull requests)', '', '| PR | What |', '|---|---|', '| 99 | rulers (#50) |', '| 104 | storm marks (#98) |'
+  '### Pull requests in this release', '', '| PR | What |', '|---|---|', '| 99 | rulers (#50) |', '| 104 | storm marks (#98) |'
 ].join('\n');
 
 test('notes format (109): the TL;DR block is what comes before the first ### heading', () => {
@@ -35,7 +35,7 @@ test('notes format (109): a complete section passes; each missing part is named'
   assert.ok(formatProblems('### Added\n\n- x\n').some((p) => /TL;DR/.test(p)), 'no block at all');
   assert.ok(formatProblems(GOOD.replace('**TL;DR:** the map is easier to read. A Look button, calmer storms and rulers for the Deep Desert grid.', '**TL;DR:** short')).some((p) => /TL;DR/.test(p)), 'an empty summary is no summary');
   assert.ok(formatProblems(GOOD.replace('### Known issues and next', '### Notes')).some((p) => /Known issues/.test(p)));
-  assert.ok(formatProblems(without(/^### Every change/)).some((p) => /Every change/.test(p)));
+  assert.ok(formatProblems(without(/^### Pull requests in this release/)).some((p) => /Pull requests in this release/.test(p)));
   assert.ok(formatProblems(GOOD.replace('### Added', '### Stuff').replace('### Changed', '### More stuff')).some((p) => /Added, Changed, Fixed or Removed/.test(p)));
   const long = GOOD.replace('- **Calmer storms.**', '- ' + 'x'.repeat(1500));
   assert.ok(formatProblems(long).some((p) => /1,?500/.test(p)), 'a block too long for a Discord post');
@@ -76,7 +76,7 @@ const sectionWith = (prs, extra = '') => GOOD.replace(/\| 99 \| rulers \(#50\) \
 test('notes cross-check (109): the pull requests of the release are the commits since the previous final tag, the release PR itself is not one of them', () => {
   const r = makeRepo();
   try {
-    r.tag('v0.1.3-rc.1-old'.replace('-old', '').replace('rc.1', 'rc.0')); // a stray tag that is no final: ignored
+    r.tag('v0.1.3-beta.1'); // a candidate tag is no final: it is never the base
     r.commit('Fix a thing (#201)');
     r.commit('Add a thing (#202)');
     const tip = r.commit('Release 0.1.3: version, changelog section, README version (#203)');
@@ -107,7 +107,7 @@ test('notes cross-check (109): a pull request that is missing from the table fai
   } finally { r.cleanup(); }
 });
 
-test('notes cross-check (109): a number only counts in the table of every change, not in a passing mention elsewhere', () => {
+test('notes cross-check (109): a number only counts in the table of every pull request, not in a passing mention elsewhere', () => {
   const r = makeRepo();
   try {
     r.commit('Add a thing (#202)');
@@ -149,7 +149,7 @@ test('notes cross-check (109): the check also runs with the tag, and a section w
     const problems = check(r.dir, 'v0.1.3-rc.1', tip, true, 'origin/main');
     assert.ok(problems.some((p) => /TL;DR/.test(p)));
     assert.ok(problems.some((p) => /Known issues/.test(p)));
-    assert.ok(problems.some((p) => /Every change/.test(p)));
+    assert.ok(problems.some((p) => /Pull requests in this release/.test(p)));
   } finally { r.cleanup(); }
 });
 
@@ -189,7 +189,7 @@ test('notes (109): this repository\'s own 0.1.2 and 0.1.3 sections are in the fo
   const releasing = readFileSync(join(root, 'docs', 'RELEASING.md'), 'utf8');
   assert.match(releasing, /TL;DR/);
   assert.match(releasing, /Known issues/);
-  assert.match(releasing, /Every change/);
+  assert.match(releasing, /Pull requests in this release/);
   assert.match(releasing, /KNOWN-ISSUES\.md/);
   assert.ok(existsSync(join(root, 'docs', 'KNOWN-ISSUES.md')));
   assert.match(readFileSync(join(root, 'docs', 'KNOWN-ISSUES.md'), 'utf8'), /As of 20\d\d-\d\d-\d\d/);

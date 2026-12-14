@@ -1,44 +1,63 @@
-// The release notes are complete patch notes (issue 109): a TL;DR block, the changes by area, the known problems, and a table of every pull request of the release.
+// The release notes are the formal record of a release (issue 109): the changes by area, the known problems and a table of every pull request of the
+// release, with no TL;DR and no introduction. The short Discord text is a separate file, docs/discord/X.Y.Z.md.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tldrBlock, formatProblems, releasePrs, previousFinal, patchNotesRequired, changelogSection, check, main } from '../scripts/release-check.js';
+import { formatProblems, discordProblems, discordFile, releasePrs, previousFinal, patchNotesRequired, changelogSection, check, notes, main } from '../scripts/release-check.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const GOOD = [
-  '**TL;DR:** the map is easier to read. A Look button, calmer storms and rulers for the Deep Desert grid.', '',
-  '- **Rulers** for the grid.', '- **Calmer storms.**', '',
-  '### Added', '', '- A ruler (#50, PR 99).', '',
-  '### Changed', '', '- Marks under a storm are steady (#98, PR 104).', '',
-  '### Known issues and next', '', '- Sparse plants on Hagga Basin (#81).', '',
+  '### Added', '', '#### Deep Desert grid', '', '- Rulers along the grid. (#50, PR 99)', '',
+  '### Changed', '', '- Marks under a storm are steady. (#98, PR 104)', '',
+  '### Fixed', '', '- Marks no longer flicker. (#98)', '',
+  '### Removed', '', '- The small chip in every square. (#50)', '',
+  '### Known issues', '', '- Sparse plants on Hagga Basin (#81).', '',
   '### Pull requests in this release', '', '| PR | What |', '|---|---|', '| 99 | rulers (#50) |', '| 104 | storm marks (#98) |'
 ].join('\n');
-
-test('notes format (109): the TL;DR block is what comes before the first ### heading', () => {
-  const block = tldrBlock(GOOD);
-  assert.ok(block.startsWith('**TL;DR:** the map is easier'));
-  assert.match(block, /Calmer storms/);
-  assert.doesNotMatch(block, /### Added|A ruler/);
-  assert.equal(tldrBlock('### Added\n\n- x'), '');
-  assert.equal(tldrBlock(''), '');
-});
+const DISCORD = 'The map is easier to read: a Look button, calmer storms and rulers for the Deep Desert grid.\n\n- One Look button\n- Rulers\n';
 
 test('notes format (109): a complete section passes; each missing part is named', () => {
   assert.deepEqual(formatProblems(GOOD), []);
   const without = (re) => GOOD.split('\n').filter((l) => !re.test(l)).join('\n');
-  assert.ok(formatProblems(GOOD.replace('**TL;DR:** ', '')).some((p) => /TL;DR/.test(p)), 'the first line must start with **TL;DR:**');
-  assert.ok(formatProblems('### Added\n\n- x\n').some((p) => /TL;DR/.test(p)), 'no block at all');
-  assert.ok(formatProblems(GOOD.replace('**TL;DR:** the map is easier to read. A Look button, calmer storms and rulers for the Deep Desert grid.', '**TL;DR:** short')).some((p) => /TL;DR/.test(p)), 'an empty summary is no summary');
-  assert.ok(formatProblems(GOOD.replace('### Known issues and next', '### Notes')).some((p) => /Known issues/.test(p)));
+  assert.ok(formatProblems(GOOD.replace('### Known issues', '### Notes')).some((p) => /Known issues/.test(p)));
   assert.ok(formatProblems(without(/^### Pull requests in this release/)).some((p) => /Pull requests in this release/.test(p)));
-  assert.ok(formatProblems(GOOD.replace('### Added', '### Stuff').replace('### Changed', '### More stuff')).some((p) => /Added, Changed, Fixed or Removed/.test(p)));
-  const long = GOOD.replace('- **Calmer storms.**', '- ' + 'x'.repeat(1500));
-  assert.ok(formatProblems(long).some((p) => /1,?500/.test(p)), 'a block too long for a Discord post');
+  assert.ok(formatProblems(GOOD.replace(/### (Added|Changed|Fixed|Removed)/g, '### Stuff')).some((p) => /Added, Changed, Fixed or Removed/.test(p)));
+});
+
+test('notes format (109): the release notes carry no TL;DR (it is for Discord only), wherever it is written', () => {
+  for (const bad of [
+    '**TL;DR:** the map is easier to read, with a Look button and rulers.\n\n' + GOOD,
+    GOOD.replace('- Rulers along the grid.', '- TL;DR: rulers along the grid.'),
+    GOOD.replace('### Known issues', '### TLDR\n\n- x\n\n### Known issues'),
+    GOOD.replace('### Fixed', '### tl;dr\n\n- x\n\n### Fixed'),
+  ]) {
+    const problems = formatProblems(bad);
+    assert.ok(problems.some((p) => /TL;DR/.test(p) && /Discord/.test(p)), problems.join('\n'));
+  }
+});
+
+test('notes format (109): the notes start with the first ### section: no introduction, no combined-page intro, no editorial text', () => {
+  for (const intro of ['These notes cover both versions, 0.1.2 and 0.1.3.', 'Released 2026-12-13.', '# Kynes 0.1.3', '- a list before the first section']) {
+    const problems = formatProblems(`${intro}\n\n${GOOD}`);
+    assert.ok(problems.some((p) => /introduction|before the first/.test(p)), `${intro}: ${problems.join('\n')}`);
+  }
+  assert.deepEqual(formatProblems(`\n\n${GOOD}`), [], 'blank lines are fine');
+});
+
+test('notes format (109): the Discord text is a file per release, docs/discord/X.Y.Z.md, at most 1,500 characters of plain text', () => {
+  assert.equal(discordFile('0.1.3'), 'docs/discord/0.1.3.md');
+  assert.deepEqual(discordProblems(DISCORD, '0.1.3'), []);
+  assert.ok(discordProblems(null, '0.1.3').some((p) => /docs\/discord\/0\.1\.3\.md/.test(p) && /missing|no such|not found/i.test(p)));
+  assert.ok(discordProblems('short', '0.1.3').some((p) => /at least 20/.test(p)));
+  assert.ok(discordProblems('x'.repeat(1501), '0.1.3').some((p) => /1,?500/.test(p)));
+  assert.deepEqual(discordProblems('x'.repeat(1500), '0.1.3'), []);
+  assert.ok(discordProblems('The **bold** map is easier to read today for everyone.', '0.1.3').some((p) => /plain text/.test(p)));
+  assert.ok(discordProblems('See [the page](https://example.test/x) for more details today.', '0.1.3').some((p) => /plain text/.test(p)));
 });
 
 test('notes format (109): the format is required from 0.1.2, older releases keep the format they went out in', () => {
@@ -62,7 +81,9 @@ function makeRepo() {
   const setVersion = (v) => { write('package.json', JSON.stringify({ name: 'kynes', version: v }) + '\n'); write('package-lock.json', lock(v)); };
   git('init', '-q', '-b', 'main');
   setVersion('0.1.2');
-  write('CHANGELOG.md', '# Changelog\n\n## [0.1.2] - 2026-12-13\n\n' + GOOD.replace('(#50, PR 99)', '(#50, PR 99)') + '\n');
+  write('CHANGELOG.md', '# Changelog\n\n## [0.1.2] - 2026-12-13\n\n' + GOOD + '\n');
+  mkdirSync(join(dir, 'docs', 'discord'), { recursive: true });
+  for (const v of ['0.1.2', '0.1.3']) write(join('docs', 'discord', `${v}.md`), DISCORD);
   const base = commit('Release 0.1.2: version (#102)');
   tag('v0.1.2');
   tag('v0.1.2-rc.1');
@@ -112,7 +133,7 @@ test('notes cross-check (109): a number only counts in the table of every pull r
   try {
     r.commit('Add a thing (#202)');
     r.setVersion('0.1.3');
-    r.write('CHANGELOG.md', '# Changelog\n\n## [0.1.3] - 2026-12-14\n\n' + sectionWith([201]).replace('- A ruler (#50, PR 99).', '- A ruler (#50, PR 99), see also PR 202.') + '\n');
+    r.write('CHANGELOG.md', '# Changelog\n\n## [0.1.3] - 2026-12-14\n\n' + sectionWith([201]).replace('- Rulers along the grid. (#50, PR 99)', '- Rulers along the grid. (#50, PR 99), see also PR 202.') + '\n');
     const tip = r.commit('Release 0.1.3: v (#203)');
     r.done(tip);
     assert.ok(check(r.dir, 'v0.1.3-rc.1', tip, true, 'origin/main').some((p) => /202/.test(p)));
@@ -147,7 +168,7 @@ test('notes cross-check (109): the check also runs with the tag, and a section w
     const tip = r.commit('Release 0.1.3: v (#203)');
     r.done(tip);
     const problems = check(r.dir, 'v0.1.3-rc.1', tip, true, 'origin/main');
-    assert.ok(problems.some((p) => /TL;DR/.test(p)));
+    assert.ok(problems.some((p) => /introduction|before the first/.test(p)));
     assert.ok(problems.some((p) => /Known issues/.test(p)));
     assert.ok(problems.some((p) => /Pull requests in this release/.test(p)));
   } finally { r.cleanup(); }
@@ -163,31 +184,83 @@ test('notes cross-check (109): with no earlier final tag the pull request check 
   } finally { r.cleanup(); }
 });
 
-test('notes (109): the tldr command prints the block and fails when there is none', () => {
+test('notes (109): the Discord file is checked with the release: a missing, too long or marked-up file fails the pre-tag check', () => {
+  const r = makeRepo();
+  try {
+    r.commit('Fix a thing (#201)');
+    r.setVersion('0.1.3');
+    r.write('CHANGELOG.md', '# Changelog\n\n## [0.1.3] - 2026-12-14\n\n' + sectionWith([201]) + '\n');
+    const tip = r.commit('Release 0.1.3: v (#203)');
+    r.done(tip);
+    assert.deepEqual(check(r.dir, 'v0.1.3-rc.1', tip, true, 'origin/main'), []);
+    r.git('rm', '-q', 'docs/discord/0.1.3.md');
+    const gone = r.commit('Release 0.1.3: no discord file (#204)');
+    r.done(gone);
+    assert.ok(check(r.dir, 'v0.1.3-rc.1', gone, true, 'origin/main').some((p) => /docs\/discord\/0\.1\.3\.md/.test(p)));
+    r.write(join('docs', 'discord', '0.1.3.md'), 'x'.repeat(1600));
+    const long = r.commit('Release 0.1.3: long discord file (#205)');
+    r.done(long);
+    assert.ok(check(r.dir, 'v0.1.3-rc.1', long, true, 'origin/main').some((p) => /1,?500/.test(p)));
+  } finally { r.cleanup(); }
+});
+
+test('notes (109): a TL;DR in the release notes fails the pre-tag check', () => {
+  const r = makeRepo();
+  try {
+    r.commit('Fix a thing (#201)');
+    r.setVersion('0.1.3');
+    r.write('CHANGELOG.md', '# Changelog\n\n## [0.1.3] - 2026-12-14\n\n**TL;DR:** an editorial summary that belongs on Discord only.\n\n' + sectionWith([201]) + '\n');
+    const tip = r.commit('Release 0.1.3: v (#203)');
+    r.done(tip);
+    assert.ok(check(r.dir, 'v0.1.3-rc.1', tip, true, 'origin/main').some((p) => /TL;DR/.test(p) && /Discord/.test(p)));
+  } finally { r.cleanup(); }
+});
+
+test('notes (109): the discord command prints the file and fails when there is none', () => {
   const r = makeRepo();
   try {
     r.setVersion('0.1.3');
     r.write('CHANGELOG.md', '# Changelog\n\n## [0.1.3] - 2026-12-14\n\n' + GOOD + '\n');
     const tip = r.commit('Release 0.1.3: v (#203)');
     const out = []; const log = console.log; console.log = (s) => out.push(s);
-    try { assert.equal(main(['tldr', '--tag', 'v0.1.3', '--repo', r.dir, '--ref', tip]), 0); } finally { console.log = log; }
-    assert.ok(out.join('\n').startsWith('**TL;DR:**'));
-    r.write('CHANGELOG.md', '# Changelog\n\n## [0.1.3] - 2026-12-14\n\n### Added\n\n- x\n');
+    try { assert.equal(main(['discord', '--tag', 'v0.1.3', '--repo', r.dir, '--ref', tip]), 0); } finally { console.log = log; }
+    assert.ok(out.join('\n').startsWith('The map is easier to read'));
+    r.git('rm', '-q', 'docs/discord/0.1.3.md');
     const bare = r.commit('Release 0.1.3: w (#204)');
     const err = console.error; console.error = () => {};
-    try { assert.equal(main(['tldr', '--tag', 'v0.1.3', '--repo', r.dir, '--ref', bare]), 1); } finally { console.error = err; }
+    try { assert.equal(main(['discord', '--tag', 'v0.1.3', '--repo', r.dir, '--ref', bare]), 1); } finally { console.error = err; }
   } finally { r.cleanup(); }
 });
 
-test('notes (109): this repository\'s own 0.1.2 and 0.1.3 sections are in the format, and the docs and the known-issues file exist', () => {
+test('notes (109): the release page is the formal record: "Released DATE." for a final, the candidate line for a candidate, the sections one level up', () => {
+  const r = makeRepo();
+  try {
+    r.setVersion('0.1.3');
+    r.write('CHANGELOG.md', '# Changelog\n\n## [0.1.3] - 2026-12-14\n\n' + GOOD + '\n');
+    const tip = r.commit('Release 0.1.3: v (#203)');
+    const final = notes(r.dir, 'v0.1.3', tip);
+    assert.ok(final.startsWith('Released 2026-12-14.\n\n## Added\n\n### Deep Desert grid\n'), final.slice(0, 120));
+    assert.match(final, /^## Known issues$/m);
+    assert.match(final, /^## Pull requests in this release$/m);
+    assert.doesNotMatch(final, /^#{3,4} (Added|Changed|Fixed|Removed|Known issues)/m);
+    assert.ok(!/TL;DR/.test(final));
+    assert.ok(notes(r.dir, 'v0.1.3-rc.2', tip).startsWith('Release candidate 2 of 0.1.3.\n\n## Added\n'));
+  } finally { r.cleanup(); }
+});
+
+test('notes (109): this repository\'s own 0.1.2 and 0.1.3 sections are in the format, each has its Discord file, and the docs and the known-issues file exist', () => {
   const log = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
   for (const core of ['0.1.2', '0.1.3']) {
     const section = changelogSection(log, core);
     assert.ok(section, core);
     assert.deepEqual(formatProblems(section), [], core);
+    const file = join(root, discordFile(core));
+    assert.ok(existsSync(file), discordFile(core));
+    assert.deepEqual(discordProblems(readFileSync(file, 'utf8'), core), [], core);
   }
   const releasing = readFileSync(join(root, 'docs', 'RELEASING.md'), 'utf8');
   assert.match(releasing, /TL;DR/);
+  assert.match(releasing, /docs\/discord/);
   assert.match(releasing, /Known issues/);
   assert.match(releasing, /Pull requests in this release/);
   assert.match(releasing, /KNOWN-ISSUES\.md/);

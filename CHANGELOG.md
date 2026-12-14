@@ -8,18 +8,11 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **Release news on Discord (#103).** When a final release is published, the release workflow posts one message to a Discord channel: the **TL;DR block** of the version's changelog section (the short summary at the top of the release notes) and a link to the release page, which lists every change. Nothing else from the changelog is posted. It needs the secret `DISCORD_RELEASE_WEBHOOK_URL` in the GitHub environment `discord-release` (limited to `v*` tags); without it the step does nothing, and a failed post only prints a warning on the run, so a release is never held up by it. A candidate is never announced. `node scripts/discord-announce.js build --tag vX.Y.Z --repo owner/name` prints the message without posting. See `docs/RELEASING.md`.
 
+### Changed
+
+- **Release notes are a formal record, checked before a release (#109).** From 0.1.3 the release page lists only that release's changes: Added, Changed, Fixed and Removed by area, Known issues, and a table of every pull request, with no summary or introduction. The pre-tag check fails when a pull request merged since the previous release is missing from the table, when a TL;DR is in the notes, or when the release's short Discord text (`docs/discord/X.Y.Z.md`) is missing or too long. `docs/KNOWN-ISSUES.md` is the living list of what is wrong or unfinished.
+
 ## [0.1.3] - 2026-12-13
-
-**TL;DR:** a Look button with four looks, rulers for the Deep Desert grid, and storm marks that stop flickering.
-
-- **One Look button**: pick Auto, Light or Dark and Survey or Thumper. Four looks, including a dark Survey and a light Thumper.
-- **Deep Desert rulers**: squares named 1 to 9 across the top and I to A down the side; the square you point at lights up. The small corner chips are removed.
-- **Calmer storms**: marks under a storm stop flickering and stay at a steady fifth of their strength.
-- **Navigation names** are read in full in every look.
-
-Still open: sparse resource markers on the Hagga Basin (#81) and missing Polar Sink nodes (#93).
-
-Everything that changed is on the release page, with a table of every pull request.
 
 ### Added
 
@@ -74,17 +67,6 @@ Everything that changed is on the release page, with a table of every pull reque
 | 107 | Release 0.1.3: version, changelog, README version |
 
 ## [0.1.2] - 2026-12-13
-
-**TL;DR:** the Spice fields are filtered by size, storms are drawn as their real zones and move smoothly, and the legend and names follow the game.
-
-- **Spice fields by size**: Large, Medium and Small rows plus an Inactive fields box.
-- **Storms as zones**: the gust front, the wall and the body, at sizes measured from recorded storms; the Polar Sink's storm is a Blizzard.
-- **Smooth storms**: a storm carries on between the game's updates instead of lurching.
-- **A per-map legend**: each map lists only the resources it has; the Polar Sink has its own rows.
-- **The game's own names** for every resource, everywhere.
-- **Docs**: the README and quick start describe both data sources.
-
-Everything that changed is on the release page, with a table of every pull request.
 
 ### Added
 
@@ -141,22 +123,15 @@ Everything that changed is on the release page, with a table of every pull reque
 - The **"Other ore"** catch-all row. (#83)
 - The **"Salvaged Mechanisms"** row. (#87)
 
-### Known issues
-
-- Resource markers look sparse on the Hagga Basin: the reader's size cap leaves out a large share of plants (#81).
-- The Polar Sink is missing some resource nodes the trainer shows (#93).
-- Storm zone sizes are our own measurements, not cross-checked against an outside source; the Polar Sink's storm size is an estimate.
-- Storm zones and smooth motion were not checked together with the two looks that arrived in 0.1.3 (they did not exist yet).
-
 ### Pull requests in this release
 
 | PR | What |
 |---|---|
-| 88 | Storm motion: carry a storm along its measured speed between updates (#85) |
+| 88 | Storm motion: carry a storm along its measured speed (#85) |
 | 87 | Per-map legend: only what each map has (#82, #83, #84) |
 | 91 | Names: the trainer's naming ported, generated from the game's marker tables (#86) |
-| 89 | Storm zones: the gust front, wall and body at measured sizes; the Polar Blizzard (#85, #55) |
-| 96 | Docs: the README and quick start describe the Console and the feed reader (#92) |
+| 89 | Storm zones: gust front, wall and body at measured sizes; Polar Blizzard (#85, #55) |
+| 96 | Docs: README and quick start describe the Console and the feed reader (#92) |
 | 95 | Nav: the Spice rows by size, with Inactive fields (#90) |
 | 102 | Release 0.1.2: version, changelog, README version |
 

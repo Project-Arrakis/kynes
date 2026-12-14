@@ -5,7 +5,7 @@
 //   node scripts/release-check.js notes --tag vX.Y.Z[-stage.N] [--ref REF]
 //   node scripts/release-check.js checks --json FILE [--ignore NAME ...] [--require NAME ...]
 //   node scripts/release-check.js rc-for --tag vX.Y.Z [--ref REF]
-//   node scripts/release-check.js tldr --tag vX.Y.Z[-stage.N] [--ref REF]
+//   node scripts/release-check.js discord --tag vX.Y.Z[-stage.N] [--ref REF]
 //
 // `check` is the tag check (run in the release workflow, with the tag) and the pre-tag check (run by the maintainer on the commit before
 // the tag exists: `--pre-tag`). The manifest holds the target version and never the stage, so the tag's vX.Y.Z is compared with
@@ -17,11 +17,12 @@
 // `checks` reads the check runs of a commit (the output of `gh api repos/OWNER/REPO/commits/SHA/check-runs --paginate`) and fails unless every
 // run, apart from the ignored names, finished and succeeded (skipped and neutral are fine) and every required name is there.
 // `rc-for` prints the newest -rc.N tag of the same X.Y.Z that points at the commit (exit 1 when there is none).
-// `tldr` prints the TL;DR block of the changelog section (what comes before its first ### heading): the text a Discord post carries.
-// From 0.1.2 the changelog section is patch notes (issue 109), and `check` also fails when: the section has no **TL;DR:** block, no Known issues
-// section, no table of every pull request, or no Added, Changed, Fixed or Removed section; or when a pull request merged since the previous final tag (the
-// number in a squash commit's `(#N)`) is missing from the table of every pull request. The release pull request itself ("Release X.Y.Z: ...") is not
-// listed; a commit without a pull request number must carry its 7-character id in the table. With no earlier final tag the cross-check is skipped.
+// `discord` prints the Discord text of a release: the file docs/discord/X.Y.Z.md at the commit (the short text of the post; the release page is the full record).
+// From 0.1.3 the changelog section is the formal record of the release (issue 109), and `check` also fails when: the section has a TL;DR (that is for Discord
+// only) or any text before its first ### heading; it has no Added, Changed, Fixed or Removed section, no Known issues section or no table of every pull request;
+// docs/discord/X.Y.Z.md is missing, under 20 or over 1,500 characters or not plain text; or a pull request merged since the previous final tag (the number in a
+// squash commit's `(#N)`) is missing from the table. The release pull request itself ("Release X.Y.Z: ...") is not listed; a commit without a pull request
+// number must carry its 7-character id in the table. With no earlier final tag the cross-check is skipped.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -82,20 +83,14 @@ function jsonAt(repo, sha, path) {
 }
 
 // The notes are patch notes from this version on (issue 109); the older releases keep the format they went out in.
-const PATCH_NOTES_FROM = [0, 1, 2];
-const TLDR_MAX = 1500; // characters; a Discord post takes 2,000 and carries a heading and the link too
+const PATCH_NOTES_FROM = [0, 1, 3];
+const DISCORD_MAX = 1500; // characters; a Discord post takes 2,000 and carries a title and the link too
+const DISCORD_MIN = 20;
 const AREAS = /^### (Added|Changed|Fixed|Removed)\b/m;
 
 const coreParts = (core) => core.split('.').map(Number);
 const compareCore = (a, b) => { const x = coreParts(a); const y = coreParts(b); for (let i = 0; i < 3; i += 1) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
 export const patchNotesRequired = (core) => compareCore(core, PATCH_NOTES_FROM.join('.')) >= 0;
-
-// The text before the first ### heading of a section: the TL;DR paragraph and the short list under it. '' when the section starts with a heading.
-export function tldrBlock(section) {
-  const lines = (section || '').split(/\r?\n/);
-  const end = lines.findIndex((l) => l.startsWith('### '));
-  return (end < 0 ? lines : lines.slice(0, end)).join('\n').replace(/^\n+|\n+$/g, '');
-}
 
 // The text under the "### Pull requests in this release" heading, up to the next ### heading ('' when there is none).
 function everyChange(section) {
@@ -107,16 +102,39 @@ function everyChange(section) {
   return body.join('\n');
 }
 
-// The problems of a section as patch notes: empty when it has the TL;DR block, the changes by area, the known issues and the table of every pull request.
+// The problems of a section as the formal record of a release: empty when it starts with its first ### section (no introduction, no TL;DR), has the changes by
+// area, the known issues and the table of every pull request.
 export function formatProblems(section) {
   const problems = [];
-  const block = tldrBlock(section);
-  if (!/^\*\*TL;DR:\*\* \S[^\n]{19,}/.test(block)) problems.push('the notes must start with a **TL;DR:** paragraph (at least 20 characters) before the first ### heading');
-  else if (block.length > TLDR_MAX) problems.push(`the TL;DR block is ${block.length} characters: at most ${TLDR_MAX.toLocaleString('en-US')}, so a Discord post can carry it`);
-  if (!AREAS.test(section || '')) problems.push('the notes need a ### section for Added, Changed, Fixed or Removed');
-  if (!/^### Known issues/m.test(section || '')) problems.push('the notes need a ### Known issues and next section (write "None known." when there is none)');
-  if (!/^### Pull requests in this release/m.test(section || '')) problems.push('the notes need a ### Pull requests in this release table listing every pull request of the release');
+  const text = section || '';
+  if (/\bTL;?DR\b/i.test(text)) problems.push('the release notes must not have a TL;DR: it is for Discord only, put it in docs/discord/X.Y.Z.md');
+  const lines = text.split(/\r?\n/);
+  const first = lines.findIndex((l) => l.startsWith('### '));
+  const before = (first < 0 ? lines : lines.slice(0, first)).filter((l) => l.trim() !== '');
+  if (before.length > 0) problems.push('the release notes start with the first ### section: no introduction or other text before it');
+  if (!AREAS.test(text)) problems.push('the notes need a ### section for Added, Changed, Fixed or Removed');
+  if (!/^### Known issues/m.test(text)) problems.push('the notes need a ### Known issues section (write "None known." when there is none)');
+  if (!/^### Pull requests in this release/m.test(text)) problems.push('the notes need a ### Pull requests in this release table listing every pull request of the release');
   return problems;
+}
+
+// The Discord text of a release lives in its own file, never in the release notes.
+export const discordFile = (core) => `docs/discord/${core}.md`;
+
+// The problems of the Discord text (null when the file is missing): between 20 and 1,500 characters, plain text (no bold, no links).
+export function discordProblems(text, core) {
+  if (text === null || text === undefined) return [`${discordFile(core)} is missing: the short text of the Discord post is a file of its own`];
+  const problems = [];
+  const t = String(text).trim();
+  if (t.length < DISCORD_MIN) problems.push(`${discordFile(core)} must be at least ${DISCORD_MIN} characters`);
+  if (t.length > DISCORD_MAX) problems.push(`${discordFile(core)} is ${t.length} characters: at most ${DISCORD_MAX.toLocaleString('en-US')}, so the post can carry it`);
+  if (/\*\*|\]\(/.test(t)) problems.push(`${discordFile(core)} must be plain text (no bold, no links: the post adds the link to the release page itself)`);
+  return problems;
+}
+
+export function discordText(repo, core, sha) {
+  const r = git(repo, 'show', `${sha}:${discordFile(core)}`);
+  return r.code === 0 ? r.out : null;
 }
 
 // The newest final tag below `core` that the commit descends from (null when there is none).
@@ -201,6 +219,7 @@ export function check(repo, tag, ref, preTag, defaultBranch) {
   else if (section.trim() === '') problems.push(`the CHANGELOG.md section for ${core} is empty`);
   else if (patchNotesRequired(core)) {
     problems.push(...formatProblems(section));
+    problems.push(...discordProblems(discordText(repo, core, sha), core));
     problems.push(...crossCheckProblems(section, releasePrs(repo, core, sha)));
   }
   if (git(repo, 'merge-base', '--is-ancestor', sha, defaultBranch).code !== 0) problems.push(`the commit ${sha} is not on ${defaultBranch}`);
@@ -213,17 +232,15 @@ export function check(repo, tag, ref, preTag, defaultBranch) {
   return problems;
 }
 
-export function tldr(repo, tag, ref) {
+// The Discord text of the tag's version, from the file at the commit (throws when there is none).
+export function discord(repo, tag, ref) {
   const parsed = parseTag(tag);
   if (!parsed) throw new Error(`the tag '${tag}' is not a release tag`);
   const sha = commitOf(repo, ref);
   if (!sha) throw new Error(`cannot resolve ${ref}`);
-  const log = git(repo, 'show', `${sha}:CHANGELOG.md`);
-  const section = log.code === 0 ? changelogSection(log.out, parsed.core) : null;
-  if (section === null) throw new Error(`CHANGELOG.md has no '## [${parsed.core}] - YYYY-MM-DD' section`);
-  const block = tldrBlock(section);
-  if (!block.startsWith('**TL;DR:**')) throw new Error(`the CHANGELOG.md section for ${parsed.core} has no **TL;DR:** block`);
-  return block;
+  const text = discordText(repo, parsed.core, sha);
+  if (text === null) throw new Error(`${discordFile(parsed.core)} is missing at the commit`);
+  return text.trim();
 }
 
 export function notes(repo, tag, ref) {
@@ -235,6 +252,12 @@ export function notes(repo, tag, ref) {
   const section = log.code === 0 ? changelogSection(log.out, parsed.core) : null;
   if (section === null) throw new Error(`CHANGELOG.md has no '## [${parsed.core}] - YYYY-MM-DD' section`);
   if (section.trim() === '') throw new Error(`the CHANGELOG.md section for ${parsed.core} is empty`);
+  if (patchNotesRequired(parsed.core)) {
+    // the release page is the formal record: no title, no introduction; the sections go one level up (### Added is ## Added on the page)
+    const date = log.out.split(/\r?\n/).find((l) => l.startsWith(`## [${parsed.core}] - `)).slice(`## [${parsed.core}] - `.length).trim();
+    const headline = parsed.stage === null ? `Released ${date}.` : `${STAGE_NAMES[parsed.stage]} ${parsed.number} of ${parsed.core}.`;
+    return `${headline}\n\n${section.replace(/^#(#{2,5} )/gm, '$1')}\n`;
+  }
   const head = parsed.stage === null ? `Version ${parsed.core}.` : `${STAGE_NAMES[parsed.stage]} ${parsed.number} of ${parsed.core}.`;
   return `${head}\n\n${section}\n`;
 }
@@ -305,7 +328,7 @@ export function main(argv) {
     if (problems.length === 0) console.log('ok: every check run succeeded');
     return problems.length ? 1 : 0;
   }
-  if (!['check', 'notes', 'rc-for', 'tldr'].includes(args.cmd) || !args.tag) { console.error('usage: release-check.js check|notes|rc-for|tldr --tag TAG | checks --json FILE'); return 2; }
+  if (!['check', 'notes', 'rc-for', 'discord'].includes(args.cmd) || !args.tag) { console.error('usage: release-check.js check|notes|rc-for|discord --tag TAG | checks --json FILE'); return 2; }
   if (args.cmd === 'check') {
     const problems = check(args.repo, args.tag, args.ref, args.preTag, args.defaultBranch);
     for (const p of problems) console.log(`FAIL ${p}`);
@@ -315,8 +338,8 @@ export function main(argv) {
     }
     return problems.length ? 1 : 0;
   }
-  if (args.cmd === 'tldr') {
-    try { console.log(tldr(args.repo, args.tag, args.ref || `refs/tags/${args.tag}`)); } catch (e) { console.error(e.message); return 1; }
+  if (args.cmd === 'discord') {
+    try { console.log(discord(args.repo, args.tag, args.ref || `refs/tags/${args.tag}`)); } catch (e) { console.error(e.message); return 1; }
     return 0;
   }
   if (args.cmd === 'notes') {

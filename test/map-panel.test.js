@@ -60,7 +60,7 @@ test("kinds: live objects map to the beta's rows only; people and vehicles have 
 
 test("kinds: idle spice fields are off to start with; active blows and live fields are on", () => {
   assert.deepEqual([...DEFAULT_OFF], ["spice-idle"]);
-  assert.deepEqual(CANONICAL.spice.map((r) => r[1]), ["Active blows", "Bubbling / erupting", "Idle spice fields"]);
+  assert.deepEqual(CANONICAL.spice.map((r) => r[1]), ["Spice field (large)", "Spice field (medium)", "Spice field (small)", "Inactive fields"]);
   const s = defaultState();
   assert.ok(s.off.has("spice-idle") && !s.off.has("spice-active") && !s.off.has("spice-live"));
   const idle = stat("spice", "Large", 1); const active = stat("spice_active", "Large", 2);
@@ -111,8 +111,9 @@ test("tree: counts follow the switches, groups sum their rows, live rows count w
   assert.equal(azurite.n, 2);
   const spice = tree.groups.find((g) => g.key === "spice");
   assert.equal(spice.rows.find((r) => r.key === "spice-idle").v, 0, "idle fields are off");
-  assert.equal(spice.rows.find((r) => r.key === "spice-active").v, 1);
-  assert.equal(spice.rows.find((r) => r.key === "spice-live").n, 1, "a settled field is not counted");
+  const large = spice.rows.find((r) => r.key === "spice-large");
+  assert.equal(large.n, 3, "an idle field, an active one and the bubbling one; a settled field is not counted");
+  assert.equal(large.v, 2, "the idle one waits for Inactive fields");
   assert.equal(tree.live[0].rows[0].n, 2);
   assert.equal(tree.live[1].rows[0].n, 1);
 });

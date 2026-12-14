@@ -119,8 +119,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // panel (when Highlight on hover is on) rings that kind and dims the rest.
   function visible(item) { return itemShown(item, view.off, view.tokens); }
   // view.hoverKind is one kind (a row of the panel) or a set of kinds (a category: every kind it holds)
-  const hoverHas = (kk) => !view.hoverKind || (typeof view.hoverKind === "string" ? kk === view.hoverKind : view.hoverKind.has(kk));
-  function lit(item) { return hoverHas(item.kk); }
+  // (a spice field is also named by its size row: `sz`)
+  const hoverHas = (kk, sz = "") => !view.hoverKind || (typeof view.hoverKind === "string" ? kk === view.hoverKind || (sz && sz === view.hoverKind) : view.hoverKind.has(kk) || (sz && view.hoverKind.has(sz)));
+  function lit(item) { return hoverHas(item.kk, item.sz); }
   const spotlightOn = () => Boolean(view.hoverKind) || view.tokens.length > 0;
 
   function stormsNow(list) {
@@ -725,7 +726,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
             continue;
           }
           if (g.n === 1) { single(first, sx, sy); continue; }
-          const on = hoverHas(g.kk);
+          const on = hoverHas(g.kk, g.items?.[0]?.sz);
           let alpha = on ? 1 : 0.16;
           alpha *= stormFade(g.x, g.y, g.kk, perf, reduced, storms);
           if (g.sp === g.n && on) alpha *= SPENT_ALPHA;

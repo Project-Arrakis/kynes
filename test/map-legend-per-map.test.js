@@ -19,7 +19,7 @@ test("legend (82): the Polar Sink has no Spice group; Hagga Basin and the Deep D
   assert.equal(group(buildTree({ mapKey: "PolarCap" }), "spice"), undefined);
   for (const key of ["HaggaBasin", "DeepDesert"]) {
     const spice = group(buildTree({ mapKey: key }), "spice");
-    assert.deepEqual(spice.rows.map((r) => r.key).sort(), ["spice-active", "spice-idle", "spice-live"], key);
+    assert.deepEqual(spice.rows.map((r) => r.key).sort(), ["spice-idle", "spice-large", "spice-medium", "spice-small"], key);
     assert.equal(spice.emptyWords, "none right now", "the wording for a map where spice is possible but empty");
   }
   assert.ok(group(buildTree({}), "spice"), "no map named: the full list");

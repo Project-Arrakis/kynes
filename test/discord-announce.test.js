@@ -426,3 +426,62 @@ test('the release workflow: the check-run gate of verify ignores the announce jo
   assert.match(yml, /\n  announce:\n(?:    .*\n)*?    continue-on-error: true\n/);
   assert.match(yml, /\n  announce:\n(?:    .*\n)*?    permissions:\n      contents: read\n/);
 });
+
+// ---- review findings: markdown, links and invisible characters must not reach the public post (M1, L5) ----
+const entry = (headlineText) => `## [0.2.0] - 2026-12-20\n\n### Fixed\n\n- **${headlineText}** Details.\n`;
+const entryLines = (changelog) => lines(build(changelog)).filter((l) => l.startsWith('🩹'));
+
+test('markdown: a masked link keeps its words and loses the address', () => {
+  const [l] = entryLines(entry('[Download the 0.2.0 fix](https://update.example/x)'));
+  assert.equal(l, '🩹 Download the 0.2.0 fix');
+  assert.ok(!JSON.stringify(build(entry('[Download the fix](https://update.example/x)'))).includes('update.example'));
+});
+
+test('markdown: a bare address is dropped', () => {
+  for (const text of ['See https://update.example/x for it', 'See http://update.example now', 'Go to www.update.example/x now']) {
+    const [l] = entryLines(entry(text));
+    assert.ok(!/update\.example|https?:/.test(l), l);
+    assert.match(l, /^🩹 (See|Go to)/);
+  }
+});
+
+test('markdown: <...> tokens (channels, commands, timestamps, autolinks) are dropped', () => {
+  const [l] = entryLines(entry('Look in <#123456> and </ping:99> at <t:1700000000:R> or <https://update.example/x> today'));
+  assert.ok(!/[<>]/.test(l) && !l.includes('update.example') && !l.includes('1700000000'), l);
+  assert.match(l, /Look in/);
+  assert.match(l, /today$/);
+});
+
+test('markdown: heading, subtext and quote marks at the start of a line are dropped', () => {
+  for (const text of ['# Big words', '-# Small words', '> Quoted words', '### Third']) {
+    const [l] = entryLines(entry(text));
+    assert.match(l, /^🩹 [A-Z]/, l);
+  }
+});
+
+test('markdown: emphasis, spoiler and strike marks are escaped so the line is plain text', () => {
+  const [l] = entryLines(entry('Some ||hidden|| and *stars* and _under_ and ~~gone~~ and a > b'));
+  const body = l.slice('🩹 '.length);
+  assert.ok(!/(?<!\\)[*_~|>]/.test(body), `every mark is escaped: ${body}`);
+  assert.ok(body.includes('\\|\\|hidden\\|\\|'));
+});
+
+test('markdown: Player notes lines are cleaned the same way', () => {
+  const log = CHANGELOG.replace('### Removed', '### Player notes\n\n- Fixed: [click](https://update.example/x) **now** <#42>\n\n### Removed');
+  const text = build(log).embeds[0].description;
+  assert.ok(!text.includes('update.example') && !text.includes('<#42>') && !text.includes('(http'));
+  assert.ok(text.includes('🩹 click \\*\\*now\\*\\*'));
+});
+
+test('invisible characters: direction overrides, zero-width and other format characters are removed from the text', () => {
+  const [l] = entryLines(entry('Pay‮example.com​⁦ now\u0007 ok‍'));
+  const body = l.slice('🩹 '.length);
+  assert.ok(!/[\p{Cf}\p{Cc}]/u.test(body), JSON.stringify(body));
+  assert.ok(body.startsWith('Payexample.com'));
+});
+
+test('invisible characters: the only format character left in the message is the space that keeps a mention from pinging', () => {
+  const text = build(CHANGELOG.replace('**Storm radar (#12).**', '**Ping @everyone ‮ now.**')).embeds[0].description;
+  const left = [...text].filter((c) => /\p{Cf}/u.test(c));
+  assert.deepEqual([...new Set(left)], ['​']);
+});

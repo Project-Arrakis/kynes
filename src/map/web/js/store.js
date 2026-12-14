@@ -185,7 +185,8 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     es.addEventListener("pos", parse((p) => { if (gen === s.gen) applyPos(p); }));
     es.addEventListener("status", parse((p) => { if (gen === s.gen) { s.status = p; emit("status", s); } }));
     es.addEventListener("chron", parse((p) => { if (gen === s.gen) { s.chronicle.unshift(p); s.chronicle.length = Math.min(s.chronicle.length, 80); emit("chron", p); } }));
-    es.onerror = () => { if (gen === s.gen) { s.status = { ...s.status, connected: false, reason: "reconnecting" }; emit("status", s); } };
+    // The page's own stream is down: what it last said about the storms is no longer current, so 'none now' is unknown again until a fresh snapshot says otherwise.
+    es.onerror = () => { if (gen === s.gen) { s.status = { ...s.status, connected: false, reason: "reconnecting" }; s.stormsKnown = false; emit("status", s); emit("live", s); } };
   }
 
   // Locally appended history frames, so the scrubber needs no re-download.

@@ -320,7 +320,7 @@ Subtypes the page knows: ore `AzuriteOre`, `RhyoliteOre`, `BasaltOre`, `BauxiteO
 
 ## Known limits
 
-- **The storm "now" line is not a countdown.** The HUD says whether a storm is blowing on the map now, none is, or that is unknown (the storm kind is off, the Console's poll is down, or no ready source of the map has answered). The time of the next ordinary storm is not in the data the Console or the feed give, so none is shown; the weekly Coriolis countdown comes from the Console's cycle time.
+- **The storm "now" line is not a countdown.** The HUD says whether a storm is blowing on the map now, none is, or that is unknown (the storm kind is off, the Console's poll is down, or a source of the map is not ready or has not answered; a map with several partitions is known only when every one is ready; and the page's own stream being down also makes it unknown). When both storms are present the Coriolis storm is said; on the Polar Sink both are a blizzard. The time of the next ordinary storm is not in the data the Console or the feed give, so none is shown; the weekly Coriolis countdown comes from the Console's cycle time.
 - **Coordinates.** Console rows and the realtime stream share a coordinate space on the evidence of the Console's own map, but this has to be confirmed on the live servers (a worm known to be at a place should draw there). Fix any offset in one place, `src/map/realtimeHub.js`.
 - **Storm and worm radii** are visual aids; the game does not report them.
 - **History** (the "Prescience" scrubber) is in memory for the last hour and resets when the service restarts.

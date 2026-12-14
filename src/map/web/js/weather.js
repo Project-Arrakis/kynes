@@ -9,7 +9,8 @@ export function weatherLine({ known, live, mapKey, scrubbing = false }) {
   const name = w ? w.title : "Sandstorm";
   if (!known) return `${name}: unknown`;
   const items = [...live];
+  // The Coriolis storm is the bigger one: it is said first when both are there. On the Polar Sink both are a blizzard (names.js), so the word is the map's own.
+  if (items.some((o) => o.cat === "coriolis")) return `${w ? w.title : "Coriolis storm"} blowing now`;
   if (items.some((o) => o.cat === "storm")) return `${name} blowing now`;
-  if (items.some((o) => o.cat === "coriolis")) return "Coriolis storm blowing now";
   return `No ${name.toLowerCase()} now`;
 }

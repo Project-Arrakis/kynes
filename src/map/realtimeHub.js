@@ -284,7 +284,10 @@ export function createRealtimeHub({
       membership.add(o.m); index.delete(id); dirty.delete(id);
     }
     for (const [id, o] of next) index.set(id, o);
-    const ready = new Set(sources.filter((src) => src && typeof src === "object" && src.ready !== false).map((src) => mapKeyForRealtime(src.map)).filter(Boolean));
+    // A map is known only when every partition that reported for it is ready: a partition that is not ready has storms we cannot see.
+    const reported = sources.filter((src) => src && typeof src === "object").map((src) => [mapKeyForRealtime(src.map), src.ready !== false]).filter(([key]) => key);
+    const missing = new Set(reported.filter(([, ok]) => !ok).map(([key]) => key));
+    const ready = new Set(reported.filter(([key, ok]) => ok && !missing.has(key)).map(([key]) => key));
     for (const key of new Set([...ready, ...polledReady])) if (ready.has(key) !== polledReady.has(key) || !polledConnected) membership.add(key); // viewers are told when a map's storms become known or unknown
     polledReady = ready;
     polledConnected = true;

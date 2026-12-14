@@ -6,7 +6,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Added
 
-- **A "now" line for storms, per map (#72, first step).** The HUD says "Sandstorm blowing now", "No sandstorm now" or "Sandstorm: unknown" ("Blizzard" on the Polar Sink; "Coriolis storm blowing now" during the Coriolis storm), and nothing while a replay is shown. "Unknown" is said when the storm kind is switched off, the Console's poll is down or no ready source of that map has answered: the server now tells each viewer whether the map's storms are known. It is **not a countdown**: the Console and the feed give no time for the next ordinary storm, so the issue stays open for a source of that time. The weekly Coriolis countdown beside the timeline is unchanged.
+- **A "now" line for storms, per map (#72, first step).** The HUD says "Sandstorm blowing now", "No sandstorm now" or "Sandstorm: unknown" ("Blizzard" on the Polar Sink; "Coriolis storm blowing now" during the Coriolis storm), and nothing while a replay is shown. "Unknown" is said when the storm kind is switched off, the Console's poll is down or a source of that map is not ready or has not answered (a map with two partitions is known only when both are ready), and again when the page's own stream drops until a fresh snapshot arrives: the server now tells each viewer whether the map's storms are known. It is **not a countdown**: the Console and the feed give no time for the next ordinary storm, so the issue stays open for a source of that time. The weekly Coriolis countdown beside the timeline is unchanged.
 
 ### Fixed
 

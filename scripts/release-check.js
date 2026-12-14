@@ -146,6 +146,7 @@ export function releasePrs(repo, core, sha) {
     if (m) prs.push({ n: Number(m[1]), subject });
     else noPr.push({ sha: full.slice(0, 7), subject });
   }
+  prs.sort((x, y) => x.n - y.n);
   return { base, prs, noPr };
 }
 
@@ -153,7 +154,8 @@ export function releasePrs(repo, core, sha) {
 export function crossCheckProblems(section, found) {
   const table = everyChange(section);
   const problems = [];
-  const listed = new Set([...table.matchAll(/(?<![0-9A-Za-z])(?:PR\s*#?|#)(\d+)(?![0-9])/g)].map((m) => Number(m[1])));
+  // a pull request is listed as the first cell of a table row (| 99 | ...), or written PR 99 or #99
+  const listed = new Set([...table.matchAll(/(?<![0-9A-Za-z])(?:PR\s*#?|#)(\d+)(?![0-9])|^\|\s*(\d+)\s*\|/gm)].map((m) => Number(m[1] || m[2])));
   for (const { n, subject } of found.prs) {
     if (!listed.has(n)) problems.push(`pull request ${n} (${subject}) is missing from the release notes: add it to the Pull requests in this release table (since ${found.base})`);
   }

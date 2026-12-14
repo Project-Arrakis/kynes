@@ -308,6 +308,8 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
   }
 
   return {
+    // Where each map's resource list comes from and why, for the status: { HaggaBasin: { state, ... }, ... } (counts and words only)
+    resourceStates() { return Object.fromEntries(Object.keys(MAPS).map((k) => [k, resources ? resources.inspect(k) : { state: "none" }])); },
     // What the per-map filter dropped last time, per map and source: { HaggaBasin: { feed: { outside, kind, kinds } } }
     dropped() { return Object.fromEntries([...dropped].filter(([, v]) => Object.keys(v).length)); },
     // { rows, seed, nextCycleAt, etag, stale }

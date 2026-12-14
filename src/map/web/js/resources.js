@@ -78,7 +78,7 @@ export function resourceSlug(any) {
   const s = idOf(cleanMarkerName(String(any ?? "")).replace(/^res-/i, ""));
   if (!s) return "";
   const a = aliasSub(s);
-  return materialOf(a) || (OWN_TYPE[a] && POLAR_OWN.includes(a) ? a : "");
+  return materialOf(a) || POLAR_OWN.find((p) => a.startsWith(p)) || ""; // the Polar Sink's own types (a wreckage or part of one included)
 }
 export function displayName(any) {
   const k = resourceSlug(any);

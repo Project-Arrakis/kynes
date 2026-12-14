@@ -16,6 +16,15 @@ const RELEASE_URL = 'https://github.com/acme/kynes/releases/tag/v0.2.0';
 const TOKEN = 'SECRETTOKENxyz-12345';
 const FAKE_URL = `https://discord.com/api/webhooks/987654321/${TOKEN}`;
 
+const TLDR = [
+  '**TL;DR:** the map is easier to read: a Look button and rulers for the Deep Desert grid.',
+  '',
+  '- **One Look button**: pick the mode and the theme.',
+  '- **Deep Desert rulers**: squares named 1 to 9 across and I to A down the side.',
+  '',
+  'Still open: sparse plants on the Hagga Basin (#81).',
+].join('\n');
+
 const CHANGELOG = [
   '# Changelog',
   '',
@@ -25,48 +34,35 @@ const CHANGELOG = [
   '',
   '## [0.2.0] - 2026-12-20',
   '',
+  TLDR,
+  '',
   '### Added',
   '',
   '- **Storm radar (#12).** The page shows a radar ring round each storm, with a long explanation that must not appear.',
-  '- **Short links, again (#82, #83).** More words that must not appear.',
   '',
   '### Fixed',
   '',
   '- **The `Spice` rows work (#90).** Details that must not appear.',
-  '- **A worm no longer jumps.** Details.',
-  '',
-  '### Changed',
-  '',
-  '- **Names follow the game (#55, #56).** Details.',
-  '',
-  '### Security',
-  '',
-  '- **The page checks a header (#7).** Details.',
   '',
   '### Removed',
   '',
-  '- **The old switch (#3).** Details.',
+  '- **The old switch (#3).** Details that must not appear.',
+  '',
+  '### Known issues',
+  '',
+  '- A known problem that must not appear in the post.',
+  '',
+  '### Pull requests in this release',
+  '',
+  '| PR | What |',
+  '|---|---|',
+  '| 12 | radar (#12) |',
   '',
   '## [0.1.0] - 2026-12-01',
   '',
-  '### Added',
-  '',
-  '- **Old thing.** old.',
+  '**TL;DR:** the old release, which must not appear in the post.',
   '',
 ].join('\n');
-
-const WITH_NOTES = CHANGELOG.replace('### Removed', [
-  '### Player notes',
-  '',
-  '- New: A radar ring now shows round every storm.',
-  '- Fixed: Worms no longer jump about on the map.',
-  '- Changed: Names now match the game.',
-  '- Security: The page is safer to open.',
-  '- Removed: The old switch is gone.',
-  '- A plain line with no label.',
-  '',
-  '### Removed',
-].join('\n'));
 
 const build = (changelog = CHANGELOG, tag = 'v0.2.0') => buildFromChangelog(tag, changelog, REPO);
 const lines = (payload) => payload.embeds[0].description.split('\n');
@@ -99,63 +95,24 @@ test('message: title with the version and an emoji, one embed, empty content', (
   assert.equal(p.embeds[0].url, RELEASE_URL);
 });
 
-test('message: one part per changelog heading, each with its emoji, in a fixed order', () => {
+test('message: the description is the TL;DR block and the link, and nothing from the sections below it', () => {
   const text = build().embeds[0].description;
-  const at = ['✨ New', '🛠️ Fixed', '🔧 Changed', '🔒 Security', '🗑️ Removed'].map((h) => text.indexOf(h));
-  assert.ok(at.every((i) => i >= 0), `every part is present: ${at}`);
-  assert.deepEqual([...at].sort((a, b) => a - b), at, 'New, Fixed, Changed, Security, Removed in that order');
+  assert.ok(text.startsWith(TLDR), text);
+  assert.ok(text.endsWith(`📜 Full list of every change: ${RELEASE_URL}`));
+  for (const gone of ['Storm radar', 'Spice', 'old switch', 'known problem', 'Pull requests', 'old release', '| PR |']) assert.ok(!text.includes(gone), `${gone} must not be in the post`);
+  assert.equal(text, `${TLDR}\n\n📜 Full list of every change: ${RELEASE_URL}`);
 });
 
-test('message: every entry line starts with an emoji', () => {
-  const entries = lines(build()).filter((l) => l && !l.startsWith('**') && !l.includes('http'));
-  assert.equal(entries.length, 7);
-  for (const l of entries) assert.match(l, /^\p{Extended_Pictographic}/u, l);
-});
-
-test('message: a part that the section does not have is left out', () => {
-  const text = build(CHANGELOG.replace(/### Security[\s\S]*?(?=### Removed)/, '')).embeds[0].description;
-  assert.ok(!text.includes('Security'));
-  assert.ok(text.includes('✨ New'));
-});
-
-test('fallback: the bold headline of each entry, without issue references, full stop or code formatting', () => {
+test('message: the maintainer\'s markdown (bold, the list) is kept as written', () => {
   const text = build().embeds[0].description;
-  for (const want of ['Storm radar', 'Short links, again', 'The Spice rows work', 'A worm no longer jumps', 'Names follow the game', 'The page checks a header', 'The old switch']) {
-    assert.ok(lines(build()).some((l) => l.endsWith(` ${want}`)), `a line ends with "${want}"`);
-  }
-  assert.ok(!/#\d/.test(text), 'no issue number');
-  assert.ok(!text.includes('`'), 'no code formatting');
-  assert.ok(!text.includes('must not appear'), 'only the headline, not the rest of the entry');
-  assert.ok(!text.includes('**Storm'), 'no bold marks round a headline');
+  assert.match(text, /\*\*One Look button\*\*/);
+  assert.match(text, /^- \*\*Deep Desert rulers\*\*/m);
 });
 
-test('fallback: an entry without a bold headline uses its first sentence', () => {
-  const log = CHANGELOG.replace('- **A worm no longer jumps.** Details.', '- A worm no longer jumps (#9). The rest is detail.');
-  assert.ok(lines(build(log)).some((l) => l.endsWith(' A worm no longer jumps')));
-});
-
-test('player notes: when the block exists only its lines are used', () => {
-  const p = build(WITH_NOTES);
-  const text = p.embeds[0].description;
-  for (const want of ['A radar ring now shows round every storm', 'Worms no longer jump about on the map', 'Names now match the game', 'The page is safer to open', 'The old switch is gone', 'A plain line with no label']) {
-    assert.ok(text.includes(want), want);
-  }
-  for (const gone of ['Storm radar', 'Short links', 'worm no longer jumps', 'Names follow the game', 'The page checks a header']) assert.ok(!text.includes(gone), `${gone} is not used`);
-  assert.ok(!text.includes('Player notes'), 'the block name is not shown');
-});
-
-test('player notes: the label picks the part, an unlabelled line goes under News, labels are not repeated in the line', () => {
-  const text = build(WITH_NOTES).embeds[0].description;
-  assert.ok(text.indexOf('✨ New') < text.indexOf('A radar ring'));
-  assert.ok(text.indexOf('🛠️ Fixed') < text.indexOf('Worms no longer jump'));
-  assert.ok(text.indexOf('📣 News') >= 0 && text.indexOf('📣 News') < text.indexOf('A plain line with no label'));
-  assert.ok(!text.includes('New: A radar'), 'the label is removed');
-  assert.ok(!text.includes('Fixed: Worms'), 'the label is removed');
-});
-
-test('player notes: an empty block falls back to the headlines', () => {
-  const log = CHANGELOG.replace('### Removed', '### Player notes\n\n### Removed');
-  assert.ok(build(log).embeds[0].description.includes('Storm radar'));
+test('message: a section with no TL;DR block cannot be announced, and a block that does not start with the TL;DR label is no block', () => {
+  assert.throws(() => build(CHANGELOG.replace(TLDR, '')), /no \*\*TL;DR:\*\* block/);
+  assert.throws(() => build(CHANGELOG.replace('**TL;DR:** the map', 'The map')), /TL;DR/);
+  assert.throws(() => build('## [0.2.0] - 2026-12-20\n\n### Added\n\n- **x.** y.\n'), /TL;DR/);
 });
 
 test('link: the description ends with the link to the release page', () => {
@@ -163,39 +120,37 @@ test('link: the description ends with the link to the release page', () => {
   assert.ok(l[l.length - 1].includes(RELEASE_URL));
 });
 
-test('truncation: whole lines only, never over the limit, a count of the rest and the link kept', () => {
-  const many = Array.from({ length: 300 }, (_, i) => `- **Entry number ${i} with a fairly long headline to fill the space (#${i}).** Details.`).join('\n');
-  const log = `## [0.2.0] - 2026-12-20\n\n### Added\n\n${many}\n\n### Fixed\n\n- **A fix.**\n`;
-  const p = build(log);
-  const text = p.embeds[0].description;
-  assert.ok(text.length <= 4096, `Discord's limit for an embed description is 4096, this is ${text.length}`);
-  assert.ok(text.length <= MAX_DESCRIPTION_CHARS, `length ${text.length}`);
-  assert.ok(text.length > 3000, 'the cut is made close to the limit, not far below it');
-  const l = lines(p);
-  const shown = l.filter((x) => /^\p{Extended_Pictographic}\S* Entry number \d+ with a fairly long headline to fill the space$/u.test(x));
-  assert.ok(shown.length > 10 && shown.length < 300, `shown ${shown.length}`);
-  // every entry line that is there is whole, and they are the first ones in order
-  shown.forEach((x, i) => assert.ok(x.endsWith(`Entry number ${i} with a fairly long headline to fill the space`), x));
-  const more = l.find((x) => /and \d+ more: see the full notes/.test(x));
-  assert.ok(more, 'a line says how many are left');
-  assert.equal(Number(/and (\d+) more/.exec(more)[1]), 301 - shown.length);
-  assert.ok(l[l.length - 1].includes(RELEASE_URL), 'the link is last');
-  assert.ok(!text.includes('🛠️ Fixed'), 'a heading whose entries were all cut is not shown');
-});
-
-test('truncation: a release that fits is not cut and has no "more" line', () => {
-  assert.ok(!build().embeds[0].description.includes('more: see the full notes'));
-});
-
-test('truncation: a single very long line is shortened with an ellipsis, never over the limit', () => {
-  const log = `## [0.2.0] - 2026-12-20\n\n### Added\n\n- **${'word '.repeat(2000)}**\n`;
-  const text = build(log).embeds[0].description;
+test('length: a block that fits is not cut, and the whole description stays within 1,800 characters with the link last', () => {
+  const text = build().embeds[0].description;
   assert.ok(text.length <= MAX_DESCRIPTION_CHARS);
+  assert.ok(!text.includes('…'));
+  assert.equal(MAX_DESCRIPTION_CHARS, 1800);
+});
+
+test('length: a block that is too long loses whole lines from the end, keeps its first paragraph and the link, and stays within the limit', () => {
+  const many = Array.from({ length: 100 }, (_, i) => `- **Headline number ${i}** with some words to fill the space.`).join('\n');
+  const log = `## [0.2.0] - 2026-12-20\n\n**TL;DR:** the first paragraph that must stay in the post.\n\n${many}\n\n### Added\n\n- x\n`;
+  const text = build(log).embeds[0].description;
+  assert.ok(text.length <= MAX_DESCRIPTION_CHARS, `length ${text.length}`);
+  assert.ok(text.length > 1500, 'the cut is close to the limit, not far below it');
+  assert.ok(text.startsWith('**TL;DR:** the first paragraph that must stay in the post.'));
+  assert.ok(text.endsWith(`📜 Full list of every change: ${RELEASE_URL}`));
+  const shown = text.split('\n').filter((l) => /^- \*\*Headline number \d+\*\* with some words to fill the space\.$/.test(l));
+  assert.ok(shown.length > 5 && shown.length < 100, `shown ${shown.length}`);
+  shown.forEach((l, i) => assert.ok(l.includes(`number ${i}*`), l));
+  assert.ok(text.includes('…'), 'a mark that the list goes on in the full notes');
+});
+
+test('length: one paragraph longer than the limit is shortened at a word with an ellipsis, never over the limit, the link kept', () => {
+  const log = `## [0.2.0] - 2026-12-20\n\n**TL;DR:** ${'word '.repeat(2000)}\n\n### Added\n\n- x\n`;
+  const text = build(log).embeds[0].description;
+  assert.ok(text.length <= MAX_DESCRIPTION_CHARS, `length ${text.length}`);
   assert.ok(text.includes('…'));
+  assert.ok(text.endsWith(RELEASE_URL));
 });
 
 test('mentions: allowed_mentions parses nothing and @everyone, @here and role or user mentions are neutralised', () => {
-  const log = CHANGELOG.replace('**Storm radar (#12).**', '**Ping @everyone and @here and <@&12345> and <@!678> and <@678> and @Everyone.**');
+  const log = CHANGELOG.replace('**One Look button**', '**Ping @everyone and @here and <@&12345> and <@!678> and <@678> and @Everyone.**');
   const p = build(log);
   assert.deepEqual(p.allowed_mentions, { parse: [] });
   const text = JSON.stringify(p);
@@ -424,64 +379,29 @@ test('post: the timeout keeps the process alive until it fires (a fetch that nev
   assert.match(done.stdout, /timed out/);
 });
 
-// ---- review findings: markdown, links and invisible characters must not reach the public post (M1, L5) ----
+// ---- the text of the block: nothing in it can ping, move the reader or call Discord (review findings M1, L5, kept for the TL;DR) ----
 // invisible characters are written as code points, never typed into the source (a file with bidi characters is flagged by the scanners)
 const CP = (n) => String.fromCodePoint(n);
-const entry = (headlineText) => `## [0.2.0] - 2026-12-20\n\n### Fixed\n\n- **${headlineText}** Details.\n`;
-const entryLines = (changelog) => lines(build(changelog)).filter((l) => l.startsWith('🩹'));
+const withTldr = (text) => `## [0.2.0] - 2026-12-20\n\n**TL;DR:** ${text}\n\n### Added\n\n- x\n`;
 
-test('markdown: a masked link keeps its words and loses the address', () => {
-  const [l] = entryLines(entry('[Download the 0.2.0 fix](https://update.example/x)'));
-  assert.equal(l, '🩹 Download the 0.2.0 fix');
-  assert.ok(!JSON.stringify(build(entry('[Download the fix](https://update.example/x)'))).includes('update.example'));
+test('text: Discord <...> tokens (channels, commands, timestamps) are dropped from the block', () => {
+  const text = build(withTldr('see <#123456> and </cmd:99> at <t:1700000000:R> and <https://example.test/x> done, a < b stays')).embeds[0].description;
+  assert.ok(!/<#|<\/|<t:|<https/.test(text), text);
+  assert.ok(text.includes('see'));
+  assert.ok(text.includes('done'));
 });
 
-test('markdown: a bare address is dropped', () => {
-  for (const text of ['See https://update.example/x for it', 'See http://update.example now', 'Go to www.update.example/x now']) {
-    const [l] = entryLines(entry(text));
-    assert.ok(!/update\.example|https?:/.test(l), l);
-    assert.match(l, /^🩹 (See|Go to)/);
-  }
+test('text: direction overrides, zero-width and other format characters are removed, the line breaks stay', () => {
+  const dirty = `bid${CP(0x202e)}i zero${CP(0x200b)}width control${CP(7)}bell word${CP(0xfeff)}joiner`;
+  const text = build(withTldr(dirty)).embeds[0].description;
+  assert.ok(text.includes('bidi zerowidth controlbell wordjoiner'), text);
+  assert.ok(text.includes('\n\n'), 'paragraph breaks stay');
 });
 
-test('markdown: <...> tokens (channels, commands, timestamps, autolinks) are dropped', () => {
-  const [l] = entryLines(entry('Look in <#123456> and </ping:99> at <t:1700000000:R> or <https://update.example/x> today'));
-  assert.ok(!/[<>]/.test(l) && !l.includes('update.example') && !l.includes('1700000000'), l);
-  assert.match(l, /Look in/);
-  assert.match(l, /today$/);
-});
-
-test('markdown: heading, subtext and quote marks at the start of a line are dropped', () => {
-  for (const text of ['# Big words', '-# Small words', '> Quoted words', '### Third']) {
-    const [l] = entryLines(entry(text));
-    assert.match(l, /^🩹 [A-Z]/, l);
-  }
-});
-
-test('markdown: emphasis, spoiler and strike marks are escaped so the line is plain text', () => {
-  const [l] = entryLines(entry('Some ||hidden|| and *stars* and _under_ and ~~gone~~ and a > b'));
-  const body = l.slice('🩹 '.length);
-  assert.ok(!/(?<!\\)[*_~|>]/.test(body), `every mark is escaped: ${body}`);
-  assert.ok(body.includes('\\|\\|hidden\\|\\|'));
-});
-
-test('markdown: Player notes lines are cleaned the same way', () => {
-  const log = CHANGELOG.replace('### Removed', '### Player notes\n\n- Fixed: [click](https://update.example/x) **now** <#42>\n\n### Removed');
-  const text = build(log).embeds[0].description;
-  assert.ok(!text.includes('update.example') && !text.includes('<#42>') && !text.includes('(http'));
-  assert.ok(text.includes('🩹 click \\*\\*now\\*\\*'));
-});
-
-test('invisible characters: direction overrides, zero-width and other format characters are removed from the text', () => {
-  const [l] = entryLines(entry(`Pay${CP(0x202e)}example.com${CP(0x200b)}${CP(0x2066)} now${CP(7)} ok${CP(0x200d)}`));
-  const body = l.slice('🩹 '.length);
-  assert.ok(!/[\p{Cf}\p{Cc}]/u.test(body), JSON.stringify(body));
-  assert.ok(body.startsWith('Payexample.com'));
-});
-
-test('invisible characters: the only format character left in the message is the space that keeps a mention from pinging', () => {
-  const text = build(CHANGELOG.replace('**Storm radar (#12).**', `**Ping @everyone ${CP(0x202e)} now.**`)).embeds[0].description;
+test('text: the only format character left in the message is the space that keeps a mention from pinging', () => {
+  const text = build(withTldr('ping @everyone and <@123> done')).embeds[0].description;
   const left = [...text].filter((c) => /\p{Cf}/u.test(c));
+  assert.ok(left.length > 0);
   assert.deepEqual([...new Set(left)], ['\u200b']);
 });
 
@@ -583,12 +503,12 @@ test('docs: the secret lives in the discord-release environment, limited to v* t
   assert.match(docs, /Environments/);
   assert.match(docs, /\bv\*/);
   assert.ok(!/New repository secret/i.test(docs));
-  assert.ok(docs.includes('### Player notes'), 'the Player notes example is in the docs');
+  assert.ok(docs.includes('TL;DR'), 'the docs say the post is the TL;DR block');
+  assert.ok(!docs.includes('### Player notes'), 'the old Player notes block is gone from the docs');
 });
 
-test('changelog: a released section is never rewritten (0.1.2 is out and has no Player notes)', () => {
-  const log = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8');
-  const released = changelogSection(log, '0.1.2');
-  assert.ok(released);
-  assert.ok(!released.includes('Player notes'));
+test('the announcer takes its text from the TL;DR block the release check enforces (one place), and has no second way to build a post', () => {
+  const script = readFileSync(SCRIPT, 'utf8');
+  assert.match(script, /import \{[^}]*tldrBlock[^}]*\} from '\.\/release-check\.js'/);
+  assert.doesNotMatch(script, /Player notes|collect\(|PARTS/);
 });

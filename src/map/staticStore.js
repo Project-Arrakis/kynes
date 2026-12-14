@@ -49,13 +49,8 @@ export function sanitizeRow(row, publicTypes) {
   if (confidence) out.confidence = confidence;
   // Only a resource node can be spent, and only a plain `true` says so.
   if (row.spent === true && RESOURCE_TYPES.has(row.type)) out.spent = true;
-  // The state of a resource row, as the trainer's map has it (issue 81): only the three words, and only on a resource row.
-  if (RESOURCE_STATES.has(row.state) && RESOURCE_TYPES.has(row.type)) out.state = row.state;
   return out;
 }
-
-// What a resource row says about itself: live (the node is there), farmed (harvested, not back yet: not live) or possible (a place where one can be).
-export const RESOURCE_STATES = new Set(["live", "farmed", "possible"]);
 
 // The types the resource feed supplies. Console rows of these types are replaced when the feed's list is complete and fresh.
 export const RESOURCE_TYPES = new Set(["ore", "scrap", "flora"]);
@@ -91,7 +86,10 @@ export function feedRowToRow(r, publicTypes) {
   if (!raw || raw.length > 63) return null; // a longer id would be cut short, and two nodes could end up sharing one
   const id = `r${raw}`;
   const spent = r.t !== "flora" && (r.sp === 1 || r.sp === true);
-  return sanitizeRow({ id, type: r.t, subtype: subtypeOf(r.s), x: r.x, y: r.y, z: r.z, spent, state: r.t === "flora" ? "possible" : spent ? "farmed" : "live" }, publicTypes);
+  const row = sanitizeRow({ id, type: r.t, subtype: subtypeOf(r.s), x: r.x, y: r.y, z: r.z, spent }, publicTypes);
+  // live (the node is there), farmed (harvested, not back yet: not live) or possible (a place where one can be): set here, never copied from a row
+  if (row) row.state = r.t === "flora" ? "possible" : spent ? "farmed" : "live";
+  return row;
 }
 
 // The replace rule. `consoleRows` are the Console's (and any operator places); `feedRows` the feed's already converted rows.

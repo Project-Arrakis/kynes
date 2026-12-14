@@ -6,6 +6,7 @@
 
 import { oreSlug, spiceSizeKey, staticKind, liveKind } from "./kinds.js";
 import { cleanMarkerName, displayName, resourceName } from "./resources.js";
+import { stormSizeFlag, stormWords } from "./stormZones.js";
 
 // category key -> label, colour (fallback dot / halo), landmark (always drawn as a full icon with a label)
 export const CATEGORIES = {
@@ -193,7 +194,7 @@ export function positionWords(confidence) {
 // What a spent resource node says. Never a countdown: the game does not tell when one returns, only roughly how long.
 export const SPENT_WORDS = "Spent, back in about 40 to 50 minutes";
 
-export function classifyLive(o) {
+export function classifyLive(o, mapKey = null) {
   const cat = CATEGORIES[o.k] ? o.k : "npc";
   let title = CATEGORIES[cat].label;
   let sub = key(o.c);
@@ -207,6 +208,9 @@ export function classifyLive(o) {
   else if (cat === "breach") title = "Worm breach";
   else if (cat === "npc") title = /infect/i.test(o.c) ? "Infected" : humanize(o.c).replace(/ Base$/, "");
   else if (cat === "vehicle") title = humanize(o.c).replace(/ Vehicle$/, "");
+  // On the Polar Sink the storm is a blizzard: its name, its subtitle and what a search matches change, nothing else does (stormZones.js).
+  const polar = cat === "storm" || cat === "coriolis" ? stormWords(mapKey) : null;
+  if (polar) title = polar.title;
   if (cat === "field" || cat === "ship") sub = key(o.c);
   if (cat === "npc") sub = /infect/i.test(o.c) ? "infected" : key(title);
   const info = CATEGORIES[cat];
@@ -217,11 +221,13 @@ export function classifyLive(o) {
     live: true,
     cat,
     title,
-    kind: info.short,
+    kind: polar ? polar.short : info.short,
+    kindLabel: polar ? polar.kindLabel : info.label,
+    note: polar ? stormSizeFlag(mapKey) : "",
     id: o.i,
     sub,
     icon: cat === "vehicle" ? (VEHICLE_ICONS.find(([re]) => re.test(o.c))?.[1] || "sandbikevehicle") : null,
-    hay: `${title} ${info.label} ${o.c} ${SYNONYMS[cat] || ""}`.toLowerCase()
+    hay: `${title} ${polar ? polar.kindLabel : info.label} ${o.c} ${polar ? polar.synonyms : SYNONYMS[cat] || ""}`.toLowerCase()
   };
 }
 

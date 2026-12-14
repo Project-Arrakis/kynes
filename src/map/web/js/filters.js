@@ -6,6 +6,7 @@
 // page link.
 
 import { resourceName, resourceTip } from "./resources.js";
+import { stormWords } from "./stormZones.js";
 import { BETA_HIDDEN, CANONICAL, canonicalFor, DEFAULT_OFF, EMPTY_WORDS, GROUPS, INACTIVE_ROW, KIND_KEY, LIVE_LAYERS, SIZE_LABEL, STATE_ONLY, spiceSizeKey } from "./kinds.js";
 
 export const OPT_DEFAULTS = Object.freeze({ grid: true, trails: true, rings: true, labels: false, iceShelf: true, picture: true, hover: false, stormArea: true, lightning: false, counts: false });
@@ -45,7 +46,8 @@ export function buildTree({ items = [], live = [], off = new Set(), mapKey = nul
   }
   // live rows: only what the beta publishes
   const liveRows = new Map();
-  const liveLayers = LIVE_LAYERS.map((layer) => ({ ...layer, rows: layer.rows.map((r) => { const row = { ...r, n: 0, v: 0 }; liveRows.set(r.key, row); return row; }) }));
+  const polarStorm = stormWords(mapKey); // the Polar Sink calls its storm a blizzard
+  const liveLayers = LIVE_LAYERS.map((layer) => ({ ...layer, rows: layer.rows.map((r0) => { const r = polarStorm && r0.key === "live-storm" ? { ...r0, label: polarStorm.plural, title: polarStorm.layerTip } : r0; const row = { ...r, n: 0, v: 0 }; liveRows.set(r.key, row); return row; }) }));
   for (const o of live) {
     if (o.cat === "worm") liveRows.get("live-worm").n += 1;
     else if (o.cat === "storm" || o.cat === "coriolis") liveRows.get("live-storm").n += 1;

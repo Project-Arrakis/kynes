@@ -2,6 +2,7 @@
 // Everything from the server is placed with textContent, never as markup.
 
 import { CATEGORIES, SPENT_WORDS, positionWords, shownName } from "./names.js";
+import { stormSizeNote } from "./stormZones.js";
 import { chronicleKind } from "./icons.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
@@ -347,6 +348,7 @@ export function createPanels(app) {
       const info = CATEGORIES[item.cat];
       const dd = [];
       if (shownName(item)) dd.push(h("dt", {}, "Name"), h("dd", {}, shownName(item)));
+      if (item.cat === "storm") dd.push(h("dt", {}, "Size"), h("dd", {}, stormSizeNote(mapKey(), item.h)));
       dd.push(h("dt", {}, "Where"), h("dd", {}, where(item, x, y)));
       dd.push(h("dt", {}, "Metres"), h("dd", {}, `${Math.round(x / 100)}, ${Math.round(y / 100)}`));
       if (view.origin) { const dx = x - view.origin.x; const dy = y - view.origin.y; dd.push(h("dt", {}, "From origin"), h("dd", {}, `${fmtDist(Math.hypot(dx, dy))} ${bearing(dx, dy)}`)); }
@@ -373,7 +375,7 @@ export function createPanels(app) {
       const nb = live ? null : nearby(item, x, y);
       const kids = [
         h("div", { class: "grab", "aria-hidden": "true" }, h("i")),
-        h("header", {}, iconEl(item, true), h("div", {}, h("div", { class: "kind" }, info.label), h("h3", {}, item.title)), h("button", { type: "button", class: "close", "aria-label": "Close dossier", onclick: () => app.select(null) }, "×")),
+        h("header", {}, iconEl(item, true), h("div", {}, h("div", { class: "kind" }, item.kindLabel || info.label), h("h3", {}, item.title)), h("button", { type: "button", class: "close", "aria-label": "Close dossier", onclick: () => app.select(null) }, "×")),
         h("dl", {}, dd),
         // One main action, the rest quieter, and the raw world numbers behind a link: players think in sectors and metres.
         h("div", { class: "actions" },

@@ -1,9 +1,9 @@
 // stormZones.js -- the size of a storm, as the zones it is drawn from. Pure data and geometry: no DOM, no page state.
 //
 // The game reports a storm as one point and a heading. A storm really is several nested areas along its heading: the gust front (the largest, leading),
-// the wall behind it, and the body inside. These are their sizes in metres: the trainer's calibrated sizes for the Deep Desert (fitted to recorded storm
+// the wall behind it, and the body inside. These are their sizes in metres: the calibrated sizes for the Deep Desert (fitted to recorded storm
 // crossings). `along` is where a zone's centre lies on the storm's heading, from the reported point (positive = ahead); across is 0.
-// The Hagga Basin's storms are the same shape scaled by the trainer's fit (0.67 along, 0.81 across). No storm size has been recorded for the Polar Sink: it
+// The Hagga Basin's storms are the same shape scaled by the calibrated fit (0.67 along, 0.81 across). No storm size has been recorded for the Polar Sink: it
 // uses the Hagga Basin factors, which is an estimate. The page says nothing about that (the storm itself is the indicator); the docs and the release notes do.
 //
 // The game has two body-sized zones (the Body and, most likely, the Top): one is drawn. A fifth, unnamed zone exists (half-length 2100 m, half-width 3500 m,
@@ -89,11 +89,11 @@ export const stormLook = (mapKey) => STORM_WORDS[mapKey]?.look || "desert";
 // What the Size line of a storm says: nothing about whether a size is measured (the storm itself is the indicator). Without a heading the zones cannot be laid
 // along its path, and a circle of the radius setting is drawn: that line is about the drawing and stays. With a heading the Deep Desert and the Hagga Basin say
 // whose sizes they are; the Polar Sink has no line, because no storm size has been recorded there.
-const TRAINERS = "As in the trainer's map";
-export const stormSizeNote = (mapKey, heading) => (typeof heading !== "number" || !Number.isFinite(heading) ? "A visual estimate: the storm's heading is not known, so a circle of the radius setting is drawn" : STORM_SCALE[mapKey] && !STORM_SCALE[mapKey].estimate ? TRAINERS : "");
+const CALIBRATED = "Calibrated sizes";
+export const stormSizeNote = (mapKey, heading) => (typeof heading !== "number" || !Number.isFinite(heading) ? "A visual estimate: the storm's heading is not known, so a circle of the radius setting is drawn" : STORM_SCALE[mapKey] && !STORM_SCALE[mapKey].estimate ? CALIBRATED : "");
 
 // The note on a storm's card: what Kynes draws and where the sizes come from. The Polar Sink gets no claim about a source (it has none).
-export const stormExtentNote = (mapKey) => `Extent is approximate. The server reports a storm's position and heading, not its size.${STORM_SCALE[mapKey] && !STORM_SCALE[mapKey].estimate ? " The zones are sized as in the trainer's map." : ""}`;
+export const stormExtentNote = (mapKey) => `Extent is approximate. The server reports a storm's position and heading, not its size.${STORM_SCALE[mapKey] && !STORM_SCALE[mapKey].estimate ? " The zones use calibrated sizes." : ""}`;
 
 // The tip of the "Show storm area" switch.
 export const STORM_AREA_TIP = "Draws the storm as a cloud over the area it covers, laid along its heading when there is one and as a circle at its point when there is not. The server reports a storm's position and heading, not its size.";;

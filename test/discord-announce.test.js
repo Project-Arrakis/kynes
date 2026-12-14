@@ -218,12 +218,18 @@ test('a version without a changelog section cannot be built', () => {
 test('webhook check: only https discord.com and discordapp.com webhook addresses pass', () => {
   assert.equal(validateWebhook(FAKE_URL).ok, true);
   assert.equal(validateWebhook(FAKE_URL.replace('discord.com', 'discordapp.com')).ok, true);
+  // the addresses that the Discord PTB and Canary clients copy
+  assert.equal(validateWebhook(FAKE_URL.replace('discord.com', 'ptb.discord.com')).ok, true);
+  assert.equal(validateWebhook(FAKE_URL.replace('discord.com', 'canary.discord.com')).ok, true);
   const bad = [
     '', undefined, null, 42, 'not a url',
     FAKE_URL.replace('https', 'http'),
     FAKE_URL.replace('discord.com', 'example.com'),
     FAKE_URL.replace('discord.com', 'discord.com.example.com'),
-    FAKE_URL.replace('discord.com', 'ptb.discord.com'),
+    FAKE_URL.replace('discord.com', 'evil.discord.com'),
+    FAKE_URL.replace('discord.com', 'ptb.discord.com.example.com'),
+    FAKE_URL.replace('https://discord.com', 'https://ptb.discord.com@example.com'),
+    FAKE_URL.replace('https://discord.com', 'http://canary.discord.com'),
     `https://discord.com@example.com/api/webhooks/987654321/${TOKEN}`,
     `https://user:pw@discord.com/api/webhooks/987654321/${TOKEN}`,
     `https://example.com/?u=${FAKE_URL}`,
@@ -484,4 +490,24 @@ test('invisible characters: the only format character left in the message is the
   const text = build(CHANGELOG.replace('**Storm radar (#12).**', '**Ping @everyone ‮ now.**')).embeds[0].description;
   const left = [...text].filter((c) => /\p{Cf}/u.test(c));
   assert.deepEqual([...new Set(left)], ['​']);
+});
+
+test('annotations: every refusal and failure is a ::warning:: line the run shows, still without the address (review L2)', async () => {
+  const cases = [
+    ['invalid address', { [WEBHOOK_ENV]: 'http://internal.example.test/api/webhooks/987654321/' + TOKEN }, () => ({ ok: true, status: 204 })],
+    ['rejected fetch', { [WEBHOOK_ENV]: FAKE_URL }, () => { throw new Error(FAKE_URL); }],
+    ['HTTP 500', { [WEBHOOK_ENV]: FAKE_URL }, () => ({ ok: false, status: 500 })],
+    ['HTTP 429', { [WEBHOOK_ENV]: FAKE_URL }, () => ({ ok: false, status: 429 })],
+  ];
+  for (const [name, env, behaviour] of cases) {
+    const o = io();
+    const code = await withChangelog(CHANGELOG, (file) => main(args(file), { env, fetch: fakeFetch(behaviour), io: o }));
+    assert.equal(code, 0, name);
+    assert.ok(o.errText().startsWith('::warning::'), `${name}: ${o.errText()}`);
+    assert.ok(!o.errText().includes('\n'), 'one line');
+    assert.ok(!(o.outText() + o.errText()).includes(TOKEN), name);
+  }
+  const o = io();
+  await main(args(join(tmpdir(), 'no-such-changelog-file.md')), { env: { [WEBHOOK_ENV]: FAKE_URL }, fetch: fakeFetch(() => ({ ok: true, status: 204 })), io: o });
+  assert.ok(o.errText().startsWith('::warning::'), o.errText());
 });

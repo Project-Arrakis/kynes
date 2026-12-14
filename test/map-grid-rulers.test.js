@@ -114,3 +114,11 @@ test("page: the rulers and the hover chip are drawn above the marks and their na
   assert.match(m, /view\.gridPoint/, "the pointer (or the last tap) marks a square");
   assert.match(m, /pointerleave[^\n]*gridPoint/, "leaving the map clears the marked square");
 });
+
+test("page: a tap marks the world point that was touched, so the marked square stays put when a tap flies the map; the hover bracket has a light underlay", () => {
+  const m = src("js/main.js");
+  assert.match(m, /if \(touch\) \{ const \[wx, wy\] = cam\.toWorld\(x, y\); view\.gridPoint = \{ wx, wy \};/);
+  const r = src("js/render.js");
+  assert.match(r, /gp\.wx !== undefined \? \[gp\.wx, gp\.wy\] : cam\.toWorld\(gp\.x, gp\.y\)/);
+  assert.match(r, /ctx\.strokeStyle = S\.chipBg; ctx\.lineWidth = 6; corners\(\);/, "an underlay for the accent corners");
+});

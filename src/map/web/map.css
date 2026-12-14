@@ -73,6 +73,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow); }
 .look-head { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
 .look-title { font-weight: 700; }
+.look-head .sheet-close { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--chip); color: var(--ink); font-size: 1.25rem; line-height: 1; }
 .look-row { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 8px; align-items: start; padding: 6px 0; border-top: 1px solid var(--line); }
 .look-label { padding-top: 8px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); }
 .look-opts { display: grid; gap: 4px; }

@@ -52,6 +52,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 | 114 | Status: say per map where the resource list comes from and why (#112) |
 | 117 | Storm card: calibrated sizes, no size status words, no Polar size line (#113) |
 | 121 | Public text must not name the private tools: release check refuses them, the repository says it neutrally (#120) |
+| 123 | Release 0.1.4: version, changelog, README version, Discord text, known issues (#122) |
 
 ## [0.1.3] - 2026-12-13
 

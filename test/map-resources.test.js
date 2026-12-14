@@ -240,11 +240,11 @@ test("store: an incomplete list, an empty list, or no answer leaves the Console'
 test("store: rows of a type the operator does not publish are not served from the feed", async () => {
   const clock = { t: 1_000_000 };
   const { queue, source } = scripted(clock);
-  queue.push({ body: feedBody(FEED), etag: "" });
+  queue.push({ body: feedBody([...FEED, { i: "c", t: "flora", s: "Primrose", x: 50, y: 60, z: 1, sp: 0 }]), etag: "" });
   const client = { async getJson(path) { return path === "/api/map/poi" ? { rows: consoleRows } : { rows: [] }; } };
   const store = createStaticStore({ client, publicTypes: new Set(["ore", "poi", "scrap", "spice", "trainer"]), chronicle: { observeSpice: () => [], observeSeed: () => [] }, now: () => clock.t, resources: source });
   const data = await store.get("HaggaBasin");
-  assert.ok(data.rows.some((r) => r.id === "ra") && !data.rows.some((r) => r.id === "rb"), "plants are not a public type here");
+  assert.ok(data.rows.some((r) => r.id === "ra") && data.rows.some((r) => r.id === "rb") && !data.rows.some((r) => r.id === "rc"), "plants are not a public type here");
 });
 
 test("store: when the feed stops answering the list goes stale, then the Console's rows return", async () => {

@@ -136,6 +136,19 @@ export function formatProblems(section) {
 // The Discord text of a release lives in its own file, never in the release notes.
 export const discordFile = (core) => `docs/discord/${core}.md`;
 
+// The text as the post will show it, before Discord's markup is escaped: Discord's <...> tokens dropped, controls (not the line breaks) and invisible or
+// direction-changing characters removed. A link is looked for here as well as in the file's own text, because `http<x>://host` becomes `http://host` once
+// the post has stripped the token. A bare domain without a scheme or `www.` is not detected (whether Discord links it in an embed was not verified).
+export function visibleText(text) {
+  return String(text)
+    .replace(/<[^>\n]*>/g, '')
+    .replace(/[^\S\n]+$/gm, '')
+    .replace(/[\p{Cc}\p{Cf}]/gu, (c) => (c === '\n' ? c : ''));
+}
+
+// A link or address: an http(s) scheme or `www.`, in the text as written or as the post will show it.
+export const holdsLink = (text) => /https?:\/\/|\bwww\./i.test(String(text)) || /https?:\/\/|\bwww\./i.test(visibleText(text));
+
 // The problems of the Discord text (null when the file is missing): between 20 and 1,500 characters, plain text (no bold, no links).
 export function discordProblems(text, core) {
   if (text === null || text === undefined) return [`${discordFile(core)} is missing: the short text of the Discord post is a file of its own`];
@@ -143,7 +156,7 @@ export function discordProblems(text, core) {
   const t = String(text).trim();
   if (t.length < DISCORD_MIN) problems.push(`${discordFile(core)} must be at least ${DISCORD_MIN} characters`);
   if (t.length > DISCORD_MAX) problems.push(`${discordFile(core)} is ${t.length} characters: at most ${DISCORD_MAX.toLocaleString('en-US')}, so the post can carry it`);
-  if (/https?:\/\/|\bwww\./i.test(t)) problems.push(`${discordFile(core)} must not hold a link or address: the post adds the link to the release page itself, write plain text`);
+  if (holdsLink(t)) problems.push(`${discordFile(core)} must not hold a link or address: the post adds the link to the release page itself, write plain text`);
   if (/\*\*|\]\(/.test(t)) problems.push(`${discordFile(core)} must be plain text (no bold, no links: the post adds the link to the release page itself)`);
   return problems;
 }

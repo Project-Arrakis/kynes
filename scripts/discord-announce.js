@@ -16,7 +16,7 @@
 // Discord's <...> tokens (channels, commands, times) are dropped.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { parseTag } from './release-check.js';
+import { parseTag, visibleText, holdsLink } from './release-check.js';
 
 export const WEBHOOK_ENV = 'DISCORD_RELEASE_WEBHOOK_URL';
 // Discord allows 4096 characters in an embed description; a Discord post is meant to be short, so the whole description (the text and the link) stays within 1,800.
@@ -72,16 +72,13 @@ export function escapeMarkdown(text) {
 // The text as it is posted: Discord's <...> tokens dropped, controls (but not the line breaks) and invisible or direction-changing characters
 // removed, Discord's markup escaped, mentions neutralised. The line breaks and the list the maintainer wrote stay.
 export function clean(block) {
-  return neutralise(escapeMarkdown(String(block)
-    .replace(/<[^>\n]*>/g, '')
-    .replace(/[^\S\n]+$/gm, '')
-    .replace(/[\p{Cc}\p{Cf}]/gu, (c) => (c === '\n' ? c : ''))
+  return neutralise(escapeMarkdown(visibleText(block)
     .replace(/\n{3,}/g, '\n\n')
     .trim()));
 }
 
 // A link or address in the text: the post adds the one link, to the release page, so the text itself holds none.
-export const hasLink = (text) => /https?:\/\/|\bwww\./i.test(String(text));
+export const hasLink = holdsLink;
 
 // The description: the text, then the link. When the whole thing is too long, whole lines are dropped from the end of the text (never cut through
 // a line), but never the first paragraph: the link always stays.

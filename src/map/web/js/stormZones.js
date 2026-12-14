@@ -44,11 +44,30 @@ export function stormZones(mapKey) {
 // Is the point (dx, dy) uu from the storm's reported point inside the storm (its gust front), for a storm going `headingDeg` (degrees, 0 = east, towards +y)?
 // Without a heading (or a map with no sizes) it is inside `fallbackR` of the point.
 export function insideStorm(info, headingDeg, dx, dy, fallbackR) {
-  if (!info || typeof headingDeg !== "number" || !Number.isFinite(headingDeg)) return Math.hypot(dx, dy) < fallbackR;
+  return stormReach(info, headingDeg, dx, dy, fallbackR) < 1;
+}
+
+// How far into the storm the point (dx, dy) is, as a number that is 0 at the gust front's centre and 1 on its edge (the front is an ellipse; the circle of
+// `fallbackR` when there is no heading or no sizes).
+function stormReach(info, headingDeg, dx, dy, fallbackR) {
+  if (!info || typeof headingDeg !== "number" || !Number.isFinite(headingDeg)) return Math.hypot(dx, dy) / fallbackR;
   const a = (headingDeg * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a);
   const g = info.zones[0];
   const along = dx * ux + dy * uy - g.along, across = -dx * uy + dy * ux;
-  return (along / g.halfLength) ** 2 + (across / g.halfWidth) ** 2 < 1;
+  return Math.hypot(along / g.halfLength, across / g.halfWidth);
+}
+
+// What a storm leaves of the marks under it (#98): about a fifth of their strength, the same at every frame, and a soft edge so that a mark the storm
+// carries over is dimmed along a short ramp inside the gust front instead of switching at one frame. Nothing outside the front is touched. It is a
+// function of where the mark lies and nothing else: no clock, no per-mark phase, so nothing can flicker.
+export const STORM_DIM = 0.2;
+const DIM_RAMP_FROM = 0.8; // as far in as this (0 = centre, 1 = the front's edge) a mark is at STORM_DIM; from here to the edge it comes back to full
+export function stormDim(info, headingDeg, dx, dy, fallbackR) {
+  const q = stormReach(info, headingDeg, dx, dy, fallbackR);
+  if (q >= 1) return 1;
+  if (q <= DIM_RAMP_FROM) return STORM_DIM;
+  const t = (q - DIM_RAMP_FROM) / (1 - DIM_RAMP_FROM);
+  return STORM_DIM + (1 - STORM_DIM) * t * t * (3 - 2 * t);
 }
 
 // What a storm is called and how it looks on each map. The Polar Sink is a winter map: its storm is a blizzard (the game's word is white-out), drawn

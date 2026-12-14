@@ -146,3 +146,16 @@ test("look sheet: the Live status keeps its own contrast on the two new looks, t
   const phone = css.slice(css.indexOf("@media (max-width: 900px)"), css.indexOf("@media (max-width: 380px)"));
   assert.ok(phone.includes(".look-head .sheet-close { width: 44px; height: 44px; }"), "44px on a phone");
 });
+
+test("nav rows: a row's name is never clipped to an ellipsis, in any look (the monospace Thumper is wider than the serif Survey): it wraps instead", () => {
+  const css = web("map.css");
+  const at = css.indexOf("\n.layers .sub .name, .items > label .name {");
+  assert.ok(at > 0, "the rule for a row's name is there");
+  const rule = css.slice(at, css.indexOf("}", at));
+  assert.ok(!rule.includes("text-overflow: ellipsis"), "no ellipsis on a row name: " + rule);
+  assert.ok(!rule.includes("white-space: nowrap"), "no single line forced: " + rule);
+  assert.ok(rule.includes("overflow-wrap: anywhere"), "a long name breaks rather than spills: " + rule);
+  assert.ok(!rule.includes("overflow: hidden"), "nothing hidden: " + rule);
+  // the count beside it stays on one line and keeps its width, so the name is what gives way
+  assert.ok(css.includes(".layers .head .n, .layers .sub .n { flex: none;"), "the count does not shrink");
+});

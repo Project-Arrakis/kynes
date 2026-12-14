@@ -115,7 +115,8 @@ test("storm cloud: the renderer draws it behind the marks (#98), only under the 
   const src = text("src/map/web/js/stormCloud.js");
   assert.ok(!/\bfetch\(/.test(src), "no network in the drawing");
   assert.match(src, /% 100 < 14/, "about one row in seven is torn");
-  assert.match(text("src/map/web/js/panels.js"), /Draws the storm as a cloud/);
+  assert.match(text("src/map/web/js/panels.js"), /STORM_AREA_TIP/);
+  assert.match(text("src/map/web/js/stormZones.js"), /Draws the storm as a cloud/, "the switch's tip now lives with the other storm words");
 });
 
 // ---- the strike clock of the view ------------------------------------------------------------------------------------------------

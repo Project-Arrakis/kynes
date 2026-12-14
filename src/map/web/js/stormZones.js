@@ -71,4 +71,5 @@ export const stormLook = (mapKey) => STORM_WORDS[mapKey]?.look || "desert";
 export const stormSizeFlag = (mapKey) => (STORM_SCALE[mapKey]?.estimate ? "size estimated" : "");
 
 // The words the page says about the size of a storm on a map.
-export const stormSizeNote = (mapKey) => (STORM_SCALE[mapKey]?.estimate ? "An estimate: no storm has been measured on this map" : "Measured from recorded storms");
+// What the Size line of a storm says. Without a heading the zones cannot be laid along its path: a circle of the radius setting is drawn, which is a visual estimate.
+export const stormSizeNote = (mapKey, heading) => (typeof heading !== "number" || !Number.isFinite(heading) ? "A visual estimate: the storm's heading is not known, so a circle of the radius setting is drawn" : STORM_SCALE[mapKey]?.estimate ? "An estimate: no storm has been measured on this map" : "Measured from recorded storms");

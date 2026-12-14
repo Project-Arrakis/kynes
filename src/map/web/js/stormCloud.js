@@ -298,7 +298,10 @@ export function createStormCloud({ makeCanvas, storm = base }) {
   }
 
   function draw(ctx, o) {
-    if (!(o.R >= 0.5) || !(o.Ruu > 0) || !Number.isFinite(o.R + o.sx + o.sy + o.t)) return; // a storm under half a pixel, or with no position or clock, is nothing to draw
+    if (!(o.R >= 0) || !(o.Ruu > 0) || !Number.isFinite(o.R + o.sx + o.sy + o.t)) return;
+    // The storm's size on the screen is its farthest zone, not the configured radius, once measured zones are drawn (a valid heading): the cutoff and the scan lines go by that.
+    const Rs = o.zones && headingOk(o.heading) ? (o.R / o.Ruu) * o.zones.extent : o.R;
+    if (!(Rs >= 0.5)) return; // a storm under half a pixel, or with no position or clock, is nothing to draw
     const W = o.width || ctx.canvas?.clientWidth || 1024, H = o.height || ctx.canvas?.clientHeight || 768;
     const seed = seedOf(o.key);
     const polar = o.look === "polar";
@@ -341,7 +344,7 @@ export function createStormCloud({ makeCanvas, storm = base }) {
       for (let j = 0; j < rows; j++) {
         const dropped = (hash32(blink, j, seed + 5) >>> 9) % 100 < 4; // a row of the picture fades for a moment
         const torn = (hash32(phase, j, seed) >>> 9) % 100 < 14;
-        const dx = torn ? (((hash32(phase, j, 99) >>> 9) % 7) - 3) * (o.R / 60) : 0;
+        const dx = torn ? (((hash32(phase, j, 99) >>> 9) % 7) - 3) * (Rs / 60) : 0;
         ctx.globalAlpha = THUMPER_GAIN * (dropped ? 0.22 : 0.9 + 0.1 * Math.sin(o.t / 410 + (seed & 255)));
         ctx.drawImage(e.canvas, 0, j * srcH, cw, srcH, x0 + dx, y0 + j * rowH, ow, rowH);
       }
@@ -351,9 +354,9 @@ export function createStormCloud({ makeCanvas, storm = base }) {
     }
     ctx.restore();
     ctx.save(); // scan lines over the storm area, in screen pixels
-    ctx.beginPath(); ctx.arc(o.sx, o.sy, o.R * 1.15, 0, Math.PI * 2); ctx.clip();
+    ctx.beginPath(); ctx.arc(o.sx, o.sy, Rs * 1.15, 0, Math.PI * 2); ctx.clip();
     ctx.fillStyle = ctx.createPattern(scanPattern(), "repeat") || "rgba(0,0,0,0.2)";
-    ctx.fillRect(o.sx - o.R * 1.15, o.sy - o.R * 1.15, o.R * 2.3, o.R * 2.3);
+    ctx.fillRect(o.sx - Rs * 1.15, o.sy - Rs * 1.15, Rs * 2.3, Rs * 2.3);
     ctx.restore();
   }
 

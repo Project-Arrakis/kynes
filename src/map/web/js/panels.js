@@ -348,7 +348,7 @@ export function createPanels(app) {
       const info = CATEGORIES[item.cat];
       const dd = [];
       if (shownName(item)) dd.push(h("dt", {}, "Name"), h("dd", {}, shownName(item)));
-      if (item.cat === "storm") dd.push(h("dt", {}, "Size"), h("dd", {}, stormSizeNote(mapKey())));
+      if (item.cat === "storm") dd.push(h("dt", {}, "Size"), h("dd", {}, stormSizeNote(mapKey(), item.h)));
       dd.push(h("dt", {}, "Where"), h("dd", {}, where(item, x, y)));
       dd.push(h("dt", {}, "Metres"), h("dd", {}, `${Math.round(x / 100)}, ${Math.round(y / 100)}`));
       if (view.origin) { const dx = x - view.origin.x; const dy = y - view.origin.y; dd.push(h("dt", {}, "From origin"), h("dd", {}, `${fmtDist(Math.hypot(dx, dy))} ${bearing(dx, dy)}`)); }

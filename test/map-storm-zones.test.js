@@ -56,7 +56,8 @@ test("storm zones: Hagga Basin is the same shape scaled 0.67 along and 0.81 acro
     assert.deepEqual(pc.zones[i], hb.zones[i], "Polar Sink: the Hagga factors");
   }
   assert.equal(dd.estimate, false); assert.equal(hb.estimate, false); assert.equal(pc.estimate, true);
-  assert.match(stormSizeNote("PolarCap"), /estimate/i); assert.match(stormSizeNote("DeepDesert"), /measured/i);
+  assert.match(stormSizeNote("PolarCap", 90), /estimate/i); assert.match(stormSizeNote("DeepDesert", 90), /measured/i);
+  for (const m of ["DeepDesert", "HaggaBasin", "PolarCap"]) { assert.match(stormSizeNote(m, undefined), /visual estimate.*heading/i, `${m}: no heading, no measured claim`); assert.doesNotMatch(stormSizeNote(m, NaN), /measured/i); }
   assert.equal(stormZones("Nowhere"), null, "a map with no sizes: the circle of the radius setting");
   for (const key of Object.keys(MAPS)) assert.ok(stormZones(key), `${key} has storm sizes`);
 });
@@ -111,7 +112,7 @@ test("storm zones: the renderer reads the map's zones, culls by the farthest zon
   assert.match(render, /stormZones\(store\.s\.mapKey\)/);
   assert.match(render, /zones\.extent \* cam\.zoom/);
   assert.match(render, /insideStorm\(/);
-  assert.match(text("src/map/web/js/panels.js"), /item\.cat === "storm"\) dd\.push\(h\("dt", \{\}, "Size"\), h\("dd", \{\}, stormSizeNote\(mapKey\(\)\)\)\)/);
+  assert.match(text("src/map/web/js/panels.js"), /item\.cat === "storm"\) dd\.push\(h\("dt", \{\}, "Size"\), h\("dd", \{\}, stormSizeNote\(mapKey\(\), item\.h\)\)\)/);
   const doc = text("docs/map.md");
   assert.match(doc, /eleven storms/);
   assert.match(doc, /not been cross-checked against an outside source/);

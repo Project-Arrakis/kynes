@@ -398,3 +398,21 @@ test("lightning: a Storm lightning switch under Weather, OFF by default, remembe
   assert.equal(decodeFilters((k) => ({ f: "d" })[k] ?? null)?.opts?.lightning ?? false, false);
 });
 
+
+test("storm cloud: with measured zones the size on the screen is the farthest zone, not the radius setting (the cutoff and the scan lines go by it)", async () => {
+  const { stormZones } = await import("../src/map/web/js/stormZones.js");
+  const zones = stormZones("DeepDesert");
+  const sp = spyBase();
+  const cloud = createStormCloud({ makeCanvas: (w, h) => loose(w, h), storm: sp });
+  const g = loose(1440, 900).getContext("2d");
+  // zoom 0.0002 with the smallest radius setting: R is a fraction of a pixel, the zones are hundreds of pixels
+  const R = 1000 * 0.0002;
+  cloud.draw(g, { key: "z", sx: 700, sy: 450, R, Ruu: 1000, zones, heading: 90, t: 1000, skin: "survey", reduced: false, width: 1440, height: 900 });
+  assert.equal(sp.asked.length, 1, "measured zones are drawn although the radius setting would hide the cloud");
+  const none = spyBase(); const c2 = createStormCloud({ makeCanvas: (w, h) => loose(w, h), storm: none });
+  c2.draw(g, { key: "z", sx: 700, sy: 450, R, Ruu: 1000, zones: null, heading: undefined, t: 1000, skin: "survey", reduced: false, width: 1440, height: 900 });
+  assert.equal(none.asked.length, 0, "with no heading the circle of the radius setting is what is drawn, and it is under half a pixel");
+  const src = text("src/map/web/js/stormCloud.js");
+  assert.match(src, /ctx\.arc\(o\.sx, o\.sy, Rs \* 1\.15/);
+  assert.doesNotMatch(src, /o\.R \* 1\.15/);
+});

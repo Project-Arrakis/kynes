@@ -6,7 +6,7 @@
 // and the group it sits under. Groups follow the reference map panel: Points of interest, Spice, Resources, Objectives,
 // Enemy bases, Representatives, Trainers, Trade & travel, Hazards, Other.
 
-import { MAP_HAS_SPICE, MAP_RESOURCES, RESOURCE_INFO, aliasSub, resourceName } from "./resources.js";
+import { MAP_HAS_SPICE, MAP_RESOURCES, RESOURCE_INFO, aliasSub, resourceName, resourceSlug } from "./resources.js";
 
 // Ore materials: the key a subtype starts with -> the name the game gives it (see resources.js).
 export const MATERIALS = Object.fromEntries(Object.entries(RESOURCE_INFO).filter(([, r]) => r.ore).map(([k, r]) => [k, r.name]));
@@ -56,12 +56,10 @@ export const BETA_HIDDEN = Object.freeze(new Set(["npc", "civilian", "vehicle", 
 
 const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
 
-// The Console files these two as ore too (on the Polar Sink), besides the named materials; they have their own rows.
-const ORE_ALSO = Object.freeze(["salvagedplastic", "irradiatedparts"]);
-// The resource a row of type ore stands for (its slug), or null when no material of the page's own table has it (it then gets a row of its own, named by the game's marker text or, with none, its tidied internal name: there is no catch-all row).
+// The resource a row of type ore stands for (its slug), or null when no material of the page's own table has it (it then gets a row of its own, named by the game's
+// marker text or, with none, its type's words split apart, as the trainer does: there is no catch-all row).
 export function oreSlug(sub) {
-  const s = slug(sub);
-  return Object.keys(MATERIALS).find((k) => s.startsWith(k)) || ORE_ALSO.find((k) => s.startsWith(k)) || null;
+  return resourceSlug(sub) || null;
 }
 
 // Static items (places and fields). `sub` is the lower-case alphanumeric subtype, `title` what the page calls it.
@@ -77,18 +75,13 @@ export function staticKind(cat, sub, title) {
       return m ? row(`res-${m}`, "resource", resourceName(m)) : row(`res-${s || "ore"}`, "resource", title); // every ore type has its own row; never a catch-all
     }
     case "scrap": {
-      const sc = aliasSub(s); // scrap electronics piles are filed under Salvaged Metal, impure fuel under Fuel Cell
-      if (sc.startsWith("scrapmetal")) return row("res-scrapmetal", "resource", resourceName("scrapmetal"));
-      if (sc.startsWith("fuelcell")) return row("res-fuelcell", "resource", resourceName("fuelcell"));
-      if (sc.startsWith("salvagedplastic")) return row("res-salvagedplastic", "resource", resourceName("salvagedplastic"));
-      if (sc.startsWith("irradiatedparts")) return row("res-irradiatedparts", "resource", resourceName("irradiatedparts"));
-      return row(`res-${sc || "scrap"}`, "resource", title);
+      const m = resourceSlug(s); // the one table of node names (resources.js), scrap electronics and impure fuel included
+      return m ? row(`res-${m}`, "resource", resourceName(m)) : row(`res-${aliasSub(s) || "scrap"}`, "resource", title);
     }
-    case "flora":
-      if (s.startsWith("primrose")) return row("res-primrose", "resource", resourceName("primrose"));
-      if (s.startsWith("brittle")) return row("res-brittlebush", "resource", resourceName("brittlebush"));
-      if (s.startsWith("saguaro")) return row("res-saguaro", "resource", resourceName("saguaro"));
-      return row(`res-${s || "plant"}`, "resource", title);
+    case "flora": {
+      const m = resourceSlug(s);
+      return m ? row(`res-${m}`, "resource", resourceName(m)) : row(`res-${s || "plant"}`, "resource", title);
+    }
     case "station": return s.startsWith("buried") ? row("poi-buriedstation", "poi", "Buried Testing Station") : row("poi-station", "poi", title);
     case "cave": case "dungeon": case "sietch": case "wreck": return row(`poi-${cat}`, "poi", title);
     case "aql": return row("poi-aql", "poi", "Trial of Aql");

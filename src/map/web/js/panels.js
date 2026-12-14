@@ -1,7 +1,7 @@
 // panels.js -- the DOM around the table: Atlas, Dossier, Chronicle, Prescience.
 // Everything from the server is placed with textContent, never as markup.
 
-import { CATEGORIES, SPENT_WORDS, positionWords } from "./names.js";
+import { CATEGORIES, SPENT_WORDS, positionWords, shownName } from "./names.js";
 import { stormSizeNote } from "./stormZones.js";
 import { chronicleKind } from "./icons.js";
 import { icons } from "./iconPaint.js";
@@ -347,7 +347,7 @@ export function createPanels(app) {
       const x = w.x; const y = w.y;
       const info = CATEGORIES[item.cat];
       const dd = [];
-      if (item.name && item.name !== item.title) dd.push(h("dt", {}, "Name"), h("dd", {}, item.name));
+      if (shownName(item)) dd.push(h("dt", {}, "Name"), h("dd", {}, shownName(item)));
       if (item.cat === "storm") dd.push(h("dt", {}, "Size"), h("dd", {}, stormSizeNote(mapKey())));
       dd.push(h("dt", {}, "Where"), h("dd", {}, where(item, x, y)));
       dd.push(h("dt", {}, "Metres"), h("dd", {}, `${Math.round(x / 100)}, ${Math.round(y / 100)}`));

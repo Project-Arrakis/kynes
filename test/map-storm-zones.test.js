@@ -111,7 +111,7 @@ test("storm zones: the renderer reads the map's zones, culls by the farthest zon
   const render = text("src/map/web/js/render.js");
   assert.match(render, /stormZones\(store\.s\.mapKey\)/);
   assert.match(render, /zones\.extent \* cam\.zoom/);
-  assert.match(render, /insideStorm\(/);
+  assert.match(render, /stormDim\(/);
   assert.match(text("src/map/web/js/panels.js"), /item\.cat === "storm"\) dd\.push\(h\("dt", \{\}, "Size"\), h\("dd", \{\}, stormSizeNote\(mapKey\(\), item\.h\)\)\)/);
   const doc = text("docs/map.md");
   assert.match(doc, /eleven storms/);

@@ -8,6 +8,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **Release news on Discord (#103).** When a final release is published, the release workflow posts one message to a Discord channel: the version, what is new, what was fixed and what changed, one emoji for each line, and a link to the full notes. The text comes from the version's changelog section: an optional `### Player notes` block (plain-language lines) when there is one, otherwise the bold headline of each entry. It needs the secret `DISCORD_RELEASE_WEBHOOK_URL` in the GitHub environment `discord-release` (limited to `v*` tags); without it the step does nothing, and a failed post only prints a warning on the run, so a release is never held up by it. A candidate is never announced. `node scripts/discord-announce.js build --tag vX.Y.Z --repo owner/name` prints the message without posting. See `docs/RELEASING.md`.
 
+### Fixed
+
+- **Marks under a storm stay still (#98).** A mark under a storm used to be redrawn every frame at a strength that swung between about a third and four fifths on its own rhythm (a sine of the clock, a different phase for each mark, switched on and off at the front's edge), so the marks flickered, their names and count plates came and went as the strength crossed a half, and the pictures seemed to bounce. A static mark under the storm's gust front is now at a steady fifth of its strength, with a short soft ramp inside the front's edge, and the cloud stays under them, so a mark in a storm is a fifth visible, in both looks. Hagga Basin, the Deep Desert and the Polar Sink's blizzards all work the same way.
+
 ## [0.1.2] - 2026-12-13
 
 ### Fixed

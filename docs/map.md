@@ -1,15 +1,15 @@
 # Kynes, the Planetologist's Table: the live map (reference)
 
-A public, read-only map of Dune: Awakening. It shows what the game servers are doing right now (worms, storms, the Coriolis storm, NPCs, and, with the optional feed, spice fields about to erupt and fallen ships) over the fixed places the Console already knows (Imperial Testing Stations, caves, ore, spice fields, sietches, trainers, and the rest).
+A public, read-only map of Dune: Awakening. It shows what the game servers are doing right now (worms, storms, the Coriolis storm, NPCs, and, with the optional feed reader on the game host, worm breaches, spice fields about to erupt, fallen ships and the full resource-node lists) over the fixed places the Console already knows (Imperial Testing Stations, caves, ore, spice fields, sietches, trainers, and the rest).
 
-It is one process (`node src/map/main.js`, or `npm start`) with its own port. It holds no other service's token and shares nothing with the game host. A crash or a flood on the public page cannot reach the game.
+It is one process (`node src/map/main.js`, or `npm start`) with its own port. Its only credentials are the Console key and, if you switch them on, a feed token and a second key for sign-in. It does not need to run on the game host and reaches it only through the optional feed reader's address. Running it on its own machine is recommended ([deploy.md](deploy.md)): a crash or a flood on the public page then starts away from the machine that runs the game. Nothing in Kynes enforces that separation.
 
 This is the detailed reference. For installing, start with [QUICKSTART.md](QUICKSTART.md); for running it in production see [deploy.md](deploy.md).
 
 ```
  game servers -- agent (reads memory) --> Console (:8088) --> Kynes --> reverse proxy or tunnel --> browsers
-                       /api/map/poi, /spice, /api/realtime/stream
- game host -- feed reader (optional) --> /feed/v1/stream ------^
+                       /api/map/poi, /spice, /api/realtime/stream, /objects
+ game host -- feed reader (optional) --> /feed/v1/stream, /feed/v1/resources ------^
 ```
 
 The map service never reads game memory itself. It holds read-only Console keys only: the public one, plus a second one scoped to `ownedmap:read` when sign-in is on.

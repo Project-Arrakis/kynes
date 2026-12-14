@@ -12,6 +12,11 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 ### Changed
 
 - **Release notes are a formal record, checked before a release (#109).** From 0.1.3 the release page lists only that release's changes: Added, Changed, Fixed and Removed by area, Known issues, and a table of every pull request, with no summary or introduction. The pre-tag check fails when a pull request merged since the previous release is missing from the table, when the notes carry a summary for Discord, when a `###` section other than the six listed is there, or when the release's short Discord text (`docs/discord/X.Y.Z.md`) is missing or too long. `docs/KNOWN-ISSUES.md` is the living list of what is wrong or unfinished.
+- **The storm card says only what is true about a storm's size (#113).** The Polar Sink's "size estimated" hover note and its Size line are gone, because the storm itself is the indicator. On the Deep Desert and the Hagga Basin the Size line reads "Calibrated sizes" (the sizes are the calibrated sizes and did not change; the old "Measured from recorded storms" wording and the docs' "our own measurements" were wrong). The card's note and the tip of "Show storm area" now say that the server reports a storm's position and heading, not its size, in place of "the game does not report a storm's size".
+
+### Known issues
+
+- No storm size has been recorded for the Polar Sink, which uses the Hagga Basin's factors (an estimate).
 
 ## [0.1.3] - 2026-12-13
 

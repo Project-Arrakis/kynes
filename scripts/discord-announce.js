@@ -8,7 +8,7 @@
 // `post` builds the same message and posts it to the webhook address in the environment variable DISCORD_RELEASE_WEBHOOK_URL, and only
 // from there: it is never an argument, never printed, never written to a file, never in the message, and every text this script prints
 // has it taken out first (see redact). `post` never fails a release: no secret, a value that is not a Discord webhook address, a
-// network error, a timeout or a non-2xx answer each print one warning (without the address) and exit 0. A candidate tag is never announced.
+// network error, a timeout or a non-2xx answer each print one warning (a ::warning:: annotation, so the run shows it; without the address) and exit 0. A candidate tag is never announced.
 //
 // The text comes from the version's CHANGELOG.md section. A `### Player notes` block, when the section has one, is used on its own
 // (plain-language lines, each optionally starting with New:, Fixed:, Changed:, Security: or Removed: to pick its part; a line with no
@@ -24,7 +24,8 @@ export const MAX_DESCRIPTION_CHARS = 3800;
 const MAX_LINE_CHARS = 300;
 const MORE_RESERVE = 60; // room for the "and N more" line while entries are being cut
 const DEFAULT_TIMEOUT_MS = 10000;
-const WEBHOOK_HOSTS = new Set(['discord.com', 'discordapp.com']);
+// the hosts of the stable, PTB and Canary clients and the old domain: the address as the Discord client copies it
+const WEBHOOK_HOSTS = new Set(['discord.com', 'discordapp.com', 'ptb.discord.com', 'canary.discord.com']);
 const WEBHOOK_PATH = /^\/api\/webhooks\/\d+\/[A-Za-z0-9._-]+$/;
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const ZWSP = '\u200b';
@@ -65,7 +66,7 @@ export function validateWebhook(value) {
   let u;
   try { u = new URL(value.trim()); } catch { return { ok: false, reason: 'it is not an address' }; }
   if (u.protocol !== 'https:') return { ok: false, reason: 'it is not https' };
-  if (!WEBHOOK_HOSTS.has(u.hostname)) return { ok: false, reason: 'its host is not discord.com or discordapp.com' };
+  if (!WEBHOOK_HOSTS.has(u.hostname)) return { ok: false, reason: 'its host is not discord.com, discordapp.com, ptb.discord.com or canary.discord.com' };
   if (u.username || u.password || u.port) return { ok: false, reason: 'it has a user, password or port' };
   if (u.search || u.hash) return { ok: false, reason: 'it has a query or fragment' };
   if (!WEBHOOK_PATH.test(u.pathname)) return { ok: false, reason: 'its path is not /api/webhooks/ID/TOKEN' };
@@ -249,14 +250,14 @@ export async function main(argv, { env = process.env, fetch: doFetch = globalThi
   const raw = typeof env[WEBHOOK_ENV] === 'string' ? env[WEBHOOK_ENV].trim() : '';
   if (raw === '') { io.out(`${WEBHOOK_ENV} not set: skipping`); return 0; }
   const checked = validateWebhook(raw);
-  if (!checked.ok) { io.err(`warning: ${WEBHOOK_ENV} is not a Discord webhook address (${checked.reason}): nothing posted`); return 0; }
+  if (!checked.ok) { io.err(`::warning::${WEBHOOK_ENV} is not a Discord webhook address (${checked.reason}): nothing posted`); return 0; }
   try {
     const payload = buildFromChangelog(args.tag, readFileSync(args.changelog, 'utf8'), args.repo);
     const result = await post(payload, { url: checked.url, fetch: doFetch, timeoutMs });
     if (result.status === 'posted') io.out(`posted the release news for ${args.tag} to Discord (HTTP ${result.httpStatus})`);
-    else io.err(redact(`warning: the release news for ${args.tag} was not posted: ${result.reason}`, raw));
+    else io.err(redact(`::warning::the release news for ${args.tag} was not posted: ${result.reason}`, raw));
   } catch (e) {
-    io.err(redact(`warning: the release news for ${args.tag} was not posted: ${e?.message || 'unexpected error'}`, raw));
+    io.err(redact(`::warning::the release news for ${args.tag} was not posted: ${String(e?.message || 'unexpected error').replace(/\s+/g, ' ')}`, raw));
   }
   return 0;
 }

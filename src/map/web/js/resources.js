@@ -9,28 +9,46 @@
 
 import { SECTOR_GRID } from "./place.js";
 
-// `ore`: filed as an ore by the Console (its marker type ends in Ore, Rock or Crystal). No mechanics are written here (what a node gives, how it is refined): that needs a cited rule, so the hover line says only where the resource is marked.
-export const RESOURCE_INFO = Object.freeze({
-  azurite: { name: "Copper Ore", ore: true },
-  basalt: { name: "Basalt Stone", ore: true },
-  bauxite: { name: "Aluminum Ore", ore: true },
-  dolomite: { name: "Carbon Ore", ore: true },
-  erythrite: { name: "Erythrite Crystal", ore: true },
-  jasmium: { name: "Jasmium Crystal", ore: true },
-  magnetite: { name: "Iron Ore", ore: true },
-  rhyolite: { name: "Granite Stone", ore: true },
-  stravidium: { name: "Stravidium Mass", ore: true },
-  titanium: { name: "Titanium Ore", ore: true },
-  glacialice: { name: "Glacial Ice", ore: true },
-  scrapmetal: { name: "Salvaged Metal" },
-  fuelcell: { name: "Fuel Cell" },
-  salvagedplastic: { name: "Salvaged Plastic" },
-  irradiatedparts: { name: "Chromium Wreckage" },
-  flour: { name: "Flour Sand" },
-  primrose: { name: "Primrose Field" },
-  brittlebush: { name: "Brittle Bush" },
-  saguaro: { name: "Agave Seeds" }
-});
+// THE RESOURCE NAMES: a port of the trainer's mechanism, not a table of our own. The names are the game's own marker-table text for each marker type (markerNames.js,
+// GENERATED from the export by scripts/gen-marker-names.mjs, "XX_" removed), and a resource is named the way the trainer's map names it (app.js): a node's type or
+// feed subtype -> LIVE_KEY (the few subtypes the markers call by another name) -> its material key (RESOURCE_KEYS, the first one the lower-case type starts with) ->
+// matName, the game's name for the material's ore, rock or wreckage rather than its pickup -> RESOURCE_LABEL when the game has no name -> the key in capitals.
+// A type that is no material (the Polar Sink's Glacial Ice, Salvaged Plastic and Chromium Wreckage, a core fragment, poor ice) has a row of its own, named by its
+// own marker type, or by its own words split apart (as the trainer does) when the game has no name for it.
+import { MARKER_NAMES, POLAR_ONLY_TYPES } from "./markerNames.js";
+
+// The trainer's RESOURCE_KEYS (spice is its own group on this page).
+export const RESOURCE_KEYS = Object.freeze(["azurite", "rhyolite", "magnetite", "dolomite", "erythrite", "bauxite", "basalt", "jasmium", "stravidium", "titanium", "scrapmetal", "fuelcell", "primrose", "brittlebush", "saguaro", "flour"]);
+// The trainer's RESOURCE_LABEL: used only when the game has no name for a material.
+const RESOURCE_LABEL = Object.freeze({ scrapmetal: "Scrap metal", fuelcell: "Fuel cell", brittlebush: "Brittle bush", flour: "Flour sand" });
+// The trainer's LIVE_KEY: a node's subtype that has another name among the markers. A scrap electronics pile is Salvaged Metal, impure fuel is the Fuel Cell.
+export const NODE_ALIASES = Object.freeze({ impurefuel: "fuelcell", scrapelectronics: "scrapmetal", brittle: "brittlebush" });
+export const aliasSub = (s) => { const k = Object.keys(NODE_ALIASES).find((a) => s.startsWith(a)); return k ? NODE_ALIASES[k] + s.slice(k.length) : s; };
+
+const idOf = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
+const isPickup = (type) => /(Pickup|Part)$/.test(type);
+const materialOf = (lower) => RESOURCE_KEYS.find((k) => lower.startsWith(k)) || "";
+const titleCase = (w) => w.charAt(0).toUpperCase() + w.slice(1);
+
+// matName: material -> the game's name for it, from the types of the generated table (the ore, rock or wreckage first, a pickup or part only when there is nothing else).
+const MAT_NAME = (() => {
+  const out = {};
+  for (const type of Object.keys(MARKER_NAMES).sort()) {
+    const mat = materialOf(type.toLowerCase());
+    if (mat && (!out[mat] || (isPickup(out[mat].type) && !isPickup(type)))) out[mat] = { type, name: MARKER_NAMES[type] };
+  }
+  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.name]));
+})();
+// A marker type of the table that is no material, by its lower-case id ("glacialice" -> "GlacialIce").
+const OWN_TYPE = Object.freeze(Object.fromEntries(Object.keys(MARKER_NAMES).filter((t) => !materialOf(t.toLowerCase())).map((t) => [idOf(t), t])));
+
+// Filed as an ore by the Console (its type ends in Ore, Rock or Crystal, or it is one of the Polar Sink's own: ice, plastic, irradiated parts). A fact about the type, not a name.
+const ORE = new Set(["azurite", "rhyolite", "magnetite", "dolomite", "erythrite", "bauxite", "basalt", "jasmium", "stravidium", "titanium", "glacialice"]);
+// The Polar Sink's own materials (the Console files them as ore): their marker types are in the Polar Sink's marker table only (read from the generated table).
+const POLAR_OWN = Object.freeze(POLAR_ONLY_TYPES.map(idOf));
+const nameOfKey = (k) => MAT_NAME[k] || (OWN_TYPE[k] && MARKER_NAMES[OWN_TYPE[k]]) || RESOURCE_LABEL[k] || titleCase(k);
+// The resources the page has a row for: the materials, then the Polar Sink's own.
+export const RESOURCE_INFO = Object.freeze(Object.fromEntries([...RESOURCE_KEYS, ...POLAR_OWN].map((k) => [k, Object.freeze({ name: nameOfKey(k), ore: ORE.has(k) })])));
 
 // What can occur on each map: an explicit list per map, in the order its legend shows. Nothing is shared between maps, so a resource is on a map's list
 // only because that map's own data has it (read from the live data of all three maps on 2026-12-13; test/map-legend-per-map.test.js holds that census and
@@ -46,11 +64,29 @@ export const MAP_RESOURCES = Object.freeze({
 export const MAP_HAS_SPICE = Object.freeze({ HaggaBasin: true, DeepDesert: true, PolarCap: false });
 
 const LISTED = new Set(Object.values(MAP_RESOURCES).flat());
-// Nodes the game files under another resource, kept as the operator's own map keeps them: scrap electronics piles are Salvaged Metal (same row, same picture), and
-// "impure fuel" is the Fuel Cell. aliasSub("ScrapElectronicsWreckage") -> "scrapmetalwreckage" (lower case, letters and digits only, as the subtype keys are).
-export const NODE_ALIASES = Object.freeze({ scrapelectronics: "scrapmetal", impurefuel: "fuelcell" });
-export const aliasSub = (s) => { const k = Object.keys(NODE_ALIASES).find((a) => s.startsWith(a)); return k ? NODE_ALIASES[k] + s.slice(k.length) : s; };
 export const resourceName = (slug) => RESOURCE_INFO[slug]?.name || "";
+
+// The game puts "XX_" in front of some placeholder marker names (XX_Copper Ore is shown to the player as Copper Ore): the prefix is never shown.
+export const cleanMarkerName = (s) => (typeof s === "string" ? s.replace(/^XX_/, "").trim() : s);
+
+// THE function behind every resource name on the page. Give it a resource key ("azurite", "res-azurite"), a marker or node type ("AzuriteOre", "SaguaroSeed",
+// "ScrapMetalWreckage", "XX_Copper Ore") or a feed subtype, and it returns the game's own marker-table text for it ("Copper Ore", "Agave Seeds", "Salvaged Metal"),
+// the "XX_" prefix removed, by the trainer's lookup order above. It returns "" for something that is no resource of the table (the caller then splits the type's words).
+// The legend rows, the chips, the hover title, the card, the search text, the screen-reader line and the page title all take the name from here, so an internal
+// id (azurite, rhyolite, SaguaroSeed) never reaches the player's eyes.
+export function resourceSlug(any) {
+  const s = idOf(cleanMarkerName(String(any ?? "")).replace(/^res-/i, ""));
+  if (!s) return "";
+  const a = aliasSub(s);
+  return materialOf(a) || POLAR_OWN.find((p) => a.startsWith(p)) || ""; // the Polar Sink's own types (a wreckage or part of one included)
+}
+export function displayName(any) {
+  const k = resourceSlug(any);
+  if (k) return resourceName(k);
+  const id = aliasSub(idOf(cleanMarkerName(String(any ?? "")).replace(/^res-/i, "")));
+  const own = OWN_TYPE[id]; // another marker type of the table (the trainer names it by its own marker)
+  return own ? MARKER_NAMES[own] : UNNAMED_TYPES[id] || "";
+}
 // Two Polar Sink types the game's marker tables do not name. The core fragment is the game's item "Core Fragments" (its text has the XX_ placeholder in front, which is never shown); poor ice is only a resource-spawner group in the game's files, with no name and no item, so the page invents none and shows it as an unnamed resource.
 export const UNNAMED_TYPES = Object.freeze({ corefragment: "Core Fragments", poorice: "Unnamed resource" });
 const MAP_LABELS = Object.freeze({ HaggaBasin: "Hagga Basin", DeepDesert: "Deep Desert", PolarCap: "Polar Sink" });

@@ -22,7 +22,7 @@
 // only) or any text before its first ### heading; it has no Added, Changed, Fixed or Removed section, no Known issues section or no table of every pull request;
 // docs/discord/X.Y.Z.md is missing, under 20 or over 1,500 characters or not plain text; or a pull request merged since the previous final tag (the number in a
 // squash commit's `(#N)`) is missing from the table. The release pull request itself ("Release X.Y.Z: ...") is not listed; a commit without a pull request
-// number must carry its 7-character id in the table. With no earlier final tag the cross-check is skipped.
+// number must carry its 7-character id in the table. With no earlier final tag, or in a shallow clone, the check fails and says to fetch the tags (it is never skipped in silence).
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -90,7 +90,7 @@ const AREAS = /^### (Added|Changed|Fixed|Removed)\b/m;
 // The only ### sections of the notes, in this order (each at most once); the page has nothing else, so no introduction can hide under a heading of its own.
 const SECTIONS = ['Added', 'Changed', 'Fixed', 'Removed', 'Known issues', 'Pull requests in this release'];
 // A TL;DR is a label: at the start of a line or heading, after a list mark or bold marks. A sentence that talks about the rule is not one.
-const TLDR_LABEL = /^[ \t]*(?:#{1,6}[ \t]+|[-*+][ \t]+)?(?:\*\*|__|\*|_)?[ \t]*TL;?DR\b/im;
+const TLDR_LABEL = /^[ \t]*(?:#{1,6}[ \t]+|[-*+][ \t]+|>[ \t]*|\d+[.)][ \t]+)?(?:\*\*|__|\*|_)?[ \t]*TL;?DR\b/im;
 
 const coreParts = (core) => core.split('.').map(Number);
 const compareCore = (a, b) => { const x = coreParts(a); const y = coreParts(b); for (let i = 0; i < 3; i += 1) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };

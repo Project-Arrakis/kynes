@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+- **The Resources group says in plain words that plants are thinned (#81).** The note used to live only in the tooltip of the group's count, which a phone never shows. It is now a visible line under the group's name ("Plants thinned: 74,306 not drawn"), and the tooltip says the same. The thinning itself is the feed's size cap, not a page defect; the issue is re-scoped to the feed reader.
+
 ## [0.1.3] - 2026-12-13
 
 ### Changed

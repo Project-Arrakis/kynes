@@ -9,6 +9,7 @@ import { DEFAULT_OFF } from "./kinds.js";
 import { allKinds, buildTree, carryIntoOnly, hideAll, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
+import { plantsThinnedText } from "./resources.js";
 
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -252,11 +253,13 @@ export function createPanels(app) {
       const keys = g.rows.filter((r) => !r.option).map((r) => r.key); // an option box (Inactive fields) is not switched by its group's switch
       const open = view.open.has(g.key);
       const count = shownText(g.v, g.n, g.key === "resource" ? "none yet" : "none");
-      const head = h("div", { class: "head" }, g.rows.length > 1 ? chev(g.key, g.label) : h("span", { class: "chev-none" }), h("span", { class: "dot", style: null }), h("span", { class: "name", title: g.label }, g.label), h("span", { class: "n", title: shownTitle(g.v, g.n, g.emptyWords) + (g.sp ? `. ${spentText(g.n, g.sp)}` : "") + (g.key === "resource" && s.resourcesOmitted ? `. Plants are thinned to keep the map light: ${s.resourcesOmitted} more nodes are not shown` : "") }, count), groupSwitch(keys, g.label));
+      const thinned = g.key === "resource" ? plantsThinnedText(s.resourcesOmitted) : ""; // the plant layer is thinned on purpose: said in words, visibly (issue 81)
+      const head = h("div", { class: "head" }, g.rows.length > 1 ? chev(g.key, g.label) : h("span", { class: "chev-none" }), h("span", { class: "dot", style: null }), h("span", { class: "name", title: g.label }, g.label), h("span", { class: "n", title: shownTitle(g.v, g.n, g.emptyWords) + (g.sp ? `. ${spentText(g.n, g.sp)}` : "") + (thinned ? `. ${thinned}` : "") }, count), groupSwitch(keys, g.label));
       head.querySelector(".dot").style.setProperty("--dot", g.color);
       overCategory(head, keys);
       if (g.key === "enemy" || g.key === "hazard") head.querySelector(".dot").dataset.hostile = "1";
       const grp = h("div", { class: "grp" }, head);
+      if (thinned) grp.append(h("p", { class: "grp-note" }, thinned));
       if (open && g.rows.length > 1) grp.append(h("div", { class: "items" }, g.rows.map((r) => kindRow(r, { emptyWords: g.emptyWords, color: g.color }))));
       body.push(grp);
     }

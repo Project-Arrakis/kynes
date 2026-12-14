@@ -303,7 +303,7 @@ The map name is matched exactly (`PolarCap`, not `PolarCap_1`). Answers: `200` w
 | `readAt` | epoch milliseconds of the read that last changed a row. It is **not** a heartbeat: a list that has not changed for an hour keeps its `readAt`, so the service does not judge it |
 | `complete` | `true` when the read covered the whole map and no ore or scrap node was dropped for the size cap. Thinned plants do not clear it (see `omitted`) |
 | `layout` | opaque id of the placement; changes when the nodes are placed again (not used by the page) |
-| `omitted` | nodes left out for the size cap, plants first; the page says the plant layer is thinned |
+| `omitted` | nodes left out for the size cap, plants first; the page says so in a visible line under the Resources group ("Plants thinned: N not drawn") and in the tooltip of its count |
 | `rows[].i` | opaque node id, at most 63 characters; stable for one placement |
 | `rows[].t` | `ore`, `scrap` or `flora` (nodes and plants; never loose pickups) |
 | `rows[].s` | the subtype as the game names it (below) |

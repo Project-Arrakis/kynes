@@ -7,6 +7,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 ### Added
 
 - **Release news on Discord (#103).** When a final release is published, the release workflow posts one message to a Discord channel: the text of `docs/discord/X.Y.Z.md` (a short plain-text summary written for Discord) and a link to the release page, which is the formal record and lists every change. The post never reads the changelog. It needs the secret `DISCORD_RELEASE_WEBHOOK_URL` in the GitHub environment `discord-release` (limited to `v*` tags); without it the step does nothing, and a failed post only prints a warning on the run, so a release is never held up by it. A candidate is never announced. `node scripts/discord-announce.js build --tag vX.Y.Z --repo owner/name` prints the message without posting. See `docs/RELEASING.md`.
+- **The status says where each map's resource list comes from (#112).** `/api/map/status` now has a `resources` entry per map: live, stale, incomplete (the reader marked its list incomplete, so the Console's list is shown), empty (a complete list with no usable row: the Console's list is shown), not ready, route off, failed or none, with the list's age, row count and how many nodes were left out for the size cap. Counts only, never a row. Nothing that is drawn changes.
 
 ### Changed
 

@@ -320,6 +320,21 @@ Subtypes the page knows: ore `AzuriteOre`, `RhyoliteOre`, `BasaltOre`, `BauxiteO
 
 **On the page.** A spent node is drawn dim, and its tooltip and dossier say "Spent, back in about 40 to 50 minutes". Never a countdown: a spent node returns about 40 to 50 minutes after the last harvest, not at a time the page can name. The Resources group shows "N nodes, M spent" in a tooltip, and a row shows `N · M spent`, only when at least one node is spent; when `omitted` is above 0 the group's tooltip says plants are thinned. Without the feed nothing about spent nodes appears and the empty rows still read "none discovered this cycle".
 
+**Where a map's list comes from, in the status.** `GET /api/map/status` has a `resources` object with one entry per map (`HaggaBasin`, `DeepDesert`, `PolarCap`), so that a map that shows the Console's own list says why. Counts, ages and words only, never a row:
+
+| `state` | Meaning | Shown on the page |
+|---|---|---|
+| `live` | the feed's list is complete and was confirmed within the last minute | the feed's list |
+| `stale` | complete, but not confirmed for a minute (the feed is not answering); `used` is `false` past the 10-minute grace | the feed's list while `used`, else the Console's |
+| `incomplete` | the feed answered, but marked the list `complete: false` | the Console's list |
+| `not ready` | the feed answered `503` (its first read is not done, or its last good read is too old) | the Console's list |
+| `route off` | the feed answered `404` (it does not offer the route) | the Console's list |
+| `failed` | any other failure, with its `status` (`0` is a timeout or a body the service refuses, such as another map's list or too many rows) | the Console's list |
+| `empty` | the feed's list is complete but holds no row the page can use (none at all, or every row failed the checks) | the Console's list |
+| `none` | never asked: no feed is set up, or nobody has opened that map yet | the Console's list |
+
+A copy also carries `used`, `complete`, `ageSeconds`, `rows` (how many), `omitted` (left out for the size cap) and, when the last ask failed, `lastStatus`.
+
 `/api/map/data` answers with gzip when the visitor accepts it (`Vary: Accept-Encoding`; the identity and gzip forms have their own `ETag`, the gzip one ending `-gz`). The body is built and compressed once per change, not once per request.
 
 ## Known limits

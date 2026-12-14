@@ -15,7 +15,7 @@ import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, createClusterC
 import { CANONICAL } from "./kinds.js";
 import { itemShown } from "./filters.js";
 import { SECTOR_GRID } from "./place.js";
-import { TAB, hoverTab, rulerTabs, squareAt, squareBox, squareNameTabs } from "./gridRulers.js";
+import { TAB, freeArea, hoverTab, rulerTabs, squareAt, squareBox, squareNameTabs } from "./gridRulers.js";
 import { breachLook, breachLabel } from "./breach.js";
 import { drawBreach } from "./breachDraw.js";
 import { fadeTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
@@ -188,8 +188,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     drawSelection(S, perf, objects, wall, reduced);
     drawOrigin(S);
     if (skin === "survey") drawVignette(S, perf, reduced, "over");
+    // Where the marks and plates are, for the grid names (they keep clear of them where they can); drawPlates clears the plates, so this is read first.
+    const occupied = [...drawn.map((d) => ({ l: d.sx - d.r, r: d.sx + d.r, t: d.sy - d.r, b: d.sy + d.r })), ...plates.map((p) => ({ l: p.px, r: p.px + p.w, t: p.py, b: p.py + p.hgt }))];
     drawPlates(S, chips);
-    drawGridNames(S);
+    drawGridNames(S, occupied);
     const notice = chartNotice({ hasPicture: Boolean(def.image), points: store.s.items.length + store.s.live.size, loaded: store.s.loadedStaticOnce || store.s.noStatic });
     if (notice) drawNotice(S, x0, x1, y0, notice);
   }
@@ -285,21 +287,21 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // Grid square names (issue 50): rulers A to I down the left and 1 to 9 along the top, always; the square under the pointer (or the
   // last tap) wears brackets, a tint and an accent chip; a square carries its own name only at high zoom. All of it is drawn after
   // every mark, plate and name, so nothing lies over a name; the geometry is gridRulers.js, which keeps every tab inside the free area.
-  function drawGridNames(S) {
+  function drawGridNames(S, occupied = []) {
     const def = store.s.mapDef;
     if (!def?.grid || !view.layers.grid) return;
     const grid = SECTOR_GRID;
-    const area = { l: cam.inset.l, t: cam.inset.t, r: cam.w - cam.inset.r, b: cam.h - cam.inset.b };
+    const area = freeArea(cam);
     const toScreen = cam.toScreen;
     // The marked square: where the pointer is on the screen (it moves with the pointer as the map pans), or, after a tap, the world point that was touched.
     const gp = view.gridPoint;
     const sq = gp ? squareAt(grid, ...(gp.wx !== undefined ? [gp.wx, gp.wy] : cam.toWorld(gp.x, gp.y))) : null;
     ctx.save();
     ctx.font = `700 12px ${S.font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineWidth = 1;
-    const tab = (x, y, w, text, strong) => {
-      const l = Math.round(x - w / 2); const t = Math.round(y - TAB / 2);
-      ctx.globalAlpha = strong ? 1 : 0.94; ctx.fillStyle = strong ? S.accent : S.chipBg; ctx.fillRect(l, t, w, TAB);
-      ctx.globalAlpha = 1; ctx.strokeStyle = strong ? S.accent : S.chipEdge; ctx.strokeRect(l + 0.5, t + 0.5, w - 1, TAB - 1);
+    const tab = (x, y, w, text, strong, hgt = TAB) => {
+      const l = Math.round(x - w / 2); const t = Math.round(y - hgt / 2);
+      ctx.globalAlpha = strong ? 1 : 0.94; ctx.fillStyle = strong ? S.accent : S.chipBg; ctx.fillRect(l, t, w, hgt);
+      ctx.globalAlpha = 1; ctx.strokeStyle = strong ? S.accent : S.chipEdge; ctx.strokeRect(l + 0.5, t + 0.5, w - 1, hgt - 1);
       ctx.fillStyle = strong ? S.accentInk : S.chipInk; ctx.fillText(text, Math.round(x), Math.round(y) + 1);
     };
     if (sq) {
@@ -324,10 +326,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       }
     }
     const { cols, rows } = rulerTabs({ grid, toScreen, area });
-    for (const t of cols) tab(t.x, t.y, TAB, t.text, sq?.c === t.col);
-    for (const t of rows) tab(t.x, t.y, TAB, t.text, sq?.r === t.row);
-    for (const t of squareNameTabs({ grid, toScreen, area })) tab(t.x, t.y, t.w, t.text, false);
-    const h = hoverTab({ grid, toScreen, area, sq });
+    for (const t of cols) tab(t.x, t.y, t.w, t.text, sq?.c === t.col, t.h);
+    for (const t of rows) tab(t.x, t.y, t.w, t.text, sq?.r === t.row, t.h);
+    for (const t of squareNameTabs({ grid, toScreen, area, avoid: occupied })) tab(t.x, t.y, t.w, t.text, false);
+    const h = hoverTab({ grid, toScreen, area, sq, avoid: occupied });
     if (h) tab(h.x, h.y, h.w, h.text, true);
     ctx.restore();
   }

@@ -45,6 +45,10 @@ export function createCamera() {
     if (cam.fitted && (next === 0 || next <= cam.h * 0.4)) cam.fit(); // a peek keeps the whole map in sight
     else if (!cam.anim) cam.cy += (cam.oy - oy0) / cam.zoom;
   };
+  // A shared link's zoom is relative to the fit. When the free area changes size after it was restored (the ruler strip appears once the map is known), the
+  // fit changes with it: keptZoom() reads the relative zoom before the change and restoreZoom() puts it back after, for a view that is not the automatic fit.
+  cam.keptZoom = () => (cam.bounds && !cam.fitted && cam.fitZoom > 0 ? cam.zoom / cam.fitZoom : null);
+  cam.restoreZoom = (rel) => { if (rel) cam.zoom = Math.min(cam.maxZoom, Math.max(cam.minZoom, cam.fitZoom * rel)); };
   cam.recalcLimits = () => {
     const b = cam.bounds;
     cam.fitZoom = Math.min(cam.fw / (b.maxX - b.minX), cam.fh / (b.maxY - b.minY));

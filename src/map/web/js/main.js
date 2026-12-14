@@ -498,7 +498,7 @@ function frame(perf) {
 // The grid's rulers ride a strip above and left of the free area, so no tab lies over the map's first row or under the Atlas.
 let stripNow = 0;
 const rulerStrip = () => (store.s.mapDef?.grid && view.layers.grid ? RULER_STRIP : 0);
-function syncStrip() { if (renderer && rulerStrip() !== stripNow) resize(); }
+function syncStrip() { if (renderer && rulerStrip() !== stripNow) { const kept = cam.keptZoom(); resize(); cam.restoreZoom(kept); } } // the strip changes the fit: a restored zoom keeps its relation to it
 
 // The free area of the window: what is left when the bars, the dock and the Atlas panel are taken away.
 function freeInsets() {

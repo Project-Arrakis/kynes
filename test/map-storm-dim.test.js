@@ -46,7 +46,7 @@ test("storm dim: a storm with no heading, or a map with no sizes, dims a soft-ed
   assert.equal(stormDim(null, undefined, 0, 0, R), STORM_DIM);
   assert.equal(stormDim(stormZones("DeepDesert"), undefined, R * 0.5, 0, R), STORM_DIM);
   assert.equal(stormDim(stormZones("DeepDesert"), undefined, R * 1.001, 0, R), 1);
-  let prev = 0;
+  let prev = STORM_DIM;
   for (let r = 0; r <= R * 1.02; r += R / 1000) { const v = stormDim(null, undefined, r, 0, R); assert.ok(v >= prev - 1e-9 && v - prev <= 0.02); prev = v; }
 });
 
@@ -63,8 +63,8 @@ test("storm dim: the page uses it, steady (no sine, no clock, no per-mark phase)
 
 test("storm layer: the cloud is drawn over the marks it covers (after the static marks, before the live ones and the plates), in both skins", () => {
   const render = text("src/map/web/js/render.js");
-  const iStatic = render.indexOf("drawStatic(S, perf, storms, reduced);\n");
-  const iStorms = render.indexOf("drawStorms(storms, S, perf, reduced);\n");
+  const iStatic = render.indexOf("drawStatic(S, perf, storms, reduced);");
+  const iStorms = render.indexOf("drawStorms(storms, S, perf, reduced);");
   const iLive = render.indexOf("drawLive(objects, S, perf, wall, storms, reduced, chips);");
   const iTrails = render.indexOf("drawTrails(objects, S, wall);");
   assert.ok(iTrails > 0 && iStatic > iTrails, "trails, then the static marks");

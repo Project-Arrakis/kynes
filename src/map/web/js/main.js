@@ -6,11 +6,13 @@ import { createRenderer } from "./render.js";
 import { createPanels, fmtDist, h } from "./panels.js";
 import { SPENT_WORDS, tokensOf } from "./names.js";
 import { compassWord, readoutText, sectorForWorldPoint } from "./place.js";
+import { RULER_STRIP } from "./gridRulers.js";
 import { icons } from "./iconPaint.js";
 import { describeMark, markIconKind } from "./describe.js";
 import { createStepper } from "./stepper.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
+import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme } from "./look.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
@@ -21,13 +23,15 @@ const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return nu
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
 
 const PHONE = matchMedia("(max-width: 900px)");
-// A skin the visitor chose before wins; with no choice yet, a dark system scheme starts in Thumper (dark glass), otherwise Survey.
+// The look is two choices: the theme (Survey or Thumper, view.skin) and the mode (Auto, Light or Dark, view.mode; null until one is chosen). A
+// theme the visitor chose before wins; with none yet, a dark system scheme starts in Thumper (dark glass), otherwise Survey. A visitor who has
+// chosen no mode keeps today's look: Survey is light and Thumper is dark (look.js).
 const DARK = matchMedia("(prefers-color-scheme: dark)");
-const storedSkin = lsGet("arrakisSurvey.skin");
+const choice = readChoice(lsGet);
 const view = {
-  skin: storedSkin === "thumper" || storedSkin === "survey" ? storedSkin : DARK.matches ? "thumper" : "survey",
+  skin: startingTheme({ stored: choice.theme, systemDark: DARK.matches }), mode: choice.mode, paint: "survey",
   layers: { ...OPT_DEFAULTS }, off: new Set(DEFAULT_OFF), open: new Set(["live", "creatures", "weather", "spice"]), hoverKind: null,
-  mine: [], tokens: [], query: "", selectedUid: null, hoverUid: null, followUid: null, origin: null,
+  mine: [], tokens: [], query: "", selectedUid: null, hoverUid: null, followUid: null, origin: null, gridPoint: null, // gridPoint: where the pointer (or the last tap) is, which marks a grid square
   reduced: motion.matches, selectedWorld: null, selectedItem: null
 };
 motion.addEventListener?.("change", () => { view.reduced = motion.matches; dirty = true; });
@@ -43,7 +47,7 @@ const app = {
   store, view, cam,
   invalidate() { dirty = true; },
   // The filters changed: draw again and put them in the page link.
-  filtersChanged() { dirty = true; scheduleHash(); },
+  filtersChanged() { dirty = true; syncStrip(); scheduleHash(); },
   toast(text) {
     const el = $("toast"); el.textContent = text; el.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 2800);
@@ -103,16 +107,37 @@ function writeHash() {
 const scheduleHash = () => { clearTimeout(hashTimer); hashTimer = setTimeout(() => { writeHash(); if (document.activeElement === canvas && stepper.fromKeyboard()) stepper.announceView(); }, 500); };
 
 // ---- skin ------------------------------------------------------------------------------
-function setSkin(skin, remember = true) {
-  view.skin = skin; if (remember) lsSet("arrakisSurvey.skin", skin); // the starting skin is not a choice: only a click or the S key is remembered
-  document.body.classList.toggle("skin-survey", skin === "survey");
-  document.body.classList.toggle("skin-thumper", skin === "thumper");
-  $("skin-survey").setAttribute("aria-pressed", String(skin === "survey"));
-  $("skin-thumper").setAttribute("aria-pressed", String(skin === "thumper"));
-  document.querySelector('meta[name="theme-color"]').content = skin === "survey" ? "#cdb685" : "#03100c";
-  icons().setSkin(skin); // every picture of the page is repainted: the skin changes the paint, never the shape
-  dirty = true; scheduleHash();
+// The paint (one of four) comes from the theme and the mode together; every colour of the page and of the chart follows it.
+function applyLook() {
+  const look = resolveLook({ theme: view.skin, mode: view.mode, systemDark: DARK.matches });
+  view.paint = look.paint;
+  document.body.classList.toggle("skin-survey", view.skin === "survey");
+  document.body.classList.toggle("skin-thumper", view.skin === "thumper");
+  document.body.classList.toggle("lk-dark", look.paint === "survey-dark");
+  document.body.classList.toggle("lk-light", look.paint === "thumper-light");
+  for (const t of THEMES) $(`skin-${t}`).setAttribute("aria-pressed", String(view.skin === t));
+  for (const m of MODES) document.querySelector(`[data-mode="${m}"]`).setAttribute("aria-pressed", String(look.mode === m));
+  document.querySelector('meta[name="theme-color"]').content = THEME_COLOR[look.paint];
+  icons().setSkin(look.paint); // every picture of the page is repainted: the paint changes the colour, never the shape
+  dirty = true;
 }
+function setSkin(skin, remember = true) {
+  view.skin = skin; if (remember) lsSet(STORAGE.theme, skin); // the starting theme is not a choice: only a click or the S key is remembered
+  applyLook(); scheduleHash();
+}
+function setMode(mode) { view.mode = mode; lsSet(STORAGE.mode, mode); applyLook(); }
+// Auto follows the device while the page is open; a saved Light or Dark does not.
+DARK.addEventListener?.("change", () => { if (view.mode === "system") applyLook(); });
+// The Look sheet: one button in the bar at every width. Escape and a tap outside close it.
+const lookBtn = $("look-btn"); const lookSheet = $("look");
+function setLookOpen(open) {
+  lookSheet.hidden = !open; lookBtn.setAttribute("aria-expanded", String(open));
+  if (open) lookSheet.querySelector('[aria-pressed="true"]')?.focus();
+}
+lookBtn.addEventListener("click", () => setLookOpen(lookSheet.hidden));
+$("look-close").addEventListener("click", () => { setLookOpen(false); lookBtn.focus(); });
+document.addEventListener("pointerdown", (e) => { if (!lookSheet.hidden && !lookSheet.contains(e.target) && !lookBtn.contains(e.target)) setLookOpen(false); });
+for (const m of MODES) document.querySelector(`[data-mode="${m}"]`).addEventListener("click", () => setMode(m));
 
 // ---- maps ---------------------------------------------------------------------------------
 function buildTabs() {
@@ -132,6 +157,7 @@ async function switchMap(key, { keepView = false } = {}) {
   cam.setBounds(def.bounds);
   if (!keepView) cam.fit();
   const opening = store.openMap(def.key);
+  syncStrip(); // the new map's grid (or none) decides whether the rulers' strip is part of the free area
   panels.refreshAll();
   if (!def.image && !app.warnedNoArt) { app.warnedNoArt = true; app.toast("Map pictures are not installed on this server. Showing places on a blank chart."); }
   dirty = true;
@@ -181,7 +207,7 @@ canvas.addEventListener("pointermove", (e) => {
   }
   if (drag) {
     if (Math.hypot(x - drag.sx, y - drag.sy) > 4) { drag.moved = true; clearTimeout(press); canvas.classList.add("dragging"); hideTip(); }
-    if (drag.moved) { cam.panBy(x - drag.x, y - drag.y); view.followUid = null; dirty = true; scheduleHash(); }
+    if (drag.moved) { cam.panBy(x - drag.x, y - drag.y); view.followUid = null; if (e.pointerType !== "touch") view.gridPoint = { x, y }; dirty = true; scheduleHash(); }
     drag.x = x; drag.y = y;
     return;
   }
@@ -198,6 +224,7 @@ function endPointer(e) {
   if (wasClick) {
     const touch = e.pointerType === "touch";
     const hit = renderer.pick(x, y, touch ? TOUCH_SLACK : 5);
+    if (touch) { const [wx, wy] = cam.toWorld(x, y); view.gridPoint = { wx, wy }; dirty = true; } // a finger has no hover: the tap marks the square it touched, wherever the map then moves
     if (hit?.cluster) {
       // A finger has no hover: say what the group was, then zoom into it.
       if (touch) app.toast(describeMark(hit, nearWords(hit.x, hit.y)).spoken);
@@ -208,7 +235,7 @@ function endPointer(e) {
 }
 canvas.addEventListener("pointerup", endPointer);
 canvas.addEventListener("pointercancel", (e) => { clearTimeout(press); pointers.delete(e.pointerId); pinch = null; drag = null; canvas.classList.remove("dragging"); });
-canvas.addEventListener("pointerleave", () => { hideTip(); if (view.hoverUid) { view.hoverUid = null; dirty = true; } });
+canvas.addEventListener("pointerleave", (e) => { hideTip(); if (view.hoverUid) { view.hoverUid = null; dirty = true; } if (e.pointerType !== "touch" && view.gridPoint) { view.gridPoint = null; dirty = true; } });
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
   if (!$("hint").hidden) hideHint();
@@ -235,6 +262,7 @@ function hover(x, y, e) {
   const b = store.s.mapDef?.bounds;
   const inside = b && wx >= b.minX && wx <= b.maxX && wy >= b.minY && wy <= b.maxY;
   const sector = store.s.mapDef?.grid ? sectorForWorldPoint(wx, wy) : null;
+  if (e.pointerType !== "touch") { const g = view.gridPoint; const before = g ? sectorForWorldPoint(...(g.wx !== undefined ? [g.wx, g.wy] : cam.toWorld(g.x, g.y))) : null; view.gridPoint = { x, y }; if (before !== sector) dirty = true; }
   // always two lines, so the box above the map never changes height: the sector (or a dash) over the position
   $("readout").textContent = readoutText(inside, sector, wx, wy);
   const hit = renderer?.pick(x, y, e.pointerType === "touch" ? TOUCH_SLACK : 5);
@@ -269,6 +297,7 @@ canvas.addEventListener("keydown", stepper.keydown);
 document.addEventListener("keydown", (e) => {
   const typing = e.target instanceof HTMLElement && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA");
   if (e.key === "Escape") {
+    if (!lookSheet.hidden) { setLookOpen(false); lookBtn.focus(); return; }
     if (!$("hint").hidden) hideHint();
     if (typing) { $("q").value = ""; setQuery(""); $("q").blur(); }
     else if (view.selectedUid) app.select(null);
@@ -491,17 +520,24 @@ function frame(perf) {
   if (moving) scheduleHash();
 }
 
+// The grid's rulers ride a strip above and left of the free area, so no tab lies over the map's first row or under the Atlas.
+let stripNow = 0;
+const rulerStrip = () => (store.s.mapDef?.grid && view.layers.grid ? RULER_STRIP : 0);
+function syncStrip() { if (renderer && rulerStrip() !== stripNow) { const kept = cam.keptZoom(); resize(); cam.restoreZoom(kept); } } // the strip changes the fit: a restored zoom keeps its relation to it
+
 // The free area of the window: what is left when the bars, the dock and the Atlas panel are taken away.
 function freeInsets() {
+  stripNow = rulerStrip();
   const bar = $("bar").getBoundingClientRect();
   const dock = $("dock").getBoundingClientRect();
   const top = Math.round(bar.bottom); const bottom = Math.round(window.innerHeight - dock.top);
   // On a phone the map is as wide as the screen, so the strip under it is free: the zoom card lives there.
-  if (PHONE.matches) return { l: 6, t: top + 6, r: 6, b: bottom + 6 + $("hud").offsetHeight + 8 };
+  const strip = rulerStrip();
+  if (PHONE.matches) return { l: 6 + strip, t: top + 6 + strip, r: 6, b: bottom + 6 + $("hud").offsetHeight + 8 };
   const atlas = $("atlas").getBoundingClientRect();
   // The side panel folds into its tab: the map takes the room.
-  if (document.body.classList.contains("atlas-shut")) return { l: 44, t: top + 12, r: 12, b: bottom + 12 };
-  return { l: Math.round(atlas.right) + 12, t: top + 12, r: 12, b: bottom + 12 };
+  if (document.body.classList.contains("atlas-shut")) return { l: 44 + strip, t: top + 12 + strip, r: 12, b: bottom + 12 };
+  return { l: Math.round(atlas.right) + 12 + strip, t: top + 12 + strip, r: 12, b: bottom + 12 };
 }
 function resize() {
   renderer.resize(window.innerWidth, window.innerHeight, Math.min(2, window.devicePixelRatio || 1), freeInsets());

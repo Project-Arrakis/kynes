@@ -22,13 +22,30 @@
       <button type="button" class="btn" id="signout" hidden></button>
     </span>
     <span class="pill" id="status" role="status" aria-live="polite">Connecting</span>
-    <div class="seg" role="group" aria-label="Instrument">
-      <button type="button" id="skin-survey" aria-pressed="true" title="Survey chart (S)">Survey</button>
-      <button type="button" id="skin-thumper" aria-pressed="false" title="Thumper radar (S)">Thumper</button>
-    </div>
+    <button type="button" class="look-btn" id="look-btn" aria-expanded="false" aria-controls="look" title="How the map looks: mode and theme">Look</button>
     <button type="button" class="icon-btn" id="help-btn" aria-label="Help and shortcuts" title="Help">?</button>
   </div>
 </header>
+
+<div class="look" id="look" role="group" aria-label="Appearance" hidden>
+  <div class="look-head"><span class="look-title">Appearance</span><button type="button" class="sheet-close" id="look-close" aria-label="Close the appearance choices">&times;</button></div>
+  <div class="look-row">
+    <span class="look-label" id="look-mode-label">Mode</span>
+    <div class="look-opts" role="group" aria-labelledby="look-mode-label">
+      <button type="button" class="look-opt" data-mode="system" aria-pressed="false">Auto (follows device)</button>
+      <button type="button" class="look-opt" data-mode="light" aria-pressed="false">Light</button>
+      <button type="button" class="look-opt" data-mode="dark" aria-pressed="false">Dark</button>
+    </div>
+  </div>
+  <div class="look-row">
+    <span class="look-label" id="look-theme-label">Theme</span>
+    <div class="look-opts" role="group" aria-labelledby="look-theme-label">
+      <button type="button" class="look-opt" id="skin-survey" aria-pressed="true" title="Survey chart (S)">Survey, a chart</button>
+      <button type="button" class="look-opt" id="skin-thumper" aria-pressed="false" title="Thumper radar (S)">Thumper, a radar</button>
+    </div>
+  </div>
+  <p class="look-note">Kept in this browser. Auto follows your device.</p>
+</div>
 
 <aside class="panel atlas" id="atlas" aria-label="Atlas: find places and choose what the map shows">
   <div class="sheet-head">

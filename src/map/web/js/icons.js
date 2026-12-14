@@ -110,7 +110,10 @@ export function chronicleKind(type) {
 // (render.js SKINS), and the tests keep the two in step and check the contrast.
 export const PAINT = Object.freeze({
   survey: Object.freeze({ backing: "#f0e4c2", ink: "#3a2a14", ring: "#3a2a14", hostile: "#7d2410", mono: false }),
-  thumper: Object.freeze({ backing: "#021a12", ink: "#7dffd0", ring: "#37ffa8", hostile: "#ffb347", mono: true })
+  thumper: Object.freeze({ backing: "#021a12", ink: "#7dffd0", ring: "#37ffa8", hostile: "#ffb347", mono: true }),
+  // The two the mode adds (look.js): Survey in the dark keeps its badge colours on a dark chip; Thumper in the light is one deep green on a pale chip.
+  "survey-dark": Object.freeze({ backing: "#2f2416", ink: "#f1e3c2", ring: "#f1e3c2", hostile: "#ff9a6c", mono: false }),
+  "thumper-light": Object.freeze({ backing: "#f2fbf7", ink: "#075a3d", ring: "#0a7d52", hostile: "#9a4406", mono: true })
 });
 
 export function hexRgb(hex) {

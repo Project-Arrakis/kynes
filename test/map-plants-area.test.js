@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ConsoleError } from "../src/map/consoleClient.js";
 import { createResourceSource, RESOURCE_MAX_ROWS } from "../src/map/resourceSource.js";
-import { createStaticStore } from "../src/map/staticStore.js";
+import { createStaticStore, sanitizeRow } from "../src/map/staticStore.js";
 import { createMapApp } from "../src/map/server.js";
 import { DEFAULT_PUBLIC_KINDS } from "../src/map/config.js";
 import { buildPlantIndex, PLANTS_MAX_Z, PLANT_TILE_MAX_ROWS } from "../src/map/plantIndex.js";
@@ -372,4 +372,58 @@ test("index (review): the plants answers carry the frame the cells are laid over
     assert.deepEqual(JSON.parse((await s.get("/api/map/plants?map=HaggaBasin&z=1")).text).frame, frame);
     assert.deepEqual(JSON.parse((await s.get("/api/map/plants?map=HaggaBasin&z=1&x=0&y=0")).text).frame, frame);
   } finally { s.stop(); }
+});
+
+// ---- the three states, as the trainer's map has them: live, farmed (not live) and possible (issue 81, operator's rule: copy the trainer) ----
+test("state (81): a feed row says live, farmed or possible: ore and scrap from the spent flag, every plant is a possible place", async () => {
+  const { store } = await liveStore([...ore(14, 1), { i: "s1", t: "scrap", s: "ScrapMetal", x: HAGGA.minX + 5000, y: HAGGA.minY + 5000, z: 1, sp: 1 }, ...plants(30)]);
+  const full = await store.get("HaggaBasin");
+  const nodes = full.rows.filter((r) => r.type === "ore" || r.type === "scrap");
+  assert.ok(nodes.some((r) => r.spent) && nodes.some((r) => !r.spent));
+  for (const r of nodes) assert.equal(r.state, r.spent ? "farmed" : "live", `${r.id}`);
+  const flora = full.rows.filter((r) => r.type === "flora");
+  assert.equal(flora.length, 30);
+  assert.ok(flora.every((r) => r.state === "possible" && !r.spent), "a plant is never live or farmed: nothing says it stands");
+  const area = await store.get("HaggaBasin", { plants: "area" });
+  assert.ok(area.rows.filter((r) => r.type === "ore").every((r) => r.state === (r.spent ? "farmed" : "live")));
+});
+
+test("state (81): the Console's own rows carry no state (the list does not say), and a state that is not one of the three is dropped", async () => {
+  const consoleRows = [{ id: "c1", type: "ore", subtype: "BasaltOre", x: HAGGA.minX + 100, y: HAGGA.minY + 100, spent: true, state: "live" }];
+  const { store } = await liveStore([], { consoleRows });
+  const rows = (await store.get("HaggaBasin")).rows.filter((r) => r.id === "c1");
+  for (const r of rows) assert.equal(r.state, undefined, "the Console's rows say nothing about being live");
+  const bad = sanitizeRow({ id: "x", type: "ore", x: 1, y: 2, state: "alive-ish" }, new Set(["ore"]));
+  assert.equal(bad.state, undefined);
+  const poi = sanitizeRow({ id: "y", type: "poi", x: 1, y: 2, state: "live" }, new Set(["poi"]));
+  assert.equal(poi.state, undefined, "only a resource row has a state");
+});
+
+test("state (81): the plants answers name their state, so a count is 'possible places' and nothing else", async () => {
+  const { store } = await liveStore([...ore(5), ...plants(200)]);
+  const area = await store.get("HaggaBasin", { plants: "area" });
+  assert.equal(area.plantsByArea.state, "possible");
+  const s = await serve(store);
+  try {
+    const d = JSON.parse((await s.get("/api/map/plants?map=HaggaBasin&z=1")).text);
+    assert.equal(d.state, "possible");
+    const t = JSON.parse((await s.get("/api/map/plants?map=HaggaBasin&z=1&x=0&y=0")).text);
+    assert.equal(t.state, "possible");
+    assert.ok(t.rows.every((r) => r.state === "possible"));
+    const data = JSON.parse((await s.get("/api/map/data?map=HaggaBasin&plants=area")).text);
+    assert.equal(data.plantsByArea.state, "possible");
+  } finally { s.stop(); }
+});
+
+test("docs (81): plants are 'possible plant places', the states are documented, and the known issue says plants standing now are not known", () => {
+  const docs = readFileSync(new URL("../docs/map.md", import.meta.url), "utf8");
+  assert.ok(docs.includes("possible plant places"));
+  assert.match(docs, /\| `state` \|/);
+  assert.ok(!/of which about 84,000 are plants/.test(docs), "the count is of places, not of plants");
+  const known = readFileSync(new URL("../docs/KNOWN-ISSUES.md", import.meta.url), "utf8");
+  assert.match(known, /plants standing now are not known/i);
+  const log = readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
+  const unreleased = log.split(/^## \[/m)[0];
+  assert.match(unreleased, /possible plant places/);
+  assert.match(unreleased, /### Known issues[\s\S]*plants standing now are not known/i);
 });

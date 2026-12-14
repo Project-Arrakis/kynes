@@ -50,7 +50,8 @@ export function buildTree({ items = [], live = [], off = new Set(), mapKey = nul
   const out = [];
   for (const g of groups.values()) {
     const list = [...g.rows.values()].sort(alpha);
-    if (!list.length && !g.always) continue;
+    // an always-listed group is dropped for a map that cannot have it (the Polar Sink has no spice)
+    if (!list.length && (!g.always || (mapKey && canonicalFor(mapKey)[g.key]?.length === 0))) continue;
     const n = list.reduce((a, r) => a + r.n, 0);
     const v = list.reduce((a, r) => a + r.v, 0);
     const sp = list.reduce((a, r) => a + r.sp, 0);

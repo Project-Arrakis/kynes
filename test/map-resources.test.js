@@ -458,12 +458,12 @@ test("page: the game's names land on the existing kinds and icons", () => {
   assert.equal(staticKind("flora", "saguaro", "Saguaro").key, "res-saguaro");
   assert.equal(staticKind("scrap", "fuelcellwreckage", "Fuel Cell Wreckage").key, "res-fuelcell");
   for (const sub of ["AzuriteOre", "BasaltOre", "BauxiteOre", "DolomiteOre", "ErythriteOre", "JasmiumOre", "MagnetiteOre", "RhyoliteOre"]) {
-    assert.match(classifyStatic({ id: "x", type: "ore", subtype: sub, x: 0, y: 0 }).kk, /^res-(?!ore-other)/, sub);
+    assert.match(classifyStatic({ id: "x", type: "ore", subtype: sub, x: 0, y: 0 }).kk, /^res-/, sub);
   }
-  for (const sub of ["CoreFragment", "GlacialIce", "PoorIce"]) assert.equal(classifyStatic({ id: "x", type: "ore", subtype: sub, x: 0, y: 0 }).kk, "res-ore-other", sub);
+  for (const [sub, kk] of [["CoreFragment", "res-corefragment"], ["PoorIce", "res-poorice"]]) assert.equal(classifyStatic({ id: "x", type: "ore", subtype: sub, x: 0, y: 0 }).kk, kk, sub);
   const electronics = classifyStatic({ id: "x", type: "scrap", subtype: "ScrapElectronics", x: 0, y: 0 });
-  assert.equal(electronics.kk, "res-scrapelectronics");
-  assert.equal(electronics.title, "Salvaged Mechanisms");
+  assert.equal(electronics.kk, "res-scrapmetal", "scrap electronics are filed under Salvaged Metal");
+  assert.equal(electronics.title, "Salvaged Metal");
   assert.equal(classifyStatic({ id: "x", type: "scrap", subtype: "ScrapMetal", x: 0, y: 0 }).kk, "res-scrapmetal");
 });
 

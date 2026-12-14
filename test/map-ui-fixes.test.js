@@ -105,7 +105,7 @@ test("#31 grid: the nine blocks of 3 by 3 sectors have darker, heavier edges tha
 
 test("icons: plants, water and the scrap pictures are framed badges like the ores, not bare glyphs on a disc", () => {
   const src = web("js/icons.js");
-  for (const [kind, file] of [["res-plantfiber", "plantfiber.webp"], ["res-brittlebush", "plantfiber.webp"], ["res-primrose", "primrosefield.webp"], ["res-saguaro", "saguaroseed.webp"], ["res-salvagedplastic", "salvagedplastic.webp"], ["res-scrapelectronics", "scrapelectronicswreckage.webp"]]) {
+  for (const [kind, file] of [["res-plantfiber", "plantfiber.webp"], ["res-brittlebush", "plantfiber.webp"], ["res-primrose", "primrosefield.webp"], ["res-saguaro", "saguaroseed.webp"], ["res-salvagedplastic", "salvagedplastic.webp"], ["res-glacialice", "glacialice.webp"], ["res-irradiatedparts", "irradiatedparts.webp"]]) {
     assert.match(src, new RegExp(`"${kind}": "${file}"`), kind);
   }
 });

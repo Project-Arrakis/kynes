@@ -90,7 +90,7 @@ test("state: an unusable body (wrong map, no rows list) is failed, not a silent 
   const { queue, source } = scripted({ t: 1_000_000 });
   queue.push({ body: body({ map: "DeepDesert" }), etag: "" });
   await source.ensure("HaggaBasin");
-  assert.deepEqual(source.inspect("HaggaBasin"), { state: "failed", status: 0 });
+  assert.deepEqual(source.inspect("HaggaBasin"), { state: "failed", status: 0, reason: "unusable" });
 });
 
 test("state: the answer carries counts and words only, never a row, an id or an address", async () => {

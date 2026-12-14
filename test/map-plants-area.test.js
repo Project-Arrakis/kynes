@@ -325,3 +325,12 @@ test("docs (81): docs/map.md describes plants by area, the ceiling, the routes a
   const docs = readFileSync(new URL("../docs/map.md", import.meta.url), "utf8");
   for (const word of ["plants=area", "plantsByArea", "/api/map/plants", "150,000", "too many rows", "too large", "unusable"]) assert.ok(docs.includes(word), word);
 });
+
+test("client (81): an oversized answer and an unreadable answer are told apart (the source can say which)", async () => {
+  const { createConsoleClient } = await import("../src/map/consoleClient.js");
+  const big = new Response("x".repeat(2000), { status: 200, headers: { "content-type": "application/json" } });
+  const bad = new Response("{not json", { status: 200, headers: { "content-type": "application/json" } });
+  const client = (res) => createConsoleClient({ baseUrl: "http://127.0.0.1:9", apiKey: "dak_00000000_fake", fetchImpl: async () => res });
+  await assert.rejects(client(big).getJsonConditional("/feed/v1/resources", { map: "HaggaBasin" }, { maxBytes: 1000 }), (e) => e.reason === "too large");
+  await assert.rejects(client(bad).getJsonConditional("/feed/v1/resources", { map: "HaggaBasin" }), (e) => e.reason === "unusable");
+});

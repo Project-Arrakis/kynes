@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MAX_DESCRIPTION_CHARS, WEBHOOK_ENV, neutralise, redact, validateWebhook, buildFromChangelog, post, main } from '../scripts/discord-announce.js';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'discord-announce.js');
@@ -400,4 +400,18 @@ test('the command line: build prints JSON; post with no secret skips; post with 
     assert.equal(foreign.status, 0);
     assert.ok(!(foreign.stdout + foreign.stderr).includes(TOKEN));
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('post: the timeout keeps the process alive until it fires (a fetch that never answers must not end the process silently)', () => {
+  // nothing but the timeout is pending in this child: with an unreferenced timer node would exit with "unsettled top-level await" before it fired
+  const code = [
+    `import { post } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};`,
+    "const f = (_u, init) => new Promise((_res, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason)));",
+    "const r = await post({}, { url: 'https://discord.com/api/webhooks/1/abc', fetch: f, timeoutMs: 50 });",
+    'console.log(JSON.stringify(r));',
+  ].join('\n');
+  const done = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 20000 });
+  assert.equal(done.status, 0, done.stderr);
+  assert.equal(JSON.parse(done.stdout).status, 'failed');
+  assert.match(done.stdout, /timed out/);
 });

@@ -330,6 +330,7 @@ Subtypes the page knows: ore `AzuriteOre`, `RhyoliteOre`, `BasaltOre`, `BauxiteO
 | `not ready` | the feed answered `503` (its first read is not done, or its last good read is too old) | the Console's list |
 | `route off` | the feed answered `404` (it does not offer the route) | the Console's list |
 | `failed` | any other failure, with its `status` (`0` is a timeout or a body the service refuses, such as another map's list or too many rows) | the Console's list |
+| `empty` | the feed's list is complete but holds no row the page can use (none at all, or every row failed the checks) | the Console's list |
 | `none` | never asked: no feed is set up, or nobody has opened that map yet | the Console's list |
 
 A copy also carries `used`, `complete`, `ageSeconds`, `rows` (how many), `omitted` (left out for the size cap) and, when the last ask failed, `lastStatus`.

@@ -6,7 +6,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Added
 
-- **The status says where each map's resource list comes from (#112).** `/api/map/status` now has a `resources` entry per map: live, stale, incomplete (the reader marked its list incomplete, so the Console's list is shown), not ready, route off, failed or none, with the list's age, row count and how many nodes were left out for the size cap. Counts only, never a row. Nothing that is drawn changes.
+- **The status says where each map's resource list comes from (#112).** `/api/map/status` now has a `resources` entry per map: live, stale, incomplete (the reader marked its list incomplete, so the Console's list is shown), empty (a complete list with no usable row: the Console's list is shown), not ready, route off, failed or none, with the list's age, row count and how many nodes were left out for the size cap. Counts only, never a row. Nothing that is drawn changes.
 
 ## [0.1.3] - 2026-12-13
 

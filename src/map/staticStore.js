@@ -262,7 +262,8 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
     const base = e.baseBuilt;
     let copy = mode ? resources.peek(e.key).copy : null;
     // A "complete" list with nothing in it is a reader that found nothing, not a map without ore: keep the Console's rows.
-    if (copy && !feedRows(e, copy).length) { copy = null; mode = null; }
+    e.feedEmpty = false;
+    if (copy && !feedRows(e, copy).length) { copy = null; mode = null; e.feedEmpty = true; }
     if (copy) omitted = copy.omitted || 0; // nodes the feed left out for its size cap, plants first: the page says so
     // The merged static part changes only when the Console's list, the places file or the feed's list changes.
     if (!base || base.poi !== e.poi || base.places !== placesNow || base.layout !== layoutNow || base.feed !== (copy ? copy.rows : null)) {
@@ -309,7 +310,14 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
 
   return {
     // Where each map's resource list comes from and why, for the status: { HaggaBasin: { state, ... }, ... } (counts and words only)
-    resourceStates() { return Object.fromEntries(Object.keys(MAPS).map((k) => [k, resources ? resources.inspect(k) : { state: "none" }])); },
+    // A complete list that holds no usable row is `empty` and not used: the store, not the source, knows that the Console's rows were kept.
+    resourceStates() {
+      return Object.fromEntries(Object.keys(MAPS).map((k) => {
+        if (!resources) return [k, { state: "none" }];
+        const st = resources.inspect(k);
+        return [k, entries.get(k)?.feedEmpty && (st.state === "live" || st.state === "stale") ? { ...st, state: "empty", used: false } : st];
+      }));
+    },
     // What the per-map filter dropped last time, per map and source: { HaggaBasin: { feed: { outside, kind, kinds } } }
     dropped() { return Object.fromEntries([...dropped].filter(([, v]) => Object.keys(v).length)); },
     // { rows, seed, nextCycleAt, etag, stale }

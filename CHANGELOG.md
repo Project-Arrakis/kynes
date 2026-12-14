@@ -4,6 +4,14 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+- **The storm card says only what is true about a storm's size (#113).** The Polar Sink's "size estimated" hover note and its Size line are gone, because the storm itself is the indicator. On the Deep Desert and the Hagga Basin the Size line reads "As in the trainer's map" (the sizes are the trainer's calibrated sizes and did not change; the old "Measured from recorded storms" wording and the docs' "our own measurements" were wrong). The card's note and the tip of "Show storm area" now say that the server reports a storm's position and heading, not its size, in place of "the game does not report a storm's size".
+
+### Known issues
+
+- No storm size has been recorded for the Polar Sink, which uses the Hagga Basin's factors (an estimate).
+
 ## [0.1.3] - 2026-12-13
 
 ### Changed

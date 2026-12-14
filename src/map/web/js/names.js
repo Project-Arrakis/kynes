@@ -6,7 +6,7 @@
 
 import { oreSlug, spiceSizeKey, staticKind, liveKind } from "./kinds.js";
 import { cleanMarkerName, displayName, resourceName } from "./resources.js";
-import { stormSizeFlag, stormWords } from "./stormZones.js";
+import { stormWords } from "./stormZones.js";
 
 // category key -> label, colour (fallback dot / halo), landmark (always drawn as a full icon with a label)
 export const CATEGORIES = {
@@ -223,7 +223,7 @@ export function classifyLive(o, mapKey = null) {
     title,
     kind: polar ? polar.short : info.short,
     kindLabel: polar ? polar.kindLabel : info.label,
-    note: polar ? stormSizeFlag(mapKey) : "",
+    note: "",
     id: o.i,
     sub,
     icon: cat === "vehicle" ? (VEHICLE_ICONS.find(([re]) => re.test(o.c))?.[1] || "sandbikevehicle") : null,

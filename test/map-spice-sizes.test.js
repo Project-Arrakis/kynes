@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 
 import { classifyLive, classifyStatic } from "../src/map/web/js/names.js";
 import { DEFAULT_OFF, INACTIVE_ROW, SPICE_SIZES, canonicalFor } from "../src/map/web/js/kinds.js";
-import { allKinds, buildTree, decodeFilters, defaultState, encodeFilters, hideAll, itemShown, offKeys, rankResults, showAll, toggleKeys } from "../src/map/web/js/filters.js";
+import { allKinds, buildTree, decodeFilters, defaultState, encodeFilters, hideAll, itemShown, offFromOnly, offKeys, rankResults, showAll, toggleKeys } from "../src/map/web/js/filters.js";
 import { ICON_BY_KIND } from "../src/map/web/js/icons.js";
 import { MAPS } from "../src/map/catalog.js";
 
@@ -143,4 +143,36 @@ test("the maps that have spice are the ones with the size rows", () => {
     const has = Boolean(buildTree({ mapKey: key }).groups.find((g) => g.key === "spice"));
     assert.equal(has, MAPS_WITH_SPICE.includes(key), key);
   }
+});
+
+test("inactive fields: the count of the box does not include an idle field whose size row is off (Copilot, kynes#95)", () => {
+  const items = [field("small", "spice", 1), field("large", "spice", 2)];
+  const on = new Set();
+  const allOn = buildTree({ mapKey: "HaggaBasin", items, off: on });
+  assert.equal(row(allOn, "spice-idle").n, 2);
+  assert.equal(row(allOn, "spice-idle").v, 2, "both idle fields are shown when every row and the box are on");
+  const smallOff = buildTree({ mapKey: "HaggaBasin", items, off: new Set(["spice-small"]) });
+  assert.equal(row(smallOff, "spice-idle").n, 2);
+  assert.equal(row(smallOff, "spice-idle").v, 1, "the small idle field is hidden by its size row, so the box does not count it as shown");
+  const one = buildTree({ mapKey: "HaggaBasin", items: [field("small", "spice", 1)], off: new Set(["spice-small"]) });
+  assert.equal(row(one, "spice-idle").v, 0, "one small idle field with the small row off: none shown, not 'all 1 shown'");
+  assert.equal(spiceGroup(one).n, 1, "the box is still not part of the group's total");
+  const boxOff = buildTree({ mapKey: "HaggaBasin", items, off: new Set(["spice-idle"]) });
+  assert.equal(row(boxOff, "spice-idle").v, 0);
+});
+
+test("page link: an older link that names only the retired state kinds keeps every spice field's size row on (Copilot, kynes#95)", () => {
+  const universe = allKinds(buildTree({ mapKey: "HaggaBasin" }));
+  for (const only of ["spice-active,spice-live", "spice-active", "spice-live", "spice-idle", "spice-active,spice-live,spice-idle"]) {
+    const state = decodeFilters((k) => ({ f: "c", only })[k] ?? null);
+    const off = offFromOnly(state.only, universe);
+    for (const [key] of SPICE_SIZES) assert.equal(off.has(key), false, `only=${only}: ${key} stays on`);
+  }
+  const blooming = offFromOnly(decodeFilters((k) => ({ f: "c", only: "spice-active,spice-live" })[k] ?? null).only, universe);
+  assert.equal(blooming.has("spice-idle"), true, "the retired blooming kinds do not turn the Inactive fields box on");
+  const idle = offFromOnly(decodeFilters((k) => ({ f: "c", only: "spice-idle" })[k] ?? null).only, universe);
+  assert.equal(idle.has("spice-idle"), false, "an older link that showed idle fields still shows them");
+  const named = offFromOnly(decodeFilters((k) => ({ f: "c", only: "spice-small" })[k] ?? null).only, universe);
+  assert.equal(named.has("spice-small"), false);
+  assert.equal(named.has("spice-large"), true, "a link that names a size still hides the others");
 });

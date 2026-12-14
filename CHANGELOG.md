@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+- **Mode and theme are two choices, behind one Look button (#39).** The Survey and Thumper switch is gone from the bar. One **Look** button, at every width, opens an Appearance sheet with the **Mode** (Auto (follows device), Light, Dark) and the **Theme** (Survey, a chart; Thumper, a radar). That makes four looks: the two the page always had (Survey light, Thumper dark) and two new ones, **Survey in the dark** (the same chart on a dimmed, warm parchment, cream ink, brass accent) and **Thumper in the light** (the radar on a pale relief, deep green ink); each has its own colours for the page, the chart, the pictures and the storms. The choice is kept in this browser only (nothing is sent to the server); a saved choice always beats the device; Auto follows the device and changes with it while the page is open. **Nobody's look changes on upgrade:** a visitor who has chosen no mode keeps Survey light and Thumper dark until they pick a mode, and the theme they saved before keeps its storage key. The page link still carries the theme (`skin=thumper`), not the mode. The S key still switches the theme.
+
 ### Fixed
 
 - **The Spice rows are the trainer's, with a filter for each size (#90).** The Spice group now has one row for each size of field ("Spice field (large)", "(medium)", "(small)"), each switching every field of that size on Hagga Basin and the Deep Desert, and the "Inactive fields" box for the fields that are not blooming (off to start with, as before). The old "Active blows", "Bubbling / erupting" and "Idle spice fields" rows are gone; an old link that names them still opens and they filter nothing (a short link that lists them under `only=` shows every size of spice field). Flour sand has no sizes in the trainer's panel and stays one row of Resources.

@@ -37,11 +37,12 @@ const SPICE_ROWS = [["spice-active", "Active blows"], ["spice-live", "Bubbling /
 const resourceRows = (slugs) => slugs.map((s) => [`res-${s}`, resourceName(s)]);
 // Every resource the game has (the list when no map is named)...
 export const CANONICAL = Object.freeze({ spice: SPICE_ROWS, resource: resourceRows(Object.keys(RESOURCE_INFO)) });
-// ...and the rows of one map: only the resources that can occur there (resources.js), so a map never lists what it cannot have.
+// ...and the rows of one map: Spice is listed unless the map has none; resources are listed from the map's data only (a row appears when the data has that resource, as in
+// the operator's own map), never from a hand-kept list.
 export function canonicalFor(mapKey) {
   const list = MAP_RESOURCES[mapKey];
   // a map known to have no spice has no Spice rows (and the panel then has no Spice group); an unknown map keeps them
-  return list ? { spice: MAP_HAS_SPICE[mapKey] === false ? [] : SPICE_ROWS, resource: resourceRows(list) } : CANONICAL;
+  return list ? { spice: MAP_HAS_SPICE[mapKey] === false ? [] : SPICE_ROWS, resource: [] } : CANONICAL;
 }
 
 // What a row says in place of a count when there is nothing of it.

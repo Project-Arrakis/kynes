@@ -9,6 +9,9 @@ import { nodeVerdict } from "../src/map/staticStore.js";
 import { MAPS } from "../src/map/catalog.js";
 import { PLAIN_KINDS, hasIcon } from "../src/map/web/js/icons.js";
 
+// One sample node per resource: the legend lists what a map's data has, so a test gives it data.
+const SAMPLE = { azurite: ["ore", "AzuriteOre"], basalt: ["ore", "BasaltOre"], bauxite: ["ore", "BauxiteOre"], dolomite: ["ore", "DolomiteOre"], erythrite: ["ore", "ErythriteOre"], jasmium: ["ore", "JasmiumOre"], magnetite: ["ore", "MagnetiteOre"], rhyolite: ["ore", "RhyoliteOre"], stravidium: ["ore", "StravidiumOre"], titanium: ["ore", "TitaniumOre"], glacialice: ["ore", "GlacialIce"], scrapmetal: ["scrap", "ScrapMetal"], fuelcell: ["scrap", "FuelCellWreckage"], salvagedplastic: ["scrap", "SalvagedPlastic"], irradiatedparts: ["scrap", "IrradiatedParts"], primrose: ["flora", "PrimroseField"], brittlebush: ["flora", "BrittleBush"], saguaro: ["flora", "Saguaro"], flour: ["flour", "FlourSand"] };
+const itemsFor = (list) => list.map((s, i) => classifyStatic({ id: `s${i}`, type: SAMPLE[s][0], subtype: SAMPLE[s][1], x: 0, y: 0 }));
 const group = (tree, key) => tree.groups.find((g) => g.key === key);
 const ore = (subtype, extra = {}) => classifyStatic({ id: subtype, type: "ore", subtype, x: 0, y: 0, ...extra });
 
@@ -29,7 +32,7 @@ test("legend (82): the Polar Sink has no Spice group; Hagga Basin and the Deep D
 });
 
 test("legend (83): Glacial Ice, Salvaged Plastic and Irradiated Parts have their own rows on the Polar Sink, named as the game names them", () => {
-  const rows = group(buildTree({ mapKey: "PolarCap" }), "resource").rows;
+  const rows = group(buildTree({ mapKey: "PolarCap", items: itemsFor(MAP_RESOURCES.PolarCap) }), "resource").rows;
   const byKey = Object.fromEntries(rows.map((r) => [r.key, r.label]));
   assert.equal(byKey["res-glacialice"], "Glacial Ice");
   assert.equal(byKey["res-salvagedplastic"], "Salvaged Plastic");
@@ -85,18 +88,19 @@ test("legend (84): each map's allowed set is exactly what its data has", () => {
 
 test("legend (84): Primrose is never on the Deep Desert, in its legend or its data", () => {
   assert.ok(!MAP_RESOURCES.DeepDesert.includes("primrose"));
-  const rows = group(buildTree({ mapKey: "DeepDesert" }), "resource").rows.map((r) => r.key);
+  const rows = group(buildTree({ mapKey: "DeepDesert", items: itemsFor(MAP_RESOURCES.DeepDesert) }), "resource").rows.map((r) => r.key);
   assert.ok(!rows.includes("res-primrose"), "no Primrose row");
   assert.equal(nodeVerdict("DeepDesert", { type: "flora", subtype: "PrimroseField", x: 0, y: 0 }), "kind", "a primrose node on the Deep Desert is dropped (and counted)");
   assert.equal(nodeVerdict("HaggaBasin", { type: "flora", subtype: "PrimroseField", x: 0, y: 0 }), "ok");
 });
 
-test("legend (84): a map's legend never lists a resource or a group outside its set", () => {
+test("legend (84): a map's legend lists what its data has: no data, no resource rows; with the census data, exactly its set", () => {
   for (const key of Object.keys(CENSUS)) {
-    const tree = buildTree({ mapKey: key });
+    assert.equal(group(buildTree({ mapKey: key }), "resource"), undefined, `${key}: no hand-kept rows without data`);
+    const tree = buildTree({ mapKey: key, items: itemsFor(CENSUS[key]) });
     const allowed = new Set(CENSUS[key].map((s) => `res-${s}`));
     const resource = group(tree, "resource");
-    assert.deepEqual(resource.rows.map((r) => r.key).sort(), [...allowed].sort(), `${key}: the Resources rows are its set, no more, no less`);
+    assert.deepEqual(resource.rows.map((r) => r.key).sort(), [...allowed].sort(), `${key}: the Resources rows are what its data has`);
     for (const r of resource.rows) assert.ok(allowed.has(r.key), `${key} lists ${r.key} outside its set`);
     // with items: a node of a kind the map lacks (a stray) adds a row only if the data really carries it, so the server's per-map filter is what keeps it out
     const spice = group(tree, "spice");

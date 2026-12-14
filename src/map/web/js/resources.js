@@ -83,9 +83,12 @@ export function resourceSlug(any) {
 export function displayName(any) {
   const k = resourceSlug(any);
   if (k) return resourceName(k);
-  const own = OWN_TYPE[aliasSub(idOf(cleanMarkerName(String(any ?? "")).replace(/^res-/i, "")))]; // another marker type of the table (the trainer names it by its own marker)
-  return own ? MARKER_NAMES[own] : "";
+  const id = aliasSub(idOf(cleanMarkerName(String(any ?? "")).replace(/^res-/i, "")));
+  const own = OWN_TYPE[id]; // another marker type of the table (the trainer names it by its own marker)
+  return own ? MARKER_NAMES[own] : UNNAMED_TYPES[id] || "";
 }
+// Two Polar Sink types the game's marker tables do not name. The core fragment is the game's item "Core Fragments" (its text has the XX_ placeholder in front, which is never shown); poor ice is only a resource-spawner group in the game's files, with no name and no item, so the page invents none and shows it as an unnamed resource.
+export const UNNAMED_TYPES = Object.freeze({ corefragment: "Core Fragments", poorice: "Unnamed resource" });
 const MAP_LABELS = Object.freeze({ HaggaBasin: "Hagga Basin", DeepDesert: "Deep Desert", PolarCap: "Polar Sink" });
 // The hover line of a resource: the maps it is marked on (from the lists above, which follow the game's density tables). Nothing about what it gives or how it is used.
 export function resourceTip(slug) {

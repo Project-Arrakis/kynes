@@ -58,9 +58,10 @@ test("display names (86): the names are the game's marker-table text, generated 
   for (const t of POLAR_ONLY_TYPES) assert.equal(displayName(t), MARKER_NAMES[t], `the Polar Sink's own ${t}`);
   // the trainer's aliases (LIVE_KEY): a scrap electronics pile is Salvaged Metal, impure fuel the Fuel Cell
   assert.equal(resourceSlug("ScrapElectronics"), "scrapmetal"); assert.equal(resourceSlug("ImpureFuel"), "fuelcell"); assert.equal(resourceSlug("Brittle"), "brittlebush");
-  // a type that is no material is named by its own marker when the game has one (GraniteOre is the game's Pumice Stone), and by nothing here when it has none
+  // a type that is no material is named by its own marker when the game has one (GraniteOre is the game's Pumice Stone), and by the game's item name or none when it has none
   assert.equal(displayName("GraniteOre"), "Pumice Stone");
-  assert.equal(displayName("CoreFragment"), ""); assert.equal(displayName("PoorIce"), "");
+  assert.equal(displayName("CoreFragment"), "Core Fragments", "the game's item (its XX_ prefix never shows)");
+  assert.equal(displayName("PoorIce"), "Unnamed resource", "the game has no name for poor ice, and none is invented");
 });
 
 test("display names (86): a subtype not in the table still finds its resource by its beginning, and an unknown one is tidied, never internal", () => {

@@ -87,6 +87,10 @@ const PATCH_NOTES_FROM = [0, 1, 3];
 const DISCORD_MAX = 1500; // characters; a Discord post takes 2,000 and carries a title and the link too
 const DISCORD_MIN = 20;
 const AREAS = /^### (Added|Changed|Fixed|Removed)\b/m;
+// The only ### sections of the notes, in this order (each at most once); the page has nothing else, so no introduction can hide under a heading of its own.
+const SECTIONS = ['Added', 'Changed', 'Fixed', 'Removed', 'Known issues', 'Pull requests in this release'];
+// A TL;DR is a label: at the start of a line or heading, after a list mark or bold marks. A sentence that talks about the rule is not one.
+const TLDR_LABEL = /^[ \t]*(?:#{1,6}[ \t]+|[-*+][ \t]+)?(?:\*\*|__|\*|_)?[ \t]*TL;?DR\b/im;
 
 const coreParts = (core) => core.split('.').map(Number);
 const compareCore = (a, b) => { const x = coreParts(a); const y = coreParts(b); for (let i = 0; i < 3; i += 1) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
@@ -107,11 +111,22 @@ function everyChange(section) {
 export function formatProblems(section) {
   const problems = [];
   const text = section || '';
-  if (/\bTL;?DR\b/i.test(text)) problems.push('the release notes must not have a TL;DR: it is for Discord only, put it in docs/discord/X.Y.Z.md');
+  if (TLDR_LABEL.test(text)) problems.push('the release notes must not have a TL;DR: it is for Discord only, put it in docs/discord/X.Y.Z.md');
   const lines = text.split(/\r?\n/);
   const first = lines.findIndex((l) => l.startsWith('### '));
   const before = (first < 0 ? lines : lines.slice(0, first)).filter((l) => l.trim() !== '');
   if (before.length > 0) problems.push('the release notes start with the first ### section: no introduction or other text before it');
+  let last = -1;
+  const seen = new Set();
+  for (const line of lines) {
+    const m = /^### (.*?)\s*$/.exec(line);
+    if (!m) continue;
+    const at = SECTIONS.indexOf(m[1]);
+    if (at < 0) problems.push(`the section '### ${m[1]}' is not allowed: the only ### sections are Added, Changed, Fixed, Removed, Known issues and Pull requests in this release (the Discord text is its own file)`);
+    else if (seen.has(at)) problems.push(`the section '### ${m[1]}' is there twice: each section once`);
+    else if (at < last) problems.push(`the section '### ${m[1]}' is out of order: Added, Changed, Fixed, Removed, Known issues, Pull requests in this release`);
+    if (at >= 0) { seen.add(at); last = Math.max(last, at); }
+  }
   if (!AREAS.test(text)) problems.push('the notes need a ### section for Added, Changed, Fixed or Removed');
   if (!/^### Known issues/m.test(text)) problems.push('the notes need a ### Known issues section (write "None known." when there is none)');
   if (!/^### Pull requests in this release/m.test(text)) problems.push('the notes need a ### Pull requests in this release table listing every pull request of the release');
@@ -150,16 +165,17 @@ export function previousFinal(repo, core, sha) {
 }
 
 // The pull requests of a release: the commits after the previous final tag, by the (#N) a squash merge puts at the end of the subject. The release pull
-// request itself ("Release X.Y.Z: ...") is left out. `noPr` are commits with no number. base is the previous final tag, or null (nothing to compare).
+// request of this version (the newest commit "Release X.Y.Z: ...") is left out. `noPr` are commits with no number. base is the previous final tag, or null (nothing to compare).
 export function releasePrs(repo, core, sha) {
   const base = previousFinal(repo, core, sha);
   if (!base) return { base: null, prs: [], noPr: [] };
   const prs = []; const noPr = [];
+  let releasePrSeen = false;
   const listed = git(repo, 'log', '--first-parent', '--format=%H%x09%s', `refs/tags/${base}..${sha}`).out.split('\n').filter(Boolean);
   for (const row of listed) {
     const [full, ...rest] = row.split('\t');
     const subject = rest.join('\t');
-    if (/^Release \d+\.\d+\.\d+\b/.test(subject)) continue;
+    if (!releasePrSeen && subject.startsWith(`Release ${core}:`)) { releasePrSeen = true; continue; } // the release pull request of this version, the newest such commit
     const m = /\(#(\d+)\)\s*$/.exec(subject) || /^Merge pull request #(\d+)\b/.exec(subject);
     if (m) prs.push({ n: Number(m[1]), subject });
     else noPr.push({ sha: full.slice(0, 7), subject });
@@ -172,13 +188,14 @@ export function releasePrs(repo, core, sha) {
 export function crossCheckProblems(section, found) {
   const table = everyChange(section);
   const problems = [];
-  // a pull request is listed as the first cell of a table row (| 99 | ...), or written PR 99 or #99
-  const listed = new Set([...table.matchAll(/(?<![0-9A-Za-z])(?:PR\s*#?|#)(\d+)(?![0-9])|^\|\s*(\d+)\s*\|/gm)].map((m) => Number(m[1] || m[2])));
+  // a pull request is listed by the FIRST cell of a table row (| 99 |, | #99 | or | PR 99 |); a number in the What column is a mention, not a row
+  const cells = table.split(/\r?\n/).map((l) => /^\|\s*([^|]*?)\s*\|/.exec(l)?.[1]).filter((c) => c !== undefined);
+  const listed = new Set(cells.map((c) => /^(?:PR\s*)?#?(\d+)$/i.exec(c)?.[1]).filter(Boolean).map(Number));
   for (const { n, subject } of found.prs) {
     if (!listed.has(n)) problems.push(`pull request ${n} (${subject}) is missing from the release notes: add it to the Pull requests in this release table (since ${found.base})`);
   }
   for (const { sha, subject } of found.noPr) {
-    if (!table.includes(sha)) problems.push(`the commit ${sha} (${subject}) has no pull request number and is missing from the release notes: put its short id in the Pull requests in this release table (since ${found.base})`);
+    if (!cells.includes(sha)) problems.push(`the commit ${sha} (${subject}) has no pull request number and is missing from the release notes: put its short id in the Pull requests in this release table (since ${found.base})`);
   }
   return problems;
 }
@@ -220,7 +237,10 @@ export function check(repo, tag, ref, preTag, defaultBranch) {
   else if (patchNotesRequired(core)) {
     problems.push(...formatProblems(section));
     problems.push(...discordProblems(discordText(repo, core, sha), core));
-    problems.push(...crossCheckProblems(section, releasePrs(repo, core, sha)));
+    const found = releasePrs(repo, core, sha);
+    if (git(repo, 'rev-parse', '--is-shallow-repository').out === 'true') problems.push('this is a shallow clone: the pull requests of the release cannot be listed from it, run git fetch --unshallow --tags and check again');
+    else if (found.base === null) problems.push('no earlier final tag is reachable from the commit, so the pull requests of the release cannot be listed: run git fetch --tags and check again');
+    else problems.push(...crossCheckProblems(section, found));
   }
   if (git(repo, 'merge-base', '--is-ancestor', sha, defaultBranch).code !== 0) problems.push(`the commit ${sha} is not on ${defaultBranch}`);
   if (stage === null) {
@@ -254,7 +274,8 @@ export function notes(repo, tag, ref) {
   if (section.trim() === '') throw new Error(`the CHANGELOG.md section for ${parsed.core} is empty`);
   if (patchNotesRequired(parsed.core)) {
     // the release page is the formal record: no title, no introduction; the sections go one level up (### Added is ## Added on the page)
-    const date = log.out.split(/\r?\n/).find((l) => l.startsWith(`## [${parsed.core}] - `)).slice(`## [${parsed.core}] - `.length).trim();
+    const prefix = `## [${parsed.core}] - `;
+    const date = log.out.split(/\r?\n/).find((l) => l.startsWith(prefix) && /^\d{4}-\d{2}-\d{2}\s*$/.test(l.slice(prefix.length))).slice(prefix.length).trim(); // the dated line changelogSection reads
     const headline = parsed.stage === null ? `Released ${date}.` : `${STAGE_NAMES[parsed.stage]} ${parsed.number} of ${parsed.core}.`;
     return `${headline}\n\n${section.replace(/^#(#{2,5} )/gm, '$1')}\n`;
   }

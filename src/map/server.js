@@ -311,7 +311,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     res.setHeader("etag", etag);
     res.setHeader("cache-control", "no-cache"); // always asked again; the tag says in one round trip whether anything changed
     if (etagMatches(req.headers["if-none-match"], etag)) return res.status(304).end();
-    const answer = hasCell ? { map: key, tag: plants.tag, ...plants.tile(z, x, y) } : { map: key, tag: plants.tag, ...plants.density(z) };
+    const answer = hasCell ? { map: key, tag: plants.tag, frame: plants.frame, ...plants.tile(z, x, y) } : { map: key, tag: plants.tag, frame: plants.frame, ...plants.density(z) };
     const json = Buffer.from(JSON.stringify(answer));
     res.setHeader("content-type", "application/json; charset=utf-8");
     if (!wantGzip) { res.setHeader("content-length", json.length); return res.end(json); }

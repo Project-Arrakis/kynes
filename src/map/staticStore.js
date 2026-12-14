@@ -14,6 +14,9 @@
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { MAPS } from "./catalog.js";
+
+// The frame the plants' cells are laid over: the map's own bounds (the Deep Desert layout picture has another frame in /config, so every answer says which one it used).
+const plantFrame = (m) => ({ minX: m.minX, maxX: m.maxX, minY: m.minY, maxY: m.maxY });
 import { buildPlantIndex } from "./plantIndex.js";
 import { staticKind } from "./web/js/kinds.js";
 import { insidePlayable, playableArea, resourceAllowed } from "./web/js/resources.js";
@@ -267,7 +270,7 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
       const built = [];
       for (const r of plantsRaw) { const row = feedRowToRow(r, allowed); if (row) built.push(row); }
       const sifted = sift(e.key, built);
-      plants = { tag, rows: sifted.out, tally: sifted.tally, index: sifted.out.length ? buildPlantIndex(sifted.out, MAPS[e.key]) : null };
+      plants = { tag, rows: sifted.out, tally: sifted.tally, index: sifted.out.length ? buildPlantIndex(sifted.out, MAPS[e.key]) : null, frame: plantFrame(MAPS[e.key]) };
     }
     const siftedNodes = sift(e.key, nodes);
     report(e.key, "feed", addTallies(siftedNodes.tally, plants.tally));
@@ -305,7 +308,7 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
     }
     const plants = parts ? parts.plants : null;
     const plantRows = plants ? plants.rows : [];
-    const live = plants && plants.rows.length ? { count: plants.rows.length, tag: plants.tag, index: plants.index } : null;
+    const live = plants && plants.rows.length ? { count: plants.rows.length, tag: plants.tag, index: plants.index, frame: plants.frame } : null;
     const spiceRows = e.spice?.rows || [];
     const rest = { spice: spiceRows, seed: e.spice?.seed || null, nextCycleAt: e.spice?.nextCycleAt || null, resources: mode, omitted };
     const tagOf = (extra) => `"${createHash("sha1").update(e.baseBuilt.hash).update(plants ? plants.tag : "").update(JSON.stringify(rest)).update(extra).digest("hex").slice(0, 16)}"`;
@@ -313,7 +316,7 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
     // the answer of the area mode: the plants are not in the rows, the page asks for them by area (plantsByArea says how many there are and which list)
     e.view = {
       full: { rows, etag: tagOf("") },
-      area: live ? { rows: e.baseBuilt.rows.concat(spiceRows), etag: tagOf("area"), plantsByArea: { count: live.count, tag: live.tag } } : { rows, etag: tagOf(""), plantsByArea: null },
+      area: live ? { rows: e.baseBuilt.rows.concat(spiceRows), etag: tagOf("area"), plantsByArea: { count: live.count, tag: live.tag, frame: live.frame } } : { rows, etag: tagOf(""), plantsByArea: null },
       live, seed: rest.seed, nextCycleAt: rest.nextCycleAt, resources: mode, omitted
     };
   }
@@ -382,7 +385,7 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
     async plants(key) {
       try { await this.get(key); } catch { return null; }
       const live = entries.get(key)?.view?.live;
-      return live && live.index ? { tag: live.tag, count: live.count, kinds: live.index.kinds, index: live.index, density: live.index.density, tile: live.index.tile } : null;
+      return live && live.index ? { tag: live.tag, count: live.count, frame: live.frame, kinds: live.index.kinds, index: live.index, density: live.index.density, tile: live.index.tile } : null;
     }
   };
 }

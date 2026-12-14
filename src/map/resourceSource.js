@@ -57,7 +57,7 @@ export function createResourceSource({ client, now = Date.now, log = () => {} })
         if (got.refused) throw Object.assign(new Error(got.refused), { status: 0, reason: got.refused });
         e.copy = { ...got, etag: r.etag || "", at: now() };
       } else {
-        throw Object.assign(new Error("empty"), { status: 0 });
+        throw Object.assign(new Error("empty"), { status: 0, reason: "unusable" });
       }
       e.failedAt = 0;
       e.lastError = null;
@@ -111,7 +111,7 @@ export function createResourceSource({ client, now = Date.now, log = () => {} })
       const usable = e.copy.complete && ageMs <= GRACE_MS;
       const state = !e.copy.complete ? "incomplete" : ageMs > TTL_MS * 2 ? "stale" : "live";
       const out = { state, used: usable, complete: e.copy.complete, ageSeconds: Math.round(ageMs / 1000), rows: e.copy.rows.length, omitted: e.copy.omitted };
-      if (e.lastError) out.lastStatus = e.lastError.status;
+      if (e.lastError) { out.lastStatus = e.lastError.status; if (e.lastError.reason) out.lastReason = e.lastError.reason; }
       return out;
     },
     peek(key) {

@@ -84,7 +84,7 @@ test("square names: only when a square is wide enough to hold its name apart fro
   assert.ok(tabs.length > 0 && tabs.length <= 81);
   for (const t of tabs) assert.ok(t.x - t.w / 2 >= z.area.l && t.x + t.w / 2 <= z.area.r && t.y - TAB / 2 >= z.area.t && t.y + TAB / 2 <= z.area.b, t.text + " is inside the free area");
   assert.ok(tabs.some((t) => t.text === "E5") && new Set(tabs.map((t) => t.text)).size === tabs.length);
-  const under = cam(NAMES_AT_PX / G.cellX - 0.02, gridCentre);
+  const under = cam((NAMES_AT_PX - 1) / G.cellX, gridCentre);
   assert.deepEqual(squareNameTabs({ grid: G, toScreen: under.toScreen, area: under.area }), [], "just under the threshold: none");
   assert.ok(NAMES_AT_PX >= 90, "the threshold keeps the names clear of the rulers' own");
 });

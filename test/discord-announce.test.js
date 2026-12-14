@@ -545,7 +545,7 @@ test('workflow: the webhook comes from the discord-release environment, read in 
   assert.equal(keyOf(block, 'environment'), 'discord-release');
   assert.equal(keyOf(block, 'env'), undefined, 'no job-level env');
   const uses = block.filter((l) => l.includes('DISCORD_RELEASE_WEBHOOK_URL'));
-  assert.equal(uses.length, 2, 'the comment and the one step env line');
+  assert.equal(uses.length, 1, 'exactly one step env line');
   assert.ok(uses.some((l) => /^ {10}DISCORD_RELEASE_WEBHOOK_URL: \$\{\{ secrets\.DISCORD_RELEASE_WEBHOOK_URL \}\}$/.test(l)));
   assert.ok(!block.some((l) => /set -x|--webhook|echo .*WEBHOOK/.test(l)));
   for (const other of ['verify', 'release']) assert.ok(!jobBlock(other).some((l) => l.includes('DISCORD_RELEASE_WEBHOOK_URL')), `${other} never sees it`);

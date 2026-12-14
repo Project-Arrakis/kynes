@@ -52,5 +52,5 @@ test("render: live names are drawn on top; the sector names are the rulers and t
   assert.doesNotMatch(src, /drawSectorLabels|sectorChips|bands\.push/, "the old band ruler is gone");
   assert.doesNotMatch(src, /ctx\.globalAlpha = 0\.13;/, "the big faint sector letters are gone");
   assert.match(src, /function drawGridNames\(S, occupied = \[\]\)/);
-  assert.match(src, /drawPlates\(S, chips\);\n    drawGridNames\(S\);/, "the rulers and chips are drawn after every mark, plate and name");
+  assert.match(src, /drawPlates\(S, chips\);\n    drawGridNames\(S, occupied\);/, "the rulers and chips are drawn after every mark, plate and name");
 });

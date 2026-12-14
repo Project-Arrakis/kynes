@@ -85,7 +85,7 @@ test("icons: no registered kind is an orphan (each is a row the page can show), 
   assert.match(String(iconFile("spice-active")), /spicefieldlarge/);
   assert.equal(iconFile("spice-active"), iconFile("spice-idle"));
   assert.equal(iconFile("spice-active"), iconFile("spice-live"), "spice has ONE picture for every blow state");
-  for (const m of Object.keys(MATERIALS)) assert.ok(hasIcon(`res-${m}`), `ore ${m}`);
+  for (const m of Object.keys(MATERIALS)) assert.ok(hasIcon(`res-${m}`) || Object.hasOwn(PLAIN_KINDS, `res-${m}`), `ore ${m} has a picture or a stated reason it has none`);
 });
 
 test("icons: the chronicle's lines wear the picture of the kind they are about", () => {
@@ -104,7 +104,7 @@ test("icons: the chronicle's lines wear the picture of the kind they are about",
 
 test("icons: a subtype the feed spells differently still finds its kind and its picture (Wreckage suffixes, every name the fake feeds emit)", () => {
   for (const [type, sub, kk] of [
-    ["scrap", "ScrapElectronics", "res-scrapelectronics"], ["scrap", "ScrapElectronicsWreckage", "res-scrapelectronics"],
+    ["scrap", "ScrapElectronics", "res-scrapmetal"], ["scrap", "ScrapElectronicsWreckage", "res-scrapmetal"],
     ["scrap", "SalvagedPlastic", "res-salvagedplastic"], ["scrap", "SalvagedPlasticWreckage", "res-salvagedplastic"],
     ["scrap", "ScrapMetalWreckage", "res-scrapmetal"], ["scrap", "FuelCellWreckage", "res-fuelcell"],
     ["flora", "PlantFiber", "res-plantfiber"], ["flora", "SaguaroSeed", "res-saguaro"]
@@ -1275,4 +1275,21 @@ test("labels switch (issue 67): on, lone places are named from a modest zoom; of
   assert.ok(!at(shop, 1.4, true).includes("Lonely Hut"), "a plain place waits for a closer zoom");
   assert.ok(!at(ore, 6, true).includes("Copper Ore"), "a resource node is not named");
   assert.match(readFileSync(new URL("../src/map/web/js/panels.js", import.meta.url), "utf8"), /Groups and resource nodes are not named/, "the panel says what the switch controls");
+});
+
+test("icons (Polar Sink): ice and chromium wreckage carry the game's own marker pictures, framed like the ores; core fragments and poor ice stay plain, with the reason stated", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../src/map/web/icons/MANIFEST.json", import.meta.url), "utf8"));
+  const byFile = Object.fromEntries(manifest.files.map((f) => [f.file, f]));
+  // the texture is the one the game's own marker table names for that marker (DT_PolarCap_FullscreenMapMarkers)
+  assert.equal(byFile["glacialice.webp"].texture, "T_UI_IconMapMarkerGlacialIce_D");
+  assert.equal(byFile["irradiatedparts.webp"].texture, "T_UI_IconMapMarkerChromiumMass_D");
+  for (const f of ["glacialice.webp", "irradiatedparts.webp"]) {
+    assert.equal(byFile[f].source, "framed-game-texture", f);
+    const bytes = readFileSync(new URL(`../src/map/web/icons/${f}`, import.meta.url));
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), byFile[f].sha256, `${f} matches its recorded hash`);
+    // same size as the other framed resource badges (80 x 80 WebP): the RIFF header, then the VP8L chunk with width-1 and height-1 in 14 bits each
+    assert.equal(bytes.subarray(0, 4).toString(), "RIFF"); assert.equal(bytes.subarray(8, 12).toString(), "WEBP");
+  }
+  assert.equal(iconFile("res-glacialice"), "glacialice.webp"); assert.equal(iconFile("res-irradiatedparts"), "irradiatedparts.webp");
+  for (const k of ["res-corefragment", "res-poorice"]) { assert.equal(iconFile(k), null, k); assert.ok(PLAIN_KINDS[k], `${k} states why it is plain`); }
 });

@@ -2,20 +2,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { MAP_RESOURCES, RESOURCE_INFO, insidePlayable, playableArea, resourceAllowed, resourceName, resourceTip } from "../src/map/web/js/resources.js";
+import { MAP_RESOURCES, RESOURCE_INFO, aliasSub, insidePlayable, playableArea, resourceAllowed, resourceName, resourceTip } from "../src/map/web/js/resources.js";
 import { CANONICAL, canonicalFor, staticKind } from "../src/map/web/js/kinds.js";
 import { buildTree } from "../src/map/web/js/filters.js";
+import { classifyStatic } from "../src/map/web/js/names.js";
 import { onMap } from "../src/map/staticStore.js";
 import { MAPS } from "../src/map/catalog.js";
 import { SECTOR_GRID } from "../src/map/web/js/place.js";
 import { ICON_BY_KIND, PLAIN_KINDS } from "../src/map/web/js/icons.js";
 
 const text = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
-const rowsOf = (mapKey) => buildTree({ mapKey }).groups.find((g) => g.key === "resource").rows;
+// One sample node per resource: the legend lists what a map's data has, so a test gives it data.
+const SAMPLE = { azurite: ["ore", "AzuriteOre"], basalt: ["ore", "BasaltOre"], bauxite: ["ore", "BauxiteOre"], dolomite: ["ore", "DolomiteOre"], erythrite: ["ore", "ErythriteOre"], jasmium: ["ore", "JasmiumOre"], magnetite: ["ore", "MagnetiteOre"], rhyolite: ["ore", "RhyoliteOre"], stravidium: ["ore", "StravidiumOre"], titanium: ["ore", "TitaniumOre"], glacialice: ["ore", "GlacialIce"], scrapmetal: ["scrap", "ScrapMetal"], fuelcell: ["scrap", "FuelCellWreckage"], salvagedplastic: ["scrap", "SalvagedPlastic"], irradiatedparts: ["scrap", "IrradiatedParts"], primrose: ["flora", "PrimroseField"], brittlebush: ["flora", "BrittleBush"], saguaro: ["flora", "Saguaro"], flour: ["flour_sand", null, "Flour Sand"] };
+const itemsFor = (list) => list.map((s, i) => classifyStatic({ id: `s${i}`, type: SAMPLE[s][0], ...(SAMPLE[s][1] ? { subtype: SAMPLE[s][1] } : {}), ...(SAMPLE[s][2] ? { name: SAMPLE[s][2] } : {}), x: 0, y: 0 }));
+const rowsOf = (mapKey, items = itemsFor(MAP_RESOURCES[mapKey])) => buildTree({ mapKey, items }).groups.find((g) => g.key === "resource")?.rows ?? [];
 
 test("resource names (64): every resource the page can list has the game's display name and a short tip, with no marker-table leftovers", () => {
   for (const [slug, info] of Object.entries(RESOURCE_INFO)) {
-    assert.ok(info.name && /^[A-Z][A-Za-z ]+$/.test(info.name), `${slug}: ${info.name}`);
+    assert.ok(info.name && /^[A-Z][A-Za-z ()]+$/.test(info.name), `${slug}: ${info.name}`);
     assert.ok(!/^XX_/.test(info.name) && !/scrap electronics/i.test(info.name));
     assert.equal(info.tip, undefined, `${slug}: no hand-written mechanics claim`);
     const tip = resourceTip(slug);
@@ -25,13 +29,16 @@ test("resource names (64): every resource the page can list has the game's displ
     assert.equal(resourceName(slug), info.name);
   }
   // the names the game's own map legend and item tables use
-  const game = { azurite: "Copper Ore", basalt: "Basalt Stone", bauxite: "Aluminum Ore", dolomite: "Carbon Ore", erythrite: "Erythrite Crystal", jasmium: "Jasmium Crystal", magnetite: "Iron Ore", rhyolite: "Granite Stone", stravidium: "Stravidium Mass", titanium: "Titanium Ore", scrapmetal: "Salvaged Metal", fuelcell: "Fuel Cell", flour: "Flour Sand", primrose: "Primrose Field", brittlebush: "Brittle Bush", saguaro: "Agave Seeds", salvagedplastic: "Salvaged Plastic", irradiatedparts: "Chromium Wreckage", scrapelectronics: "Salvaged Mechanisms" };
+  const game = { azurite: "Copper Ore", basalt: "Basalt Stone", bauxite: "Aluminum Ore", dolomite: "Carbon Ore", erythrite: "Erythrite Crystal", jasmium: "Jasmium Crystal", magnetite: "Iron Ore", rhyolite: "Granite Stone", stravidium: "Stravidium Mass", titanium: "Titanium Ore", glacialice: "Glacial Ice", scrapmetal: "Salvaged Metal", fuelcell: "Fuel Cell", flour: "Flour Sand", primrose: "Primrose Field", brittlebush: "Brittle Bush", saguaro: "Agave Seeds", salvagedplastic: "Salvaged Plastic", irradiatedparts: "Chromium Wreckage" };
   for (const [slug, name] of Object.entries(game)) assert.equal(RESOURCE_INFO[slug].name, name, slug);
   assert.deepEqual(Object.keys(RESOURCE_INFO).sort(), Object.keys(game).sort(), "no resource without a game name");
 });
 
 test("resource names (64): the nodes, the rows and the list say the same name; every listed kind has a picture or a reason it has none", () => {
-  assert.equal(staticKind("scrap", "ScrapElectronicsWreckage", "x").label, "Salvaged Mechanisms");
+  // the piles the game calls scrap electronics are filed under Salvaged Metal (one row, one picture), and impure fuel under Fuel Cell, as the operator's own map files them
+  assert.equal(aliasSub("scrapelectronicswreckage"), "scrapmetalwreckage"); assert.equal(aliasSub("impurefuel"), "fuelcell"); assert.equal(aliasSub("azuriteore"), "azuriteore");
+  for (const sub of ["ScrapElectronics", "ScrapElectronicsWreckage", "ScrapElectronicsPart"]) assert.deepEqual(staticKind("scrap", sub, "x"), { key: "res-scrapmetal", group: "resource", label: "Salvaged Metal" }, sub);
+  assert.equal(staticKind("scrap", "ImpureFuel", "x").key, "res-fuelcell");
   assert.equal(staticKind("ore", "AzuriteOre", "x").label, "Copper Ore");
   assert.equal(staticKind("flora", "BrittleBush", "x").label, "Brittle Bush");
   assert.equal(staticKind("scrap", "IrradiatedParts", "x").label, "Chromium Wreckage");
@@ -41,7 +48,8 @@ test("resource names (64): the nodes, the rows and the list say the same name; e
   assert.match(text("src/map/web/js/panels.js"), /title: row\.tip \? `\$\{row\.tip\} \$\{title\}`/);
 });
 
-test("per-map resources (63): each map lists only what the game has on it; Jasmium is Hagga Basin's alone", () => {
+test("per-map resources (63): the legend lists what the map's data has (no hand-kept rows); Jasmium is Hagga Basin's alone", () => {
+  for (const key of Object.keys(MAP_RESOURCES)) { assert.equal(canonicalFor(key).resource.length, 0, `${key}: no resource row without data`); assert.equal(rowsOf(key, []).length, 0, `${key}: no data, no rows`); }
   const keys = (m) => rowsOf(m).map((r) => r.key.replace(/^res-/, ""));
   assert.ok(keys("HaggaBasin").includes("jasmium") && !keys("DeepDesert").includes("jasmium") && !keys("PolarCap").includes("jasmium"));
   assert.ok(keys("DeepDesert").includes("titanium") && keys("DeepDesert").includes("stravidium"));
@@ -51,7 +59,7 @@ test("per-map resources (63): each map lists only what the game has on it; Jasmi
     assert.deepEqual(keys(map).sort(), [...list].sort(), map);
     for (const slug of list) assert.ok(slug in RESOURCE_INFO, `${map}: ${slug} is a known resource`);
   }
-  assert.deepEqual(MAP_RESOURCES.DeepDesert.filter((s) => !["primrose", "brittlebush", "saguaro"].includes(s)).sort(), ["azurite", "basalt", "bauxite", "dolomite", "erythrite", "flour", "fuelcell", "magnetite", "rhyolite", "scrapmetal", "stravidium", "titanium"]);
+  assert.deepEqual(MAP_RESOURCES.DeepDesert.filter((s) => !["brittlebush", "saguaro"].includes(s)).sort(), ["azurite", "basalt", "bauxite", "dolomite", "erythrite", "flour", "fuelcell", "magnetite", "rhyolite", "scrapmetal", "stravidium", "titanium"]);
   assert.equal(canonicalFor("Nowhere"), CANONICAL, "an unknown map keeps the whole list");
   assert.equal(buildTree({}).groups.find((g) => g.key === "resource").rows.length, Object.keys(RESOURCE_INFO).length, "no map named: every resource");
 });
@@ -83,7 +91,7 @@ test("markers outside the map (62): the Deep Desert's area is its sector grid, t
 });
 
 test("per-map rows (review): a retired kind no map lists passes; the subtype-or-name is judged like the page; a shipwreck place is never dropped; places files are filtered too", () => {
-  assert.equal(resourceAllowed("DeepDesert", "res-scrapelectronics"), true);
+  assert.equal(resourceAllowed("DeepDesert", "res-scrapelectronics"), true, "a retired kind passes (no node produces it any more)");
   assert.equal(onMap("HaggaBasin", { type: "scrap", subtype: "ScrapElectronics", x: 0, y: 0 }), true);
   assert.equal(onMap("DeepDesert", { type: "ore", name: "JasmiumOre", x: 0, y: 0 }), false, "no subtype: the name decides, as on the page");
   const dd = playableArea("DeepDesert", null);

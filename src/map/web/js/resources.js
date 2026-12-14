@@ -21,9 +21,9 @@ export const RESOURCE_INFO = Object.freeze({
   rhyolite: { name: "Granite Stone", ore: true },
   stravidium: { name: "Stravidium Mass", ore: true },
   titanium: { name: "Titanium Ore", ore: true },
+  glacialice: { name: "Glacial Ice", ore: true },
   scrapmetal: { name: "Salvaged Metal" },
   fuelcell: { name: "Fuel Cell" },
-  scrapelectronics: { name: "Salvaged Mechanisms" },
   salvagedplastic: { name: "Salvaged Plastic" },
   irradiatedparts: { name: "Chromium Wreckage" },
   flour: { name: "Flour Sand" },
@@ -32,16 +32,27 @@ export const RESOURCE_INFO = Object.freeze({
   saguaro: { name: "Agave Seeds" }
 });
 
-// What can occur on each map, in the order the list shows. Hagga Basin: no titanium or stravidium. Deep Desert: no jasmium. Polar Sink: its own set (its ice is filed as "Other ore", with no row of its own).
-const PLANTS = ["primrose", "brittlebush", "saguaro"];
+// What can occur on each map: an explicit list per map, in the order its legend shows. Nothing is shared between maps, so a resource is on a map's list
+// only because that map's own data has it (read from the live data of all three maps on 2026-12-13; test/map-legend-per-map.test.js holds that census and
+// fails when a list and the census differ). Hagga Basin: no titanium or stravidium. Deep Desert: no jasmium and NO primrose. Polar Sink: its own set
+// (its ice, Salvaged Plastic and Irradiated Parts are filed by the Console as ore), no saguaro, no flour.
 export const MAP_RESOURCES = Object.freeze({
-  HaggaBasin: Object.freeze(["azurite", "basalt", "bauxite", "dolomite", "erythrite", "jasmium", "magnetite", "rhyolite", "scrapmetal", "fuelcell", "flour", ...PLANTS]),
-  DeepDesert: Object.freeze(["azurite", "basalt", "bauxite", "dolomite", "erythrite", "magnetite", "rhyolite", "stravidium", "titanium", "scrapmetal", "fuelcell", "flour", ...PLANTS]),
-  PolarCap: Object.freeze(["azurite", "basalt", "erythrite", "rhyolite", "scrapmetal", "fuelcell", "salvagedplastic", "irradiatedparts", ...PLANTS])
+  HaggaBasin: Object.freeze(["azurite", "basalt", "bauxite", "dolomite", "erythrite", "jasmium", "magnetite", "rhyolite", "scrapmetal", "fuelcell", "flour", "primrose", "brittlebush", "saguaro"]),
+  DeepDesert: Object.freeze(["azurite", "basalt", "bauxite", "dolomite", "erythrite", "magnetite", "rhyolite", "stravidium", "titanium", "scrapmetal", "fuelcell", "flour", "brittlebush", "saguaro"]),
+  PolarCap: Object.freeze(["azurite", "basalt", "erythrite", "rhyolite", "glacialice", "scrapmetal", "fuelcell", "salvagedplastic", "irradiatedparts", "primrose", "brittlebush"])
 });
 
+// The maps that have spice fields. The Polar Sink has none, so its legend has no Spice group.
+export const MAP_HAS_SPICE = Object.freeze({ HaggaBasin: true, DeepDesert: true, PolarCap: false });
+
 const LISTED = new Set(Object.values(MAP_RESOURCES).flat());
+// Nodes the game files under another resource, kept as the operator's own map keeps them: scrap electronics piles are Salvaged Metal (same row, same picture), and
+// "impure fuel" is the Fuel Cell. aliasSub("ScrapElectronicsWreckage") -> "scrapmetalwreckage" (lower case, letters and digits only, as the subtype keys are).
+export const NODE_ALIASES = Object.freeze({ scrapelectronics: "scrapmetal", impurefuel: "fuelcell" });
+export const aliasSub = (s) => { const k = Object.keys(NODE_ALIASES).find((a) => s.startsWith(a)); return k ? NODE_ALIASES[k] + s.slice(k.length) : s; };
 export const resourceName = (slug) => RESOURCE_INFO[slug]?.name || "";
+// Two Polar Sink types the game's marker tables do not name. The core fragment is the game's item "Core Fragments" (its text has the XX_ placeholder in front, which is never shown); poor ice is only a resource-spawner group in the game's files, with no name and no item, so the page invents none and shows it as an unnamed resource.
+export const UNNAMED_TYPES = Object.freeze({ corefragment: "Core Fragments", poorice: "Unnamed resource" });
 const MAP_LABELS = Object.freeze({ HaggaBasin: "Hagga Basin", DeepDesert: "Deep Desert", PolarCap: "Polar Sink" });
 // The hover line of a resource: the maps it is marked on (from the lists above, which follow the game's density tables). Nothing about what it gives or how it is used.
 export function resourceTip(slug) {
@@ -55,7 +66,7 @@ export function resourceAllowed(mapKey, kk) {
   const list = MAP_RESOURCES[mapKey];
   if (!list) return true;
   const slug = String(kk || "").replace(/^res-/, "");
-  // A kind no map lists (the retired scrap electronics) is not judged by the lists, only a kind some map has is kept off the maps that lack it.
+  // A kind no map lists at all is not judged by the lists; a kind some map has is kept off the maps that lack it.
   return !LISTED.has(slug) || list.includes(slug);
 }
 

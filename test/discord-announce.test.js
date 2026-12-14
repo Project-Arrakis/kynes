@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -414,4 +414,15 @@ test('post: the timeout keeps the process alive until it fires (a fetch that nev
   assert.equal(done.status, 0, done.stderr);
   assert.equal(JSON.parse(done.stdout).status, 'failed');
   assert.match(done.stdout, /timed out/);
+});
+
+test('the release workflow: the check-run gate of verify ignores the announce job, which must never block or hold up a release', () => {
+  const yml = readFileSync(join(dirname(SCRIPT), '..', '.github', 'workflows', 'release.yml'), 'utf8');
+  const job = /\n  announce:\n(?:    .*\n)*?    name: (.+)\n/.exec(yml);
+  assert.ok(job, 'the announce job has a name');
+  const gate = yml.split('\n').find((l) => l.includes('release-check.js checks'));
+  assert.ok(gate, 'the check-run gate is there');
+  assert.ok(gate.includes(`--ignore "${job[1].trim()}"`), `the gate ignores "${job[1].trim()}"`);
+  assert.match(yml, /\n  announce:\n(?:    .*\n)*?    continue-on-error: true\n/);
+  assert.match(yml, /\n  announce:\n(?:    .*\n)*?    permissions:\n      contents: read\n/);
 });

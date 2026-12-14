@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DEEP_DESERT_ZONES_M, STORM_SCALE, UU_PER_M, insideStorm, stormSizeNote, stormZones } from "../src/map/web/js/stormZones.js";
+import { DEEP_DESERT_ZONES_M, STORM_AREA_TIP, STORM_SCALE, UU_PER_M, insideStorm, stormExtentNote, stormSizeNote, stormZones } from "../src/map/web/js/stormZones.js";
 import { ellipseShape, circleShape, createStormCloud, shapeFor, zonedShape } from "../src/map/web/js/stormCloud.js";
 import { MAPS } from "../src/map/catalog.js";
 
@@ -56,7 +56,10 @@ test("storm zones: Hagga Basin is the same shape scaled 0.67 along and 0.81 acro
     assert.deepEqual(pc.zones[i], hb.zones[i], "Polar Sink: the Hagga factors");
   }
   assert.equal(dd.estimate, false); assert.equal(hb.estimate, false); assert.equal(pc.estimate, true);
-  assert.match(stormSizeNote("PolarCap", 90), /estimate/i); assert.match(stormSizeNote("DeepDesert", 90), /measured/i);
+  // #113: the storm itself is the indicator, so no map carries status words about its size; the sizes of the Deep Desert and the Hagga Basin are the trainer's
+  assert.equal(stormSizeNote("DeepDesert", 90), "As in the trainer's map"); assert.equal(stormSizeNote("HaggaBasin", 90), "As in the trainer's map");
+  assert.equal(stormSizeNote("PolarCap", 90), "", "the Polar Sink has no size line at all");
+  for (const m of ["DeepDesert", "HaggaBasin", "PolarCap"]) assert.doesNotMatch(stormSizeNote(m, 90) + stormExtentNote(m), /estimate|measured/i, `${m}: no status words about the size`);
   for (const m of ["DeepDesert", "HaggaBasin", "PolarCap"]) { assert.match(stormSizeNote(m, undefined), /visual estimate.*heading/i, `${m}: no heading, no measured claim`); assert.doesNotMatch(stormSizeNote(m, NaN), /measured/i); }
   assert.equal(stormZones("Nowhere"), null, "a map with no sizes: the circle of the radius setting");
   for (const key of Object.keys(MAPS)) assert.ok(stormZones(key), `${key} has storm sizes`);
@@ -112,8 +115,26 @@ test("storm zones: the renderer reads the map's zones, culls by the farthest zon
   assert.match(render, /stormZones\(store\.s\.mapKey\)/);
   assert.match(render, /zones\.extent \* cam\.zoom/);
   assert.match(render, /stormDim\(/);
-  assert.match(text("src/map/web/js/panels.js"), /item\.cat === "storm"\) dd\.push\(h\("dt", \{\}, "Size"\), h\("dd", \{\}, stormSizeNote\(mapKey\(\), item\.h\)\)\)/);
+  assert.match(text("src/map/web/js/panels.js"), /item\.cat === "storm"\) \{\s*const sizeNote = stormSizeNote\(mapKey\(\), item\.h\)/);
   const doc = text("docs/map.md");
-  assert.match(doc, /eleven storms/);
-  assert.match(doc, /not been cross-checked against an outside source/);
+  assert.doesNotMatch(doc, /our own measurements/);
+  assert.doesNotMatch(doc, /not been cross-checked against an outside source/);
+  assert.match(doc, /trainer's calibrated/);
+  assert.match(doc, /No storm size has been recorded for the Polar Sink/);
+  assert.doesNotMatch(text("src/map/web/js/stormZones.js"), /our own measurements|not been cross-checked/);
+});
+
+test("storm words (113): the Size row, the extent note and the layer tip say only what is true: the sizes are the trainer's, and the server reports a storm's point and heading, not its size", () => {
+  const panels = text("src/map/web/js/panels.js");
+  assert.match(panels, /stormSizeNote\(mapKey\(\), item\.h\)/);
+  assert.match(panels, /stormExtentNote\(mapKey\(\)\)/);
+  assert.match(panels, /STORM_AREA_TIP/);
+  assert.doesNotMatch(panels, /does not report a storm's/, "the two old sentences are gone from the page");
+  assert.match(panels, /const sizeNote = stormSizeNote\(mapKey\(\), item\.h\)/);
+  assert.match(panels, /if \(sizeNote\) dd\.push\(h\("dt", \{\}, "Size"\), h\("dd", \{\}, sizeNote\)\)/, "the Size row is added only when there is something to say");
+  for (const m of ["DeepDesert", "HaggaBasin"]) assert.match(stormExtentNote(m), /trainer's map/, m);
+  assert.doesNotMatch(stormExtentNote("PolarCap"), /trainer/, "the trainer has no size for the Polar Sink, so the page does not claim one");
+  for (const m of ["DeepDesert", "HaggaBasin", "PolarCap"]) assert.match(stormExtentNote(m), /position and heading, not its size/, m);
+  assert.match(STORM_AREA_TIP, /position and heading, not its size/);
+  assert.doesNotMatch(STORM_AREA_TIP, /real shape or heading/);
 });

@@ -106,6 +106,22 @@ function everyChange(section) {
   return body.join('\n');
 }
 
+// The Pull requests table must be a table: a header row with a PR column, a separator row (| --- |) and at least one data row led by a pull request number
+// (99, #99 or PR 99) or a 7-character commit id. Prose, a list or a table without its separator does not count.
+const TABLE_ROW = (line) => (/^\|(.*)\|?\s*$/.exec(line.trim())?.[1] ?? null);
+const cellsOf = (line) => { const m = TABLE_ROW(line); return m === null ? null : m.replace(/\|\s*$/, '').split('|').map((c) => c.trim()); };
+export function tableProblems(body) {
+  const lines = String(body || '').split(/\r?\n/).filter((l) => l.trim() !== '');
+  const bad = 'the ### Pull requests in this release section must be a markdown table: a header row with a PR column, a separator row (| --- | --- |) and one row per pull request, each starting with its number (99, #99 or PR 99) or, with no pull request, its 7-character commit id';
+  const header = lines[0] ? cellsOf(lines[0]) : null;
+  const separator = lines[1] ? cellsOf(lines[1]) : null;
+  if (!header || !header.some((c) => /^(PR|Pull requests?)$/i.test(c))) return [bad];
+  if (!separator || separator.length < 1 || !separator.every((c) => /^:?-+:?$/.test(c))) return [bad];
+  const rows = lines.slice(2).map(cellsOf).filter((c) => c && c[0] !== undefined);
+  if (!rows.some((c) => /^(?:PR\s*)?#?\d+$/i.test(c[0]) || /^[0-9a-f]{7}$/.test(c[0]))) return [bad];
+  return [];
+}
+
 // The problems of a section as the formal record of a release: empty when it starts with its first ### section (no introduction, no TL;DR), has the changes by
 // area, the known issues and the table of every pull request.
 export function formatProblems(section) {
@@ -130,6 +146,7 @@ export function formatProblems(section) {
   if (!AREAS.test(text)) problems.push('the notes need a ### section for Added, Changed, Fixed or Removed');
   if (!/^### Known issues/m.test(text)) problems.push('the notes need a ### Known issues section (write "None known." when there is none)');
   if (!/^### Pull requests in this release/m.test(text)) problems.push('the notes need a ### Pull requests in this release table listing every pull request of the release');
+  else problems.push(...tableProblems(everyChange(text)));
   return problems;
 }
 

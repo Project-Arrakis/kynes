@@ -50,7 +50,7 @@ test("look: what a browser remembers is read safely; the starting theme is the o
   assert.equal(startingTheme({ stored: "survey", systemDark: true }), "survey");
   assert.equal(startingTheme({ stored: null, systemDark: true }), "thumper");
   assert.equal(startingTheme({ stored: null, systemDark: false }), "survey");
-  assert.throws(() => readChoice(() => { throw new Error("storage blocked"); }) || (() => { throw new Error("x"); })(), /x|blocked/, "a blocked storage is the caller's to catch");
+  assert.deepEqual(readChoice(() => { throw new Error("storage blocked"); }), { theme: null, mode: null }, "a browser that blocks its storage remembers nothing, and the page still opens");
 });
 
 test("paints: every paint has the full set of colours, in step with the icon paint, and the text on its chips reads at 4.5:1", () => {
@@ -112,7 +112,7 @@ test("page: one Look button in the bar at every width, with the two choices in a
   assert.match(sheet, /Kept in this browser/);
   const css = web("map.css");
   assert.doesNotMatch(css, /\.seg \{ grid-area: 1 \/ 3; \}/, "the phone bar no longer reserves a cell for the switch");
-  assert.match(css, /\.look-btn \{[^}]*grid-area: 1 \/ 3/s === null ? /x/ : /\.look-btn/);
+  assert.match(css, /\.look-btn \{[^}]*grid-area: 1 \/ 3/, "the Look button takes the switch's cell on the phone bar");
 });
 
 test("page: the look is applied from main.js: stored theme and mode, Auto follows the device live, Escape and an outside tap close the sheet, the page link carries the theme only", () => {

@@ -364,3 +364,30 @@ test('notes (109, review L9): the date line of the page is the dated section lin
     assert.ok(page.startsWith('Released 2026-12-14.\n'), page.slice(0, 80));
   } finally { r.cleanup(); }
 });
+
+test('notes format (109, Copilot): the Pull requests section must hold a real markdown table: a header with a PR column, a separator row and a data row led by a pull request number or a commit id', () => {
+  const TABLE = '| PR | What |\n|---|---|\n| 99 | rulers (#50) |\n| 104 | storm marks (#98) |';
+  assert.ok(GOOD.includes(TABLE));
+  const swap = (table) => GOOD.replace(TABLE, table);
+  for (const [name, table] of [
+    ['prose', 'PR 201 and PR 202.'],
+    ['a list', '- PR 201\n- PR 202'],
+    ['no separator row', '| PR | What |\n| 99 | rulers (#50) |'],
+    ['a header and a separator and no row', '| PR | What |\n|---|---|'],
+    ['no PR column', '| Change | What |\n|---|---|\n| 99 | rulers (#50) |'],
+    ['a row that does not start with a pull request', '| PR | What |\n|---|---|\n| rulers | PR 99 |'],
+    ['nothing under the heading', ''],
+  ]) {
+    const problems = formatProblems(swap(table));
+    assert.ok(problems.some((p) => /table/.test(p) && /Pull requests in this release/.test(p)), `${name}: ${problems.join(' / ')}`);
+  }
+  for (const [name, table] of [
+    ['a spaced separator', '| PR | What |\n| --- | --- |\n| 99 | rulers (#50) |'],
+    ['an aligned separator', '| PR | What |\n|:--|--:|\n| #99 | rulers (#50) |'],
+    ['a Pull request header and PR n cells', '| Pull request | What |\n|---|---|\n| PR 99 | rulers (#50) |'],
+    ['a commit id', '| PR | What |\n|---|---|\n| 3049c3e | a change with no pull request |'],
+  ]) assert.deepEqual(formatProblems(swap(table)), [], name);
+  const log = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+  const s013 = log.slice(log.indexOf('## [0.1.3]'), log.indexOf('\n## [0.1.2]'));
+  assert.deepEqual(formatProblems(s013.slice(s013.indexOf('### '))), [], 'the repository\'s own 0.1.3 section still passes');
+});

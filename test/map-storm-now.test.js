@@ -71,3 +71,45 @@ test("storm now: the page has the line in the HUD (phone and desktop), it is kep
   assert.match(css, /\.weather\s*\{[^}]*font-size:\s*0\.75rem/, "12px");
   assert.doesNotMatch(css, /\.weather\s*\{[^}]*display:\s*none/);
 });
+
+// ---- review of the first version (Copilot, PR 97) ------------------------------------------------------------------------------------------------
+test("storm now: a map with two partitions is known only when every partition that reported is ready", () => {
+  let { hub, sent, tick } = setup();
+  hub.ingestObjects(answer([], [{ map: "deepdesert_1", partition: 0, ready: true, n: 1 }, { map: "deepdesert_1", partition: 1, ready: false, n: 0 }]));
+  tick();
+  assert.equal(snaps(sent).at(-1).storms, false, "one partition is not ready: its storms are missing, so 'none' is not known");
+  ({ hub, sent, tick } = setup());
+  hub.ingestObjects(answer([], [{ map: "deepdesert_1", partition: 0, ready: true, n: 1 }, { map: "deepdesert_1", partition: 1, ready: true, n: 1 }]));
+  tick();
+  assert.equal(snaps(sent).at(-1).storms, true, "every partition is ready");
+  hub.ingestObjects(answer([], [{ map: "deepdesert_1", partition: 0, ready: true, n: 1 }, { map: "deepdesert_1", partition: 1, ready: false, n: 0 }]));
+  tick();
+  assert.equal(snaps(sent).at(-1).storms, false, "and when one falls back to not ready, viewers are told");
+});
+
+test("storm now: the Coriolis storm wins over a sandstorm, and on the Polar Sink the Coriolis-category object is a blizzard too", () => {
+  assert.equal(weatherLine({ known: true, live: live("storm", "coriolis"), mapKey: "DeepDesert" }), "Coriolis storm blowing now", "both present: the Coriolis storm is the one said");
+  assert.equal(weatherLine({ known: true, live: live("coriolis", "storm"), mapKey: "DeepDesert" }), "Coriolis storm blowing now", "whatever the order");
+  assert.equal(weatherLine({ known: true, live: live("coriolis"), mapKey: "PolarCap" }), "Blizzard blowing now", "the same word as the object's other labels (names.js)");
+  assert.equal(weatherLine({ known: true, live: live("storm", "coriolis"), mapKey: "PolarCap" }), "Blizzard blowing now");
+});
+
+test("storm now: an outage of the page's own stream makes the storms unknown again until a fresh snapshot says otherwise", async () => {
+  const { createStore } = await import("../src/map/web/js/store.js");
+  const CONFIG = { maps: [{ key: "DeepDesert", label: "The Deep Desert", grid: true, bounds: { minX: -1268450, maxX: 1158400, minY: -1261434, maxY: 1165416 } }], pushHz: 2, historyMinutes: 60, rows: [], frames: [], events: [] };
+  const listeners = new Map(); let es = null;
+  class FakeEventSource { constructor() { es = this; } addEventListener(name, fn) { listeners.set(name, fn); } close() {} }
+  const store = createStore({ fetchImpl: async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => CONFIG }), EventSourceImpl: FakeEventSource, now: () => 1_796_618_507_000 });
+  await store.loadConfig(); await store.openMap("DeepDesert");
+  clearInterval(store.s.poll); clearInterval(store.s.framer);
+  const events = []; store.on("live", () => events.push("live"));
+  const send = (name, payload) => listeners.get(name)({ data: JSON.stringify(payload) });
+  send("snap", { t: 1, serverT: 1, objects: [], sources: [], live: true, feed: true, storms: true });
+  assert.equal(store.s.stormsKnown, true);
+  es.onerror();
+  assert.equal(store.s.stormsKnown, false, "the stream is down: the page must not keep saying 'none now'");
+  assert.ok(events.length > 0, "the HUD is told at once");
+  send("snap", { t: 2, serverT: 2, objects: [], sources: [], live: true, feed: true, storms: true });
+  assert.equal(store.s.stormsKnown, true, "known again from a fresh snapshot");
+  store.close?.(); clearInterval(store.s.poll); clearInterval(store.s.framer);
+});

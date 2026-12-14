@@ -10,30 +10,155 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## [0.1.3] - 2026-12-13
 
+**TL;DR:** a Look button with four looks, rulers for the Deep Desert grid, and storm marks that stop flickering.
+
+- **One Look button**: pick Auto, Light or Dark and Survey or Thumper. Four looks, including a dark Survey and a light Thumper.
+- **Deep Desert rulers**: squares named 1 to 9 across the top and I to A down the side; the square you point at lights up. The small corner chips are removed.
+- **Calmer storms**: marks under a storm stop flickering and stay at a steady fifth of their strength.
+- **Navigation names** are read in full in every look.
+
+Still open: sparse resource markers on the Hagga Basin (#81) and missing Polar Sink nodes (#93).
+
+Full list below, with a table of every pull request.
+
+### Added
+
+#### Look and feel
+
+- **Look button** in the bar, at every width. It opens an Appearance sheet with a **Mode** (Auto, Light, Dark) and a **Theme** (Survey, a chart; Thumper, a radar). (#39, PR 101)
+- **Survey in the dark**: the same chart on a dimmed, warm parchment, cream ink, brass accent. (#39)
+- **Thumper in the light**: the radar on a pale relief, deep green ink, a green sweep. (#39)
+- **Auto mode follows your device** and changes with it while the page is open. (#39)
+- Your choice is kept **in your browser only**; nothing is sent to the server. A saved choice always beats the device. (#39)
+- The sheet's options are at least 44 px on a touch screen; Escape or a tap outside closes it; the Look button shows pressed while open. (#39)
+
+#### Deep Desert grid
+
+- **Rulers**: 1 to 9 along the top and I to A down the left (I is the top row, A the bottom, as in the game), at any zoom, in a strip outside the free area. (#50, PR 99)
+- **Marked square**: the square under the pointer (on a touch screen, the last tapped) gets corner brackets, a tint and a name chip, and its row and column tabs light up. (#50)
+- Zoomed in, the tab of every square in view stays in the strip, centred on the visible part of its square. On a phone the tabs hug the map's edge. (#50)
+- A square shows its own name inside it from about 120 px wide. (#50)
+- Rulers and the marked square are drawn above every mark, plate and name, belong to the Sector grid switch, and use 12 px bold type in both skins. (#50)
+
 ### Changed
 
-- **The grid square names are rulers (#50).** The Deep Desert's squares are named by a ruler along the top (1 to 9) and one down the left (I to A), always, at any zoom, in a strip outside the free area so they never lie over a marker or under the Atlas; the square under the pointer, or the last tap on a touch screen, gets corner brackets, a tint and an accent chip, and its tabs light up. A square carries its own name from about 120 px wide. The chip that sat in every square, under the marks, is gone. The map is fitted 22 px smaller to leave room for the strip; the Sector grid switch turns all of it off, and the strip with it.
-- **Mode and theme are two choices, behind one Look button (#39).** The Survey and Thumper switch is gone from the bar. One **Look** button, at every width, opens an Appearance sheet with the **Mode** (Auto (follows device), Light, Dark) and the **Theme** (Survey, a chart; Thumper, a radar). That makes four looks: the two the page always had (Survey light, Thumper dark) and two new ones, **Survey in the dark** (the same chart on a dimmed, warm parchment, cream ink, brass accent) and **Thumper in the light** (the radar on a pale relief, deep green ink); each has its own colours for the page, the chart and the pictures (a storm cloud on them is still the Survey cloud, in its own sand-coloured dust). The choice is kept in this browser only (nothing is sent to the server); a saved choice always beats the device; Auto follows the device and changes with it while the page is open. **Nobody's look changes on upgrade:** a visitor who has chosen no mode keeps Survey light and Thumper dark until they pick a mode, and the theme they saved before keeps its storage key. The page link still carries the theme (`skin=thumper`), not the mode. The S key still switches the theme.
+- **Marks under a storm are steady at a fifth of their strength**, with a short soft ramp inside the gust front's edge; the cloud lies under them. Same behaviour on Hagga Basin, the Deep Desert and the Polar Sink's blizzards. Two storms take the stronger dimming. (#98, PR 104)
+- The map is fitted 22 px smaller on each of two sides to leave room for the ruler strip; the strip goes away with the Sector grid switch and on maps without a grid. (#50)
+- On Survey dark and Thumper light the storm cloud is the Survey cloud, in its own sand-coloured dust (a cloud palette made for each look is a follow-up). (#39)
+- Nobody's look changes on upgrade: no saved mode keeps Survey light and Thumper dark; the page link still carries the theme (`skin=`), not the mode; the S key still switches the theme. (#39)
 
 ### Fixed
 
-- **Marks under a storm stay still (#98).** A mark under a storm used to be redrawn every frame at a strength that swung between about a third and four fifths on its own rhythm (a sine of the clock, a different phase for each mark, switched on and off at the front's edge), so the marks flickered, their names and count plates came and went as the strength crossed a half, and the pictures seemed to bounce. A static mark under the storm's gust front is now at a steady fifth of its strength, with a short soft ramp inside the front's edge, and the cloud stays under them, so a mark in a storm is a fifth visible, in both looks. Hagga Basin, the Deep Desert and the Polar Sink's blizzards all work the same way.
-- **The rows of the navigation are read in full in every look.** A row's name (the Spice rows: "Spice field (large)", "(medium)", "(small)") was cut to an ellipsis in Thumper, whose monospace letters are wider than the Survey's serif. A name now wraps to a second line instead.
+- **Marks under a storm no longer flicker or bounce.** Each used to be redrawn every frame at a strength swinging between about a third and four fifths on its own rhythm, switched on and off at the front's edge, so marks flickered and names and count plates came and went. (#98)
+- **Long navigation names are read in full in every look**: "Spice field (large)" and the others were cut to an ellipsis in Thumper; a name now wraps to a second line.
+
+### Removed
+
+- The **Survey / Thumper switch** in the bar (replaced by the Look button). (#39)
+- The **small chip in every square** of the Deep Desert grid (replaced by the rulers). (#50)
+
+### Known issues
+
+- Resource markers look sparse on the Hagga Basin: the reader's size cap leaves out a large share of plants (#81).
+- The Polar Sink is missing some resource nodes the trainer shows (#93).
+- Storm zone sizes are our own measurements, not cross-checked against an outside source; the Polar Sink's storm size is an estimate.
+- Storms and blizzards were not checked on a live storm together with the two new looks; a cloud palette made for each new look is not done.
+
+### Pull requests in this release
+
+| PR | What |
+|---|---|
+| 104 | Marks under a storm steady at a fifth, soft edge (#98) |
+| 99 | Grid square names as rulers with a marked square (#50) |
+| 101 | Look button: mode and theme, dark Survey, light Thumper (#39) |
+| 107 | Release 0.1.3: version, changelog, README version |
 
 ## [0.1.2] - 2026-12-13
 
-### Fixed
+**TL;DR:** the Spice fields are filtered by size, storms are drawn as their real zones and move smoothly, and the legend and names follow the game.
 
-- **The Spice rows are the trainer's, with a filter for each size (#90).** The Spice group now has one row for each size of field ("Spice field (large)", "(medium)", "(small)"), each switching every field of that size on Hagga Basin and the Deep Desert, and the "Inactive fields" box for the fields that are not blooming (off to start with, as before). The old "Active blows", "Bubbling / erupting" and "Idle spice fields" rows are gone; an old link that names them still opens and they filter nothing (a short link that lists them under `only=` shows every size of spice field). Flour sand has no sizes in the trainer's panel and stays one row of Resources.
-- **The README and quick start describe both sources (#92).** They said Kynes talks only to the Console and "needs nothing else: no access to the game host". The map has a second, optional source: the feed reader, a separate program on the game host, which gives worm breaches, bubbling and erupting spice, fallen ships and complete resource lists. Each source is now described with what it gives and what works without it, in the README, the quick start, `docs/map.md` and `docs/console-integration.md`. No code changed.
-- **The Polar Sink's storm is a Blizzard (#85).** On the Polar Sink the storm is named Blizzard everywhere (subtitle "Blizzard (white-out)", the game's word) and drawn snow-white instead of sand-coloured, with the size flagged as estimated; it moves and is sized exactly as the other storms. Hagga Basin and the Deep Desert are unchanged.
-- **The game's names, as the trainer's map has them (#86).** A resource is now named the way the trainer's map names it: the game's own marker-table text for the node's type (`AzuriteOre` is Copper Ore, `SaguaroSeed` Agave Seeds, `DolomiteRock` Carbon Ore), looked up in the trainer's order (its aliases, its material key, the material's ore rather than its pickup). The names are generated from the game's marker tables by `scripts/gen-marker-names.mjs` (source file hash recorded in the output) instead of typed, and every legend row, hover title, card and search result takes its name from the one `displayName` function. The marker card no longer shows an internal name as its "Name" line (the Polar Sink's rows carried one), and a test over every subtype of the three maps fails when an internal id would show.
-- **The legend lists only what each map has (#84, #82, #83).** The legend lists the resources a map's data has instead of a fixed list: no Primrose row on the Deep Desert (its data has none), no Spice group on the Polar Sink, and the Polar Sink's Glacial Ice, Salvaged Plastic and Chromium Wreckage (Irradiated Parts) have their own rows. There is no "Other ore" row any more: every ore type has a row of its own, named by the game's marker text or, where the game has none (core fragments, poor ice), by its tidied name. Marker names are the game's own marker-table text with the `XX_` placeholder prefix removed, as in the trainer; the scrap-electronics piles (0.1.1 listed them as "Salvaged Mechanisms") are filed under Salvaged Metal, one row and one picture, and "impure fuel" under Fuel Cell, as in the operator's own map.
-- **A storm moves smoothly between polls (#85).** The page used to ease each new storm position in half a second and then hold it for the rest of the 7-second poll, so a storm lurched and stood still. It now measures the storm's speed from its last two positions and carries it along that line, with guards (positions 1 to 60 s apart, a believable speed, the way it moved agreeing with the Console's heading) and a snap for a jump too big to be travel. The replay records the carried position, so it moves evenly too.
+- **Spice fields by size**: Large, Medium and Small rows plus an Inactive fields box.
+- **Storms as zones**: the gust front, the wall and the body, at sizes measured from recorded storms; the Polar Sink's storm is a Blizzard.
+- **Smooth storms**: a storm carries on between the game's updates instead of lurching.
+- **A per-map legend**: each map lists only the resources it has; the Polar Sink has its own rows.
+- **The game's own names** for every resource, everywhere.
+- **Docs**: the README and quick start describe both data sources.
+
+Full list below, with a table of every pull request.
+
+### Added
+
+#### Storms
+
+- **A storm is drawn as nested zones**: the gust front, the wall and the body, along its heading. (#85, #55, PR 89)
+- Zone sizes measured from recorded storm crossings on the Deep Desert (gust front 7.2 km long by 10 km across, wall 8.3 km wide, body 9.0 km wide). Hagga Basin's are scaled; the Polar Sink's are an estimate. (#55)
+- **Storm card Size line**: "Measured from recorded storms", or an estimate where none was measured. (#55)
+- **The Polar Sink's storm is a Blizzard** (the game's word): named so on the card, legend, hover, screen-reader line, search and chronicle, drawn snow-white (ice-blue in Thumper). (#85, PR 89)
+- **Smooth motion**: a storm carries on at the speed measured from its last two reported positions until the next update; a new update blends in over 2 seconds. Replay frames record the carried position. (#85, PR 88)
+
+#### Navigation and legend
+
+- **Spice field (large), (medium) and (small)** rows, each switching every field of that size (saved idle, saved active, and live bubbling or erupting) on Hagga Basin and the Deep Desert. (#90, PR 95)
+- **Inactive fields** box for fields that are not blooming (off to start with, as before). (#90)
+- Hovering a size row rings the fields of that size; searching for a field whose size row is off says "(off)" and a click turns it on. (#90)
+- **Per-map legend**: each map lists only the resources its data has. (#82, #83, #84, PR 87)
+- **Glacial Ice, Salvaged Plastic and Chromium Wreckage** have their own rows on the Polar Sink. (#83)
+- Glacial Ice and Chromium Wreckage carry the game's own marker pictures, framed like the other resource badges. (#83)
+- Core Fragments and Poor Ice rows appear only if a map's data ever holds them (none does today); Poor Ice shows as "Unnamed resource". (#83)
+
+#### Names
+
+- **The game's own names** for every resource, generated from the game's marker tables by a script (the source file's hash is recorded; `--check` compares a fresh run), not typed by hand. (#86, PR 91)
+- One function names every resource on the page: legend rows, hover titles, cards and search results. (#86)
+- Search matches the display name and also the internal id (typing `azurite` works), and always shows the display name. (#86)
+- A loose pickup is titled, for example, "Copper Ore (loose)". (#86)
+- A test over every resource subtype of the three maps fails if an internal id would ever show. (#86)
+
+#### Docs
+
+- README, quick start, `docs/map.md` and `docs/console-integration.md` describe both data sources: the Console, and the optional feed reader on the game host (what each gives, and what works without it). (#92, PR 96)
 
 ### Changed
 
-- **A storm is its nested zones, at their measured sizes (#85, #55).** The storm is drawn as the gust front, the wall and the body along its heading, instead of one soft circle, so it has a firm leading edge and a denser middle. Sizes were measured from recorded storm crossings on the Deep Desert; the Hagga Basin's are scaled (0.67 along, 0.81 across) and the Polar Sink's are an estimate, which its storm card says. Marks are dimmed by the gust front's ellipse, not a circle. Our own measurements, not cross-checked against an outside source.
+- Marks are dimmed by the **gust front's ellipse** along the storm's heading, not a circle. (#85)
+- **Resource names changed to the game's**: `AzuriteOre` is Copper Ore, `BasaltOre` Basalt Stone, `BauxiteOre` Aluminum Ore, `DolomiteOre` Carbon Ore, `MagnetiteOre` Iron Ore, `RhyoliteOre` Granite Stone, `SaguaroSeed` Agave Seeds, `FuelCellWreckage` Fuel Cell, and so on. (#86)
+- **Scrap-electronics piles are filed under Salvaged Metal** (one row, one picture); **impure fuel under Fuel Cell**. (#87)
+- The marker card no longer prints an internal name as its "Name" line (the Polar Sink's rows carried one). (#86)
+- Every ore type has a row of its own, named by the game's marker text. (#83)
+- Old links that name the old Spice rows still open and show every size of spice field; `spice-idle` keeps its key. (#90)
+
+### Fixed
+
+- **A storm no longer lurches and stands still** between the game's 7-second updates. (#85)
+- **No Primrose row on the Deep Desert** (its data has none). (#84)
+- **No Spice group on the Polar Sink.** (#82)
+- **Polar resources no longer fall under "Other ore".** (#83)
+- **Internal names no longer show** where the game's name belongs (`AzuriteOre`, `SaguaroSeed`, `FuelCellWreckage`). (#86)
+
+### Removed
+
+- The old Spice rows **Active blows**, **Bubbling / erupting** and **Idle spice fields**. (#90)
+- The **"Other ore"** catch-all row. (#83)
+- The **"Salvaged Mechanisms"** row. (#87)
+
+### Known issues
+
+- Resource markers look sparse on the Hagga Basin: the reader's size cap leaves out a large share of plants (#81).
+- The Polar Sink is missing some resource nodes the trainer shows (#93).
+- Storm zone sizes are our own measurements, not cross-checked against an outside source; the Polar Sink's storm size is an estimate.
+- Storm zones and smooth motion were not checked together with the two looks that arrived in 0.1.3 (they did not exist yet).
+
+### Pull requests in this release
+
+| PR | What |
+|---|---|
+| 88 | Storm motion: carry a storm along its measured speed between updates (#85) |
+| 87 | Per-map legend: only what each map has (#82, #83, #84) |
+| 91 | Names: the trainer's naming ported, generated from the game's marker tables (#86) |
+| 89 | Storm zones: the gust front, wall and body at measured sizes; the Polar Blizzard (#85, #55) |
+| 96 | Docs: the README and quick start describe the Console and the feed reader (#92) |
+| 95 | Nav: the Spice rows by size, with Inactive fields (#90) |
+| 102 | Release 0.1.2: version, changelog, README version |
 
 ## [0.1.1] - 2026-12-13
 

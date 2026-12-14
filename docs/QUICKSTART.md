@@ -1,6 +1,6 @@
 # Quick start
 
-From nothing to a running map in about ten minutes. You need a running Dune Docker Console and a machine with Node.js 22 (or Docker) that can reach it.
+From nothing to a running map in about ten minutes. You need a running Dune Docker Console and a machine with Node.js 22 (or Docker) that can reach it. The Console is the one required source. The map has a second, optional source, the feed reader, which runs on the game host (step 6): without it you get the places, discovered resources, worms and storms, but no worm breaches, bubbling spice or fallen ships.
 
 ## 1. Find the Console address
 
@@ -15,8 +15,8 @@ In the Console, open the API keys screen and create a new key with exactly these
 
 | Scope | Why |
 |---|---|
-| `maps:read` | the fixed places (`/api/map/poi`, `/api/map/spice`) |
-| `realtime:read` | the live stream of worms, storms, NPCs |
+| `maps:read` | the fixed places and discovered resources (`/api/map/poi`, `/api/map/spice`) |
+| `realtime:read` | the live worms, storms, Coriolis storm and NPCs (`/api/realtime/stream` and `/api/realtime/objects`) |
 
 Do **not** give it `players:read`. Without it the Console's stream cannot send players, whatever Kynes is set to. Add `players:read` only if you deliberately switch on the optional player or vehicle layers (`KYNES_PUBLIC_KINDS` including `player` or `vehicle`).
 
@@ -72,7 +72,7 @@ Kynes listens on loopback by default. Put a reverse proxy or a tunnel in front o
 
 ## 6. Optional layers
 
-- **Feed reader** (spice-field countdowns, fallen ships, worm breaches): a separate reader on the game host that speaks the feed contract in [map.md](map.md#feed-contract-optional-second-source). Set `KYNES_FEED_URL` and `KYNES_FEED_TOKEN_FILE`. Kynes works without it.
+- **Feed reader** (the second source): a separate program that runs **on the game host**, because it reads the game's memory; it is not part of this repository and Kynes never touches the game host itself. It speaks the feed contract in [map.md](map.md#feed-contract-optional-second-source) and gives the map worm breaches (at the exact point the game reports), spice fields that are bubbling or about to erupt, fallen ships, and the complete resource-node lists (when the reader offers them). Set `KYNES_FEED_URL` (an address Kynes can reach: the reader should be firewalled so only the Kynes host can) and `KYNES_FEED_TOKEN_FILE`; `KYNES_FEED_KINDS` (default `field,ship,worm`) narrows which of the three the map accepts. **Kynes works without it**: nothing above is needed to get the places, discovered resources, worms and storms. `/api/map/status` tells you what is connected (`feed.enabled`, `feed.connected`, `feed.kinds`).
 - **Steam sign-in**: a signed-in player sees only their own bases and vehicles. Needs `KYNES_PUBLIC_URL`, `KYNES_SESSION_SECRET_FILE` and `KYNES_OWNED_KEY_FILE` together, and a second Console key with only `ownedmap:read`.
 - **Pinned TLS links**: `KYNES_CONSOLE_CERT_FILE` / `KYNES_FEED_CERT_FILE` / `KYNES_REQUIRE_TLS`.
 

@@ -2,15 +2,21 @@
 
 A public, read-only live map for a **Dune: Awakening** self-hosted server.
 
-Kynes shows what the game servers are doing right now (sandworms, storms, the Coriolis storm, NPCs) over the fixed places the Console already knows (testing stations, caves, ore, spice fields, sietches, trainers and more), on the game's own maps. With an optional second source it also shows spice fields about to erupt, fallen ships and worm breaches.
+Kynes shows what the game servers are doing right now over the game's own maps. It reads two sources, and each gives it different things:
 
-It is one small Node.js process that talks to the **Dune Docker Console's map API** with a read-only key and serves a web page. It needs nothing else: no database, no Discord, no access to the game host.
+| Source | Where it runs | What it gives the map | Without it |
+|---|---|---|---|
+| **The Dune Docker Console** (required) | beside the game servers | the fixed places (testing stations, caves, sietches, trainers, enemy bases and more), the resource nodes players have discovered (a fixed list on the Polar Sink), spice fields (idle and active), and the live sandworms, storms and Coriolis storm | there is no map |
+| **The feed reader** (optional) | **on the game host** (a separate program that reads the game's memory; it is not part of this repository) | worm breaches at the exact point the game reports, spice fields that are bubbling or about to erupt, fallen ships, and the complete resource-node lists for a map (with spent nodes) when the reader offers them | the map still works: places, discovered resources, worms, storms. It has no breaches, no bubbling or erupting spice, no fallen ships, and the resources are only what the Console lists |
+
+Kynes is one small Node.js process. It talks to the Console's map and realtime API with a read-only key and, if you configure one, to the feed reader over the network with a bearer token, and it serves a web page. It needs no database and no Discord. It does not run on the game host and does not read the game itself: only the feed reader, a separate program you run there, does.
 
 > Screenshots are not included: the map pictures are game content and are not part of this repository (see [Pictures](#pictures)).
 
 ## What you need
 
 - A running Dune Docker Console you can reach from the machine that runs Kynes (the same host, or a private network).
+- Optional: a feed reader running on the game host and reachable from the machine that runs Kynes (`KYNES_FEED_URL` and a token). Without it the map works but has no worm breaches, bubbling spice or fallen ships; see [docs/QUICKSTART.md](docs/QUICKSTART.md#6-optional-layers) and the feed contract in [docs/map.md](docs/map.md#feed-contract-optional-second-source).
 - A read-only Console API key: scopes `maps:read` and `realtime:read` (never `players:read` for sign-in: sign-in uses a second key with only `ownedmap:read`, see below). Kynes never needs a write scope.
 - Node.js 22 or newer, **or** Docker.
 
@@ -37,11 +43,11 @@ docker compose up -d --build
 ## How it fits together
 
 ```
- game servers -> Console (map API + realtime stream) -> Kynes (this repository) -> reverse proxy or tunnel -> browsers
- game host -> feed reader (optional) ------------------> Kynes
+ game servers -> Console (map API + realtime API) ----------------> Kynes (this repository) -> reverse proxy or tunnel -> browsers
+ game host    -> feed reader (separate program, optional) --------> Kynes
 ```
 
-- Kynes holds one read-only Console key and listens on one port (loopback by default). Publish it behind a reverse proxy or a tunnel ([docs/deploy.md](docs/deploy.md)).
+- Kynes holds one read-only Console key (and, only if you switch them on, a feed token and a second key for sign-in) and listens on one port (loopback by default). Publish it behind a reverse proxy or a tunnel ([docs/deploy.md](docs/deploy.md)).
 - Privacy is built in: only an allow-list of world objects is kept (worms, storms, Coriolis, NPCs, civilians). Players and vehicles are off unless you name them. The Console routes that return players, bases or storage are never called. Details in [docs/map.md](docs/map.md).
 - Optional Steam sign-in lets a player see only their own bases and vehicles.
 
@@ -55,7 +61,7 @@ Kynes draws the game's own map pictures and icons where it finds them in its ass
 
 ## Use with the Dune Docker Console
 
-Kynes needs only the Console's map API and one key, so it can run beside the Console as an extra container or as a link-out from the Console's own pages. See [docs/console-integration.md](docs/console-integration.md).
+Kynes needs the Console's map and realtime API and one key (the feed reader is separate and optional), so it can run beside the Console as an extra container or as a link-out from the Console's own pages. See [docs/console-integration.md](docs/console-integration.md).
 
 ## Development
 

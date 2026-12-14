@@ -39,15 +39,20 @@ export function squareAt(grid, wx, wy) {
 // The ruler tabs: columns left to right, rows top to bottom (I first). x, y are the tab's centre.
 export function rulerTabs({ grid, toScreen, area }) {
   const cols = []; const rows = [];
+  // A tab hugs the map's edge while the edge is inside the free area (a phone's map is as wide as the screen, not as tall: it would
+  // otherwise float far above the map); once the edge is out of the area the tab rides the strip.
+  const mapTop = box(grid, toScreen, grid.divisions - 1, 0).t; const mapLeft = box(grid, toScreen, 0, 0).l;
+  const colY = Math.max(area.t - RULER_STRIP / 2, mapTop - 3 - TAB / 2);
+  const rowX = Math.max(area.l - RULER_STRIP / 2, mapLeft - 3 - TAB / 2);
   for (let c = 0; c < grid.divisions; c += 1) {
     const bx = box(grid, toScreen, 0, c);
     const v = visible(bx, area);
-    if (v.r - v.l >= TAB) cols.push({ text: String(c + 1), col: c, x: (v.l + v.r) / 2, y: area.t - RULER_STRIP / 2 });
+    if (v.r - v.l >= TAB) cols.push({ text: String(c + 1), col: c, x: (v.l + v.r) / 2, y: colY });
   }
   for (let r = grid.divisions - 1; r >= 0; r -= 1) {
     const bx = box(grid, toScreen, r, 0);
     const v = visible(bx, area);
-    if (v.b - v.t >= TAB) rows.push({ text: rowLetter(r), row: r, x: area.l - RULER_STRIP / 2, y: (v.t + v.b) / 2 });
+    if (v.b - v.t >= TAB) rows.push({ text: rowLetter(r), row: r, x: rowX, y: (v.t + v.b) / 2 });
   }
   return { cols, rows };
 }

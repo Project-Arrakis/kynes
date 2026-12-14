@@ -294,7 +294,7 @@ test("sheets: a picture made before the sheets arrived is made again; storms tha
   assert.match(src, /o\.reduced \? 1 : 0, sheetEpoch, frame/, "the picture's signature holds the sheets' epoch");
   const rsrc = text("src/map/web/js/render.js");
   assert.match(rsrc, /if \(ok\) onNeedFrame\?\.\(\)/, "a redraw is asked for when the sheets arrive");
-  assert.match(rsrc, /view\.skin === "thumper" \? keep : new Set\(\)/, "Survey keeps no per-storm canvas");
+  assert.match(rsrc, /view\.skin === "thumper" \|\| look === "polar" \? keep : new Set\(\)/, "Survey keeps no per-storm canvas, except the Polar Sink's white-out, which is drawn from one");
 });
 
 // Walk a storm's clock and measure the strikes from the outside, the way a viewer meets them: lightningAt sampled every `step` ms.

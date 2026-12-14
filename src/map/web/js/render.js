@@ -21,7 +21,7 @@ import { fadeTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
 import { chartNotice } from "./notice.js";
 import { pickLabelSpot } from "./labelSpot.js";
 import { createStormCloud, loadStormSheets } from "./stormCloud.js";
-import { insideStorm, stormLook, stormZones } from "./stormZones.js";
+import { stormDim, stormLook, stormZones } from "./stormZones.js";
 // The fixed place of each resource kind among the others, for seating two kinds that share a cell.
 const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
 
@@ -172,11 +172,11 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
     const objects = store.drawable(wall);
     const storms = stormsNow(objects);
-    drawStorms(storms, S, perf, reduced);
     if (view.layers.trails) drawTrails(objects, S, wall);
 
     drawn = [];
     drawStatic(S, perf, storms, reduced);
+    drawStorms(storms, S, perf, reduced); // over the static marks it covers (they are dimmed to a fifth, see stormFade); under the live ones and the plates
     plates = [];
     liveLabels = [];
     const chips = []; // nothing keeps names clear of the cell chips: they lie under every mark and every name
@@ -395,7 +395,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // A storm is a cloud over the area it covers. The game reports a storm as a point only, so it is drawn as a circle there, with the size a storm really has
   // (about 8.5 km across in the Deep Desert; Hagga Basin's are smaller; nothing is known for the polar cap, so the Deep Desert's size is used). The server
   // publishes that size (KYNES_STORM_RADIUS_UU) and the page scales it for the map. Survey draws the cloud itself; Thumper washes it amber and adds static
-  // and scan lines (stormCloud.js). Marks are drawn on top, so the cloud hides nothing.
+  // and scan lines (stormCloud.js). It lies over the static marks (which a storm dims to a fifth); a storm's own picture, the worms and the names are drawn on top.
   const STORM_MAP_SCALE = { HaggaBasin: 0.74 };
   function stormRadiusUu() { return (store.s.config?.stormRadiusUu || 424000) * (STORM_MAP_SCALE[store.s.mapKey] ?? 1); }
   let stormCloud = null;
@@ -613,12 +613,13 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     return kept;
   }
 
-  // Storms dim and flicker what lies under them.
-  function stormFade(x, y, uid, perf, reduced, storms) {
+  // A storm dims what lies under it, steadily (#98): about a fifth of the strength inside the gust front, with a soft edge; see stormDim. It depends on
+  // the mark's place and the storm's place only, so it does not change between frames unless the storm moves. Under two storms it is the stronger one.
+  function stormFade(x, y, storms) {
     let a = 1;
     for (const st of storms) {
       if (st.item && !visible(st.item)) continue; // a storm that is hidden dims nothing
-      if (insideStorm(stormZones(store.s.mapKey), st.item?.h, x - st.x, y - st.y, stormRadiusUu())) a *= reduced ? 0.6 : 0.55 + 0.25 * Math.sin(perf / 90 + hashStr(uid));
+      a = Math.min(a, stormDim(stormZones(store.s.mapKey), st.item?.h, x - st.x, y - st.y, stormRadiusUu()));
     }
     return a;
   }
@@ -659,7 +660,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const single = (item, sx, sy) => {
       const on = !spotlight || lit(item);
       let alpha = on ? 1 : 0.16;
-      alpha *= stormFade(item.x, item.y, item.uid, perf, reduced, storms);
+      alpha *= stormFade(item.x, item.y, storms);
       const labelOk = alpha > 0.5;
       // A spent resource node is drawn dim: it is there, and back in a while.
       if (item.spent && on) alpha *= SPENT_ALPHA;
@@ -732,7 +733,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
           if (g.n === 1) { single(first, sx, sy); continue; }
           const on = hoverHas(g.kk, g.items?.[0]?.sz);
           let alpha = on ? 1 : 0.16;
-          alpha *= stormFade(g.x, g.y, g.kk, perf, reduced, storms);
+          alpha *= stormFade(g.x, g.y, storms);
           if (g.sp === g.n && on) alpha *= SPENT_ALPHA;
           ctx.globalAlpha = alpha;
           // a group is drawn larger the more places it holds, at every zoom
@@ -763,7 +764,6 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     }
   }
 
-  function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i += 1) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return (h >>> 0) % 628 / 100; }
 
   function halo(sx, sy, r, color, perf, reduced) {
     const pulse = reduced ? 0.5 : (Math.sin(perf / 380 + sx * 0.01) + 1) / 2;

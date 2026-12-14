@@ -27,7 +27,7 @@ const DEFAULT_TIMEOUT_MS = 10000;
 const WEBHOOK_HOSTS = new Set(['discord.com', 'discordapp.com']);
 const WEBHOOK_PATH = /^\/api\/webhooks\/\d+\/[A-Za-z0-9._-]+$/;
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const ZWSP = '​';
+const ZWSP = '\u200b';
 
 // What the part is called, the emoji of its title and the emoji that starts each of its lines, in the order shown.
 const PARTS = [
@@ -42,7 +42,7 @@ const LABELS = { new: 'Added', added: 'Added', fixed: 'Fixed', changed: 'Changed
 
 // Nothing in the text may ping anyone: a zero-width space breaks @everyone, @here, <@id>, <@!id> and <@&role>. allowed_mentions is empty as well.
 export function neutralise(text) {
-  return String(text).replace(/<(?=@)/g, `<${ZWSP}`).replace(/@(?!​)/g, `@${ZWSP}`);
+  return String(text).replace(/<(?=@)/g, `<${ZWSP}`).replace(/@(?!\u200b)/g, `@${ZWSP}`);
 }
 
 // Takes the webhook address out of any text, with the id and token parts of its path, so an error can be printed safely.
@@ -72,19 +72,28 @@ export function validateWebhook(value) {
   return { ok: true, url: value.trim() };
 }
 
-// the text of an entry as a player reads it: no issue references, no code formatting, no closing full stop, no mention that pings, one line
+// the text of an entry as a player reads it, as plain text: no links, addresses, <...> tokens, issue references, code formatting or closing
+// full stop, no invisible or direction-changing characters, no markdown (the characters that make it are escaped), one line, no ping
 function tidy(text) {
   const cleaned = text
+    .replace(/\s+/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1') // [words](address) keeps the words
+    .replace(/<[^>]*>/g, '') // <#channel>, </command:id>, <t:time>, <https://...>
+    .replace(/\b(?:https?|ftp):\/\/\S+/gi, '')
+    .replace(/\bwww\.\S+/gi, '')
     .replace(/\s*\(\s*#\d+(?:\s*,\s*#\d+)*\s*\)/g, '')
     .replace(/`/g, '')
-    .replace(/\s+/g, ' ')
+    .replace(/[\p{Cc}\p{Cf}]/gu, '') // controls, zero-width, bidi overrides: none can be kept
+    .replace(/^[\s#>-]+/, '') // a heading, subtext or quote mark at the start
     .replace(/[\s.]+$/, '')
-    .trim();
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[\\*_~|>]/g, '\\$&'); // what is left of emphasis, spoiler, strike and quote marks shows as itself
   let line = neutralise(cleaned);
   if (line.length > MAX_LINE_CHARS) {
     const cut = line.slice(0, MAX_LINE_CHARS - 1);
     const space = cut.lastIndexOf(' ');
-    line = `${(space > MAX_LINE_CHARS / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+    line = `${(space > MAX_LINE_CHARS / 2 ? cut.slice(0, space) : cut).replace(/\\+$/, '').trimEnd()}…`;
   }
   return line;
 }

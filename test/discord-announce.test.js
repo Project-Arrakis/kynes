@@ -335,8 +335,8 @@ const CP = (n) => String.fromCodePoint(n);
 const withNotes = (text) => `The notes of this release: ${text}\n`;
 
 test('text: Discord <...> tokens (channels, commands, timestamps) are dropped from the block', () => {
-  const text = build(withNotes('see <#123456> and </cmd:99> at <t:1700000000:R> and <https://example.test/x> done, a < b stays')).embeds[0].description;
-  assert.ok(!/<#|<\/|<t:|<https/.test(text), text);
+  const text = build(withNotes('see <#123456> and </cmd:99> at <t:1700000000:R> done, a < b stays')).embeds[0].description;
+  assert.ok(!/<#|<\/|<t:/.test(text), text);
   assert.ok(text.includes('see'));
   assert.ok(text.includes('done'));
 });

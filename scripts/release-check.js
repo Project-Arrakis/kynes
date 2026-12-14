@@ -143,6 +143,7 @@ export function discordProblems(text, core) {
   const t = String(text).trim();
   if (t.length < DISCORD_MIN) problems.push(`${discordFile(core)} must be at least ${DISCORD_MIN} characters`);
   if (t.length > DISCORD_MAX) problems.push(`${discordFile(core)} is ${t.length} characters: at most ${DISCORD_MAX.toLocaleString('en-US')}, so the post can carry it`);
+  if (/https?:\/\/|\bwww\./i.test(t)) problems.push(`${discordFile(core)} must not hold a link or address: the post adds the link to the release page itself, write plain text`);
   if (/\*\*|\]\(/.test(t)) problems.push(`${discordFile(core)} must be plain text (no bold, no links: the post adds the link to the release page itself)`);
   return problems;
 }

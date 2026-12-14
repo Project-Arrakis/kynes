@@ -60,16 +60,28 @@ export function validateWebhook(value) {
   return { ok: true, url: value.trim() };
 }
 
+// Discord's markup shown as written: a backslash before * _ ~ | ` and before a # > or -# that starts a line (a heading, a quote, small text). A line that starts
+// with "- " stays a list. It runs once, on the finished text: running it twice would escape the backslashes it added.
+export function escapeMarkdown(text) {
+  return String(text)
+    .replace(/\\/g, '\\\\')
+    .replace(/[*_~|`]/g, '\\$&')
+    .replace(/^([ \t]*)(#|>|-#)/gm, '$1\\$2');
+}
+
 // The text as it is posted: Discord's <...> tokens dropped, controls (but not the line breaks) and invisible or direction-changing characters
-// removed, mentions neutralised. The line breaks and the list the maintainer wrote stay.
+// removed, Discord's markup escaped, mentions neutralised. The line breaks and the list the maintainer wrote stay.
 export function clean(block) {
-  return neutralise(String(block)
+  return neutralise(escapeMarkdown(String(block)
     .replace(/<[^>\n]*>/g, '')
     .replace(/[^\S\n]+$/gm, '')
     .replace(/[\p{Cc}\p{Cf}]/gu, (c) => (c === '\n' ? c : ''))
     .replace(/\n{3,}/g, '\n\n')
-    .trim());
+    .trim()));
 }
+
+// A link or address in the text: the post adds the one link, to the release page, so the text itself holds none.
+export const hasLink = (text) => /https?:\/\/|\bwww\./i.test(String(text));
 
 // The description: the text, then the link. When the whole thing is too long, whole lines are dropped from the end of the text (never cut through
 // a line), but never the first paragraph: the link always stays.
@@ -96,6 +108,7 @@ export function buildFromText(tag, text, repo) {
   if (!parsed) throw new Error(`'${tag}' is not a release tag (vX.Y.Z)`);
   if (parsed.stage !== null) throw new Error(`${tag} is not a final release: only a final release is announced`);
   if (!REPO.test(repo || '')) throw new Error('the repository must be owner/name');
+  if (hasLink(text ?? '')) throw new Error(`docs/discord/${parsed.core}.md has a link or address: the post adds the link to the release page itself, write plain text`);
   const block = clean(text ?? '');
   if (block.length < 20) throw new Error(`docs/discord/${parsed.core}.md has no text (at least 20 characters): nothing to announce`);
   const releaseUrl = `https://github.com/${repo}/releases/tag/${tag}`;
@@ -105,7 +118,7 @@ export function buildFromText(tag, text, repo) {
     embeds: [{
       title: `🗺️ ${name.charAt(0).toUpperCase()}${name.slice(1)} patch notes: v${parsed.core}`,
       url: releaseUrl,
-      description: describe(clean(block), `📜 Full list of every change: ${releaseUrl}`),
+      description: describe(block, `📜 Full list of every change: ${releaseUrl}`),
       color: 0xc2813b,
     }],
     allowed_mentions: { parse: [] },

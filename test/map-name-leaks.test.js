@@ -87,7 +87,7 @@ test("display names (86): the one function gives the game's name for a key, a no
     assert.equal(resourceSlug(key), key);
   }
   for (const [type, name] of [["AzuriteOre", "Copper Ore"], ["AzuritePickup", "Copper Ore"], ["RhyoliteOre", "Granite Stone"], ["MagnetiteOre", "Iron Ore"], ["DolomiteOre", "Carbon Ore"], ["DolomiteRock", "Carbon Ore"],
-    ["BauxiteOre", "Aluminum Ore"], ["SaguaroSeed", "Agave Seeds"], ["Saguaro", "Agave Seeds"], ["ScrapMetalWreckage", "Salvaged Metal"], ["ScrapElectronicsPart", "Salvaged Metal"], ["ImpureFuel", "Fuel Cell"]]]) assert.equal(displayName(type), name, type);
+    ["BauxiteOre", "Aluminum Ore"], ["SaguaroSeed", "Agave Seeds"], ["Saguaro", "Agave Seeds"], ["ScrapMetalWreckage", "Salvaged Metal"], ["ScrapElectronicsPart", "Salvaged Metal"], ["ImpureFuel", "Fuel Cell"]]) assert.equal(displayName(type), name, type);
   assert.equal(displayName("Nothing"), "", "not a resource: the caller tidies the name");
   assert.equal(cleanMarkerName("XX_Copper Ore"), "Copper Ore");
   // every node type the tables hold resolves to a name that is in the game's list

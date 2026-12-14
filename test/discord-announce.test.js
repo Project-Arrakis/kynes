@@ -200,7 +200,7 @@ test('mentions: allowed_mentions parses nothing and @everyone, @here and role or
   assert.deepEqual(p.allowed_mentions, { parse: [] });
   const text = JSON.stringify(p);
   assert.ok(!/@everyone|@here|<@/i.test(text), text);
-  assert.ok(!/@(?!​)/.test(p.embeds[0].description), 'every @ is followed by a zero-width space');
+  assert.ok(!/@(?!\u200b)/.test(p.embeds[0].description), 'every @ is followed by a zero-width space');
   assert.ok(p.embeds[0].description.includes('Ping'), 'the words stay');
 });
 
@@ -425,6 +425,8 @@ test('post: the timeout keeps the process alive until it fires (a fetch that nev
 });
 
 // ---- review findings: markdown, links and invisible characters must not reach the public post (M1, L5) ----
+// invisible characters are written as code points, never typed into the source (a file with bidi characters is flagged by the scanners)
+const CP = (n) => String.fromCodePoint(n);
 const entry = (headlineText) => `## [0.2.0] - 2026-12-20\n\n### Fixed\n\n- **${headlineText}** Details.\n`;
 const entryLines = (changelog) => lines(build(changelog)).filter((l) => l.startsWith('🩹'));
 
@@ -471,16 +473,16 @@ test('markdown: Player notes lines are cleaned the same way', () => {
 });
 
 test('invisible characters: direction overrides, zero-width and other format characters are removed from the text', () => {
-  const [l] = entryLines(entry('Pay‮example.com​⁦ now\u0007 ok‍'));
+  const [l] = entryLines(entry(`Pay${CP(0x202e)}example.com${CP(0x200b)}${CP(0x2066)} now${CP(7)} ok${CP(0x200d)}`));
   const body = l.slice('🩹 '.length);
   assert.ok(!/[\p{Cf}\p{Cc}]/u.test(body), JSON.stringify(body));
   assert.ok(body.startsWith('Payexample.com'));
 });
 
 test('invisible characters: the only format character left in the message is the space that keeps a mention from pinging', () => {
-  const text = build(CHANGELOG.replace('**Storm radar (#12).**', '**Ping @everyone ‮ now.**')).embeds[0].description;
+  const text = build(CHANGELOG.replace('**Storm radar (#12).**', `**Ping @everyone ${CP(0x202e)} now.**`)).embeds[0].description;
   const left = [...text].filter((c) => /\p{Cf}/u.test(c));
-  assert.deepEqual([...new Set(left)], ['​']);
+  assert.deepEqual([...new Set(left)], ['\u200b']);
 });
 
 test('annotations: every refusal and failure is a ::warning:: line the run shows, still without the address (review L2)', async () => {

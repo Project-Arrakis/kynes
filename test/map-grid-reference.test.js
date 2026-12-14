@@ -157,3 +157,10 @@ test("drawing (#129): nothing is drawn above the last marker while the pointer i
     assert.deepEqual(above, [], `z${z}: nothing above the markers`);
   }
 });
+
+test("skins: the accent chip's ink still reads at 4.5:1 on the accent in every skin (other controls use the pair)", async () => {
+  const { SKINS } = await import("../src/map/web/js/render.js");
+  const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0); };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  for (const [name, S] of Object.entries(SKINS)) assert.ok(ratio(S.accentInk, S.accent) >= 4.5, `${name}: ${ratio(S.accentInk, S.accent).toFixed(2)}:1`);
+});

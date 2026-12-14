@@ -78,25 +78,20 @@ test("#35 text size: the bars grow with the text (heights in rem), so a larger s
   assert.match(phoneBlock(css), /#status \{[^}]*white-space: normal/, "the status pill wraps instead of being cut");
   assert.match(phoneBlock(css), /:root \{ --bar-h: 6\.25rem; --dock-h: calc\(6\.75rem/);
 });
-test("#31 chips (issue 50): a square's name is its letter then its number, A is the bottom row, and a square's corner is the smaller screen x and y of its two corners", () => {
-  const g = web("js/gridRulers.js");
+test("#31 grid names (#130): a square's name is its letter then its number, A is the bottom row", () => {
+  const g = web("js/gridLabels.js");
   assert.match(g, /String\.fromCharCode\(65 \+ r\)/);
   assert.match(g, /squareName = \(r, c\) => `\$\{rowLetter\(r\)\}\$\{c \+ 1\}`/);
-  assert.match(g, /l: Math\.min\(l, rr\), r: Math\.max\(l, rr\), t: Math\.min\(t, b\), b: Math\.max\(t, b\)/);
 });
 
-test("grid names (issue 50): drawn at the 12 px floor, from the pure geometry, with the chip's size one place", () => {
+test("grid names (#130): drawn in plain outlined text at the 12 px floor, from the pure geometry, one weight of line, no heavier block lines, a line colour per skin", () => {
   const src = web("js/render.js");
-  assert.match(src, /ctx\.font = `700 12px \$\{S\.font\}`; ctx\.textAlign = "center"; ctx\.textBaseline = "middle"; ctx\.lineWidth = 1;\n    const tab = /);
-  assert.match(src, /const l = Math\.round\(x - w \/ 2\); const t = Math\.round\(y - hgt \/ 2\);/);
-});
-
-test("#31 grid: the nine blocks of 3 by 3 sectors have darker, heavier edges than the sector lines, in both skins", () => {
-  const src = web("js/render.js");
-  assert.match(src, /gridMajor: "rgba\(58,42,20,\.5\)"/);
-  assert.match(src, /gridMajor: "rgba\(80,255,190,\.45\)"/);
-  assert.match(src, /const block = \(i\) => divisions % 3 === 0 && i % 3 === 0;/);
-  assert.match(src, /ctx\.strokeStyle = S\.gridMajor; ctx\.lineWidth = 2; lines\(block\);/);
+  assert.match(src, /ctx\.lineWidth = 1; ctx\.strokeStyle = S\.gridEdge;/);
+  assert.match(src, /ctx\.font = `700 \$\{n\.size\.toFixed\(1\)\}px system-ui, sans-serif`;/);
+  assert.doesNotMatch(src, /gridMajor|const block = /, "the nine heavier block edges are gone");
+  assert.match(src, /gridEdge: "rgba\(58,42,20,\.59\)"/, "Survey: dark line on the parchment");
+  assert.match(src, /gridEdge: "rgba\(255,255,255,\.59\)"/, "the dark skins: the reference's white line");
+  assert.match(web("js/gridLabels.js"), /NAME_MIN_PX = 12;/);
 });
 
 test("icons: plants, water and the scrap pictures are framed badges like the ores, not bare glyphs on a disc", () => {

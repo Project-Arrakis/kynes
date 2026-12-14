@@ -71,6 +71,26 @@ const LISTED = new Set(Object.values(MAP_RESOURCES).flat());
 export const NODE_ALIASES = Object.freeze({ scrapelectronics: "scrapmetal", impurefuel: "fuelcell" });
 export const aliasSub = (s) => { const k = Object.keys(NODE_ALIASES).find((a) => s.startsWith(a)); return k ? NODE_ALIASES[k] + s.slice(k.length) : s; };
 export const resourceName = (slug) => RESOURCE_INFO[slug]?.name || "";
+
+// The game puts "XX_" in front of some placeholder marker names (XX_Copper Ore is shown to the player as Copper Ore): the prefix is never shown.
+export const cleanMarkerName = (s) => (typeof s === "string" ? s.replace(/^XX_/, "").trim() : s);
+
+// THE function behind every resource name on the page. Give it a resource key ("azurite", "res-azurite"), a marker or node type ("AzuriteOre", "SaguaroSeed",
+// "ScrapMetalWreckage", "XX_Copper Ore") or a feed subtype, and it returns the game's own marker-table text for it ("Copper Ore", "Agave Seeds", "Salvaged Metal"),
+// the "XX_" prefix removed, as the trainer reads it. It returns "" for something that is not a resource of the table (the caller then tidies the name it was given).
+// The legend rows, the chips, the hover title, the card, the search text, the screen-reader line and the page title all take the name from here, so an internal
+// id (azurite, rhyolite, SaguaroSeed) never reaches the player's eyes.
+const idOf = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
+export function resourceSlug(any) {
+  const s = idOf(cleanMarkerName(String(any ?? "")).replace(/^res-/i, ""));
+  if (!s) return "";
+  if (Object.hasOwn(RESOURCE_INFO, s)) return s;
+  const hit = NODE_NAMES[s];
+  if (hit) return hit[0];
+  const a = aliasSub(s);
+  return Object.keys(RESOURCE_INFO).find((k) => a.startsWith(k) || (k === "brittlebush" && a.startsWith("brittle"))) || "";
+}
+export const displayName = (any) => resourceName(resourceSlug(any));
 const MAP_LABELS = Object.freeze({ HaggaBasin: "Hagga Basin", DeepDesert: "Deep Desert", PolarCap: "Polar Sink" });
 // The hover line of a resource: the maps it is marked on (from the lists above, which follow the game's density tables). Nothing about what it gives or how it is used.
 export function resourceTip(slug) {

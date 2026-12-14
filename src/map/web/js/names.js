@@ -4,8 +4,8 @@
 // know them as Imperial Testing Stations and so on. Everything the page shows
 // or searches goes through classify().
 
-import { nodeResource, oreSlug, staticKind, liveKind } from "./kinds.js";
-import { RESOURCE_INFO, aliasSub, resourceName } from "./resources.js";
+import { oreSlug, staticKind, liveKind } from "./kinds.js";
+import { cleanMarkerName, displayName, resourceName } from "./resources.js";
 
 // category key -> label, colour (fallback dot / halo), landmark (always drawn as a full icon with a label)
 export const CATEGORIES = {
@@ -28,7 +28,7 @@ export const CATEGORIES = {
   flora: { label: "Plants & Fibres", short: "Plants", color: "#8fd17a", landmark: false },
   spice: { label: "Spice Fields", short: "Spice", color: "#ff9a2e", landmark: true },
   spice_active: { label: "Spice Blows (active)", short: "Active spice", color: "#ffb347", landmark: true },
-  flour: { label: "Flour Sand", short: "Flour sand", color: "#e8dcc0", landmark: false },
+  flour: { label: resourceName("flour"), short: "Flour sand", color: "#e8dcc0", landmark: false },
   field: { label: "Spice Blows (live)", short: "Blowing now", color: "#ffb347", landmark: true, live: true },
   ship: { label: "Fallen Ships", short: "Fallen ships", color: "#d9e2e8", landmark: true, live: true },
   worm: { label: "Sandworms", short: "Worms", color: "#ff6a3d", landmark: true, live: true },
@@ -131,14 +131,9 @@ function staticTitle(row, cat) {
   }
   if (cat === "spice") return `${row.subtype || titleCase(spiceSize(row)) || "Large"} spice field`;
   if (cat === "spice_active") return `Active ${String(row.subtype || spiceSize(row)).toLowerCase() || "spice"} blow`.replace("  ", " ");
-  if (cat === "flour") return RESOURCE_INFO.flour.name;
-  if (cat === "scrap" || cat === "flora") {
-    const known = nodeResource(sub); // the one table of internal names (resources.js)
-    if (known) return RESOURCE_INFO[known.slug].name;
-    // the game's own name for the node (resources.js), when the page knows the kind
-    const sa = aliasSub(sub);
-    const slug = Object.keys(RESOURCE_INFO).find((k) => !RESOURCE_INFO[k].ore && (sa.startsWith(k) || (k === "brittlebush" && sa.startsWith("brittle"))));
-    if (slug) return RESOURCE_INFO[slug].name;
+  if (cat === "flour" || cat === "scrap" || cat === "flora") {
+    const known = displayName(sub); // the game's own name for the node, from the one function (resources.js)
+    if (known) return known;
   }
   if (cat === "house") return humanize(row.subtype || row.name).replace(/^House Representative\s*/i, "House ") || "House Representative";
   return row.subtypeLabel && !/^[A-Z][a-z]+[A-Z_]/.test(row.subtypeLabel) ? row.subtypeLabel : humanize(row.subtype || row.name || row.type);
@@ -154,8 +149,7 @@ export function shownName(item) {
   return name;
 }
 
-// The game puts "XX_" in front of some placeholder marker names (XX_Copper Ore is shown to the player as Copper Ore): the prefix is never shown.
-export const cleanMarkerName = (s) => (typeof s === "string" ? s.replace(/^XX_/, "").trim() : s);
+export { cleanMarkerName };
 
 export function classifyStatic(rowIn) {
   const row = rowIn && (typeof rowIn.name === "string" && /^XX_/.test(rowIn.name) || typeof rowIn.subtypeLabel === "string" && /^XX_/.test(rowIn.subtypeLabel)) ? { ...rowIn, name: cleanMarkerName(rowIn.name), subtypeLabel: cleanMarkerName(rowIn.subtypeLabel) } : rowIn;

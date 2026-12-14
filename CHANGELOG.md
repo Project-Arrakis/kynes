@@ -19,7 +19,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 Still open: sparse resource markers on the Hagga Basin (#81) and missing Polar Sink nodes (#93).
 
-Full list below, with a table of every pull request.
+Everything that changed is on the release page, with a table of every pull request.
 
 ### Added
 
@@ -84,7 +84,7 @@ Full list below, with a table of every pull request.
 - **The game's own names** for every resource, everywhere.
 - **Docs**: the README and quick start describe both data sources.
 
-Full list below, with a table of every pull request.
+Everything that changed is on the release page, with a table of every pull request.
 
 ### Added
 

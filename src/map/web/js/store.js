@@ -88,7 +88,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       // A breach that has already run its course shows nothing (a page opened late, a stale feed).
       if (o.k === "breach" && breachLook(o.st, sn - o.e).phase === "none") continue;
       const old = s.live.get(o.i);
-      const base = old || classifyLive(o);
+      const base = old || classifyLive(o, s.mapKey);
       const fresh = base;
       fresh.z = o.z;
       if (!(old && old.cat === "storm" && old.x === o.x && old.y === o.y)) settle(fresh, o.x, o.y, t, !old); // a storm that has not moved keeps its carried line
@@ -225,7 +225,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   const ghosts = new Map();
   function ghost(id, cat) {
     let g = ghosts.get(id);
-    if (!g) ghosts.set(id, (g = classifyLive({ i: id, k: cat, c: "" })));
+    if (!g) ghosts.set(id, (g = classifyLive({ i: id, k: cat, c: "" }, s.mapKey)));
     return g;
   }
 

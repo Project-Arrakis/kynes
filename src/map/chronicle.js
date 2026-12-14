@@ -75,6 +75,11 @@ export function createChronicle({ max = 200 } = {}) {
     appeared: { type: "storm-gathers", text: (where) => `A sandstorm gathers ${where}.` },
     gone: { type: "storm-dies", text: (where) => `The storm ${where} blows itself out.` }
   };
+  // The Polar Sink's storm is a blizzard (a white-out): the same events, told in its words, whichever kind the feed files it under.
+  const BLIZZARD = {
+    appeared: { type: "storm-gathers", text: (where) => `A blizzard gathers ${where}.` },
+    gone: { type: "storm-dies", text: (where) => `The blizzard ${where} blows itself out.` }
+  };
   const CORIOLIS = {
     appeared: { type: "coriolis-rises", text: (where) => `Coriolis winds rise ${where}.` },
     gone: { type: "coriolis-falls", text: (where) => `The Coriolis winds ${where} fall quiet.` }
@@ -92,7 +97,7 @@ export function createChronicle({ max = 200 } = {}) {
       for (const [kind, rules] of [["worm", WORM], ["storm", STORM], ["coriolis", CORIOLIS]]) {
         if (!kinds.includes(kind)) continue;
         const items = objects.filter((o) => o.k === kind).map((o) => ({ id: o.i, x: o.x, y: o.y }));
-        events.push(...diff(`${mapDef.key}:${kind}`, mapDef, items, t, rules));
+        events.push(...diff(`${mapDef.key}:${kind}`, mapDef, items, t, mapDef.key === "PolarCap" && kind !== "worm" ? BLIZZARD : rules));
       }
       return events;
     },

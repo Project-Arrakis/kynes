@@ -47,6 +47,11 @@ const mix = (a, b, f) => [Math.round(a[0] + (b[0] - a[0]) * f), Math.round(a[1] 
 const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
 
 const AMBER = [236, 128, 8]; // the wash over the cloud in Thumper
+// The Polar Sink's storm is a blizzard, a white-out. It is the same cloud (shape, size, motion, edge) recoloured: the cloud is drawn as always, then every pixel of it
+// is washed one snow-white (Survey) or ice-blue phosphor (Thumper), which also takes out the desert storm's tan and its swirling texture, and laid over the map softly
+// so the marks under it stay readable. Nothing of the sand colours is left. o.look is "polar" for it, anything else is the desert storm.
+const SNOW_WHITE = [236, 244, 252], ICE_PHOSPHOR = [150, 214, 255];
+const POLAR_ALPHA = 0.5; // how much of the white-out lies over the survey map
 const THUMPER_GAIN = 0.55; // how much of the cloud's light reaches the dark glass: the cloud is near opaque, the phosphor look is dim and adds up where two overlap
 export const BURST = Object.freeze({ endMs: 320, reach: 1.4, rows: 6, specks: 14, alpha: 0.10 }); // the interference burst: inside 1.4 x the haze disc, no brighter than this, for this long
 
@@ -193,7 +198,15 @@ export function ellipseShape(Ruu, headingDeg) {
   const a = (headingDeg * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a), L = Ruu * ELLIPSE_LONG, W = Ruu * ELLIPSE_WIDE;
   return { zones: [{ cx: 0, cy: 0, halfLength: L, halfWidth: W }], ux, uy, vx: -uy, vy: ux, back: -L, front: L, wide: W, ahead: 0, speed: STORM_SPEED, length: 2 * L, width: 2 * W };
 }
-export const shapeFor = (Ruu, headingDeg) => (headingOk(headingDeg) ? ellipseShape(Ruu, headingDeg) : circleShape(Ruu));
+// The storm as its nested zones along the heading (stormZones.js): each zone's centre lies `along` its heading from the reported point.
+export function zonedShape(info, headingDeg) {
+  const a = (headingDeg * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a);
+  const zones = info.zones.map((z) => ({ cx: ux * z.along, cy: uy * z.along, halfLength: z.halfLength, halfWidth: z.halfWidth }));
+  const front = Math.max(...info.zones.map((z) => z.along + z.halfLength)), back = Math.min(...info.zones.map((z) => z.along - z.halfLength)), wide = Math.max(...info.zones.map((z) => z.halfWidth));
+  return { zones, ux, uy, vx: -uy, vy: ux, back, front, wide, ahead: 0, speed: STORM_SPEED, length: front - back, width: 2 * wide };
+}
+// With a heading and the map's zone sizes the storm is its zones; with a heading only, one ellipse of the radius setting; with neither, a circle.
+export const shapeFor = (Ruu, headingDeg, info = null) => (headingOk(headingDeg) ? (info ? zonedShape(info, headingDeg) : ellipseShape(Ruu, headingDeg)) : circleShape(Ruu));
 export function circleShape(Ruu) {
   return { zones: [{ cx: 0, cy: 0, halfLength: Ruu, halfWidth: Ruu }], ux: 1, uy: 0, vx: -0, vy: 1, back: -Ruu, front: Ruu, wide: Ruu, ahead: 0, speed: STORM_SPEED, length: 2 * Ruu, width: 2 * Ruu };
 }
@@ -281,15 +294,19 @@ export function createStormCloud({ makeCanvas, storm = base }) {
   }
   function paintBase(g, o, dx, dy, w, h, seed, dark) { // the base cloud onto g, whose top left is the screen point (dx, dy)
     const k = o.R / o.Ruu, tt = o.reduced ? 0 : o.t / 1000;
-    return storm.drawCloud(g, shapeFor(o.Ruu, o.heading), { x: 0, y: 0 }, { pt: (x, y) => [o.sx - dx + x * k, o.sy - dy + y * k], t: tt, seed, dark, width: w, height: h, left: 24, look: storm.LOOK, canvas: makeCanvas });
+    return storm.drawCloud(g, shapeFor(o.Ruu, o.heading, o.zones), { x: 0, y: 0 }, { pt: (x, y) => [o.sx - dx + x * k, o.sy - dy + y * k], t: tt, seed, dark, width: w, height: h, left: 24, look: storm.LOOK, canvas: makeCanvas });
   }
 
   function draw(ctx, o) {
-    if (!(o.R >= 0.5) || !(o.Ruu > 0) || !Number.isFinite(o.R + o.sx + o.sy + o.t)) return; // a storm under half a pixel, or with no position or clock, is nothing to draw
+    if (!(o.R >= 0) || !(o.Ruu > 0) || !Number.isFinite(o.R + o.sx + o.sy + o.t)) return;
+    // The storm's size on the screen is its farthest zone, not the configured radius, once measured zones are drawn (a valid heading): the cutoff and the scan lines go by that.
+    const Rs = o.zones && headingOk(o.heading) ? (o.R / o.Ruu) * o.zones.extent : o.R;
+    if (!(Rs >= 0.5)) return; // a storm under half a pixel, or with no position or clock, is nothing to draw
     const W = o.width || ctx.canvas?.clientWidth || 1024, H = o.height || ctx.canvas?.clientHeight || 768;
     const seed = seedOf(o.key);
-    if (o.skin !== "thumper") { paintBase(ctx, o, 0, 0, W, H, seed, false); return; }
-    const reach = 1.6 * o.R * (headingOk(o.heading) ? ELLIPSE_WIDE : 1); // the base draws nothing past 1.6 radii (of the wide side)
+    const polar = o.look === "polar";
+    if (o.skin !== "thumper" && !polar) { paintBase(ctx, o, 0, 0, W, H, seed, false); return; }
+    const reach = 1.6 * (o.R / o.Ruu) * (o.zones && headingOk(o.heading) ? o.zones.extent : o.Ruu * (headingOk(o.heading) ? ELLIPSE_WIDE : 1)); // the base draws nothing past 1.6 radii of the farthest side
     const x0 = Math.max(0, Math.floor(o.sx - reach)), y0 = Math.max(0, Math.floor(o.sy - reach)), x1 = Math.min(W, Math.ceil(o.sx + reach)), y1 = Math.min(H, Math.ceil(o.sy + reach));
     const ow = x1 - x0, oh = y1 - y0;
     if (ow < 2 || oh < 2) return;
@@ -298,15 +315,15 @@ export function createStormCloud({ makeCanvas, storm = base }) {
     let e = clouds.get(o.key);
     if (!e) { e = { canvas: makeCanvas(cw, ch), made: -1e9, seed, sig: "" }; clouds.set(o.key, e); }
     const frame = o.reduced ? 0 : Math.floor(o.t / RENDER_MS);
-    const sig = [x0, y0, ow, oh, o.sx.toFixed(1), o.sy.toFixed(1), o.R.toFixed(2), o.Ruu, headingOk(o.heading) ? Math.round(o.heading * 10) : "-", o.reduced ? 1 : 0, sheetEpoch, frame].join("|");
+    const sig = [x0, y0, ow, oh, o.sx.toFixed(1), o.sy.toFixed(1), o.R.toFixed(2), o.Ruu, o.zones ? o.zones.sig : "-", headingOk(o.heading) ? Math.round(o.heading * 10) : "-", o.reduced ? 1 : 0, sheetEpoch, frame, polar ? o.skin : "d"].join("|");
     if (e.sig !== sig) {
       if (e.canvas.width !== cw || e.canvas.height !== ch) { e.canvas.width = cw; e.canvas.height = ch; }
       const g = e.canvas.getContext("2d");
       g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.clearRect(0, 0, cw, ch);
-      paintBase(g, c < 1 ? { ...o, sx: o.sx * c, sy: o.sy * c, R: o.R * c } : o, x0 * c, y0 * c, cw, ch, seed, true);
-      g.globalCompositeOperation = "source-atop"; // the amber wash: the cloud keeps its shading and its edge, the colour is the phosphor's
-      g.fillStyle = rgba(AMBER, 0.7); g.fillRect(0, 0, cw, ch);
-      if (!o.reduced) { // static: specks at screen size, a different set (and place) every rebuild, only where there is dust
+      paintBase(g, c < 1 ? { ...o, sx: o.sx * c, sy: o.sy * c, R: o.R * c } : o, x0 * c, y0 * c, cw, ch, seed, o.skin === "thumper");
+      g.globalCompositeOperation = "source-atop"; // the wash: the cloud keeps its soft edge, the colour is the phosphor's (amber), or on the Polar Sink snow-white / ice-blue
+      g.fillStyle = polar ? rgba(o.skin === "thumper" ? ICE_PHOSPHOR : SNOW_WHITE, 0.92) : rgba(AMBER, 0.7); g.fillRect(0, 0, cw, ch);
+      if (!o.reduced && o.skin === "thumper") { // static: specks at screen size, a different set (and place) every rebuild, only where there is dust
         const ts = SNOW, sx = unit(frame, seed, 61) * ts, sy = unit(frame, seed, 62) * ts, tile = snowTile(frame % SNOW_VARIANTS);
         g.globalAlpha = 0.55;
         for (let y = -sy; y < ch; y += ts) for (let x = -sx; x < cw; x += ts) g.drawImage(tile, x, y, ts + 1, ts + 1);
@@ -314,6 +331,10 @@ export function createStormCloud({ makeCanvas, storm = base }) {
       }
       g.globalCompositeOperation = "source-over";
       e.sig = sig;
+    }
+    if (o.skin !== "thumper") { // Polar Sink, Survey: the white-out laid softly over the map, with no scan lines and no static
+      ctx.save(); ctx.globalAlpha = POLAR_ALPHA; ctx.drawImage(e.canvas, x0, y0, ow, oh); ctx.restore();
+      return;
     }
     ctx.save();
     ctx.globalCompositeOperation = "lighter"; // phosphor glows: it adds light to the dark glass
@@ -323,7 +344,7 @@ export function createStormCloud({ makeCanvas, storm = base }) {
       for (let j = 0; j < rows; j++) {
         const dropped = (hash32(blink, j, seed + 5) >>> 9) % 100 < 4; // a row of the picture fades for a moment
         const torn = (hash32(phase, j, seed) >>> 9) % 100 < 14;
-        const dx = torn ? (((hash32(phase, j, 99) >>> 9) % 7) - 3) * (o.R / 60) : 0;
+        const dx = torn ? (((hash32(phase, j, 99) >>> 9) % 7) - 3) * (Rs / 60) : 0;
         ctx.globalAlpha = THUMPER_GAIN * (dropped ? 0.22 : 0.9 + 0.1 * Math.sin(o.t / 410 + (seed & 255)));
         ctx.drawImage(e.canvas, 0, j * srcH, cw, srcH, x0 + dx, y0 + j * rowH, ow, rowH);
       }
@@ -333,9 +354,9 @@ export function createStormCloud({ makeCanvas, storm = base }) {
     }
     ctx.restore();
     ctx.save(); // scan lines over the storm area, in screen pixels
-    ctx.beginPath(); ctx.arc(o.sx, o.sy, o.R * 1.15, 0, Math.PI * 2); ctx.clip();
+    ctx.beginPath(); ctx.arc(o.sx, o.sy, Rs * 1.15, 0, Math.PI * 2); ctx.clip();
     ctx.fillStyle = ctx.createPattern(scanPattern(), "repeat") || "rgba(0,0,0,0.2)";
-    ctx.fillRect(o.sx - o.R * 1.15, o.sy - o.R * 1.15, o.R * 2.3, o.R * 2.3);
+    ctx.fillRect(o.sx - Rs * 1.15, o.sy - Rs * 1.15, Rs * 2.3, Rs * 2.3);
     ctx.restore();
   }
 

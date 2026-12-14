@@ -78,21 +78,17 @@ test("#35 text size: the bars grow with the text (heights in rem), so a larger s
   assert.match(phoneBlock(css), /#status \{[^}]*white-space: normal/, "the status pill wraps instead of being cut");
   assert.match(phoneBlock(css), /:root \{ --bar-h: 6\.25rem; --dock-h: calc\(6\.75rem/);
 });
-test("#31 chips: a square's corner is the smaller screen x and y of its two corners, and A is the bottom row, the chip names it letter then number", () => {
-  const src = web("js/render.js");
-  assert.match(src, /const l = Math\.min\(ax, bx\); const rr = Math\.max\(ax, bx\); const t = Math\.min\(ay, by\); const bb = Math\.max\(ay, by\);/);
-  assert.match(src, /String\.fromCharCode\(65 \+ r\)\}\$\{c \+ 1\}/);
+test("#31 chips (issue 50): a square's name is its letter then its number, A is the bottom row, and a square's corner is the smaller screen x and y of its two corners", () => {
+  const g = web("js/gridRulers.js");
+  assert.match(g, /String\.fromCharCode\(65 \+ r\)/);
+  assert.match(g, /squareName = \(r, c\) => `\$\{rowLetter\(r\)\}\$\{c \+ 1\}`/);
+  assert.match(g, /l: Math\.min\(l, rr\), r: Math\.max\(l, rr\), t: Math\.min\(t, b\), b: Math\.max\(t, b\)/);
 });
 
-test("grid chips: sized at the 12 px floor, one per square from 64 px wide, only the first square of each block of nine below that, none below 34 px, sliding along the square's edges and never out of it", () => {
+test("grid names (issue 50): drawn at the 12 px floor, from the pure geometry, with the chip's size one place", () => {
   const src = web("js/render.js");
-  assert.match(src, /const CHIP_W = 30; const CHIP_H = 16;/);
-  assert.match(src, /ctx\.font = \`700 12px/);
-  assert.match(src, /if \(cellPx < 34\) return;/);
-  assert.match(src, /const all = cellPx >= 64;/);
-  assert.match(src, /if \(!all && \(r % 3 !== 0 \|\| c % 3 !== 0\)\) continue;/);
-  assert.match(src, /Math\.min\(Math\.max\(l, vl\) \+ 1, rr - CHIP_W - 1\)/);
-  assert.match(src, /Math\.min\(Math\.max\(t, vt\) \+ 1, bb - CHIP_H - 1\)/);
+  assert.match(src, /ctx\.font = `700 12px \$\{S\.font\}`; ctx\.textAlign = "center"; ctx\.textBaseline = "middle"; ctx\.lineWidth = 1;\n    const tab = /);
+  assert.match(src, /const l = Math\.round\(x - w \/ 2\); const t = Math\.round\(y - hgt \/ 2\);/);
 });
 
 test("#31 grid: the nine blocks of 3 by 3 sectors have darker, heavier edges than the sector lines, in both skins", () => {

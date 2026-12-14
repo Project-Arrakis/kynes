@@ -1,0 +1,116 @@
+// The grid square names (issue 50): rulers A-I down the left and 1-9 along the top, always; the square under the pointer is
+// marked with brackets and an accent chip; every square carries its own name only at high zoom. All drawn above the markers.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { NAMES_AT_PX, RULER_STRIP, TAB, hoverTab, rowLetter, rulerTabs, squareAt, squareNameTabs } from "../src/map/web/js/gridRulers.js";
+import { SECTOR_GRID } from "../src/map/web/js/place.js";
+import { SKINS } from "../src/map/web/js/render.js";
+
+const src = (p) => readFileSync(new URL(`../src/map/web/${p}`, import.meta.url), "utf8");
+const G = SECTOR_GRID;
+const W = G.cellX * G.divisions; const H = G.cellY * G.divisions;
+const gridCentre = [G.x0 + W / 2, G.yTop - H / 2];
+// A camera by hand: world +Y is down the page; `area` is the free area, the strip lies above and left of it.
+const cam = (zoom, centre = gridCentre, area = { l: 360, t: 90, r: 1420, b: 820 }) => ({
+  zoom, area,
+  toScreen: (x, y) => [(x - centre[0]) * zoom + (area.l + area.r) / 2, (y - centre[1]) * zoom + (area.t + area.b) / 2]
+});
+const fit = () => cam(Math.min((1060) / W, (730) / H));
+const rect = (t) => ({ l: t.x - TAB / 2, r: t.x + TAB / 2, t: t.y - TAB / 2, b: t.y + TAB / 2 });
+const overlap = (a, b) => !(a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t);
+
+test("rulers: at the whole map there are nine column tabs 1 to 9 left to right and nine row tabs I to A top to bottom, in the strip outside the free area", () => {
+  const c = fit();
+  const { cols, rows } = rulerTabs({ grid: G, toScreen: c.toScreen, area: c.area });
+  assert.deepEqual(cols.map((t) => t.text), ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+  assert.deepEqual(rows.map((t) => t.text), ["I", "H", "G", "F", "E", "D", "C", "B", "A"], "I is the top row, A the bottom row");
+  for (const t of cols) assert.equal(t.y, c.area.t - RULER_STRIP / 2, "column tabs ride the strip above the map");
+  for (const t of rows) assert.equal(t.x, c.area.l - RULER_STRIP / 2, "row tabs ride the strip left of the map");
+  assert.ok(cols.every((t, i) => i === 0 || t.x > cols[i - 1].x) && rows.every((t, i) => i === 0 || t.y > rows[i - 1].y));
+  const all = [...cols, ...rows].map(rect);
+  for (let i = 0; i < all.length; i += 1) for (let j = i + 1; j < all.length; j += 1) assert.ok(!overlap(all[i], all[j]), `tabs ${i} and ${j} overlap`);
+  assert.equal(rowLetter(0), "A");
+});
+
+test("rulers: zoomed in, the tabs of the squares in view stay pinned to the strip, never under the Atlas, and a tab is centred on the visible part of its square", () => {
+  const c = cam(Math.min(1060 / W, 730 / H) * 6, [G.x0 + G.cellX * 4.5, G.yTop - G.cellY * 4.5]);
+  const { cols, rows } = rulerTabs({ grid: G, toScreen: c.toScreen, area: c.area });
+  assert.ok(cols.length > 0 && cols.length < 9 && rows.length > 0 && rows.length < 9, "only the squares in view have a tab");
+  for (const t of cols) { assert.ok(t.x - TAB / 2 >= c.area.l && t.x + TAB / 2 <= c.area.r, `column ${t.text} sits inside the free width`); assert.equal(t.y, c.area.t - RULER_STRIP / 2); }
+  for (const t of rows) { assert.ok(t.y - TAB / 2 >= c.area.t && t.y + TAB / 2 <= c.area.b, `row ${t.text} sits inside the free height`); assert.equal(t.x, c.area.l - RULER_STRIP / 2); }
+  assert.ok(cols.some((t) => t.text === "5") && rows.some((t) => t.text === "E"), "the centre square's tabs are there");
+  const all = [...cols, ...rows].map(rect);
+  for (let i = 0; i < all.length; i += 1) for (let j = i + 1; j < all.length; j += 1) assert.ok(!overlap(all[i], all[j]), "no overlap");
+});
+
+test("rulers: a square whose visible sliver is narrower than a tab has no tab, and a square wholly out of view has none", () => {
+  const z = Math.min(1060 / W, 730 / H) * 6;
+  const cellPx = G.cellX * z;
+  // put column 3 (index 2) so that only 8 px of it show at the left edge of the free area
+  const c0 = cam(z, gridCentre);
+  const [x3r] = c0.toScreen(G.x0 + 3 * G.cellX, 0);
+  const shift = (c0.area.l + 8) - x3r; // move the world right by `shift` px: column 3's right edge lands 8 px inside the area
+  const c = cam(z, [gridCentre[0] - shift / z, gridCentre[1]]);
+  const texts = rulerTabs({ grid: G, toScreen: c.toScreen, area: c.area }).cols.map((t) => t.text);
+  assert.ok(!texts.includes("3"), "an 8 px sliver is no place for a tab: " + texts);
+  assert.ok(texts.includes("4"));
+  assert.ok(!texts.includes("1") && !texts.includes("9"), "squares out of view have none; a square is " + cellPx.toFixed(0) + " px wide");
+});
+
+test("hover: the square under a world point is named; outside the grid there is none; its chip is clamped into the free area and sits above everything", () => {
+  assert.deepEqual(squareAt(G, G.x0 + G.cellX * 3.5, G.yTop - G.cellY * 5.5), { r: 5, c: 3, name: "F4" });
+  assert.equal(squareAt(G, G.x0 - 1, G.yTop - 10), null);
+  assert.equal(squareAt(G, G.x0 + 10, G.yTop + 10), null);
+  assert.equal(squareAt(G, G.x0 + 10, G.yTop - 10).name, "A1");
+  const c = fit();
+  const sq = squareAt(G, G.x0 + G.cellX * 0.5, G.yTop - G.cellY * 0.5); // A1: bottom left
+  const tab = hoverTab({ grid: G, toScreen: c.toScreen, area: c.area, sq });
+  assert.equal(tab.text, "A1");
+  assert.ok(tab.x - tab.w / 2 >= c.area.l && tab.y - TAB / 2 >= c.area.t && tab.y + TAB / 2 <= c.area.b);
+  assert.ok(tab.w >= 30, "wide enough for two characters at 12px");
+  // zoomed so that the square's corner is far out of view: the chip rides the visible corner
+  const z = cam(Math.min(1060 / W, 730 / H) * 6, [G.x0 + G.cellX * 0.9, G.yTop - G.cellY * 0.9]);
+  const t2 = hoverTab({ grid: G, toScreen: z.toScreen, area: z.area, sq });
+  assert.ok(t2.x - t2.w / 2 >= z.area.l && t2.y - TAB / 2 >= z.area.t, "never under the Atlas or above the free area");
+  assert.equal(hoverTab({ grid: G, toScreen: c.toScreen, area: c.area, sq: null }), null);
+});
+
+test("square names: only when a square is wide enough to hold its name apart from its neighbours; then one per visible square, in the visible top left corner", () => {
+  const c = fit();
+  assert.deepEqual(squareNameTabs({ grid: G, toScreen: c.toScreen, area: c.area }), [], "not at the whole map");
+  const z = cam(NAMES_AT_PX / G.cellX + 1e-9, gridCentre);
+  const tabs = squareNameTabs({ grid: G, toScreen: z.toScreen, area: z.area });
+  assert.ok(tabs.length > 0 && tabs.length <= 81);
+  for (const t of tabs) assert.ok(t.x - t.w / 2 >= z.area.l && t.x + t.w / 2 <= z.area.r && t.y - TAB / 2 >= z.area.t && t.y + TAB / 2 <= z.area.b, t.text + " is inside the free area");
+  assert.ok(tabs.some((t) => t.text === "E5") && new Set(tabs.map((t) => t.text)).size === tabs.length);
+  const under = cam(NAMES_AT_PX / G.cellX - 0.02, gridCentre);
+  assert.deepEqual(squareNameTabs({ grid: G, toScreen: under.toScreen, area: under.area }), [], "just under the threshold: none");
+  assert.ok(NAMES_AT_PX >= 90, "the threshold keeps the names clear of the rulers' own");
+});
+
+test("skins: the accent chip's ink reads at 4.5:1 on the accent in both instruments, and the ruler tabs keep the chip colours", () => {
+  const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0); };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  for (const [name, S] of Object.entries(SKINS)) {
+    assert.match(S.accentInk, /^#[0-9a-f]{6}$/i, `${name}: accentInk`);
+    assert.ok(ratio(S.accentInk, S.accent) >= 4.5, `${name}: ${ratio(S.accentInk, S.accent).toFixed(2)}:1`);
+  }
+});
+
+test("page: the rulers and the hover chip are drawn above the marks and their names; the square chips are gone from the grid; the strip is in the free area; text is 12px", () => {
+  const r = src("js/render.js");
+  assert.doesNotMatch(r, /function cellChips\(/, "no chip in every square any more");
+  assert.doesNotMatch(r, /cellChips\(S\)/);
+  assert.match(r, /drawPlates\(S, chips\);\n    drawGridNames\(S\);/, "after every mark, plate and name");
+  assert.match(r, /function drawGridNames\(S\)/);
+  assert.match(r, /rulerTabs\(/); assert.match(r, /hoverTab\(/); assert.match(r, /squareNameTabs\(/);
+  assert.match(r, /if \(def\.grid && view\.layers\.grid\) drawGridNames\(S\)|def\.grid && view\.layers\.grid/, "belongs to the grid switch");
+  const g = src("js/gridRulers.js");
+  assert.doesNotMatch(g, /\b(1[01]|[1-9])px\s+\$\{/, "no type under 12px");
+  assert.match(g, /export const TAB = 20/);
+  const m = src("js/main.js");
+  assert.match(m, /RULER_STRIP/, "the free area leaves the strip");
+  assert.match(m, /view\.gridPoint/, "the pointer (or the last tap) marks a square");
+  assert.match(m, /pointerleave[^\n]*gridPoint/, "leaving the map clears the marked square");
+});

@@ -1257,8 +1257,8 @@ test("counts off: no number plate of any kind is drawn (a folded +N plate keeps 
 
 test("sector text does not depend on the Labels switch: it belongs to the grid", () => {
   const src = readFileSync(new URL("../src/map/web/js/render.js", import.meta.url), "utf8");
-  assert.match(src, /cellChips\(S\);/, "the square chips are drawn with the grid, whatever Labels says");
-  assert.doesNotMatch(src, /view\.layers\.labels[^\n]*cellChips|cellChips[^\n]*view\.layers\.labels/);
+  assert.match(src, /drawGridNames\(S\);/, "the rulers are drawn with the grid switch, whatever Labels says");
+  assert.doesNotMatch(src, /view\.layers\.labels[^\n]*drawGridNames|drawGridNames[^\n]*view\.layers\.labels/);
   assert.match(src, /if \(item\.st === "breaching"\) breachPlate\(/, "the word Breaching is a status, not a name: Labels does not hide it");
 });
 

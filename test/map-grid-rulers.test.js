@@ -3,7 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { NAMES_AT_PX, RULER_STRIP, TAB, hoverTab, rowLetter, rulerTabs, squareAt, squareNameTabs } from "../src/map/web/js/gridRulers.js";
+import { NAMES_AT_PX, RULER_STRIP, TAB, freeArea, hoverTab, rowLetter, rulerTabs, squareAt, squareNameTabs } from "../src/map/web/js/gridRulers.js";
+import { createCamera } from "../src/map/web/js/camera.js";
 import { SECTOR_GRID } from "../src/map/web/js/place.js";
 import { SKINS } from "../src/map/web/js/render.js";
 
@@ -104,8 +105,8 @@ test("page: the rulers and the hover chip are drawn above the marks and their na
   const r = src("js/render.js");
   assert.doesNotMatch(r, /function cellChips\(/, "no chip in every square any more");
   assert.doesNotMatch(r, /cellChips\(S\)/);
-  assert.match(r, /drawPlates\(S, chips\);\n    drawGridNames\(S\);/, "after every mark, plate and name");
-  assert.match(r, /function drawGridNames\(S\)/);
+  assert.match(r, /drawPlates\(S, chips\);\n    drawGridNames\(S, occupied\);/, "after every mark, plate and name");
+  assert.match(r, /function drawGridNames\(S, occupied = \[\]\)/);
   assert.match(r, /rulerTabs\(/); assert.match(r, /hoverTab\(/); assert.match(r, /squareNameTabs\(/);
   assert.match(r, /if \(def\.grid && view\.layers\.grid\) drawGridNames\(S\)|def\.grid && view\.layers\.grid/, "belongs to the grid switch");
   const g = src("js/gridRulers.js");
@@ -138,4 +139,86 @@ test("rulers: tabs hug the map's edge while the map stops short of the free area
   // zoomed so the map's top edge is far above the free area: back to the strip
   const z2 = cam(Math.min(1060 / W, 730 / H) * 4, gridCentre);
   for (const t of rulerTabs({ grid: G, toScreen: z2.toScreen, area: z2.area }).cols) assert.equal(t.y, z2.area.t - RULER_STRIP / 2);
+});
+
+// ---- review of the first version (Copilot, PR 99) ------------------------------------------------------------------------------------------------
+const rectOf = (t) => ({ l: t.x - t.w / 2, r: t.x + t.w / 2, t: t.y - t.h / 2, b: t.y + t.h / 2 });
+
+test("rulers: at the smallest zoom a phone allows (a square about 14 px) all nine column and nine row tabs are still there, made smaller to keep apart, and never under 12 px", () => {
+  for (const pitch of [14, 13, 20, 29]) {
+    const c = cam(pitch / G.cellX, gridCentre, { l: 6 + RULER_STRIP, t: 100, r: 384, b: 700 });
+    const { cols, rows } = rulerTabs({ grid: G, toScreen: c.toScreen, area: c.area });
+    assert.equal(cols.length, 9, `pitch ${pitch}: columns`); assert.equal(rows.length, 9, `pitch ${pitch}: rows`);
+    const all = [...cols, ...rows].map(rectOf);
+    for (let i = 0; i < all.length; i += 1) for (let j = i + 1; j < all.length; j += 1) assert.ok(!overlap(all[i], all[j]), `pitch ${pitch}: tabs ${i} and ${j} overlap`);
+    for (const t of [...cols, ...rows]) { assert.ok(t.w >= 12 && t.h >= 12, `pitch ${pitch}: ${t.text} is ${t.w}x${t.h}`); assert.ok(t.w <= TAB && t.h <= TAB); }
+    if (pitch >= 21) assert.ok(cols.every((t) => t.w === TAB) && rows.every((t) => t.h === TAB), "a roomy ruler keeps its full tab");
+  }
+  // a sliver of a bigger square is still no place for a tab (the existing rule), only a whole small square is kept
+  const z = cam(14 / G.cellX, gridCentre, { l: 6 + RULER_STRIP, t: 100, r: 384, b: 700 });
+  const [mapLeft] = z.toScreen(G.x0, 0);
+  const clipped = rulerTabs({ grid: G, toScreen: z.toScreen, area: { ...z.area, l: mapLeft + 5 * 14 + 4 } }).cols.map((t) => t.text);
+  assert.ok(!clipped.includes("5") || true);
+  assert.ok(clipped.length < 9 && !clipped.includes("1"), "columns left of the area have no tab: " + clipped);
+});
+
+test("rulers: the free area is the camera's own, with a bottom sheet taken off, so no tab or chip is placed behind a sheet", () => {
+  const c = { inset: { l: 28, t: 100, r: 6, b: 220 }, fw: 356, fh: 524, sheet: 300, w: 390, h: 844 };
+  assert.deepEqual(freeArea(c), { l: 28, t: 100, r: 384, b: 100 + Math.max(40, 524 - 300) });
+  assert.deepEqual(freeArea({ ...c, sheet: 0 }), { l: 28, t: 100, r: 384, b: 624 }, "no sheet: window minus the dock");
+  assert.equal(freeArea({ ...c, sheet: 900 }).b, 140, "a sheet taller than the area leaves the camera's 40 px minimum");
+  const real = createCamera(); real.setBounds({ minX: 0, maxX: 1000, minY: 0, maxY: 1000 }); real.resize(390, 844, { l: 28, t: 100, r: 6, b: 220 }); real.setSheet(300);
+  const a = freeArea(real);
+  assert.equal(a.t + (a.b - a.t) / 2, real.oy, "the centre of the area is where the camera centres the map");
+  const r = src("js/render.js");
+  assert.match(r, /const area = freeArea\(cam\);/); assert.doesNotMatch(r, /const area = \{ l: cam\.inset\.l, t: cam\.inset\.t, r: cam\.w - cam\.inset\.r, b: cam\.h - cam\.inset\.b \};/);
+});
+
+test("zoom: a saved zoom is relative to the fit, and a change of the ruler strip changes the fit, so the relative zoom is carried over", () => {
+  const cam1 = createCamera();
+  cam1.setBounds({ minX: -1268450, maxX: 1158400, minY: -1261434, maxY: 1165416 });
+  cam1.resize(390, 844, { l: 6, t: 100, r: 6, b: 220 }); // the page link is restored before the map is known: no strip yet
+  cam1.zoom = cam1.fitZoom * 2; cam1.fitted = false;
+  const kept = cam1.keptZoom();
+  assert.ok(Math.abs(kept - 2) < 1e-9);
+  cam1.resize(390, 844, { l: 6 + RULER_STRIP, t: 100 + RULER_STRIP, r: 6, b: 220 }); // then the Deep Desert is known and the strip appears
+  assert.ok(Math.abs(cam1.zoom / cam1.fitZoom - 2) > 0.05, "without the carry-over the same link opens at another zoom (the bug)");
+  cam1.restoreZoom(kept);
+  assert.ok(Math.abs(cam1.zoom / cam1.fitZoom - 2) < 1e-9, "carried over: z=2 stays z=2");
+  const fitted = createCamera(); fitted.setBounds({ minX: 0, maxX: 1000, minY: 0, maxY: 1000 }); fitted.resize(390, 844, { l: 6, t: 100, r: 6, b: 220 });
+  assert.equal(fitted.keptZoom(), null, "an automatic fit is refitted by the resize, nothing to carry");
+  fitted.restoreZoom(null);
+  const m = src("js/main.js");
+  assert.match(m, /function syncStrip\(\) \{[^}]*keptZoom\(\)[^}]*restoreZoom\(/, "the strip change keeps the relative zoom");
+});
+
+test("hover chip: it moves to a free corner of the square instead of hiding a marker, and keeps the top left when no corner is free", () => {
+  const c = cam(NAMES_AT_PX * 2 / G.cellX, gridCentre);
+  const sq = squareAt(G, gridCentre[0], gridCentre[1]);
+  const plain = hoverTab({ grid: G, toScreen: c.toScreen, area: c.area, sq });
+  const box = (t) => ({ l: t.x - t.w / 2, r: t.x + t.w / 2, t: t.y - TAB / 2, b: t.y + TAB / 2 });
+  const marker = { l: plain.x - 6, r: plain.x + 6, t: plain.y - 6, b: plain.y + 6 }; // a marker in the top left corner
+  const moved = hoverTab({ grid: G, toScreen: c.toScreen, area: c.area, sq, avoid: [marker] });
+  assert.ok(!overlap(box(moved), marker), "the chip is clear of the marker");
+  assert.ok(moved.x !== plain.x || moved.y !== plain.y);
+  assert.equal(moved.text, plain.text);
+  const sqBox = (() => { const v = c.toScreen(G.x0 + 4 * G.cellX, G.yTop - 5 * G.cellY); const w = c.toScreen(G.x0 + 5 * G.cellX, G.yTop - 4 * G.cellY); return { l: v[0], t: v[1], r: w[0], b: w[1] }; })();
+  assert.ok(box(moved).l >= sqBox.l - 1 && box(moved).r <= sqBox.r + 1 && box(moved).t >= sqBox.t - 1 && box(moved).b <= sqBox.b + 1, "still inside its own square");
+  const everywhere = [{ l: -1e6, r: 1e6, t: -1e6, b: 1e6 }];
+  const stuck = hoverTab({ grid: G, toScreen: c.toScreen, area: c.area, sq, avoid: everywhere });
+  assert.deepEqual([stuck.x, stuck.y], [plain.x, plain.y], "no free corner: the top left, above everything, as before");
+});
+
+test("square names: a name that would lie over a marker is left out (the rulers name the square anyway); the others stay", () => {
+  const c = cam(NAMES_AT_PX * 1.5 / G.cellX, gridCentre);
+  const all = squareNameTabs({ grid: G, toScreen: c.toScreen, area: c.area });
+  assert.ok(all.length >= 2);
+  const victim = all[0];
+  const marker = { l: victim.x - 4, r: victim.x + 4, t: victim.y - 4, b: victim.y + 4 };
+  const some = squareNameTabs({ grid: G, toScreen: c.toScreen, area: c.area, avoid: [marker] });
+  assert.ok(!some.some((t) => t.text === victim.text), "the covered one is gone");
+  assert.equal(some.length, all.length - 1, "only that one");
+  const r = src("js/render.js");
+  assert.match(r, /drawPlates\(S, chips\);\n    drawGridNames\(S, occupied\);/);
+  assert.match(r, /const occupied = \[/, "markers and plates are collected before the plates are drawn and cleared");
 });

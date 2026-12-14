@@ -22,7 +22,8 @@ test("plants note (81): the words say plants, thinned, and how many are not draw
 test("plants note (81): the Resources group shows the note as a visible line under its head, not only as a tooltip, and the tooltip uses the same words", () => {
   assert.match(panels, /plantsThinnedText\(s\.resourcesOmitted\)/, "the page builds the note from the omitted count");
   assert.match(panels, /class: "grp-note"/, "a visible line, not only the count's title");
-  assert.match(panels, /g\.key === "resource"[\s\S]{0,400}grp-note|grp-note[\s\S]{0,400}g\.key === "resource"/, "only the Resources group carries it");
+  assert.match(panels, /const thinned = g\.key === "resource" \? plantsThinnedText\(s\.resourcesOmitted\) : ""/, "only the Resources group carries it");
+  assert.match(panels, /if \(thinned\) grp\.append\(h\("p", \{ class: "grp-note" \}, thinned\)\)/, "the line is the same words as the tooltip");
   assert.doesNotMatch(panels, /Plants are thinned to keep the map light/, "the old tooltip-only sentence is gone");
 });
 

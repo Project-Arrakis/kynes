@@ -36,7 +36,7 @@ test("state: a complete, fresh list is live, with its age, its row count and wha
 test("state: a list the reader marks incomplete is incomplete and is not used (the Console's list is shown)", async () => {
   const clock = { t: 1_000_000 };
   const { queue, source } = scripted(clock);
-  queue.push({ body: body({ complete: false, omitted: 2476 }), etag: "" });
+  queue.push({ body: body({ map: "PolarCap", complete: false, omitted: 2476 }), etag: "" });
   await source.ensure("PolarCap");
   const s = source.inspect("PolarCap");
   assert.equal(s.state, "incomplete");
@@ -139,7 +139,7 @@ async function serve(store) {
 
 test("route: /api/map/status carries a resources object with the state of every map", async () => {
   const { queue, source } = scripted({ t: 1_000_000 });
-  queue.push({ body: body({ complete: false, omitted: 2476 }), etag: "" });
+  queue.push({ body: body({ map: "PolarCap", complete: false, omitted: 2476 }), etag: "" });
   await source.ensure("PolarCap");
   const s = await serve(storeWith(source));
   try {

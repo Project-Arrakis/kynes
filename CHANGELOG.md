@@ -4,6 +4,17 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+#### Map
+
+- **The side panels no longer cover each other at a larger text size or a short window (#127).** The layout switched to sheets at 900 px wide whatever the text size, so with the browser text size raised 50 percent the compass card ran into the Chronicle at about 920 px wide, and on a phone held wide the compass card ran up into the top bar. The switch is now at 900 px or 56.25 em (the same at the default text size, earlier at a larger one), and in a short window the compass card shrinks to a small compass and the zoom buttons. The Look panel and the Chronicle were also open on top of each other; they are never open together now (opening the Look panel folds the Chronicle without changing the saved choice).
+- A fixed-sizes layout check, `scripts/map-layout-check.py` (15 window sizes, three text sizes, five states), keeps it from coming back. It is not part of `npm test` and needs the Python `playwright` package.
+
+### Other operators and users
+
+- Nothing to change or install. A wide window at the default text size looks exactly as before.
+
 ## [0.1.4] - 2026-12-14
 
 ### Added

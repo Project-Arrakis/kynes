@@ -411,7 +411,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 }
 
 /* A short window (a phone held wide, at any text size): the compass card is a small compass and the zoom buttons, so it stays between the top bar and the dock (#127). */
-@media ((max-width: 900px), (max-width: 56.25em)) and (max-height: 26em) {
+@media (max-width: 900px) and (max-height: 26em), (max-width: 56.25em) and (max-height: 26em) {
   .hud { gap: 6px; padding: 4px 8px 4px 4px; }
   .compass { width: 44px; height: 44px; }
   .scale { display: none; }

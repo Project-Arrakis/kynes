@@ -172,11 +172,13 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
     const objects = store.drawable(wall);
     const storms = stormsNow(objects);
+    // The storm's cloud is the ground the static marks stand on, and a mark in it is drawn at a fifth of its strength (stormFade): so what the visitor sees of it is
+    // that fifth. (Drawn over the marks instead, the cloud, near opaque at its centre, would leave a mark about 1 percent of its contrast, not a fifth; #98.)
+    drawStorms(storms, S, perf, reduced);
     if (view.layers.trails) drawTrails(objects, S, wall);
 
     drawn = [];
     drawStatic(S, perf, storms, reduced);
-    drawStorms(storms, S, perf, reduced); // over the static marks it covers (they are dimmed to a fifth, see stormFade); under the live ones and the plates
     plates = [];
     liveLabels = [];
     const chips = []; // nothing keeps names clear of the cell chips: they lie under every mark and every name
@@ -395,7 +397,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // A storm is a cloud over the area it covers. The game reports a storm as a point only, so it is drawn as a circle there, with the size a storm really has
   // (about 8.5 km across in the Deep Desert; Hagga Basin's are smaller; nothing is known for the polar cap, so the Deep Desert's size is used). The server
   // publishes that size (KYNES_STORM_RADIUS_UU) and the page scales it for the map. Survey draws the cloud itself; Thumper washes it amber and adds static
-  // and scan lines (stormCloud.js). It lies over the static marks (which a storm dims to a fifth); a storm's own picture, the worms and the names are drawn on top.
+  // and scan lines (stormCloud.js). Marks are drawn on top of it; a static mark inside the storm is dimmed to a fifth of its strength (stormFade), the net look of a storm covering what it flies over.
   const STORM_MAP_SCALE = { HaggaBasin: 0.74 };
   function stormRadiusUu() { return (store.s.config?.stormRadiusUu || 424000) * (STORM_MAP_SCALE[store.s.mapKey] ?? 1); }
   let stormCloud = null;

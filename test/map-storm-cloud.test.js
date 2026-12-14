@@ -106,9 +106,9 @@ test("storm cloud: Thumper's picture (static, amber wash) is made again at most 
   c.forget(new Set()); assert.equal(c.size(), 0);
 });
 
-test("storm cloud: the renderer draws it over the static marks (#98), only under the Show storm area switch, one strike pass for the whole view", () => {
+test("storm cloud: the renderer draws it behind the marks (#98), only under the Show storm area switch, one strike pass for the whole view", () => {
   const render = text("src/map/web/js/render.js");
-  assert.match(render, /drawStatic\(S, perf, storms, reduced\);\s*\n\s*drawStorms\(storms, S, perf, reduced\);/, "drawn after the trails and the static marks (a storm covers what it flies over), before the live marks");
+  assert.match(render, /drawStorms\(storms, S, perf, reduced\);\s*\n\s*if \(view\.layers\.trails\)/, "drawn before the trails and the marks (the marks inside it are dimmed to a fifth)");
   assert.match(render, /view\.layers\.stormArea === false\) \{ stormCloud\?\.forget\(new Set\(\)\); return; \}/);
   assert.equal((render.match(/stormCloud\.strike\(/g) || []).length, 1, "ONE strike call per frame, outside the per-storm loop");
   assert.ok(render.indexOf("stormCloud.strike(") > render.indexOf("stormCloud.draw(") && render.indexOf("stormCloud.strike(") > render.indexOf("inView.push("));

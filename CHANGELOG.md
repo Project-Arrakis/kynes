@@ -6,7 +6,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Added
 
-- **Release news on Discord (#103).** When a final release is published, the release workflow posts one message to a Discord channel: the **TL;DR block** of the version's changelog section (the short summary at the top of the release notes) and a link to the release page, which lists every change. Nothing else from the changelog is posted. It needs the secret `DISCORD_RELEASE_WEBHOOK_URL` in the GitHub environment `discord-release` (limited to `v*` tags); without it the step does nothing, and a failed post only prints a warning on the run, so a release is never held up by it. A candidate is never announced. `node scripts/discord-announce.js build --tag vX.Y.Z --repo owner/name` prints the message without posting. See `docs/RELEASING.md`.
+- **Release news on Discord (#103).** When a final release is published, the release workflow posts one message to a Discord channel: the text of `docs/discord/X.Y.Z.md` (a short plain-text summary written for Discord) and a link to the release page, which is the formal record and lists every change. The post never reads the changelog. It needs the secret `DISCORD_RELEASE_WEBHOOK_URL` in the GitHub environment `discord-release` (limited to `v*` tags); without it the step does nothing, and a failed post only prints a warning on the run, so a release is never held up by it. A candidate is never announced. `node scripts/discord-announce.js build --tag vX.Y.Z --repo owner/name` prints the message without posting. See `docs/RELEASING.md`.
 
 ### Changed
 

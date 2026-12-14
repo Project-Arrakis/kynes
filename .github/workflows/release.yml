@@ -9,7 +9,7 @@ name: release
 #   release the release is made as a DRAFT, the notes come from the changelog section, a final promotes the candidate's assets (it never rebuilds;
 #           this repository has none today), then the draft is published: a candidate as a pre-release that is not Latest, a final as Latest.
 #   announce  only for a FINAL release that this run published (a re-run of an already published release announces nothing, a candidate is never
-#           announced): one message with the news from the changelog section is posted to Discord through the webhook address in the
+#           announced): one message with the TL;DR block of the changelog section and the link to the release page is posted to Discord through the webhook address in the
 #           secret DISCORD_RELEASE_WEBHOOK_URL of the environment discord-release (scripts/discord-announce.js; docs/RELEASING.md). The address is read only in that step, never printed.
 #           Without the secret the step says so and ends; a failed post only prints a warning; the job can never fail the release run.
 on:

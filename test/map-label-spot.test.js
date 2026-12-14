@@ -48,7 +48,7 @@ test("render: live names are drawn on top; the sector names are the rulers and t
   assert.match(src, /view\.hoverUid === item\.uid \|\| view\.selectedUid === item\.uid\)\) liveLabels\.push\(\{ text: item\.title, sx, sy, r: 14/, "a storm shows its name on hover or select only");
   assert.match(src, /item\.st === "breaching"\) breachPlate\(/, "only 'Breaching' is written beside a breach");
   assert.ok(src.indexOf("function drawPlates(S, chips = []) {\n    drawLiveLabels(S, chips);") > 0, "names are drawn first thing in drawPlates, which runs after the marks");
-  assert.match(src, /drawSelection\(S, perf, objects, wall, reduced\);\n    drawOrigin\(S\);\n(    if \(skin === "survey"\) drawVignette\(S, perf, reduced, "over"\);\n)?    drawPlates\(S, chips\);/);
+  assert.match(src, /drawSelection\(S, perf, objects, wall, reduced\);\n    drawOrigin\(S\);\n(    if \(skin === "survey"\) drawVignette\(S, perf, reduced, "over"\);\n)?(    \/\/ [^\n]*\n    const occupied = [^\n]*\n)?    drawPlates\(S, chips\);/);
   assert.doesNotMatch(src, /drawSectorLabels|sectorChips|bands\.push/, "the old band ruler is gone");
   assert.doesNotMatch(src, /ctx\.globalAlpha = 0\.13;/, "the big faint sector letters are gone");
   assert.match(src, /function drawGridNames\(S\)/);

@@ -28,7 +28,7 @@ const hitsAny = (rect, avoid) => avoid.some((o) => hit(rect, o));
 // A tab for squares `pitch` px apart: full size while there is room, smaller (never under MIN_TAB) when the squares are small, and, on a screen so
 // narrow that even MIN_TAB does not fit, every other (or every third) one, so tabs never overlap.
 const sizeFor = (pitch) => Math.min(TAB, Math.max(MIN_TAB, Math.floor(pitch) - 1));
-const stepFor = (pitch) => (pitch >= MIN_TAB + 1 ? 1 : Math.ceil((MIN_TAB + 1) / pitch));
+const stepFor = (pitch) => (pitch >= MIN_TAB + 0.5 ? 1 : Math.ceil((MIN_TAB + 0.5) / pitch));
 
 // A square's box in screen pixels. World +Y is down the page and the grid's yTop is its bottom edge.
 function box(grid, toScreen, r, c) {

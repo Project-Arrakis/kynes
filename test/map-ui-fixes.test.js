@@ -88,7 +88,7 @@ test("#31 chips (issue 50): a square's name is its letter then its number, A is 
 test("grid names (issue 50): drawn at the 12 px floor, from the pure geometry, with the chip's size one place", () => {
   const src = web("js/render.js");
   assert.match(src, /ctx\.font = `700 12px \$\{S\.font\}`; ctx\.textAlign = "center"; ctx\.textBaseline = "middle"; ctx\.lineWidth = 1;\n    const tab = /);
-  assert.match(src, /const l = Math\.round\(x - w \/ 2\); const t = Math\.round\(y - TAB \/ 2\);/);
+  assert.match(src, /const l = Math\.round\(x - w \/ 2\); const t = Math\.round\(y - hgt \/ 2\);/);
 });
 
 test("#31 grid: the nine blocks of 3 by 3 sectors have darker, heavier edges than the sector lines, in both skins", () => {

@@ -12,6 +12,7 @@ import { describeMark, markIconKind } from "./describe.js";
 import { createStepper } from "./stepper.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
+import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme } from "./look.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
@@ -22,11 +23,13 @@ const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return nu
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
 
 const PHONE = matchMedia("(max-width: 900px)");
-// A skin the visitor chose before wins; with no choice yet, a dark system scheme starts in Thumper (dark glass), otherwise Survey.
+// The look is two choices: the theme (Survey or Thumper, view.skin) and the mode (Auto, Light or Dark, view.mode; null until one is chosen). A
+// theme the visitor chose before wins; with none yet, a dark system scheme starts in Thumper (dark glass), otherwise Survey. A visitor who has
+// chosen no mode keeps today's look: Survey is light and Thumper is dark (look.js).
 const DARK = matchMedia("(prefers-color-scheme: dark)");
-const storedSkin = lsGet("arrakisSurvey.skin");
+const choice = readChoice(lsGet);
 const view = {
-  skin: storedSkin === "thumper" || storedSkin === "survey" ? storedSkin : DARK.matches ? "thumper" : "survey",
+  skin: startingTheme({ stored: choice.theme, systemDark: DARK.matches }), mode: choice.mode, paint: "survey",
   layers: { ...OPT_DEFAULTS }, off: new Set(DEFAULT_OFF), open: new Set(["live", "creatures", "weather", "spice"]), hoverKind: null,
   mine: [], tokens: [], query: "", selectedUid: null, hoverUid: null, followUid: null, origin: null, gridPoint: null, // gridPoint: where the pointer (or the last tap) is, which marks a grid square
   reduced: motion.matches, selectedWorld: null, selectedItem: null
@@ -104,16 +107,37 @@ function writeHash() {
 const scheduleHash = () => { clearTimeout(hashTimer); hashTimer = setTimeout(() => { writeHash(); if (document.activeElement === canvas && stepper.fromKeyboard()) stepper.announceView(); }, 500); };
 
 // ---- skin ------------------------------------------------------------------------------
-function setSkin(skin, remember = true) {
-  view.skin = skin; if (remember) lsSet("arrakisSurvey.skin", skin); // the starting skin is not a choice: only a click or the S key is remembered
-  document.body.classList.toggle("skin-survey", skin === "survey");
-  document.body.classList.toggle("skin-thumper", skin === "thumper");
-  $("skin-survey").setAttribute("aria-pressed", String(skin === "survey"));
-  $("skin-thumper").setAttribute("aria-pressed", String(skin === "thumper"));
-  document.querySelector('meta[name="theme-color"]').content = skin === "survey" ? "#cdb685" : "#03100c";
-  icons().setSkin(skin); // every picture of the page is repainted: the skin changes the paint, never the shape
-  dirty = true; scheduleHash();
+// The paint (one of four) comes from the theme and the mode together; every colour of the page and of the chart follows it.
+function applyLook() {
+  const look = resolveLook({ theme: view.skin, mode: view.mode, systemDark: DARK.matches });
+  view.paint = look.paint;
+  document.body.classList.toggle("skin-survey", view.skin === "survey");
+  document.body.classList.toggle("skin-thumper", view.skin === "thumper");
+  document.body.classList.toggle("lk-dark", look.paint === "survey-dark");
+  document.body.classList.toggle("lk-light", look.paint === "thumper-light");
+  for (const t of THEMES) $(`skin-${t}`).setAttribute("aria-pressed", String(view.skin === t));
+  for (const m of MODES) document.querySelector(`[data-mode="${m}"]`).setAttribute("aria-pressed", String(look.mode === m));
+  document.querySelector('meta[name="theme-color"]').content = THEME_COLOR[look.paint];
+  icons().setSkin(look.paint); // every picture of the page is repainted: the paint changes the colour, never the shape
+  dirty = true;
 }
+function setSkin(skin, remember = true) {
+  view.skin = skin; if (remember) lsSet(STORAGE.theme, skin); // the starting theme is not a choice: only a click or the S key is remembered
+  applyLook(); scheduleHash();
+}
+function setMode(mode) { view.mode = mode; lsSet(STORAGE.mode, mode); applyLook(); }
+// Auto follows the device while the page is open; a saved Light or Dark does not.
+DARK.addEventListener?.("change", () => { if (view.mode === "system") applyLook(); });
+// The Look sheet: one button in the bar at every width. Escape and a tap outside close it.
+const lookBtn = $("look-btn"); const lookSheet = $("look");
+function setLookOpen(open) {
+  lookSheet.hidden = !open; lookBtn.setAttribute("aria-expanded", String(open));
+  if (open) lookSheet.querySelector('[aria-pressed="true"]')?.focus();
+}
+lookBtn.addEventListener("click", () => setLookOpen(lookSheet.hidden));
+$("look-close").addEventListener("click", () => { setLookOpen(false); lookBtn.focus(); });
+document.addEventListener("pointerdown", (e) => { if (!lookSheet.hidden && !lookSheet.contains(e.target) && !lookBtn.contains(e.target)) setLookOpen(false); });
+for (const m of MODES) document.querySelector(`[data-mode="${m}"]`).addEventListener("click", () => setMode(m));
 
 // ---- maps ---------------------------------------------------------------------------------
 function buildTabs() {
@@ -273,6 +297,7 @@ canvas.addEventListener("keydown", stepper.keydown);
 document.addEventListener("keydown", (e) => {
   const typing = e.target instanceof HTMLElement && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA");
   if (e.key === "Escape") {
+    if (!lookSheet.hidden) { setLookOpen(false); lookBtn.focus(); return; }
     if (!$("hint").hidden) hideHint();
     if (typing) { $("q").value = ""; setQuery(""); $("q").blur(); }
     else if (view.selectedUid) app.select(null);

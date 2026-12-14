@@ -20,6 +20,7 @@ import { breachLook, breachLabel } from "./breach.js";
 import { drawBreach } from "./breachDraw.js";
 import { fadeTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
 import { chartNotice } from "./notice.js";
+import { MAP_TREATMENT } from "./look.js";
 import { pickLabelSpot } from "./labelSpot.js";
 import { createStormCloud, loadStormSheets } from "./stormCloud.js";
 import { stormDim, stormLook, stormZones } from "./stormZones.js";
@@ -28,14 +29,30 @@ const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
 
 export const SKINS = {
   survey: {
-    base: "#cdb685", ink: "#3a2a14", faint: "rgba(58,42,20,.34)", accent: "#a85d14", label: "#2c1f0e", labelHalo: "rgba(236,220,180,.9)",
-    gridLine: "rgba(58,42,20,.16)", gridMajor: "rgba(58,42,20,.5)", accentInk: "#fff4d9", chipBg: "#f0e4c2", chipInk: "#2c1f0e", chipEdge: "rgba(58,42,20,.55)", font: "Georgia, serif",
-    wash: "rgba(96,60,22,.26)", stormA: "rgba(196,140,70,.46)", stormB: "rgba(196,140,70,0)", sand: "rgba(120,78,30,.75)", worm: "#7d2410", ripple: "rgba(125,36,16,"
+    base: "#cdb685", ink: "#3a2a14", faint: "rgba(58,42,20,.34)", accent: "#a85d14", accentInk: "#fff4d9", label: "#2c1f0e", labelHalo: "rgba(236,220,180,.9)",
+    gridLine: "rgba(58,42,20,.16)", gridMajor: "rgba(58,42,20,.5)", chipBg: "#f0e4c2", chipInk: "#2c1f0e", chipEdge: "rgba(58,42,20,.55)", font: "Georgia, serif",
+    wash: "rgba(96,60,22,.26)", stormA: "rgba(196,140,70,.46)", stormB: "rgba(196,140,70,0)", sand: "rgba(120,78,30,.75)", worm: "#7d2410", ripple: "rgba(125,36,16,",
+    mapBack: "#bfa570", frame: "#3a2a14", shadow: { color: "rgba(40,24,6,.4)", blur: 18, dy: 4 }, desk: "rgba(58,42,20,.075)", sweep: null, vignette: "rgba(40,24,6,.42)", scan: "rgba(0,0,0,.2)"
+  },
+  // Survey in the dark: the same chart on a dimmed, warm parchment (the picture is treated by look.js MAP_TREATMENT), cream ink, brass accent.
+  "survey-dark": {
+    base: "#2a2016", ink: "#f1e3c2", faint: "rgba(241,227,194,.34)", accent: "#e0902f", accentInk: "#1d1206", label: "#f4e8c8", labelHalo: "rgba(28,20,10,.9)",
+    gridLine: "rgba(241,227,194,.16)", gridMajor: "rgba(241,227,194,.5)", chipBg: "#2f2416", chipInk: "#f4e8c8", chipEdge: "rgba(241,227,194,.55)", font: "Georgia, serif",
+    wash: "rgba(224,144,47,.22)", stormA: "rgba(224,160,80,.4)", stormB: "rgba(224,160,80,0)", sand: "rgba(240,190,110,.8)", worm: "#ff8a5c", ripple: "rgba(255,138,92,",
+    mapBack: "#4a3b26", frame: "#e8d5a8", shadow: { color: "rgba(0,0,0,.6)", blur: 18, dy: 4 }, desk: "rgba(241,227,194,.05)", sweep: null, vignette: "rgba(0,0,0,.5)", scan: "rgba(0,0,0,.2)"
   },
   thumper: {
-    base: "#03100c", ink: "#7dffd0", faint: "rgba(80,255,190,.22)", accent: "#37ffa8", label: "#c9ffee", labelHalo: "rgba(2,14,10,.9)",
-    gridLine: "rgba(80,255,190,.15)", gridMajor: "rgba(80,255,190,.45)", accentInk: "#012016", chipBg: "#021a12", chipInk: "#c9ffee", chipEdge: "rgba(80,255,190,.5)", font: "ui-monospace, monospace",
-    wash: "rgba(40,255,170,.38)", stormA: "rgba(255,196,90,.30)", stormB: "rgba(255,196,90,0)", sand: "rgba(255,214,140,.8)", worm: "#ffb347", ripple: "rgba(255,179,71,"
+    base: "#03100c", ink: "#7dffd0", faint: "rgba(80,255,190,.22)", accent: "#37ffa8", accentInk: "#012016", label: "#c9ffee", labelHalo: "rgba(2,14,10,.9)",
+    gridLine: "rgba(80,255,190,.15)", gridMajor: "rgba(80,255,190,.45)", chipBg: "#021a12", chipInk: "#c9ffee", chipEdge: "rgba(80,255,190,.5)", font: "ui-monospace, monospace",
+    wash: "rgba(40,255,170,.38)", stormA: "rgba(255,196,90,.30)", stormB: "rgba(255,196,90,0)", sand: "rgba(255,214,140,.8)", worm: "#ffb347", ripple: "rgba(255,179,71,",
+    mapBack: "#06241b", frame: "rgba(55,255,168,.7)", shadow: { color: "rgba(55,255,168,.35)", blur: 14, dy: 0 }, desk: null, sweep: "55,255,168", vignette: "rgba(0,0,0,.6)", scan: "rgba(0,0,0,.2)"
+  },
+  // Thumper in the light: the same radar on a pale relief, dark green ink, the sweep and the rings in a deep green.
+  "thumper-light": {
+    base: "#e1efe8", ink: "#075a3d", faint: "rgba(10,107,73,.3)", accent: "#0a7d52", accentInk: "#f2fff9", label: "#06281c", labelHalo: "rgba(240,250,245,.9)",
+    gridLine: "rgba(10,107,73,.16)", gridMajor: "rgba(10,107,73,.5)", chipBg: "#f2fbf7", chipInk: "#06281c", chipEdge: "rgba(10,107,73,.55)", font: "ui-monospace, monospace",
+    wash: "rgba(10,125,82,.24)", stormA: "rgba(214,120,10,.35)", stormB: "rgba(214,120,10,0)", sand: "rgba(170,95,10,.8)", worm: "#9a4406", ripple: "rgba(154,68,6,",
+    mapBack: "#bfd8cb", frame: "rgba(10,107,73,.8)", shadow: { color: "rgba(6,70,50,.3)", blur: 14, dy: 0 }, desk: null, sweep: "10,125,82", vignette: "rgba(6,70,50,.25)", scan: "rgba(6,70,50,.08)"
   }
 };
 
@@ -48,12 +65,13 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   const imgs = new Map(); // url -> HTMLImageElement
   const paint = icons(); // the one painter of the page: the chart and the panels draw the same pictures
   paint.on(() => onNeedFrame?.());
-  const bgCache = new Map(); // `${map}|${skin}` -> canvas
+  const bgCache = new Map(); // `${map}|${paint}` -> canvas
   const eruptions = [];
   let drawn = [];
   let lastPlates = [];
   let grain = null;
   let scan = null;
+  let scanFor = null; // the scan-line colour `scan` was made in
   let dpr = 1;
   let selectedSince = 0;
   let lastSelected = null;
@@ -83,11 +101,16 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     return c;
   }
 
-  // The picture, treated for the skin once and kept.
-  function background(skin) {
+  // The paint (colours) of the page: the theme's own, or the one the mode asks for (main.js sets view.paint). A view without one is the theme's own.
+  const paintOf = () => (SKINS[view.paint] ? view.paint : view.skin);
+  const stormSkin = () => (paintOf() === "thumper" ? "thumper" : "survey"); // dark glass storms (the additive glow) only on the dark radar
+  const fade = (c) => c.replace(/[\d.]+\)$/, "0)"); // the same colour, clear
+
+  // The picture, treated for the paint once and kept (look.js MAP_TREATMENT says how).
+  function background(paintName) {
     const def = store.s.mapDef;
     if (!def?.image) return null;
-    const key = `${def.key}|${skin}`;
+    const key = `${def.key}|${paintName}`;
     if (bgCache.has(key)) return bgCache.get(key);
     const img = image(def.image);
     if (!img) return null;
@@ -97,13 +120,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const g = c.getContext("2d");
     g.imageSmoothingQuality = "high";
     g.drawImage(img, 0, 0, c.width, c.height);
-    if (skin === "survey") {
-      g.globalCompositeOperation = "saturation"; g.fillStyle = "hsl(36,22%,52%)"; g.fillRect(0, 0, c.width, c.height);
-      g.globalCompositeOperation = "multiply"; g.fillStyle = "#e3c88d"; g.fillRect(0, 0, c.width, c.height);
-    } else {
-      g.globalCompositeOperation = "saturation"; g.fillStyle = "hsl(0,0%,50%)"; g.fillRect(0, 0, c.width, c.height);
-      g.globalCompositeOperation = "multiply"; g.fillStyle = "#0e3b2c"; g.fillRect(0, 0, c.width, c.height);
-      g.globalCompositeOperation = "lighten"; g.fillStyle = "#031a12"; g.fillRect(0, 0, c.width, c.height);
+    for (const step of MAP_TREATMENT[paintName] || MAP_TREATMENT.survey) {
+      g.globalCompositeOperation = step.op; g.fillStyle = step.fill; g.fillRect(0, 0, c.width, c.height);
     }
     bgCache.set(key, c);
     return c;
@@ -132,8 +150,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   // ---- the frame ----------------------------------------------------------------------
   function draw(perf, wall) {
-    const skin = view.skin;
-    const S = SKINS[skin];
+    const skin = view.skin; // the theme: what is drawn (the survey desk, the radar rings); the paint says in which colours
+    const S = SKINS[paintOf()];
     const reduced = view.reduced;
     const { w, h } = cam;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -146,15 +164,15 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const [x1, y1] = cam.toScreen(b.maxX, b.maxY);
 
     // The table under the chart: faint ruled lines on the survey desk, so the margins read as a chart table, not as an empty strip.
-    if (skin === "survey") drawDesk();
+    if (skin === "survey") drawDesk(S);
 
     // The picture, lifted off the table by a soft shadow.
-    const bg = background(skin);
+    const bg = background(paintOf());
     ctx.imageSmoothingQuality = "high";
     ctx.save();
-    ctx.shadowColor = skin === "survey" ? "rgba(40,24,6,.4)" : "rgba(55,255,168,.35)";
-    ctx.shadowBlur = skin === "survey" ? 18 : 14; ctx.shadowOffsetY = skin === "survey" ? 4 : 0;
-    ctx.fillStyle = skin === "survey" ? "#bfa570" : "#06241b";
+    ctx.shadowColor = S.shadow.color;
+    ctx.shadowBlur = S.shadow.blur; ctx.shadowOffsetY = S.shadow.dy;
+    ctx.fillStyle = S.mapBack;
     ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     ctx.restore();
     if (bg && view.layers.picture !== false) ctx.drawImage(bg, x0, y0, x1 - x0, y1 - y0);
@@ -165,7 +183,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     if (!def.image) drawNoArt(S, x0, y0, x1, y1);
 
     // One clean rule round the chart.
-    ctx.lineWidth = 1.5; ctx.strokeStyle = skin === "survey" ? S.ink : "rgba(55,255,168,.7)";
+    ctx.lineWidth = 1.5; ctx.strokeStyle = S.frame;
     ctx.strokeRect(x0 - 0.75, y0 - 0.75, x1 - x0 + 1.5, y1 - y0 + 1.5);
 
     if (skin === "thumper") { drawRadarRings(S, perf, reduced); drawVignette(S, perf, reduced, "under"); }
@@ -199,10 +217,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   }
 
   // Ruled lines across the whole table, anchored on the chart centre.
-  function drawDesk() {
+  function drawDesk(S) {
     const step = 56;
     ctx.save();
-    ctx.strokeStyle = "rgba(58,42,20,.075)"; ctx.lineWidth = 1;
+    ctx.strokeStyle = S.desk; ctx.lineWidth = 1;
     ctx.beginPath();
     for (let x = cam.ox % step; x < cam.w; x += step) { ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, cam.h); }
     for (let y = cam.oy % step; y < cam.h; y += step) { ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(cam.w, Math.round(y) + 0.5); }
@@ -214,7 +232,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   function drawNoArt(S, x0, y0, x1, y1) {
     ctx.save();
     ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
-    ctx.fillStyle = view.skin === "survey" ? "#bfa570" : "#06241b"; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.fillStyle = S.mapBack; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     ctx.strokeStyle = S.gridLine; ctx.lineWidth = 1;
     const cx = (x0 + x1) / 2; const cy = (y0 + y1) / 2; const R = Math.hypot(x1 - x0, y1 - y0) / 2;
     for (let i = 1; i <= 12; i += 1) {
@@ -251,10 +269,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const a = ((perf / 7000) % 1) * TAU;
       if (ctx.createConicGradient) {
         const g = ctx.createConicGradient(a - 0.9, cx, cy);
-        g.addColorStop(0, "rgba(55,255,168,0)"); g.addColorStop(0.14, "rgba(55,255,168,.16)"); g.addColorStop(0.1425, "rgba(55,255,168,0)"); g.addColorStop(1, "rgba(55,255,168,0)");
+        g.addColorStop(0, `rgba(${S.sweep},0)`); g.addColorStop(0.14, `rgba(${S.sweep},.16)`); g.addColorStop(0.1425, `rgba(${S.sweep},0)`); g.addColorStop(1, `rgba(${S.sweep},0)`);
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, diag, 0, TAU); ctx.fill();
       }
-      ctx.strokeStyle = "rgba(55,255,168,.5)";
+      ctx.strokeStyle = `rgba(${S.sweep},.5)`;
       ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * diag, cy + Math.sin(a) * diag); ctx.stroke();
     }
     ctx.restore();
@@ -419,7 +437,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   function stormRadiusUu() { return (store.s.config?.stormRadiusUu || 424000) * (STORM_MAP_SCALE[store.s.mapKey] ?? 1); }
   let stormCloud = null;
   // The colour of a storm's trail and of its dot when the picture is missing: sand, or on the Polar Sink the white-blue of a blizzard.
-  const stormInk = (S) => (stormLook(store.s.mapKey) === "polar" ? (view.skin === "thumper" ? "rgba(170,225,255,.85)" : "rgba(76,124,168,.95)") : S.sand);
+  const stormInk = (S) => (stormLook(store.s.mapKey) === "polar" ? (paintOf() === "thumper" ? "rgba(170,225,255,.85)" : "rgba(76,124,168,.95)") : S.sand);
   function drawStorms(storms, S, perf, reduced) {
     if (view.layers.stormArea === false) { stormCloud?.forget(new Set()); return; }
     if (!stormCloud) {
@@ -442,11 +460,11 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const key = String(d.item.uid ?? d.item.id ?? keep.size);
       keep.add(key);
       inView.push({ key, sx, sy, R: zones && typeof d.item.h === "number" ? zones.strike * cam.zoom : R });
-      stormCloud.draw(ctx, { key, sx, sy, R, Ruu, zones, heading: d.item.h, t: perf, skin: view.skin, look, reduced, width: cam.w, height: cam.h });
+      stormCloud.draw(ctx, { key, sx, sy, R, Ruu, zones, heading: d.item.h, t: perf, skin: stormSkin(), look, reduced, width: cam.w, height: cam.h });
     }
     // One strike at a time for the whole view, in one of the storms on screen (never one clock per storm: the flash limit is for the page).
-    stormCloud.strike(ctx, { t: perf, storms: inView, width: cam.w, height: cam.h, skin: view.skin, reduced, lightning: view.layers.lightning === true });
-    stormCloud.forget(view.skin === "thumper" || look === "polar" ? keep : new Set()); // only Thumper and the Polar Sink keep a picture per storm
+    stormCloud.strike(ctx, { t: perf, storms: inView, width: cam.w, height: cam.h, skin: stormSkin(), reduced, lightning: view.layers.lightning === true });
+    stormCloud.forget(stormSkin() === "thumper" || look === "polar" ? keep : new Set()); // only Thumper and the Polar Sink keep a picture per storm
   }
 
   // Paths behind worms and storms: faint, thin, fading with age, and capped. One picked or hovered worm keeps its path
@@ -529,10 +547,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // One marker: the registry's picture of the kind in this skin, or a dot (see dotPaint) when the kind has none or the view is too
   // wide for pictures. Returns the radius it takes up.
   function drawMark(kk, sx, sy, size, dot) {
-    const pic = dot ? null : paint.bitmap(kk, view.skin, sideFor(size));
+    const pic = dot ? null : paint.bitmap(kk, paintOf(), sideFor(size));
     if (pic) { ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size); return size / 2; }
     const r = dot ? 4 : size * 0.3;
-    const d = dotPaint(kk, view.skin);
+    const d = dotPaint(kk, paintOf());
     ctx.fillStyle = d.fill; ctx.strokeStyle = d.stroke; ctx.lineWidth = d.width;
     ctx.beginPath(); ctx.arc(sx, sy, r, 0, TAU); ctx.fill(); ctx.stroke();
     return r;
@@ -550,7 +568,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   const plateWidth = (text) => Math.max(18, Math.round(text.length * 7.4 + 8));
 
   function plateBitmap(text, danger, S) {
-    const key = `${view.skin}|${dpr}|${danger ? 1 : 0}|${text}`;
+    const key = `${paintOf()}|${dpr}|${danger ? 1 : 0}|${text}`;
     let c = plateCache.get(key);
     if (c) return c;
     if (plateCache.size > 600) plateCache.clear();
@@ -562,7 +580,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     g.font = `700 12px ${S.font}`; g.textAlign = "center"; g.textBaseline = "middle";
     g.fillStyle = S.chipBg;
     g.beginPath(); if (g.roundRect) g.roundRect(0.75, 0.75, w - 1.5, PLATE_H - 1.5, 5); else g.rect(0.75, 0.75, w - 1.5, PLATE_H - 1.5); g.fill();
-    g.lineWidth = 1.5; g.strokeStyle = danger ? PAINT[view.skin].hostile : S.ink; g.stroke();
+    g.lineWidth = 1.5; g.strokeStyle = danger ? PAINT[paintOf()].hostile : S.ink; g.stroke();
     g.fillStyle = S.chipInk; g.fillText(text, w / 2, PLATE_H / 2 + 0.5);
     plateCache.set(key, c);
     return c;
@@ -805,7 +823,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   // A worm is the registry's picture of the kind with a small arrowhead on the side it is heading to.
   function wormMark(sx, sy, size, S, heading) {
-    const pic = paint.bitmap("live-worm", view.skin);
+    const pic = paint.bitmap("live-worm", paintOf());
     if (pic) ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size);
     else { ctx.fillStyle = S.worm; ctx.beginPath(); ctx.arc(sx, sy, size * 0.28, 0, TAU); ctx.fill(); }
     ctx.save();
@@ -826,7 +844,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (!visible(item)) continue;
       if (item.cat === "storm" || item.cat === "coriolis") {
         const [sx, sy] = cam.toScreen(d.x, d.y);
-        const stormPic = paint.bitmap(item.kk, view.skin);
+        const stormPic = paint.bitmap(item.kk, paintOf());
         if (stormPic) ctx.drawImage(stormPic, sx - 12, sy - 12, 24, 24);
         else { ctx.fillStyle = stormInk(S); ctx.beginPath(); ctx.arc(sx, sy, 4, 0, TAU); ctx.fill(); }
         drawn.push({ item, sx, sy, r: 14, x: d.x, y: d.y });
@@ -858,7 +876,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         wormMark(sx, sy, size, S, heading);
         r = size / 2;
       } else {
-        const pic = paint.bitmap(item.kk, view.skin);
+        const pic = paint.bitmap(item.kk, paintOf());
         // a spice field by its size class (a flour sand field has its own), the rest at 22 px
         const size = item.cat === "field" ? fieldPx(item.sub, z) : 22;
         if (pic) { ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size); r = size / 2; }
@@ -1051,13 +1069,14 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       ctx.fillStyle = ctx.createPattern(grain, "repeat"); ctx.fillRect(0, 0, w, h);
       ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
       const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.hypot(w, h) * 0.62);
-      g.addColorStop(0, "rgba(40,24,6,0)"); g.addColorStop(1, "rgba(40,24,6,.42)");
+      g.addColorStop(0, fade(S.vignette)); g.addColorStop(1, S.vignette);
       ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
     } else if (view.skin === "thumper" && phase === "under") {
-      scan ||= (() => { const c = document.createElement("canvas"); c.width = 4; c.height = 4; const g = c.getContext("2d"); g.fillStyle = "rgba(0,0,0,.2)"; g.fillRect(0, 0, 4, 1); return c; })();
+      if (scanFor !== S.scan) scan = null;
+      scan ||= (() => { scanFor = S.scan; const c = document.createElement("canvas"); c.width = 4; c.height = 4; const g = c.getContext("2d"); g.fillStyle = S.scan; g.fillRect(0, 0, 4, 1); return c; })();
       ctx.fillStyle = ctx.createPattern(scan, "repeat"); ctx.fillRect(0, 0, w, h);
       const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.4, w / 2, h / 2, Math.hypot(w, h) * 0.6);
-      g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,.6)");
+      g.addColorStop(0, fade(S.vignette)); g.addColorStop(1, S.vignette);
       ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
     }
     ctx.restore();

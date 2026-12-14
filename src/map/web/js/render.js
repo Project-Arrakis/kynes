@@ -15,6 +15,7 @@ import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, createClusterC
 import { CANONICAL } from "./kinds.js";
 import { itemShown } from "./filters.js";
 import { SECTOR_GRID } from "./place.js";
+import { TAB, freeArea, hoverTab, rulerTabs, squareAt, squareBox, squareNameTabs } from "./gridRulers.js";
 import { breachLook, breachLabel } from "./breach.js";
 import { drawBreach } from "./breachDraw.js";
 import { fadeTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
@@ -28,12 +29,12 @@ const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
 export const SKINS = {
   survey: {
     base: "#cdb685", ink: "#3a2a14", faint: "rgba(58,42,20,.34)", accent: "#a85d14", label: "#2c1f0e", labelHalo: "rgba(236,220,180,.9)",
-    gridLine: "rgba(58,42,20,.16)", gridMajor: "rgba(58,42,20,.5)", chipBg: "#f0e4c2", chipInk: "#2c1f0e", chipEdge: "rgba(58,42,20,.55)", font: "Georgia, serif",
+    gridLine: "rgba(58,42,20,.16)", gridMajor: "rgba(58,42,20,.5)", accentInk: "#fff4d9", chipBg: "#f0e4c2", chipInk: "#2c1f0e", chipEdge: "rgba(58,42,20,.55)", font: "Georgia, serif",
     wash: "rgba(96,60,22,.26)", stormA: "rgba(196,140,70,.46)", stormB: "rgba(196,140,70,0)", sand: "rgba(120,78,30,.75)", worm: "#7d2410", ripple: "rgba(125,36,16,"
   },
   thumper: {
     base: "#03100c", ink: "#7dffd0", faint: "rgba(80,255,190,.22)", accent: "#37ffa8", label: "#c9ffee", labelHalo: "rgba(2,14,10,.9)",
-    gridLine: "rgba(80,255,190,.15)", gridMajor: "rgba(80,255,190,.45)", chipBg: "#021a12", chipInk: "#c9ffee", chipEdge: "rgba(80,255,190,.5)", font: "ui-monospace, monospace",
+    gridLine: "rgba(80,255,190,.15)", gridMajor: "rgba(80,255,190,.45)", accentInk: "#012016", chipBg: "#021a12", chipInk: "#c9ffee", chipEdge: "rgba(80,255,190,.5)", font: "ui-monospace, monospace",
     wash: "rgba(40,255,170,.38)", stormA: "rgba(255,196,90,.30)", stormB: "rgba(255,196,90,0)", sand: "rgba(255,214,140,.8)", worm: "#ffb347", ripple: "rgba(255,179,71,"
   }
 };
@@ -181,7 +182,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     drawStatic(S, perf, storms, reduced);
     plates = [];
     liveLabels = [];
-    const chips = []; // nothing keeps names clear of the cell chips: they lie under every mark and every name
+    const chips = [];
     drawLive(objects, S, perf, wall, storms, reduced, chips);
     if (!view.layers.labels) hoverNames();
     drawMine(S);
@@ -189,7 +190,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     drawSelection(S, perf, objects, wall, reduced);
     drawOrigin(S);
     if (skin === "survey") drawVignette(S, perf, reduced, "over");
+    // Where the marks and plates are, for the grid names (they keep clear of them where they can); drawPlates clears the plates, so this is read first.
+    const occupied = [...drawn.map((d) => ({ l: d.sx - d.r, r: d.sx + d.r, t: d.sy - d.r, b: d.sy + d.r })), ...plates.map((p) => ({ l: p.px, r: p.px + p.w, t: p.py, b: p.py + p.hgt }))];
     drawPlates(S, chips);
+    drawGridNames(S, occupied);
     const notice = chartNotice({ hasPicture: Boolean(def.image), points: store.s.items.length + store.s.live.size, loaded: store.s.loadedStaticOnce || store.s.noStatic });
     if (notice) drawNotice(S, x0, x1, y0, notice);
   }
@@ -279,43 +283,56 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const block = (i) => divisions % 3 === 0 && i % 3 === 0;
     ctx.strokeStyle = S.gridLine; ctx.lineWidth = 1; lines((i) => !block(i));
     ctx.strokeStyle = S.gridMajor; ctx.lineWidth = 2; lines(block);
-    cellChips(S);
     ctx.restore();
   }
 
-  // Grid squares: a small notched chip in the top left corner of every square names it (H4), drawn with the grid so every marker
-  // and every name lies on top of it, and the sector text belongs to the grid switch, not to Labels. Where the whole map is in
-  // view on a small screen (a square narrower than 64 px) only the first square of each block of nine wears one, and the rest
-  // appear as you zoom in. A chip stays on screen while any of its square does: it slides along the square's top and left edges
-  // (never out of the square), so a square is readable at any zoom. At the edge of the grid the squares are named from the map's
-  // own frame: world y runs up the page here, so A is the bottom row.
-  const CHIP_W = 30; const CHIP_H = 16;
-  function cellChips(S) {
-    const { x0, yTop, cellX, cellY, divisions } = SECTOR_GRID;
-    const cellPx = cellX * cam.zoom;
-    if (cellPx < 34) return;
-    const all = cellPx >= 64;
-    const vl = cam.inset.l; const vt = cam.inset.t; const vr = cam.w - cam.inset.r; const vb = cam.h - cam.inset.b;
+  // Grid square names (issue 50): rulers A to I down the left and 1 to 9 along the top, always; the square under the pointer (or the
+  // last tap) wears brackets, a tint and an accent chip; a square carries its own name only at high zoom. All of it is drawn after
+  // every mark, plate and name, so nothing lies over a name; the geometry is gridRulers.js, which keeps every tab inside the free area.
+  function drawGridNames(S, occupied = []) {
+    const def = store.s.mapDef;
+    if (!def?.grid || !view.layers.grid) return;
+    const grid = SECTOR_GRID;
+    const area = freeArea(cam);
+    const toScreen = cam.toScreen;
+    // The marked square: where the pointer is on the screen (it moves with the pointer as the map pans), or, after a tap, the world point that was touched.
+    const gp = view.gridPoint;
+    const sq = gp ? squareAt(grid, ...(gp.wx !== undefined ? [gp.wx, gp.wy] : cam.toWorld(gp.x, gp.y))) : null;
     ctx.save();
-    ctx.font = `700 12px ${S.font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineWidth = 1; ctx.strokeStyle = S.chipEdge;
-    for (let r = 0; r < divisions; r += 1) {
-      for (let c = 0; c < divisions; c += 1) {
-        if (!all && (r % 3 !== 0 || c % 3 !== 0)) continue;
-        const [ax, ay] = cam.toScreen(x0 + c * cellX, yTop - r * cellY);
-        const [bx, by] = cam.toScreen(x0 + (c + 1) * cellX, yTop - (r + 1) * cellY);
-        const l = Math.min(ax, bx); const rr = Math.max(ax, bx); const t = Math.min(ay, by); const bb = Math.max(ay, by);
-        if (rr < vl || l > vr || bb < vt || t > vb) continue;
-        const x = Math.round(Math.min(Math.max(l, vl) + 1, rr - CHIP_W - 1));
-        const y = Math.round(Math.min(Math.max(t, vt) + 1, bb - CHIP_H - 1));
+    ctx.font = `700 12px ${S.font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineWidth = 1;
+    const tab = (x, y, w, text, strong, hgt = TAB) => {
+      const l = Math.round(x - w / 2); const t = Math.round(y - hgt / 2);
+      ctx.globalAlpha = strong ? 1 : 0.94; ctx.fillStyle = strong ? S.accent : S.chipBg; ctx.fillRect(l, t, w, hgt);
+      ctx.globalAlpha = 1; ctx.strokeStyle = strong ? S.accent : S.chipEdge; ctx.strokeRect(l + 0.5, t + 0.5, w - 1, hgt - 1);
+      ctx.fillStyle = strong ? S.accentInk : S.chipInk; ctx.fillText(text, Math.round(x), Math.round(y) + 1);
+    };
+    if (sq) {
+      const bx = squareBox(grid, toScreen, sq.r, sq.c);
+      const l = Math.max(bx.l, area.l); const t = Math.max(bx.t, area.t); const r = Math.min(bx.r, area.r); const b = Math.min(bx.b, area.b);
+      if (r > l && b > t) {
+        ctx.save();
+        ctx.beginPath(); ctx.rect(area.l, area.t, area.r - area.l, area.b - area.t); ctx.clip();
+        ctx.globalAlpha = 0.14; ctx.fillStyle = S.accent; ctx.fillRect(bx.l, bx.t, bx.r - bx.l, bx.b - bx.t);
+        const len = Math.max(6, Math.min(18, (bx.r - bx.l) / 4));
+        const corners = () => {
         ctx.beginPath();
-        ctx.moveTo(x + 0.5, y + 0.5); ctx.lineTo(x + CHIP_W + 0.5, y + 0.5); ctx.lineTo(x + CHIP_W + 0.5, y + CHIP_H - 4.5); ctx.lineTo(x + CHIP_W - 3.5, y + CHIP_H + 0.5); ctx.lineTo(x + 0.5, y + CHIP_H + 0.5);
-        ctx.closePath();
-        ctx.globalAlpha = 0.92; ctx.fillStyle = S.chipBg; ctx.fill();
-        ctx.globalAlpha = 1; ctx.stroke();
-        ctx.fillStyle = S.chipInk;
-        ctx.fillText(`${String.fromCharCode(65 + r)}${c + 1}`, x + CHIP_W / 2 - 1, y + CHIP_H / 2 + 1);
+        ctx.moveTo(bx.l + 2, bx.t + len); ctx.lineTo(bx.l + 2, bx.t + 2); ctx.lineTo(bx.l + len, bx.t + 2);
+        ctx.moveTo(bx.r - 2, bx.t + len); ctx.lineTo(bx.r - 2, bx.t + 2); ctx.lineTo(bx.r - len, bx.t + 2);
+        ctx.moveTo(bx.l + 2, bx.b - len); ctx.lineTo(bx.l + 2, bx.b - 2); ctx.lineTo(bx.l + len, bx.b - 2);
+        ctx.moveTo(bx.r - 2, bx.b - len); ctx.lineTo(bx.r - 2, bx.b - 2); ctx.lineTo(bx.r - len, bx.b - 2);
+        ctx.stroke(); };
+        ctx.globalAlpha = 0.9; ctx.strokeStyle = S.chipBg; ctx.lineWidth = 6; corners(); // a light underlay, so the corners read on a busy picture
+        ctx.globalAlpha = 1; ctx.strokeStyle = S.accent; ctx.lineWidth = 3; corners();
+        ctx.restore();
+        ctx.lineWidth = 1;
       }
     }
+    const { cols, rows } = rulerTabs({ grid, toScreen, area });
+    for (const t of cols) tab(t.x, t.y, t.w, t.text, sq?.c === t.col, t.h);
+    for (const t of rows) tab(t.x, t.y, t.w, t.text, sq?.r === t.row, t.h);
+    for (const t of squareNameTabs({ grid, toScreen, area, avoid: occupied })) tab(t.x, t.y, t.w, t.text, false);
+    const h = hoverTab({ grid, toScreen, area, sq, avoid: occupied });
+    if (h) tab(h.x, h.y, h.w, h.text, true);
     ctx.restore();
   }
 

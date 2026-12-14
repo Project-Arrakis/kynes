@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+- **The grid square names are rulers (#50).** The Deep Desert's squares are named by a ruler along the top (1 to 9) and one down the left (I to A), always, at any zoom, in a strip outside the free area so they never lie over a marker or under the Atlas; the square under the pointer, or the last tap on a touch screen, gets corner brackets, a tint and an accent chip, and its tabs light up. A square carries its own name from about 120 px wide. The chip that sat in every square, under the marks, is gone. The map is fitted 22 px smaller to leave room for the strip; the Sector grid switch turns all of it off, and the strip with it.
+
 ### Fixed
 
 - **Marks under a storm stay still (#98).** A mark under a storm used to be redrawn every frame at a strength that swung between about a third and four fifths on its own rhythm (a sine of the clock, a different phase for each mark, switched on and off at the front's edge), so the marks flickered, their names and count plates came and went as the strength crossed a half, and the pictures seemed to bounce. A static mark under the storm's gust front is now at a steady fifth of its strength, with a short soft ramp inside the front's edge, and the cloud stays under them, so a mark in a storm is a fifth visible, in both looks. Hagga Basin, the Deep Desert and the Polar Sink's blizzards all work the same way.

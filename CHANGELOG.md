@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+- **Release news on Discord (#103).** When a final release is published, the release workflow posts one message to a Discord channel: the version, what is new, what was fixed and what changed, one emoji for each line, and a link to the full notes. The text comes from the version's changelog section: an optional `### Player notes` block (plain-language lines) when there is one, otherwise the bold headline of each entry. It needs the repository secret `DISCORD_RELEASE_WEBHOOK_URL`; without it the step does nothing, and a failed post only prints a warning, so a release is never held up by it. A candidate is never announced. `node scripts/discord-announce.js build --tag vX.Y.Z --repo owner/name` prints the message without posting. See `docs/RELEASING.md`.
+
 ## [0.1.2] - 2026-12-13
 
 ### Fixed
@@ -18,6 +22,14 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 ### Changed
 
 - **A storm is its nested zones, at their measured sizes (#85, #55).** The storm is drawn as the gust front, the wall and the body along its heading, instead of one soft circle, so it has a firm leading edge and a denser middle. Sizes were measured from recorded storm crossings on the Deep Desert; the Hagga Basin's are scaled (0.67 along, 0.81 across) and the Polar Sink's are an estimate, which its storm card says. Marks are dimmed by the gust front's ellipse, not a circle. Our own measurements, not cross-checked against an outside source.
+
+### Player notes
+
+- Changed: The storm has a firm front edge and a denser middle, drawn at the sizes measured in the game.
+- Fixed: A storm now moves smoothly instead of jumping between updates.
+- Fixed: The Spice group has a switch for each size of field.
+- Fixed: Resources are named the way the game names them, and each map lists only what it has.
+- Changed: The Polar Sink's storm is a white Blizzard.
 
 ## [0.1.1] - 2026-12-13
 

@@ -9,7 +9,7 @@ This repository follows the organization's release requirement, Requirement 34: 
 - **The final is the same commit as the last accepted `-rc.N`**, tagged again. A fix is a new commit and the next `-rc.N`. Anything that is deployed needs at least one `-rc.N` before its final.
 - Tags are annotated, made on a commit that is on `main`, and never moved, renamed or deleted (a documented emergency repair approved by the operator is the one exception). A mistake is answered by a new tag.
 - Only a final release is marked Latest. Production runs a final tag only.
-- **Tagging is publishing**: pushing the tag runs `.github/workflows/release.yml`, which creates the GitHub release.
+- **Tagging is publishing**: pushing the tag runs `.github/workflows/release.yml`, which creates the GitHub release and, for a final, posts the news to Discord when the secret is set.
 
 ## The files
 
@@ -17,8 +17,10 @@ This repository follows the organization's release requirement, Requirement 34: 
 |---|---|
 | `package.json`, `package-lock.json` | The target version (both version fields of the lockfile). |
 | `scripts/release-check.js` | The tag check and the pre-tag check, the release notes from `CHANGELOG.md`, the check-run gate, and the lookup of the candidate behind a final. Standard library only; it changes nothing. |
-| `.github/workflows/release.yml` | On a `v*` tag (or run by hand with an existing tag): verify, then create or resume the release as a draft, fill the notes, promote assets for a final, publish. |
+| `.github/workflows/release.yml` | On a `v*` tag (or run by hand with an existing tag): verify, then create or resume the release as a draft, fill the notes, promote assets for a final, publish; then, for a final that this run published, announce it on Discord. |
 | `test/release-check.test.js` | The tests of the script. |
+| `scripts/discord-announce.js` | The release news for Discord (see "Release news on Discord" below). Standard library only. |
+| `test/discord-announce.test.js` | The tests of that script (no network: the post takes an injected fetch). |
 
 The tag check fails unless: the tag has the right shape; `package.json` at the commit equals the tag without `v` and without the stage, and so do both version fields of `package-lock.json`; `CHANGELOG.md` at the commit has a `## [X.Y.Z] - YYYY-MM-DD` section; the commit is on `origin/main`; the tag is annotated and points at that commit; and, for a final tag, an `-rc.N` tag of the same `X.Y.Z` points at the same commit. The workflow also requires every check run of the commit to have finished and succeeded, and the `test` check to be among them.
 
@@ -58,6 +60,20 @@ Nothing below is run by this repository's automation except the workflow after t
    The check refuses a final whose commit is not the commit of an existing annotated `-rc.N` tag of the same version. Kynes publishes no files today (the image is built by the installer), so there is nothing to promote; the workflow stops instead of copying if a candidate ever has assets, because the checksum check of the promotion is not written yet. It writes the same notes and publishes the final as Latest.
 
 A production emergency may shorten only the time a candidate spends on the test target. It never skips the `-rc.N`, the same-commit rule or the evidence, and the shortening, its reason and the operator's approval are recorded in the evidence.
+
+## Release news on Discord
+
+When a **final** release is published, the last job of the release workflow (`announce`) posts one message to a Discord channel. **The post is public**: anyone who can read the channel sees it, so the text must be fit for players.
+
+- **What is posted:** one embed with the version in the title and an emoji, then the parts of the version's `CHANGELOG.md` section that have entries: ✨ New (Added), 🛠️ Fixed, 🔧 Changed, 🔒 Security and 🗑️ Removed, each line starting with an emoji, and a link to the release page. Issue numbers, code formatting and the closing full stop of a headline are dropped. A long release is cut to whole lines and ends with "and N more: see the full notes" and the link; the message never pings anyone (no @everyone, @here or role mention can get through).
+- **Where the text comes from:** a `### Player notes` block in the version's section, when it has one: plain-language lines, each starting with `New:`, `Fixed:`, `Changed:`, `Security:` or `Removed:` to say which part it belongs to (a line with no label goes under 📣 News). When the block is there, only its lines are used. Without it the bold headline of each entry under Added, Fixed, Changed, Security and Removed is used, so a headline should read well on its own. The block stays in the release notes on GitHub too.
+- **Candidates are never announced** (beta, rc, alpha), and a re-run of the workflow for a release that is already published posts nothing: only the run that publishes a final does.
+- **A first look needs no secret:** `node scripts/discord-announce.js build --tag vX.Y.Z --changelog CHANGELOG.md --repo OWNER/REPO` prints the message (the JSON a webhook takes) and posts nothing. Check it before tagging a final.
+- **It can never fail a release.** The job has `continue-on-error`. Without the secret the step prints `DISCORD_RELEASE_WEBHOOK_URL not set: skipping`; a value that is not an `https://discord.com/api/webhooks/...` or `https://discordapp.com/api/webhooks/...` address is refused; a network error, a timeout (10 s) or a non-2xx answer prints a warning. None of the messages holds the webhook address.
+
+**Setting the secret (the owner).** In Discord: the channel's settings, Integrations, Webhooks, New Webhook, choose the channel, copy the webhook address. In GitHub: this repository's Settings, Secrets and variables, Actions, New repository secret, name `DISCORD_RELEASE_WEBHOOK_URL`, paste the address as the value. The owner does this in the two web pages. Nobody pastes the address into a chat, an issue, a pull request, a file or a log: anyone who has it can post to the channel as the webhook.
+
+**Rotating it.** Do this after any suspected leak, and whenever the people who could see the secret change: in Discord delete the webhook (that stops the old address at once), create a new one for the channel, and set the repository secret again to the new address (Settings, Secrets and variables, Actions, the secret, Update). Nothing else changes: the next final release posts through the new webhook. A leaked address lets anyone post to the channel.
 
 ## Installing and updating (the operator)
 

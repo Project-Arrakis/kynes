@@ -8,6 +8,10 @@ name: release
 #           and the check runs of the commit.
 #   release the release is made as a DRAFT, the notes come from the changelog section, a final promotes the candidate's assets (it never rebuilds;
 #           this repository has none today), then the draft is published: a candidate as a pre-release that is not Latest, a final as Latest.
+#   announce  only for a FINAL release that this run published (a re-run of an already published release announces nothing, a candidate is never
+#           announced): one message with the news from the changelog section is posted to Discord through the webhook address in the repository
+#           secret DISCORD_RELEASE_WEBHOOK_URL (scripts/discord-announce.js; docs/RELEASING.md). The address is read only in that step, never printed.
+#           Without the secret the step says so and ends; a failed post only prints a warning; the job can never fail the release run.
 on:
   push:
     tags:
@@ -92,6 +96,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -104,6 +110,7 @@ jobs:
           node-version: 22
 
       - name: create or resume the release, then publish it
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -143,7 +150,36 @@ jobs:
             fi
             echo "The candidate $rc has no assets: nothing to promote."
             gh release edit "$TAG" --draft=false --prerelease=false --latest
+            echo "published=true" >> "$GITHUB_OUTPUT"
           else
             gh release edit "$TAG" --draft=false --prerelease --latest=false
           fi
           gh release view "$TAG" --json tagName,isDraft,isPrerelease,url --jq '[.tagName, .isDraft, .isPrerelease, .url] | @tsv'
+
+  announce:
+    name: announce the release on Discord
+    needs: [verify, release]
+    # a final only, and only when this run published it (an already published release exits early in the release job and sets no output)
+    if: needs.verify.outputs.stage == 'final' && needs.release.outputs.published == 'true'
+    # the release is already public: nothing here can fail the run
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.verify.outputs.tag }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: post the release news
+        env:
+          # the secret is read in this step only, by the script, which never prints it; unset, the script skips
+          DISCORD_RELEASE_WEBHOOK_URL: ${{ secrets.DISCORD_RELEASE_WEBHOOK_URL }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: node scripts/discord-announce.js post --tag "$TAG" --changelog CHANGELOG.md --repo "$REPO"

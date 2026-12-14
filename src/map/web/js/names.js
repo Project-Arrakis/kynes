@@ -5,7 +5,7 @@
 // or searches goes through classify().
 
 import { oreSlug, staticKind, liveKind } from "./kinds.js";
-import { RESOURCE_INFO, aliasSub, resourceName } from "./resources.js";
+import { RESOURCE_INFO, UNNAMED_TYPES, aliasSub, resourceName } from "./resources.js";
 
 // category key -> label, colour (fallback dot / halo), landmark (always drawn as a full icon with a label)
 export const CATEGORIES = {
@@ -128,6 +128,8 @@ function staticTitle(row, cat) {
   if (cat === "ore") {
     const material = oreSlug(sub);
     if (material) return `${resourceName(material)}${/pickup/.test(sub) ? " (loose)" : ""}`;
+    const given = UNNAMED_TYPES[sub];
+    if (given) return given;
   }
   if (cat === "spice") return `${row.subtype || titleCase(spiceSize(row)) || "Large"} spice field`;
   if (cat === "spice_active") return `Active ${String(row.subtype || spiceSize(row)).toLowerCase() || "spice"} blow`.replace("  ", " ");

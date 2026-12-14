@@ -91,6 +91,12 @@
       "sha256": "f3e34dd5ce82e689d00290c6d98656b024468728e60186bb67e1e66710080695"
     },
     {
+      "file": "glacialice.webp",
+      "source": "framed-game-texture",
+      "texture": "T_UI_IconMapMarkerGlacialIce_D",
+      "sha256": "d8f922f39285d4e347e8b641d4832de4ae44d747c9ccefb43ed281b503432d85"
+    },
+    {
       "file": "harkonnenfortress.webp",
       "source": "console-marker-set",
       "texture": null,
@@ -281,6 +287,12 @@
       "source": "game-texture",
       "texture": "T_UI_IconMapIntel_D",
       "sha256": "81567b981629917cbebf58e48092ca612aca04dba33c0936d33823c516391731"
+    },
+    {
+      "file": "irradiatedparts.webp",
+      "source": "framed-game-texture",
+      "texture": "T_UI_IconMapMarkerChromiumMass_D",
+      "sha256": "50d7066f8bbdcb63dd13fdea75e4f28337fdd2674da011110daae0aceea144fc"
     },
     {
       "file": "jasmiumore.webp",

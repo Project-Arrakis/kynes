@@ -51,6 +51,8 @@ const LISTED = new Set(Object.values(MAP_RESOURCES).flat());
 export const NODE_ALIASES = Object.freeze({ scrapelectronics: "scrapmetal", impurefuel: "fuelcell" });
 export const aliasSub = (s) => { const k = Object.keys(NODE_ALIASES).find((a) => s.startsWith(a)); return k ? NODE_ALIASES[k] + s.slice(k.length) : s; };
 export const resourceName = (slug) => RESOURCE_INFO[slug]?.name || "";
+// Two Polar Sink types the game's marker tables do not name. The core fragment is the game's item "Core Fragments" (its text has the XX_ placeholder in front, which is never shown); poor ice is only a resource-spawner group in the game's files, with no name and no item, so the page invents none and shows it as an unnamed resource.
+export const UNNAMED_TYPES = Object.freeze({ corefragment: "Core Fragments", poorice: "Unnamed resource" });
 const MAP_LABELS = Object.freeze({ HaggaBasin: "Hagga Basin", DeepDesert: "Deep Desert", PolarCap: "Polar Sink" });
 // The hover line of a resource: the maps it is marked on (from the lists above, which follow the game's density tables). Nothing about what it gives or how it is used.
 export function resourceTip(slug) {

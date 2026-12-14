@@ -8,10 +8,12 @@ Kynes is built so the Console can offer it without any coupling.
 - One API key with the scopes `maps:read` and `realtime:read`.
 - These routes, all `GET`:
   - `/api/map/poi` and `/api/map/spice`: the fixed places;
-  - `/api/realtime/stream`: the live stream (server-sent events);
+  - `/api/realtime/stream`: the live stream (server-sent events), and `/api/realtime/objects`: the storms and the Coriolis storm, polled;
   - `/api/map/owned`: only when sign-in is switched on, with a second key scoped `ownedmap:read`.
 
 Kynes never calls the routes that return players, bases, storage or vehicles. It writes nothing to the Console.
+
+The Console is the one required source. Kynes can also read an optional **feed reader** that runs on the game host (worm breaches, bubbling spice fields, fallen ships, the complete resource lists); it is a separate program, set with `KYNES_FEED_URL`, and not something the Console has to provide.
 
 ## What the Console can do with it
 

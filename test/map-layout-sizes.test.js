@@ -22,12 +22,14 @@ test("breakpoints: the side-by-side layout and the sheet layout switch at 900 px
 test("Chronicle: a card in the Atlas on a wide window, always there (no fold, no stored choice), a sheet on a narrow one", () => {
   const atlas = /<aside class="panel atlas" id="atlas"[\s\S]*?\n<\/aside>\n/.exec(html)[0];
   assert.ok(atlas.includes('id="chron"'), "the Chronicle is inside the Atlas");
-  assert.ok(atlas.indexOf('id="chron"') < atlas.indexOf('id="filters"'), "above the filters, as a card of the panel");
+  assert.ok(atlas.indexOf('id="chron"') < atlas.indexOf('id="q"') && atlas.indexOf('id="chron"') < atlas.indexOf('id="filters"'), "the reference map's slot: directly above the filters card (whose search is part of it), the first card of the panel");
+  assert.match(atlas, /<h2 class="chron-head">The Chronicle<\/h2>\s*<p class="chron-sub">[^<]+<\/p>/, "heading, then a one-line subtitle");
   assert.ok(atlas.includes('id="chron-list"') && atlas.includes('id="chron-empty"'), "the log and its empty line");
   assert.doesNotMatch(html, /chron-toggle|chron-latest|class="[^"]*collapsed/, "no fold");
   assert.doesNotMatch(main, /CHRON_KEY|function setChron|arrakisSurvey\.chron/, "no stored fold choice");
   assert.doesNotMatch(css, /\.chron\.collapsed|\.chron:not\(\.collapsed\)|\.chron-latest|\.chev \{/, "no fold styles");
   assert.match(main, /function placeChronicle\(\)/, "the card moves to the rail (a sheet) on a narrow window and back");
+  assert.match(main, /\$\("atlas"\)\.querySelector\("\.search"\)\.before\(chronCard\)/, "and back to the top of the Atlas, above the search");
   assert.match(main, /PHONE\.addEventListener\("change", placeChronicle\)/);
   assert.match(css, /\.atlas > \.chron \{[^}]*flex: none/, "the card keeps its height: the panel does not jump");
   assert.doesNotMatch(css, /\.rail > \.chron \{[^}]*margin-top: auto/);

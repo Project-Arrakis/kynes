@@ -87,7 +87,7 @@ jobs:
         run: |
           # --paginate prints one JSON object per page; the check reads them all
           gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" --paginate > "$RUNNER_TEMP/runs.json"
-          node scripts/release-check.js checks --json "$RUNNER_TEMP/runs.json" --ignore "verify the tag" --ignore "publish the release" --require test
+          node scripts/release-check.js checks --json "$RUNNER_TEMP/runs.json" --ignore "verify the tag" --ignore "publish the release" --ignore "announce the release on Discord" --require test
 
   release:
     name: publish the release

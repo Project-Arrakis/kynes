@@ -7,4 +7,5 @@
 | `sync-map-assets.sh` | Copies the map pictures from a Console install into the folder the service serves. |
 | `release-check.js` | The release tag check (see [docs/RELEASING.md](../docs/RELEASING.md)). |
 | `discord-announce.js` | The release news for Discord: `build` prints the message of a final release (a dry run, no secret), `post` sends it to the webhook address in `DISCORD_RELEASE_WEBHOOK_URL` (see [docs/RELEASING.md](../docs/RELEASING.md)). |
+| `map-layout-check.py` | The fixed-sizes layout check of the map page (#127): needs the Python `playwright` package and a running map (the fake Console is enough). Not part of `npm test`. See "How the page lays itself out" in [docs/map.md](../docs/map.md). |
 | `check-commit-messages.sh` | The commit-message check CI runs. |

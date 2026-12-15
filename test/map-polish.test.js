@@ -84,13 +84,8 @@ test("spice size (68): a field's card says Large, Medium or Small next to its ki
   assert.match(text("src/map/web/js/render.js"), /drawn\.push\(\{ \.\.\.groupMark\(g\), sx, sy/, "the page's drawn group is that mark");
 });
 
-test("Chronicle (71): the newest entry has the whole row under the title, whole words, up to three lines; the list has a clear time column; no flash under reduced motion", () => {
-  assert.match(rule(".chron-head button"), /flex-wrap:\s*wrap/);
-  const latest = rule(".chron-latest");
-  assert.match(latest, /flex:\s*1 1 100%/);
-  assert.match(latest, /-webkit-line-clamp:\s*3/);
-  assert.match(latest, /overflow-wrap:\s*break-word/);
-  assert.doesNotMatch(latest, /overflow-wrap:\s*anywhere/);
+test("Chronicle (71): the list has a clear time column and whole words; no flash under reduced motion", () => {
+  assert.match(css, /\.chron-list li button \{[^}]*overflow-wrap: break-word/);
   assert.match(css, /grid-template-columns:\s*56px 20px minmax\(0, 1fr\)/);
   assert.match(rule(".chron-list time"), /white-space:\s*nowrap/);
   assert.match(css, /prefers-reduced-motion: reduce\) \{ \.chron-list li\.fresh \{ animation: none; \} \}/);

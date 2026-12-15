@@ -6,7 +6,7 @@
 
 import { oreSlug, spiceSizeKey, staticKind, liveKind } from "./kinds.js";
 import { cleanMarkerName, displayName, resourceName } from "./resources.js";
-import { stormSizeFlag, stormWords } from "./stormZones.js";
+import { stormWords } from "./stormZones.js";
 
 // category key -> label, colour (fallback dot / halo), landmark (always drawn as a full icon with a label)
 export const CATEGORIES = {
@@ -129,7 +129,7 @@ function staticTitle(row, cat) {
   if (cat === "ore") {
     const material = oreSlug(sub);
     if (material) return `${resourceName(material)}${/pickup/.test(sub) ? " (loose)" : ""}`;
-    const own = displayName(sub); // another marker type of the game's table (the trainer names it by its own marker)
+    const own = displayName(sub); // another marker type of the game's table (it is named by its own marker)
     if (own) return own;
   }
   if (cat === "spice") return `${row.subtype || titleCase(spiceSize(row)) || "Large"} spice field`;
@@ -223,7 +223,7 @@ export function classifyLive(o, mapKey = null) {
     title,
     kind: polar ? polar.short : info.short,
     kindLabel: polar ? polar.kindLabel : info.label,
-    note: polar ? stormSizeFlag(mapKey) : "",
+    note: "",
     id: o.i,
     sub,
     icon: cat === "vehicle" ? (VEHICLE_ICONS.find(([re]) => re.test(o.c))?.[1] || "sandbikevehicle") : null,

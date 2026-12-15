@@ -33,9 +33,9 @@ export const LIVE_LAYERS = Object.freeze([
 
 // Rows that are listed even when nothing of them is on the map, so a group does not look broken when it is empty.
 // "Resources" waits for the resource feed; its rows say so instead of reading as zero.
-// The Spice group is the trainer's: one row for each size of field ("Spice field (large)", the game names all three alike) and the Inactive fields box. A field is
+// The Spice group has one row for each size of field ("Spice field (large)", the game names all three alike) and the Inactive fields box. A field is
 // drawn when its size row is on and, if it is not blooming, when Inactive fields is on too (off to start with: the idle fields are the whole pool, mentat #500).
-// Flour sand has no sizes in the trainer's panel: it is the one Flour sand row of Resources, as here.
+// Flour sand has no sizes: it is the one Flour sand row of Resources, as here.
 export const SPICE_SIZES = Object.freeze([["spice-large", "Spice field (large)"], ["spice-medium", "Spice field (medium)"], ["spice-small", "Spice field (small)"]]);
 export const INACTIVE_ROW = Object.freeze(["spice-idle", "Inactive fields"]);
 export const SIZE_LABEL = Object.freeze(Object.fromEntries(SPICE_SIZES));
@@ -67,7 +67,7 @@ export const BETA_HIDDEN = Object.freeze(new Set(["npc", "civilian", "vehicle", 
 const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
 
 // The resource a row of type ore stands for (its slug), or null when no material of the page's own table has it (it then gets a row of its own, named by the game's
-// marker text or, with none, its type's words split apart, as the trainer does: there is no catch-all row).
+// marker text or, with none, its type's words split apart, as the game's own map does: there is no catch-all row).
 export function oreSlug(sub) {
   return resourceSlug(sub) || null;
 }

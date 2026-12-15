@@ -5,7 +5,8 @@ import { classifyLive } from "../src/map/web/js/names.js";
 import { describeMark } from "../src/map/web/js/describe.js";
 import { buildTree } from "../src/map/web/js/filters.js";
 import { createStormCloud } from "../src/map/web/js/stormCloud.js";
-import { stormLook, stormSizeFlag, stormWords, stormZones } from "../src/map/web/js/stormZones.js";
+import * as zonesModule from "../src/map/web/js/stormZones.js";
+import { stormLook, stormWords, stormZones } from "../src/map/web/js/stormZones.js";
 import { createChronicle } from "../src/map/chronicle.js";
 import { MAPS } from "../src/map/catalog.js";
 
@@ -25,7 +26,8 @@ test("blizzard: on the Polar Sink the storm is a Blizzard everywhere it is named
     const all = strings(it, "PolarCap");
     assert.ok(!/coriolis|sand/i.test(all), `${k}: no Coriolis or sand in ${all}`);
     assert.match(all, /Blizzards/, "the legend row");
-    assert.match(describeMark({ item: it }, "x").detail, /size estimated/, "the hover says the size is an estimate");
+    assert.doesNotMatch(strings(it, "PolarCap"), /estimat/i, "#113: the storm itself is the indicator: no words about its size on the Polar Sink");
+    assert.equal(it.note, "");
     // a search finds it by its own words
     for (const q of ["blizzard", "white-out", "storm"]) assert.ok(it.hay.includes(q), q);
   }
@@ -39,7 +41,7 @@ test("blizzard: Hagga Basin and the Deep Desert keep the desert storm's words, a
     for (const it of [s, c]) {
       const all = strings(it, map);
       assert.ok(!/blizzard|white-out/i.test(all), `${map}: no Blizzard in ${all}`);
-      assert.ok(!/size estimated/.test(all) || false, `${map}: the measured maps do not say the size is estimated`);
+      assert.ok(!/estimat/i.test(all), `${map}: no size status words`);
     }
     assert.match(strings(s, map), /Sandstorms \| The Coriolis and sandstorms the server reports now/);
   }
@@ -48,7 +50,7 @@ test("blizzard: Hagga Basin and the Deep Desert keep the desert storm's words, a
 test("blizzard: only the Polar Sink has the words and the skin; it keeps the Hagga Basin's estimated sizes and every storm code path", () => {
   assert.equal(stormLook("PolarCap"), "polar"); assert.equal(stormLook("HaggaBasin"), "desert"); assert.equal(stormLook("DeepDesert"), "desert"); assert.equal(stormLook(undefined), "desert");
   assert.equal(stormWords("HaggaBasin"), null); assert.equal(stormWords("DeepDesert"), null);
-  assert.equal(stormSizeFlag("PolarCap"), "size estimated"); assert.equal(stormSizeFlag("HaggaBasin"), ""); assert.equal(stormSizeFlag("DeepDesert"), "");
+  assert.equal(zonesModule.stormSizeFlag, undefined, "the Polar-only 'size estimated' hover note is gone");
   const p = stormZones("PolarCap"), h = stormZones("HaggaBasin");
   assert.deepEqual(p.zones, h.zones, "the Hagga Basin factors"); assert.equal(p.estimate, true); assert.equal(h.estimate, false);
 });

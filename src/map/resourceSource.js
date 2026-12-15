@@ -25,7 +25,7 @@ export function createResourceSource({ client, now = Date.now, log = () => {} })
 
   function entryFor(key) {
     let e = entries.get(key);
-    if (!e) entries.set(key, (e = { copy: null, inflight: null, failedAt: 0 }));
+    if (!e) entries.set(key, (e = { copy: null, inflight: null, failedAt: 0, lastError: null }));
     return e;
   }
 
@@ -57,12 +57,14 @@ export function createResourceSource({ client, now = Date.now, log = () => {} })
         throw Object.assign(new Error("empty"), { status: 0 });
       }
       e.failedAt = 0;
+      e.lastError = null;
       e.lastLogged = undefined;
     } catch (error) {
       e.failedAt = t;
       // 503 "not ready" is normal until the feed's first read, and 404 means the feed does not offer the route: one line
       // when the status changes, naming the map and the status only.
       const status = error?.status || 0;
+      e.lastError = { status };
       if (e.lastLogged !== status) log("map.resources.refresh_failed", { map: key, status });
       e.lastLogged = status;
     }
@@ -86,6 +88,24 @@ export function createResourceSource({ client, now = Date.now, log = () => {} })
     },
     // The copy as it stands. `usable`: complete and confirmed within the grace. `state`: "live", or "stale"
     // when it has not been confirmed for a minute (the feed is not answering), or null when it must not be used.
+    // Why the page shows what it shows for this map, for the status (counts and words only, never a row): "live", "stale" (not
+    // confirmed for a minute; `used` is false past the grace), "incomplete" (the feed marked its list incomplete: the Console's list
+    // is shown), "not ready" (the feed answered 503), "route off" (404), "failed" (any other failure, with its status; 0 is a timeout
+    // or an unusable body) or "none" (never asked).
+    inspect(key) {
+      const e = entries.get(key);
+      if (!e || (!e.copy && !e.lastError)) return { state: "none" };
+      if (!e.copy) {
+        const status = e.lastError.status;
+        return { state: status === 503 ? "not ready" : status === 404 ? "route off" : "failed", status };
+      }
+      const ageMs = Math.max(0, now() - e.copy.at);
+      const usable = e.copy.complete && ageMs <= GRACE_MS;
+      const state = !e.copy.complete ? "incomplete" : ageMs > TTL_MS * 2 ? "stale" : "live";
+      const out = { state, used: usable, complete: e.copy.complete, ageSeconds: Math.round(ageMs / 1000), rows: e.copy.rows.length, omitted: e.copy.omitted };
+      if (e.lastError) out.lastStatus = e.lastError.status;
+      return out;
+    },
     peek(key) {
       const copy = entries.get(key)?.copy || null;
       if (!copy) return { copy: null, usable: false, state: null };

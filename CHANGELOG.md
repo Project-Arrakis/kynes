@@ -4,6 +4,24 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+#### Map
+
+- **The Deep Desert grid matches the reference map's grid (#130).** The grid is thin lines of one weight under the marks, and each square is named at its top left corner in plain outlined text, with the reference map's own font, outline, colours and sizes (11 px at the smallest, 30 px at the largest; this is the one place the page's 12 px text floor is not used). The ruler strip, the name chips, the marked square (tint, corner brackets and accent chip) and the heavier block lines are gone, and the strip's 22 px is given back to the map. The square under the pointer is named in the position readout only. The line colour follows the skin: white on the dark skins, a dark line on the light ones. The reference map's one-line summary of what is in the square under the pointer is not part of this change.
+
+### Fixed
+
+- **Hover, click and touch pick a mark before anything the grid draws (#129).** The grid is no longer a drawn target at all: nothing it draws lies above a mark, and a mark inside a grid square is picked, the nearest one winning. A test places marks inside a square, under a square's name and close together, and checks hover, click and touch at three zooms.
+
+### Removed
+
+- The grid's ruler tabs, the per-square name chips, the marked square and the hover chip, and the 22 px strip they reserved. (#130)
+
+### Other operators and users
+
+- Nothing to change or install. The map looks different on the Deep Desert only; the Sector grid switch works as before, links and settings are unchanged.
+
 ## [0.1.4] - 2026-12-14
 
 ### Added

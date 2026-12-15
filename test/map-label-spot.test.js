@@ -41,7 +41,7 @@ test("label spot: the name stays inside the free area of the chart", () => {
   assert.ok(s.l >= 0 && s.t >= 0 && s.l + 60 <= 390 && s.t + 15 <= 700);
 });
 
-test("render: live names are drawn on top; the sector names are the rulers and the hover chip, drawn above every mark (issue 50), with no chip in every square and no faint big letters", () => {
+test("render: live names are drawn on top; the sector names are plain corner names drawn with the grid, under every mark (#130), with no chip, no ruler and no faint big letters", () => {
   const src = readFileSync(new URL("../src/map/web/js/render.js", import.meta.url), "utf8");
   assert.match(src, /liveLabels\.push\(\{ text: item\.title/);
   assert.ok(!/item\.cat === "worm" \|\| view\.hoverUid/.test(src), "a worm has no permanent name: only hover or select");
@@ -51,6 +51,7 @@ test("render: live names are drawn on top; the sector names are the rulers and t
   assert.match(src, /drawSelection\(S, perf, objects, wall, reduced\);\n    drawOrigin\(S\);\n(    if \(skin === "survey"\) drawVignette\(S, perf, reduced, "over"\);\n)?(    \/\/ [^\n]*\n    const occupied = [^\n]*\n)?    drawPlates\(S, chips\);/);
   assert.doesNotMatch(src, /drawSectorLabels|sectorChips|bands\.push/, "the old band ruler is gone");
   assert.doesNotMatch(src, /ctx\.globalAlpha = 0\.13;/, "the big faint sector letters are gone");
-  assert.match(src, /function drawGridNames\(S, occupied = \[\]\)/);
-  assert.match(src, /drawPlates\(S, chips\);\n    drawGridNames\(S, occupied\);/, "the rulers and chips are drawn after every mark, plate and name");
+  assert.match(src, /function drawSectorGrid\(S\)/);
+  assert.doesNotMatch(src, /drawGridNames/, "no ruler, chip or marked square is drawn above the marks any more");
+  assert.match(src, /drawPlates\(S, chips\);\n    const notice = chartNotice\(/, "the plates are the last thing drawn above the marks, bar the notice");
 });

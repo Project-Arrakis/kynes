@@ -54,7 +54,7 @@ test("look: what a browser remembers is read safely; the starting theme is the o
 });
 
 test("paints: every paint has the full set of colours, in step with the icon paint, and the text on its chips reads at 4.5:1", () => {
-  const need = ["base", "ink", "faint", "accent", "accentInk", "label", "labelHalo", "gridLine", "gridMajor", "chipBg", "chipInk", "chipEdge", "font", "wash", "stormA", "stormB", "sand", "worm", "ripple", "mapBack", "frame", "shadow", "desk", "sweep", "vignette", "scan"];
+  const need = ["base", "ink", "faint", "accent", "accentInk", "label", "labelHalo", "gridLine", "gridEdge", "chipBg", "chipInk", "chipEdge", "font", "wash", "stormA", "stormB", "sand", "worm", "ripple", "mapBack", "frame", "shadow", "desk", "sweep", "vignette", "scan"];
   for (const k of PAINT_KEYS) {
     const S = SKINS[k];
     assert.ok(S && PAINT[k], `${k}: SKINS and PAINT`);

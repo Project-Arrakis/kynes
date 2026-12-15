@@ -280,11 +280,11 @@ test("breach page: the timeline has a decorative marker strip, not a control", (
   assert.match(web("map.css"), /\.scrub-marks \{[^}]*pointer-events: none/);
 });
 
-test("breach page: the word under a mark is a plate drawn before the rulers", () => {
+test("breach page: the word under a mark is a plate drawn after the marks", () => {
   const src = web("js/render.js");
   assert.match(src, /function breachPlate\(/);
   assert.ok(src.indexOf("    drawStatic(S, perf, storms, reduced);") > 0 && src.indexOf("    drawStatic(S, perf, storms, reduced);") < src.indexOf("    drawPlates(S, chips);"), "plates are drawn after the grid");
-  assert.match(src, /drawPlates\(S, chips\);\n    drawGridNames\(S, occupied\);/, "the rulers are drawn last, above the plates");
+  assert.match(src, /drawPlates\(S, chips\);\n    const notice = chartNotice\(/, "the plates are drawn last, above the marks; the grid lies under them");
   assert.match(src, /chipBg/);
 });
 

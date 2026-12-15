@@ -790,7 +790,7 @@ test("chart: no text the chart draws is below 12 px, in either skin, grouped or 
   const items = field();
   for (const skin of ["survey", "thumper"]) for (const z of [0.5, 1, 3, 12]) {
     const { fonts } = chartAt(items, { z, centre: [200000, 200000], skin });
-    for (const f of fonts) assert.ok(Number(/(\d+(?:\.\d+)?)px/.exec(f)[1]) >= 12, `${skin} z=${z}: ${f}`);
+    for (const f of fonts) assert.ok(Number(/(\d+(?:\.\d+)?)px/.exec(f)[1]) >= (/^bold [\d.]+px system-ui, sans-serif$/.test(f) ? 11 : 12), `${skin} z=${z}: ${f}`); // the grid names are the reference map's own: 11 px floor; every other text 12 px
   }
 });
 
@@ -1257,8 +1257,8 @@ test("counts off: no number plate of any kind is drawn (a folded +N plate keeps 
 
 test("sector text does not depend on the Labels switch: it belongs to the grid", () => {
   const src = readFileSync(new URL("../src/map/web/js/render.js", import.meta.url), "utf8");
-  assert.match(src, /drawGridNames\(S, occupied\);/, "the rulers are drawn with the grid switch, whatever Labels says");
-  assert.doesNotMatch(src, /view\.layers\.labels[^\n]*drawGridNames|drawGridNames[^\n]*view\.layers\.labels/);
+  assert.match(src, /if \(def\.grid && view\.layers\.grid\) drawSectorGrid\(S\);/, "the square names are drawn with the grid switch, whatever Labels says");
+  assert.doesNotMatch(src, /view\.layers\.labels[^\n]*drawSectorGrid|drawSectorGrid[^\n]*view\.layers\.labels/);
   assert.match(src, /if \(item\.st === "breaching"\) breachPlate\(/, "the word Breaching is a status, not a name: Labels does not hide it");
 });
 

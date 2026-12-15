@@ -66,6 +66,10 @@ export const MAP_HAS_SPICE = Object.freeze({ HaggaBasin: true, DeepDesert: true,
 const LISTED = new Set(Object.values(MAP_RESOURCES).flat());
 export const resourceName = (slug) => RESOURCE_INFO[slug]?.name || "";
 
+// The plant layer is thinned on purpose (the feed's size cap, plants first). The words the page says about it, in the Resources group and in its count's tooltip;
+// "" when nothing was left out. A whole number only: anything else is no count (issue 81).
+export const plantsThinnedText = (omitted) => (Number.isInteger(omitted) && omitted > 0 ? `Plants thinned: ${omitted.toLocaleString("en-US")} not drawn` : "");
+
 // The game puts "XX_" in front of some placeholder marker names (XX_Copper Ore is shown to the player as Copper Ore): the prefix is never shown.
 export const cleanMarkerName = (s) => (typeof s === "string" ? s.replace(/^XX_/, "").trim() : s);
 

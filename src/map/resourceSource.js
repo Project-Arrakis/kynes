@@ -14,11 +14,13 @@ import { mapKeyForFeed } from "./catalog.js";
 const TTL_MS = 30_000; // how long a copy counts as fresh; short on purpose, `sp` (spent) changes by the minute
 const FAIL_RETRY_MS = 30_000; // after a failed ask, wait this long before asking again (the feed says 30 s when it is not ready)
 const GRACE_MS = 10 * 60_000; // a copy that could not be confirmed for this long is not used any more
-const MAX_ROWS = 30_000; // the feed aims at 25,000 or fewer per map; more than this is refused, never cut short
+const MAX_ROWS = 150_000; // a hard ceiling, not the aim: the feed lists every node (Hagga Basin about 99,000); more than this is refused whole, never cut short
+const MAX_BYTES = 24_000_000; // the answer's size ceiling (150,000 rows are about 15 MB)
 
 export const RESOURCE_TTL_MS = TTL_MS;
 export const RESOURCE_GRACE_MS = GRACE_MS;
 export const RESOURCE_MAX_ROWS = MAX_ROWS;
+export const RESOURCE_MAX_BYTES = MAX_BYTES;
 
 export function createResourceSource({ client, now = Date.now, log = () => {} }) {
   const entries = new Map(); // mapKey -> { copy, inflight, failedAt, lastLogged }
@@ -30,8 +32,9 @@ export function createResourceSource({ client, now = Date.now, log = () => {} })
   }
 
   function accept(key, body) {
-    if (!body || typeof body !== "object" || !Array.isArray(body.rows) || body.rows.length > MAX_ROWS) return null;
-    if (body.map !== undefined && mapKeyForFeed(body.map) !== key) return null;
+    if (!body || typeof body !== "object" || !Array.isArray(body.rows)) return { refused: "unusable" };
+    if (body.rows.length > MAX_ROWS) return { refused: "too many rows" };
+    if (body.map !== undefined && mapKeyForFeed(body.map) !== key) return { refused: "unusable" };
     // `readAt` is not judged: it is the time of the read that last changed a row, so a list that has not changed for an hour
     // is still current. The feed itself answers 503 when its last good read is too old.
     const omitted = Number(body.omitted);
@@ -45,16 +48,16 @@ export function createResourceSource({ client, now = Date.now, log = () => {} })
   async function refresh(key, e) {
     const t = now();
     try {
-      const r = await client.getJsonConditional("/feed/v1/resources", { map: key }, { etag: e.copy?.etag || "" });
+      const r = await client.getJsonConditional("/feed/v1/resources", { map: key }, { etag: e.copy?.etag || "", maxBytes: MAX_BYTES });
       if (r.notModified && e.copy) {
         // The same rows, confirmed again. The rows array is kept as it is, so work built on it is kept too.
         e.copy = { ...e.copy, at: now() };
       } else if (r.body) {
         const got = accept(key, r.body);
-        if (!got) throw Object.assign(new Error("unusable"), { status: 0 });
+        if (got.refused) throw Object.assign(new Error(got.refused), { status: 0, reason: got.refused });
         e.copy = { ...got, etag: r.etag || "", at: now() };
       } else {
-        throw Object.assign(new Error("empty"), { status: 0 });
+        throw Object.assign(new Error("empty"), { status: 0, reason: "unusable" });
       }
       e.failedAt = 0;
       e.lastError = null;
@@ -64,9 +67,12 @@ export function createResourceSource({ client, now = Date.now, log = () => {} })
       // 503 "not ready" is normal until the feed's first read, and 404 means the feed does not offer the route: one line
       // when the status changes, naming the map and the status only.
       const status = error?.status || 0;
-      e.lastError = { status };
-      if (e.lastLogged !== status) log("map.resources.refresh_failed", { map: key, status });
-      e.lastLogged = status;
+      // why a list with a good answer was still refused: too many rows, too large (bytes), or unusable (not the shape of a list)
+      const reason = error?.reason || (error?.message === "too large" ? "too large" : "");
+      e.lastError = reason ? { status, reason } : { status };
+      const logged = reason ? `${status}:${reason}` : status;
+      if (e.lastLogged !== logged) log("map.resources.refresh_failed", reason ? { map: key, status, reason } : { map: key, status });
+      e.lastLogged = logged;
     }
   }
 
@@ -97,13 +103,15 @@ export function createResourceSource({ client, now = Date.now, log = () => {} })
       if (!e || (!e.copy && !e.lastError)) return { state: "none" };
       if (!e.copy) {
         const status = e.lastError.status;
-        return { state: status === 503 ? "not ready" : status === 404 ? "route off" : "failed", status };
+        const out = { state: status === 503 ? "not ready" : status === 404 ? "route off" : "failed", status };
+        if (e.lastError.reason) out.reason = e.lastError.reason;
+        return out;
       }
       const ageMs = Math.max(0, now() - e.copy.at);
       const usable = e.copy.complete && ageMs <= GRACE_MS;
       const state = !e.copy.complete ? "incomplete" : ageMs > TTL_MS * 2 ? "stale" : "live";
       const out = { state, used: usable, complete: e.copy.complete, ageSeconds: Math.round(ageMs / 1000), rows: e.copy.rows.length, omitted: e.copy.omitted };
-      if (e.lastError) out.lastStatus = e.lastError.status;
+      if (e.lastError) { out.lastStatus = e.lastError.status; if (e.lastError.reason) out.lastReason = e.lastError.reason; }
       return out;
     },
     peek(key) {

@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 import { join, dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MAPS, MAP_KEYS, validMapKey, mapEntry } from "./catalog.js";
+import { PLANTS_MAX_Z } from "./plantIndex.js";
 import { sseFrame } from "./sse.js";
 import { createRateLimiter } from "./rateLimit.js";
 import { DEFAULT_STATIC_RATE } from "./config.js";
@@ -245,13 +246,16 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
   // The answer for a map can be a few megabytes (the live resource list), so it is written out once per change, not once
   // per request: the JSON text and its gzip form are kept per map, keyed by the entity tag and the stale flag.
   const dataCache = new Map(); // mapKey -> { sig, json, gz (a promise, made on first ask) }
-  function encoded(key, data) {
+  function encoded(key, data, area) {
     const sig = `${data.etag}|${data.stale}`;
-    let c = dataCache.get(key);
+    const slot = area ? `${key}|area` : key;
+    let c = dataCache.get(slot);
     if (!c || c.sig !== sig) {
-      const json = Buffer.from(JSON.stringify({ map: key, rows: data.rows, seed: data.seed, nextCycleAt: data.nextCycleAt, stale: data.stale, resources: data.resources || null, resourcesOmitted: data.omitted || 0 }));
+      const answer = { map: key, rows: data.rows, seed: data.seed, nextCycleAt: data.nextCycleAt, stale: data.stale, resources: data.resources || null, resourcesOmitted: data.omitted || 0 };
+      if (area) answer.plantsByArea = data.plantsByArea; // { count, tag } when the plants are asked for by area, null when they are in the rows
+      const json = Buffer.from(JSON.stringify(answer));
       c = { sig, json, gz: null };
-      dataCache.set(key, c);
+      dataCache.set(slot, c);
     }
     return c;
   }
@@ -260,14 +264,16 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     const key = validMapKey(req.query.map);
     if (!key) return res.status(400).json({ error: "unknown map" });
     try {
-      const data = await store.get(key);
+      // ?plants=area: the plants are left out of the rows and asked for by area (/plants); any other value is the full answer the page has always had
+      const area = req.query.plants === "area";
+      const data = await store.get(key, area ? { plants: "area" } : {});
       // The two encodings are different representations of the same data, so each has its own entity tag.
       const wantGzip = acceptsGzip(req.headers["accept-encoding"]);
       const etag = wantGzip ? data.etag.replace(/"$/, '-gz"') : data.etag;
       res.setHeader("vary", "Accept-Encoding");
       res.setHeader("etag", etag);
       if (etagMatches(req.headers["if-none-match"], etag)) return res.status(304).end();
-      const c = encoded(key, data);
+      const c = encoded(key, data, area);
       res.setHeader("content-type", "application/json; charset=utf-8");
       // A body that is already serialised JSON from our own rows: written as it is, with its length.
       if (!wantGzip) { res.setHeader("content-length", c.json.length); return res.end(c.json); }
@@ -282,6 +288,37 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
       res.removeHeader("content-length");
       return res.status(503).json({ error: "The Console is not answering. Fixed places will return when it does." });
     }
+  });
+
+  // The plants of a map by area (issue 81): ?z= alone is the count of plants in each cell of that depth, ?z=&x=&y= the rows of one cell. The cells are a quadtree
+  // over the map's frame (see plantIndex.js). Answers are small by construction (a cell never answers more than a fixed number of rows) and carry the tag of the
+  // plants list, which changes only when a plant does.
+  const intParam = (v, max) => (typeof v === "string" && /^\d{1,3}$/.test(v) && Number(v) <= max ? Number(v) : null);
+  api.get("/plants", async (req, res) => {
+    const key = validMapKey(req.query.map);
+    if (!key) return res.status(400).json({ error: "unknown map" });
+    const z = intParam(req.query.z, PLANTS_MAX_Z);
+    const hasCell = req.query.x !== undefined || req.query.y !== undefined;
+    const x = hasCell ? intParam(req.query.x, 2 ** PLANTS_MAX_Z - 1) : 0;
+    const y = hasCell ? intParam(req.query.y, 2 ** PLANTS_MAX_Z - 1) : 0;
+    if (z === null || x === null || y === null || (hasCell && (x >= 2 ** z || y >= 2 ** z))) return res.status(400).json({ error: `z is 0 to ${PLANTS_MAX_Z}; x and y together, inside 2^z` });
+    const plants = typeof store.plants === "function" ? await store.plants(key) : null;
+    if (!plants) return res.status(404).json({ error: "this map has no live list of plants: they are in the data answer" });
+    const wantGzip = acceptsGzip(req.headers["accept-encoding"]);
+    const base = `"p-${plants.tag}-${z}${hasCell ? `-${x}-${y}` : ""}"`;
+    const etag = wantGzip ? base.replace(/"$/, '-gz"') : base;
+    res.setHeader("vary", "Accept-Encoding");
+    res.setHeader("etag", etag);
+    res.setHeader("cache-control", "no-cache"); // always asked again; the tag says in one round trip whether anything changed
+    if (etagMatches(req.headers["if-none-match"], etag)) return res.status(304).end();
+    const answer = hasCell ? { map: key, tag: plants.tag, frame: plants.frame, state: "possible", ...plants.tile(z, x, y) } : { map: key, tag: plants.tag, frame: plants.frame, state: "possible", ...plants.density(z) };
+    const json = Buffer.from(JSON.stringify(answer));
+    res.setHeader("content-type", "application/json; charset=utf-8");
+    if (!wantGzip) { res.setHeader("content-length", json.length); return res.end(json); }
+    const body = await gzipAsync(json, { level: 6 });
+    res.setHeader("content-encoding", "gzip");
+    res.setHeader("content-length", body.length);
+    return res.end(body);
   });
 
   api.get("/chronicle", (req, res) => {

@@ -6,11 +6,12 @@
 // bodies.
 
 export class ConsoleError extends Error {
-  constructor(message, { status = 0, route = "" } = {}) {
+  constructor(message, { status = 0, route = "", reason = "" } = {}) {
     super(message);
     this.name = "ConsoleError";
     this.status = status;
     this.route = route;
+    if (reason) this.reason = reason; // "too large" (more bytes than the cap) or "unusable" (not JSON): the status of a feed list says which
   }
 }
 
@@ -83,9 +84,9 @@ export function createConsoleClient({ baseUrl, apiKey, fetchImpl = globalThis.fe
           chunks.push(chunk);
         }
         return { body: JSON.parse(Buffer.concat(chunks).toString("utf8")), etag: response.headers.get("etag") || "" };
-      } catch {
+      } catch (error) {
         await response.body?.cancel?.().catch(() => {});
-        throw new ConsoleError(`Console ${path} sent an invalid or oversized answer.`, { route: path });
+        throw new ConsoleError(`Console ${path} sent an invalid or oversized answer.`, { route: path, reason: error?.message === "too large" ? "too large" : "unusable" });
       }
     },
 

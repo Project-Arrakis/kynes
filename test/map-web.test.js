@@ -280,16 +280,12 @@ test("breach page: the timeline has a decorative marker strip, not a control", (
   assert.match(web("map.css"), /\.scrub-marks \{[^}]*pointer-events: none/);
 });
 
-test("breach page: the word under a mark is a plate drawn before the rulers, and the folded Chronicle line wraps", () => {
+test("breach page: the word under a mark is a plate drawn after the marks", () => {
   const src = web("js/render.js");
   assert.match(src, /function breachPlate\(/);
   assert.ok(src.indexOf("    drawStatic(S, perf, storms, reduced);") > 0 && src.indexOf("    drawStatic(S, perf, storms, reduced);") < src.indexOf("    drawPlates(S, chips);"), "plates are drawn after the grid");
-  assert.match(src, /drawPlates\(S, chips\);\n    drawGridNames\(S, occupied\);/, "the rulers are drawn last, above the plates");
+  assert.match(src, /drawPlates\(S, chips\);\n    const notice = chartNotice\(/, "the plates are drawn last, above the marks; the grid lies under them");
   assert.match(src, /chipBg/);
-  const rule = /\.chron-latest \{([^}]*)\}/.exec(web("map.css"))[1];
-  assert.ok(!/white-space:\s*nowrap/.test(rule) && !/text-overflow:\s*ellipsis/.test(rule), "the folded line is not cut to one line");
-  assert.match(rule, /line-clamp:\s*3/); // the newest entry has the whole row under the title (issue 71): up to three lines
-  assert.match(rule, /font-size:\s*0\.75rem/, "the 12px floor (0.75rem)");
 });
 
 // ---- trails and the chart notice (#494) ----

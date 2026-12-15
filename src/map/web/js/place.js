@@ -42,7 +42,7 @@ export function placePhrase(map, x, y) {
   return word ? `in the ${word} of ${map.label}` : `at the heart of ${map.label}`;
 }
 
-// The two lines of the readout under the compass: the sector (or nothing) over the position, or a dash over nothing off the map.
+// The two lines of the position readout: the sector (or nothing) over the position, or a dash over nothing off the map.
 export function readoutText(inside, sector, wx, wy) {
   return inside ? `${sector || ""}\n${Math.round(wx / 100)} m, ${Math.round(wy / 100)} m` : "—\n";
 }

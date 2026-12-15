@@ -9,6 +9,32 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **Plants by area, and lists of any size up to 150,000 rows (#81).** The service accepts the feed reader's full list (the Hagga Basin has about 99,000 nodes), refuses a bigger one whole and says why in `/api/map/status` (`too many rows`, `too large`, `unusable`), keeps the plants in an index of their own that is not built again when only a spent ore changes, and answers `/api/map/plants` with counts per cell (a quadtree that splits as the view gets closer) and the rows of one cell, and `/api/map/data?plants=area` without the plants. The page does not use it yet: this is the service half, and nothing changes for a visitor.
 - **Every resource row says live, farmed or possible, and plants are counted as plant spots (#81).** An ore or scrap node is `live`, or `farmed` once harvested and not back yet; a plant row is `possible`: a plant spot, a place where a plant can grow, because the reader cannot see whether one stands there now. The plants answers carry `"state": "possible"`; the Console's own rows carry no state. Documented in docs/map.md ("States").
 
+### Changed
+
+#### Map
+
+- **The Chronicle is a card in the Atlas (#127).** It moved out of the overlay at the bottom right into the side panel, as the first card, directly above the search and the filters (the slot the reference map gives its own card of that kind), with a heading, a one-line subtitle and a fixed height so the panel does not jump. Its lines and wording are unchanged (it is a log of what has happened, not a forecast), and a line still flies the map to its place. It no longer folds to one line, so the stored "Chronicle is open" choice is gone. On a window narrower than 900 px it is a sheet of its own, opened by the dock's Chronicle button, as before.
+- **The Deep Desert grid matches the reference map's grid (#130).** The grid is thin lines of one weight under the marks, and each square is named at its top left corner in plain outlined text, with the reference map's own font, outline, colours and sizes (11 px at the smallest, 30 px at the largest; this is the one place the page's 12 px text floor is not used). The ruler strip, the name chips, the marked square (tint, corner brackets and accent chip) and the heavier block lines are gone, and the strip's 22 px is given back to the map. The square under the pointer is named in the position readout only. The line colour follows the skin: white on the dark skins, a dark line on the light ones. The reference map's one-line summary of what is in the square under the pointer is not part of this change.
+
+### Fixed
+
+#### Map
+
+- **The panels no longer cover each other at a larger text size, a short window or with the appearance panel open (#127).** The layout switched to sheets at 900 px wide whatever the text size, so with the browser text size raised 50 percent the side panels met at about 920 px wide, and on a phone held wide the map controls ran up into the top bar. The switch is now at 900 px or 56.25 em (the same at the default text size, earlier at a larger one), and in a short window the scale bar is dropped. The appearance panel and a sheet are never open together.
+- A fixed-sizes layout check, `scripts/map-layout-check.py` (15 window sizes, three text sizes, five states), keeps it from coming back. It is not part of `npm test` and needs the Python `playwright` package.
+- **Hover, click and touch pick a mark before anything the grid draws (#129).** The grid is no longer a drawn target at all: nothing it draws lies above a mark, and a mark inside a grid square is picked, the nearest one winning. A test places marks inside a square, under a square's name and close together, and checks hover, click and touch at three zooms.
+
+### Removed
+
+#### Map
+
+- **The compass (#127).** The ring, N, E, S and W, the arrow and the card are gone. The arrow was the only thing it gave: the way the nearest storm drifts. A storm's heading belongs on the storm; that is #133. The zoom buttons, the scale bar and the position readout stay, as one small group at the bottom left of the map.
+- The grid's ruler tabs, the per-square name chips, the marked square and the hover chip, and the 22 px strip they reserved. (#130)
+
+### Other operators and users
+
+- Nothing to change or install. A visitor's stored "Chronicle is open" choice is ignored. The map looks different on the Deep Desert (the grid) and in the Chronicle's place and the missing compass; the Sector grid switch works as before, links and settings are unchanged.
+
 ### Known issues
 
 - Plants standing now are not known: every plant on the map is a plant spot from the reader's list, so a count of plants is a count of plant spots (#81).

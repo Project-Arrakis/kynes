@@ -164,7 +164,7 @@ test("prefix: the files, the pictures, the API, the stream and /healthz are all 
 
 test("prefix: everything outside it is a plain 404 with the security headers, and no route is reachable around the prefix", async (t) => {
   const { origin } = await service(t, { basePath: "/map", assets: true });
-  for (const path of ["/", "/map.css", "/js/main.js", "/icons/MANIFEST.json", "/storm/stormroll.webp", "/assets/hagga-basin.png", "/healthz", "/api/map/config", "/api/map/stream?map=HaggaBasin", "/auth/steam/login", "/mapx/", "/mapx", "/ma/", "/other/map/", "/map-/"]) {
+  for (const path of ["/", "/map.css", "/js/main.js", "/icons/MANIFEST.json", "/storm/stormroll.webp", "/assets/hagga-basin.png", "/healthz", "/api/map/config", "/api/map/stream?map=HaggaBasin", "/auth/steam/login", "/mapx/", "/mapx", "/ma/", "/other/map/", "/map-/", "/MAP/", "/Map", "/MAP/healthz"]) {
     const r = await fetch(`${origin}${path}`);
     assert.equal(r.status, 404, path);
     assert.equal(r.headers.get("content-type").split(";")[0], "text/plain", path);

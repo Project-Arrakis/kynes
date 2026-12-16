@@ -18,6 +18,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **A checklist for an operator who runs their own Kynes (`docs/operator-provides.md`).** It lists what the package ships and what the receiving operator provides (the Console key with only `maps:read` and `realtime:read`, the feed token and pin, the firewall rule, the service user and file modes, the setting names), what the link to the feed is, and what a site that proxies the map has to know (per-address limits, framing, caches). Documentation only; nothing changes in the service.
 
+#### Releases
+
+- **Every release notifies a repository that follows releases (#138).** The release workflow has a new last job, `notify`: after a release run that succeeded (a final or a candidate, never an alpha) it sends one `repository_dispatch` event, type `kynes-release`, with the tag as the only payload, to the one repository named in the environment `release-notify`, using a short-lived token of a GitHub App that holds the one permission that call needs (Contents: Read and write on that one repository). A run started by hand on a branch never notifies. It does nothing until the owner sets the environment up, prints one notice when it is not set up and can never fail a release. See "Telling repositories that follow releases" in `docs/RELEASING.md`.
+
 ### Changed
 
 #### Map
@@ -50,6 +54,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - Nothing to change or install. A visitor's stored "Chronicle is open" choice is ignored. The map looks different on the Deep Desert (the grid) and in the Chronicle's place and the missing compass; the Sector grid switch works as before, links and settings are unchanged.
 - A new optional setting, `KYNES_BASE_PATH`. Unset (the default), nothing changes. If you set it, point your proxy at the prefix, use `<prefix>/healthz` for health checks of your own (`/healthz` is then a 404; the Docker image's built-in check follows the prefix by itself), and expect everyone to be signed out once (the cookie names and path change).
 - A new optional setting, `KYNES_FRAME_SELF`. Unset (the default), every response header is exactly what it was and the page still cannot be framed by anyone.
+- The release notification is off until the owner sets up the environment `release-notify` (`docs/RELEASING.md`); an operator who only runs the map changes nothing.
 
 ### Known issues
 

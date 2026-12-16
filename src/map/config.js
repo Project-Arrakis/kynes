@@ -303,6 +303,7 @@ export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = read
     staticRate: parseStaticRate(env.KYNES_STATIC_RATE, deprecated.includes("MENTAT_MAP_STATIC_RATE") ? "MENTAT_MAP_STATIC_RATE" : "KYNES_STATIC_RATE"),
     clientIpHeader: trustHeader,
     homeUrl: parseHomeUrl(env.KYNES_HOME_URL),
-    basePath: parseBasePath(env.KYNES_BASE_PATH)
+    basePath: parseBasePath(env.KYNES_BASE_PATH),
+    frameSelf: parseFlag(env.KYNES_FRAME_SELF, "KYNES_FRAME_SELF") // 1: pages of the same origin may frame the map (#119); default off
   };
 }

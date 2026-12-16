@@ -52,6 +52,7 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 | `KYNES_CLIENT_IP_HEADER_OVERWRITTEN` | `0` | `1` says every request comes through a proxy or tunnel that overwrites that header and nothing else reaches the port; without it the service refuses to start with the header named |
 | `KYNES_HOME_URL` | none | https address of the "back to home" link |
 | `KYNES_BASE_PATH` | none | serve and embed the map under a path prefix of a larger site, such as `/kynes` (see "Running under a path prefix" below). Starts with `/`, does not end with one; letters, digits, `-` and `_` only. Anything else stops the service at start |
+| `KYNES_FRAME_SELF` | `0` | `1`: pages of the same origin may show the map in a frame. Anything other than 1/0 (yes/no, true/false) stops the service at start |
 | `KYNES_FEED_URL` / `KYNES_FEED_TOKEN_FILE` | none | optional second source, see below |
 | `KYNES_FEED_KINDS` | `field,ship,worm` | which feed kinds are accepted |
 | `KYNES_PUBLIC_URL` / `KYNES_SESSION_SECRET_FILE` / `KYNES_OWNED_KEY_FILE` | none | optional Steam sign-in, all three together, see "Sign-in" below |
@@ -71,6 +72,15 @@ By default the map is served at the root of its own host. `KYNES_BASE_PATH=/kyne
 - **Behind a proxy.** Forward `/kynes/` to the service as it is. The visitor address header settings (`KYNES_CLIENT_IP_HEADER`) work as before. Share links and the `#` view are not affected: they are the page's own address plus a fragment.
 - **Cookies under a prefix are weaker than at the root, and the path does not isolate Kynes.** A `__Host-` cookie cannot be set by a sibling subdomain; a `__Secure-` cookie can (a page on another subdomain of the same site can set a cookie of that name for `Path=/kynes`), so the protection against that is lost under a prefix. And a cookie's `Path` only decides which requests carry it, not which scripts may make them: every page of the same origin can call the signed-in routes under the prefix with the visitor's cookie. Treat the whole origin (every app and page served from the same host name) as trusted with the signed-in view, or give the map its own host name and run it without a prefix.
 - **Not a security boundary.** The prefix is where the service answers; it is not a secret and it is not a way to hide the map. Nothing about who can see what changes.
+
+## Showing the map in a frame of the same site
+
+The page is sent with `frame-ancestors 'none'`: no page, even one on the same origin, can show it in a frame. A site that wants the map as one part of a larger page of its own, with its own header and menu around it, sets `KYNES_FRAME_SELF=1`. Then the policy says `frame-ancestors 'self'` instead and `X-Frame-Options: SAMEORIGIN` is sent as well (for browsers that read only that header); nothing else in the policy or the headers changes.
+
+- **Same origin only.** `'self'` means a page with the very same scheme, host and port as the map. A page of another site, or another host of your own, still cannot frame it. There is no setting for a list of origins and none for a wildcard, on purpose.
+- **Why this is safe, and what it is not.** The risk of framing is clickjacking: another site shows the page invisibly under its own buttons. Allowing only the same origin means only your own pages can frame the map, and those could already read it or link to it. The map shows visitors nothing new in a frame. It is read-only and has no state-changing controls except signing out. It is not a way to let another site embed the map.
+- **Sign-in is unchanged.** The sign-in flow and its cookies are not touched by this setting.
+- **Default off.** Unset or `0`: every header is exactly what it was.
 
 ## Encrypted private links (TLS 1.3, pinned certificate)
 

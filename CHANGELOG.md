@@ -27,6 +27,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
+#### Release process
+
+- **The release workflow no longer publishes a final when the candidate release cannot be read (#139).** The promotion step now stops with an error when the accepted `-rc.N` release does not exist, cannot be looked up, or is still a draft, and publishes nothing. Before, a failed lookup was read as "the candidate has no assets" and the final went out as Latest unchecked. When the candidate exists and has no files the path is the same as before.
+
 #### Map
 
 - **The panels no longer cover each other at a larger text size, a short window or with the appearance panel open (#127).** The layout switched to sheets at 900 px wide whatever the text size, so with the browser text size raised 50 percent the side panels met at about 920 px wide, and on a phone held wide the map controls ran up into the top bar. The switch is now at 900 px or 56.25 em (the same at the default text size, earlier at a larger one), and in a short window the scale bar is dropped. The appearance panel and a sheet are never open together.

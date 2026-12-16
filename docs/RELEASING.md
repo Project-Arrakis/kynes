@@ -74,7 +74,7 @@ Nothing below is run by this repository's automation except the workflow after t
    git push origin refs/tags/vX.Y.Z
    ```
 
-   The check refuses a final whose commit is not the commit of an existing annotated `-rc.N` tag of the same version. Kynes publishes no files today (the image is built by the installer), so there is nothing to promote; the workflow stops instead of copying if a candidate ever has assets, because the checksum check of the promotion is not written yet. It writes the same notes and publishes the final as Latest.
+   The check refuses a final whose commit is not the commit of an existing annotated `-rc.N` tag of the same version. Kynes publishes no files today (the image is built by the installer), so there is nothing to promote; the workflow stops instead of copying if a candidate ever has assets, because the checksum check of the promotion is not written yet. It also stops, and publishes nothing, when the candidate's release does not exist, cannot be read, or is still a draft. It writes the same notes and publishes the final as Latest.
 
 A production emergency may shorten only the time a candidate spends on the test target. It never skips the `-rc.N`, the same-commit rule or the evidence, and the shortening, its reason and the operator's approval are recorded in the evidence.
 

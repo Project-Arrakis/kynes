@@ -142,7 +142,18 @@ jobs:
           if [ "$STAGE" = final ]; then
             # Promote, never rebuild: the assets of the accepted candidate are attached to the final unchanged.
             rc=$(node scripts/release-check.js rc-for --tag "$TAG") || { echo "::error::no -rc.N tag on this commit"; exit 1; }
-            if [ -n "$(gh release view "$rc" --json assets --jq '.assets[].name')" ]; then
+            # The lookup is a plain assignment inside an `if`, so a candidate release that is missing, or a lookup that fails, is an error here and never reads as
+            # "no assets" (a lookup inside a command substitution that is only tested for being empty lets the final through unchecked).
+            if ! candidate=$(gh release view "$rc" --json isDraft,assets --jq '[.isDraft, (.assets | length)] | @tsv') || [ -z "$candidate" ]; then
+              echo "::error::the candidate release $rc could not be read (it does not exist, or the lookup failed): nothing is published"
+              exit 1
+            fi
+            read -r candidate_draft candidate_assets <<< "$candidate"
+            if [ "$candidate_draft" != false ]; then
+              echo "::error::the candidate release $rc is a draft: only a published candidate can be promoted from"
+              exit 1
+            fi
+            if [ "$candidate_assets" != 0 ]; then
               # Requirement 34 wants the copies checked against the recorded checksums; this repository publishes no files, so there is no
               # checksum file yet. The first release with files must add that check here: until then this stops rather than copies unchecked.
               echo "::error::the candidate $rc has assets, but the checksum check of the promotion is not written yet"

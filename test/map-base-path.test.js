@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import { execFile } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -90,6 +91,15 @@ async function service(t, { basePath = "", assets = false, staticRate, auth = nu
 function references(html, pageUrl) {
   return [...html.matchAll(/\b(?:src|href)="([^"]*)"/g)].map((m) => ({ raw: m[1], url: new URL(m[1], pageUrl) }));
 }
+
+// a request exactly as written: unlike fetch it does not tidy dot segments or an empty query, and it gives the body
+const rawGet = (origin, path) => new Promise((resolve, reject) => {
+  http.get({ host: "127.0.0.1", port: new URL(origin).port, path }, (res) => {
+    const chunks = [];
+    res.on("data", (c) => chunks.push(c));
+    res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString("utf8") }));
+  }).on("error", reject);
+});
 
 test("no prefix: the page and the style sheet are served byte for byte as they are in the repository, and nothing moves", async (t) => {
   const { origin } = await service(t);
@@ -182,10 +192,7 @@ test("prefix: everything outside it is a plain 404 with the security headers, an
     assert.equal(r.headers.get("x-content-type-options"), "nosniff");
   }
   // a dot-dot path under the prefix is refused as it is today, and one that tries to climb out of it is not a route
-  const dots = await new Promise((resolve) => {
-    http.get({ host: "127.0.0.1", port: new URL(origin).port, path: "/map/../healthz" }, (res) => { res.resume(); resolve(res.statusCode); });
-  });
-  assert.ok([400, 404].includes(dots), `a climbing path is refused (${dots})`);
+  assert.equal((await rawGet(origin, "/map/../healthz")).status, 400, "a climbing path is refused outright, as it is without a prefix");
 });
 
 test("prefix: the service stays read-only and the static budget counts requests under the prefix", async (t) => {
@@ -353,13 +360,11 @@ test("sign-in with a prefix on plain http (local use): the cookie names have no 
 
 test("sign-in with a prefix: the whole service sends a visitor back under the prefix, and the Steam check names the prefixed return address", async (t) => {
   const asked = [];
-  const origin = "http://127.0.0.1:0";
   const auth = createAuth({
     publicUrl: "http://127.0.0.1:3102", secret: "s".repeat(48), basePath: "/map",
     fetchImpl: async (url, init) => { asked.push({ url: String(url), body: String(init.body) }); return new Response("ns:http://specs.openid.net/auth/2.0\nis_valid:true\n", { status: 200 }); }
   });
   const { origin: base } = await service(t, { basePath: "/map", auth });
-  void origin;
   const login = await fetch(`${base}/map/auth/steam/login`, { redirect: "manual" });
   assert.equal(login.status, 302);
   const location = new URL(login.headers.get("location"));
@@ -386,7 +391,44 @@ test("sign-in with a prefix: the whole service sends a visitor back under the pr
   assert.equal(failed.headers.get("location"), "/map/?signin=failed");
 });
 
-test("docs and settings: the example environment file and docs/map.md name KYNES_BASE_PATH, the frame rule and what the proxy must forward", () => {
+test("prefix: the page cannot be reached unrewritten by another spelling of its name", async (t) => {
+  const { origin } = await service(t, { basePath: "/map" });
+  const page = (await rawGet(origin, "/map/")).body;
+  assert.match(page, /data-base="\/map"/);
+  for (const path of ["/map/index.html", "/map/./index.html", "/map/%69ndex.html", "/map/INDEX.HTML", "/map/%49ndex.html", "/map//index.html", "/map/./", "/map/index"]) {
+    const r = await rawGet(origin, path);
+    assert.ok(r.status === 404 || (r.status === 200 && r.body === page), `${path}: ${r.status} is either not a page or the rewritten page`);
+    assert.ok(!(r.status === 200 && /href="\/map\.css"/.test(r.body)), `${path} must never be the raw file`);
+  }
+});
+
+test("docker health check: it asks for /healthz under the prefix when KYNES_BASE_PATH is set, and at the root when it is not", async (t) => {
+  const docker = readFileSync(join(ROOT, "Dockerfile"), "utf8");
+  const line = docker.split("\n").find((l, i, all) => /^\s*CMD \["node", "-e"/.test(l) && /HEALTHCHECK/.test(all[i - 1] || ""));
+  assert.ok(line, "the image has a health check that runs node -e");
+  const code = JSON.parse(line.trim().slice("CMD ".length))[2];
+  assert.match(code, /KYNES_BASE_PATH/);
+  const check = (port, env) => new Promise((resolve) => {
+    execFile(process.execPath, ["-e", code], { env: { PATH: process.env.PATH, KYNES_PORT: String(port), ...env }, timeout: 15000 }, (error) => resolve(error ? error.code || 1 : 0));
+  });
+  const prefixed = await service(t, { basePath: "/map" });
+  const portP = new URL(prefixed.origin).port;
+  assert.equal(await check(portP, { KYNES_BASE_PATH: "/map" }), 0, "with the prefix set, the check reaches /map/healthz");
+  assert.notEqual(await check(portP, {}), 0, "without the setting the check looks at /healthz, which is a 404 under a prefix: the check is what notices a mismatch");
+  const plain = await service(t);
+  assert.equal(await check(new URL(plain.origin).port, {}), 0, "with no prefix the check is what it always was");
+});
+
+test("docs: the health check, the quick start and the integration notes say where /healthz is under a prefix, and the cookie caveats are written down", () => {
+  for (const file of ["deploy.md", "QUICKSTART.md", "console-integration.md"]) {
+    assert.match(readFileSync(join(ROOT, "docs", file), "utf8"), /KYNES_BASE_PATH/, `docs/${file}`);
+  }
+  const map = readFileSync(join(ROOT, "docs", "map.md"), "utf8");
+  assert.match(map, /every page of the same origin/i, "under a prefix the whole origin is trusted with the signed-in view");
+  assert.match(map, /subdomain/i, "the loss of the __Host- protection against a cookie set from a sibling subdomain");
+});
+
+test("docs and settings: the example environment file and docs/map.md name KYNES_BASE_PATH, the plain 404 outside it, the cookie names and what the proxy must forward", () => {
   const example = readFileSync(join(ROOT, ".env.example"), "utf8");
   assert.match(example, /^#?\s*KYNES_BASE_PATH=/m);
   const docs = readFileSync(join(ROOT, "docs", "map.md"), "utf8");

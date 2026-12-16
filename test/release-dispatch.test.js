@@ -191,7 +191,7 @@ test('send: every refusal and failure is one ::warning:: line, exit 0, and never
     assert.ok(o.errText().startsWith('::warning::'), `${name}: ${o.all()}`);
     assert.ok(!o.errText().includes('\n'), `${name}: one line`);
     assert.ok(!o.all().includes(TOKEN), `${name}: the token is never printed`);
-    assert.ok(!o.all().includes(TARGET) || true);
+    assert.ok(!o.all().includes(TARGET), `${name}: the receiving repository is not printed`);
   }
 });
 
@@ -247,10 +247,12 @@ test('workflow: notify runs after a release run that succeeded, for a final or a
   const block = jobBlock('notify');
   assert.equal(keyOf(block, 'needs'), '[verify, release]');
   const cond = keyOf(block, 'if');
-  const ctx = (stage, result) => ({ needs: { verify: { outputs: { stage } }, release: { result } } });
+  const ctx = (stage, result, refType = 'tag') => ({ github: { ref_type: refType }, needs: { verify: { outputs: { stage } }, release: { result } } });
   for (const stage of ['final', 'rc', 'beta']) assert.equal(evalIf(cond, ctx(stage, 'success')), true, `${stage} is notified`);
   assert.equal(evalIf(cond, ctx('alpha', 'success')), false, 'an alpha is never published');
   for (const result of ['failure', 'cancelled', 'skipped']) assert.equal(evalIf(cond, ctx('final', result)), false, `a release job that ${result}`);
+  // a resume run started by hand on a branch cannot use the tag-only environment: the job is skipped instead of going red
+  assert.equal(evalIf(cond, ctx('final', 'success', 'branch')), false, 'a run on a branch never notifies');
   assert.equal(keyOf(block, 'continue-on-error'), 'true', 'the release is already public: nothing here can fail the run');
 });
 
@@ -362,4 +364,44 @@ test('public text: the script, the workflow and the docs name no address and no 
     assert.doesNotMatch(text, /\b(?:\d{1,3}\.){3}\d{1,3}\b/, `${name}: no address`);
     assert.doesNotMatch(text, /[A-Z]:\\Users|\/home\//, `${name}: no local path`);
   }
+});
+
+test('workflow: a token that cannot be made is a warning-level skip, not a red job: the mint step does not stop the job', () => {
+  const block = jobBlock('notify');
+  const from = block.findIndex((l) => l.includes('id: app'));
+  assert.ok(from > 0);
+  const step = block.slice(from - 2, from + 12).join('\n');
+  assert.match(step, /continue-on-error: true/, 'the mint step carries continue-on-error');
+  // the send step runs with the (empty) token and says so in a notice: nothing is sent without one
+  assert.match(block.join('\n'), /steps\.app\.outputs\.token/);
+});
+
+test('workflow comments and docs do not claim a deployment rule that the environments may not have', () => {
+  assert.ok(!/whose deployment rule allows only/.test(WORKFLOW), 'the comments of the jobs do not say the rule is there');
+  assert.ok(!/the same rule as `?discord-release`?/.test(DOCS), 'the docs do not point at another environment as the example of a rule');
+});
+
+test('docs: the environment is set up the way that protects it (selected tags, one rule, before the secrets, checked after the first release)', () => {
+  assert.match(DOCS, /Selected branches and tags/);
+  assert.match(DOCS, /ONE rule of type Tag|one rule of type Tag/i);
+  assert.match(DOCS, /before (you )?add(ing)? (any )?(of )?the (secrets|settings)/i);
+  assert.match(DOCS, /first release/i);
+  assert.match(DOCS, /creat(ed|es) (it )?automatically|automatically creat/i);
+  assert.match(DOCS, /release tags creation|tag ruleset|ruleset/i, 'it depends on who may create v* tags');
+});
+
+test('docs: a resume run on a branch never notifies and the way to send again is named', () => {
+  assert.match(DOCS, /Run workflow/);
+  assert.match(DOCS, /never notif/i);
+  assert.match(DOCS, /re-run the .?notify.? job of the (original )?tag/i);
+});
+
+test('docs: the receiver is told to be idempotent and independent of order', () => {
+  assert.match(DOCS, /idempotent/i);
+  assert.match(DOCS, /any order|either order|out of order/i);
+});
+
+test('docs: the choice of permission is recorded (repository dispatch with Contents, against a workflow dispatch with Actions)', () => {
+  assert.match(DOCS, /workflow_dispatch/);
+  assert.match(DOCS, /Actions: Read and write/);
 });

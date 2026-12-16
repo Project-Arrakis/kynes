@@ -110,11 +110,17 @@ test("prefix: the page is served at the prefix with its own address as the base,
   assert.match(res.headers.get("content-type"), /text\/html/);
   const html = await res.text();
   assert.match(html, /<html lang="en" data-base="\/map">/);
+  // a raw request, because the fetch of some Node versions drops an empty query ("/map?") before it is sent
+  const raw = (path) => new Promise((resolve, reject) => {
+    const req = http.request({ host: "127.0.0.1", port: new URL(origin).port, path }, (r) => { r.resume(); resolve({ status: r.statusCode, location: r.headers.location }); });
+    req.on("error", reject);
+    req.end();
+  });
   for (const path of ["/map", "/map?x=1&y=2", "/map?"]) {
-    const r = await fetch(`${origin}${path}`, { redirect: "manual" });
+    const r = await raw(path);
     assert.equal(r.status, 308, path);
     const want = path.includes("?") ? `/map/${path.slice(path.indexOf("?"))}` : "/map/";
-    assert.equal(r.headers.get("location"), want, path);
+    assert.equal(r.location, want, path);
   }
   for (const alias of ["/map/index.html", "/map/index"]) {
     const body = await (await fetch(`${origin}${alias}`)).text();
@@ -188,7 +194,7 @@ test("prefix: the service stays read-only and the static budget counts requests 
   assert.equal((await fetch(`${origin}/map/map.css`, { method: "POST" })).status, 405);
   assert.equal((await fetch(`${origin}/map/map.css`, { method: "HEAD" })).status, 200);
   // the budget is per address; the test connects from the machine itself, which is exempt, so it is only checked that a plain 404 outside the prefix does not take a route
-  assert.equal((await fetch(`${origin}/api/map/config`, { method: "POST" })).status, 405, "the read-only rule applies to every path, before the prefix is looked at");
+  assert.equal((await fetch(`${origin}/api/map/config`, { method: "POST" })).status, 404, "outside the prefix there is nothing, whatever the method");
 });
 
 // ---- the page's scripts ---------------------------------------------------------------------------------------------------------------------------

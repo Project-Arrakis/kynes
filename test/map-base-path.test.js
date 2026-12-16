@@ -62,6 +62,9 @@ test("setting: anything else stops the service at start with one clear message (
   assert.equal(parseBasePath(" "), "");
 });
 
+// the store keeps two repeating timers once a map is open; a test stops them so the process can end
+function stopStore(store) { clearInterval(store.s.poll); clearInterval(store.s.framer); }
+
 // ---- the service --------------------------------------------------------------------------------------------------------------------------------
 async function service(t, { basePath = "", assets = false, staticRate, auth = null } = {}) {
   const fake = await startFakeConsole({ port: 0, tickMs: 50 });
@@ -218,11 +221,13 @@ test("script: the store asks for the config, the data, the stream, the history a
     };
     class FakeSource { constructor(url) { asked.push(String(url)); this.close = () => {}; } addEventListener() {} }
     const store = createStore({ fetchImpl, EventSourceImpl: FakeSource, now: () => 0 });
-    await store.loadConfig();
-    await store.openMap("HaggaBasin");
-    await new Promise((r) => setTimeout(r, 30));
-    assert.ok(asked.length >= 2, `the store asked for ${asked.join(", ")}`);
-    for (const url of asked) assert.ok(url.startsWith("/map/api/map/"), `${url} is under the prefix`);
+    try {
+      await store.loadConfig();
+      await store.openMap("HaggaBasin");
+      await new Promise((r) => setTimeout(r, 30));
+      assert.ok(asked.length >= 2, `the store asked for ${asked.join(", ")}`);
+      for (const url of asked) assert.ok(url.startsWith("/map/api/map/"), `${url} is under the prefix`);
+    } finally { stopStore(store); }
   } finally { base.setBase(""); }
 });
 
@@ -246,13 +251,15 @@ test("no prefix: the page loads and every address the scripts ask for is exactly
   };
   class FakeSource { constructor(url) { asked.push(String(url)); this.close = () => {}; } addEventListener() {} }
   const store = createStore({ fetchImpl, EventSourceImpl: FakeSource, now: () => 0 });
-  await store.loadConfig();
-  await store.openMap("HaggaBasin");
-  await new Promise((r) => setTimeout(r, 30));
-  assert.ok(asked.includes("/api/map/config"));
-  assert.ok(asked.includes("/api/map/data?map=HaggaBasin"));
-  assert.ok(asked.includes("/api/map/stream?map=HaggaBasin"));
-  assert.ok(asked.every((u) => u.startsWith("/api/map/")), asked.join(", "));
+  try {
+    await store.loadConfig();
+    await store.openMap("HaggaBasin");
+    await new Promise((r) => setTimeout(r, 30));
+    assert.ok(asked.includes("/api/map/config"));
+    assert.ok(asked.includes("/api/map/data?map=HaggaBasin"));
+    assert.ok(asked.includes("/api/map/stream?map=HaggaBasin"));
+    assert.ok(asked.every((u) => u.startsWith("/api/map/")), asked.join(", "));
+  } finally { stopStore(store); }
   // icons and storm sheets
   const icons = await import("../src/map/web/js/icons.js");
   assert.equal(icons.iconUrl("x.webp"), "/icons/x.webp");

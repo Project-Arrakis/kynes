@@ -67,7 +67,7 @@ test("setting: anything else stops the service at start with one clear message (
 function stopStore(store) { clearInterval(store.s.poll); clearInterval(store.s.framer); }
 
 // ---- the service --------------------------------------------------------------------------------------------------------------------------------
-async function service(t, { basePath = "", assets = false, staticRate, auth = null } = {}) {
+async function service(t, { basePath = "", assets = false, staticRate, auth = null, frameSelf } = {}) {
   const fake = await startFakeConsole({ port: 0, tickMs: 50 });
   const client = createConsoleClient({ baseUrl: fake.url, apiKey: fake.key });
   const hub = createRealtimeHub({ client, allowedKinds: ["worm"], feedKinds: [], pushHz: 2 });
@@ -78,6 +78,7 @@ async function service(t, { basePath = "", assets = false, staticRate, auth = nu
     writeFileSync(join(assetsDir, "hagga-basin.png"), "png-bytes");
   }
   const config = { publicKinds: ["worm"], feed: null, publicTypes: ["ore"], pushHz: 2, stormRadiusUu: 1, wormRingUu: 1, homeUrl: "", assetsDir, maxViewers: 4, maxViewersPerIp: 4, clientIpHeader: "", basePath, staticRate };
+  if (frameSelf !== undefined) config.frameSelf = frameSelf;
   const app = createMapApp({ config, hub, store, auth });
   const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -436,4 +437,17 @@ test("docs and settings: the example environment file and docs/map.md name KYNES
   assert.match(docs, /404/);
   assert.match(docs, /\/healthz/);
   assert.match(docs, /__Secure-/);
+});
+
+test("prefix with the frame setting: every answer, the page, the redirect and the 404 outside the prefix, carries the same policy (#118 with #119)", async (t) => {
+  const paths = ["/map/", "/map", "/other", "/healthz", "/map/nothing-here"];
+  for (const frameSelf of [false, true]) {
+    const { origin } = await service(t, { basePath: "/map", frameSelf });
+    for (const path of paths) {
+      const { headers } = await rawGet(origin, path);
+      const csp = headers["content-security-policy"] || "";
+      assert.match(csp, frameSelf ? /frame-ancestors 'self'/ : /frame-ancestors 'none'/, `${path} (frameSelf ${frameSelf})`);
+      assert.equal(headers["x-frame-options"], frameSelf ? "SAMEORIGIN" : undefined, `${path} (frameSelf ${frameSelf}) x-frame-options`);
+    }
+  }
 });

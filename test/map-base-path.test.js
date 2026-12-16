@@ -226,6 +226,42 @@ test("script: the store asks for the config, the data, the stream, the history a
   } finally { base.setBase(""); }
 });
 
+test("no prefix: the page loads and every address the scripts ask for is exactly what it was before the setting existed", async (t) => {
+  const { origin } = await service(t);
+  // the page names the same files as ever, and each of them is served
+  const html = await (await fetch(`${origin}/`)).text();
+  const names = [...html.matchAll(/\b(?:src|href)="(\/[^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(names, ["/map.css", "/auth/steam/login", "/js/main.js"].filter((n) => names.includes(n)).sort((a, b) => names.indexOf(a) - names.indexOf(b)));
+  assert.ok(names.includes("/map.css") && names.includes("/js/main.js"));
+  for (const n of names.filter((x) => !x.startsWith("/auth/"))) assert.equal((await fetch(`${origin}${n}`)).status, 200, n);
+  // the store asks for the old addresses
+  const base = await import("../src/map/web/js/base.js");
+  const { createStore } = await import("../src/map/web/js/store.js");
+  base.setBase("");
+  const asked = [];
+  const fetchImpl = async (url) => {
+    asked.push(String(url));
+    if (String(url).endsWith("/api/map/config")) return new Response(JSON.stringify({ maps: [{ key: "HaggaBasin", name: "Hagga Basin", bounds: { minX: 0, maxX: 1, minY: 0, maxY: 1 } }], kinds: [] }), { status: 200, headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify({ rows: [], frames: [], events: [] }), { status: 200, headers: { "content-type": "application/json", etag: "x" } });
+  };
+  class FakeSource { constructor(url) { asked.push(String(url)); this.close = () => {}; } addEventListener() {} }
+  const store = createStore({ fetchImpl, EventSourceImpl: FakeSource, now: () => 0 });
+  await store.loadConfig();
+  await store.openMap("HaggaBasin");
+  await new Promise((r) => setTimeout(r, 30));
+  assert.ok(asked.includes("/api/map/config"));
+  assert.ok(asked.includes("/api/map/data?map=HaggaBasin"));
+  assert.ok(asked.includes("/api/map/stream?map=HaggaBasin"));
+  assert.ok(asked.every((u) => u.startsWith("/api/map/")), asked.join(", "));
+  // icons and storm sheets
+  const icons = await import("../src/map/web/js/icons.js");
+  assert.equal(icons.iconUrl("x.webp"), "/icons/x.webp");
+  const storm = await import("../src/map/web/js/stormCloud.js");
+  const wanted = [];
+  await storm.loadStormSheets({ makeImage: async (src) => { wanted.push(src); throw new Error("not here"); }, makeCanvas: () => ({}) }).catch(() => {});
+  assert.deepEqual(wanted.sort(), ["/storm/stormroll.webp", "/storm/stormwall.webp"]);
+});
+
 test("script: icon addresses and storm sheets are prefixed when they are used, and the constants stay as they were", async () => {
   const base = await import("../src/map/web/js/base.js");
   const icons = await import("../src/map/web/js/icons.js");

@@ -90,11 +90,16 @@ test("on: frame-ancestors is 'self' and the frame-options header is SAMEORIGIN, 
     assert.equal(h.get("x-frame-options"), "SAMEORIGIN", path);
     for (const [k, v] of Object.entries(OTHER_HEADERS_TODAY)) assert.equal(h.get(k), v, `${path} ${k}`);
   }
-  // the directive list is the same one apart from that value: same names, same order, same other values
+  // the policy the service really sends: the same directive list apart from that value (same names, same order), and never a wildcard or another origin
+  const sent = (await headersOf(base, "/")).get("content-security-policy");
   const split = (p) => p.split("; ").map((d) => d.split(" ")[0]);
-  assert.deepEqual(split(want), split(POLICY_TODAY));
-  // never a wildcard and never another origin
-  assert.ok(!/frame-ancestors[^;]*(\*|https?:|\bdata:)/.test(want));
+  assert.deepEqual(split(sent), split(POLICY_TODAY));
+  assert.ok(!/frame-ancestors[^;]*(\*|https?:|\bdata:)/.test(sent), sent);
+});
+
+test("the one place that swaps the frame rule stops the service at load if the policy text no longer has the directive it replaces", () => {
+  const src = readFileSync(join(ROOT, "src", "map", "server.js"), "utf8");
+  assert.match(src, /throw new Error\("the content security policy has no frame-ancestors 'none' to replace"\)/);
 });
 
 test("on: the event stream carries the same frame rule as every other answer", async (t) => {

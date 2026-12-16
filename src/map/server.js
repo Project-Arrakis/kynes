@@ -1,11 +1,11 @@
 // server.js -- the public Express app. Read-only: GET and HEAD, nothing else.
 
 import express from "express";
-import { readdirSync, lstatSync, realpathSync, statSync } from "node:fs";
+import { readdirSync, lstatSync, realpathSync, statSync, readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { gzip } from "node:zlib";
 import { promisify } from "node:util";
-import { join, dirname, sep } from "node:path";
+import { join, dirname, sep, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MAPS, MAP_KEYS, validMapKey, mapEntry } from "./catalog.js";
 import { PLANTS_MAX_Z } from "./plantIndex.js";
@@ -117,10 +117,16 @@ function isServable(path, root) {
 }
 
 export function createMapApp({ config, hub, store, auth = null, owned = null, now = Date.now, log = (event, fields) => logWarn(event, fields) }) {
-  const headers = securityHeaders(Boolean(config.frameSelf));
-  const app = express();
-  app.disable("x-powered-by");
-  app.set("etag", false);
+  const secHeaders = securityHeaders(Boolean(config.frameSelf)); // the policy for this service: frame-ancestors 'self' only with KYNES_FRAME_SELF=1 (#119)
+  // Everything is registered on `app`, a router. Without a path prefix (KYNES_BASE_PATH) it is mounted at the root, exactly as before. With one it is
+  // mounted at the prefix and only there: the router sees paths without the prefix, so no route, limit or check below knows the prefix exists, and a
+  // request outside it never reaches any of them (#118).
+  const base = config.basePath || "";
+  const outer = express();
+  outer.disable("x-powered-by");
+  outer.set("etag", false);
+  outer.set("case sensitive routing", true); // the prefix is exact: /KYNES/ is not /kynes/ (the router below keeps its own, unchanged, matching)
+  const app = express.Router();
 
   const apiLimit = createRateLimiter({ windowMs: 60_000, max: 240, now });
   const streamsByIp = new Map();
@@ -144,7 +150,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
   }
 
   app.use((req, res, next) => {
-    for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
+    for (const [k, v] of Object.entries(secHeaders)) res.setHeader(k, v);
     // Read-only, with one exception: signing out (a POST that must carry the CSRF token).
     const signOut = req.method === "POST" && req.path === "/auth/logout" && Boolean(auth);
     if (req.method !== "GET" && req.method !== "HEAD" && !signOut) {
@@ -204,12 +210,12 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
       try {
         const { setCookie } = await auth.finishLogin(req);
         res.setHeader("set-cookie", setCookie);
-        return res.redirect(302, "/?signin=ok");
+        return res.redirect(302, `${base}/?signin=ok`);
       } catch {
         // No detail to the visitor: which check failed is not theirs to probe.
         // Only the login-state cookie: a failed return must not be able to sign a visitor out of a live session.
         res.setHeader("set-cookie", auth.clearState());
-        return res.redirect(302, "/?signin=failed");
+        return res.redirect(302, `${base}/?signin=failed`);
       }
     });
     app.post("/auth/logout", (req, res) => {
@@ -391,7 +397,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
       "cache-control": "no-store",
       "x-accel-buffering": "no",
       connection: "keep-alive",
-      ...headers
+      ...secHeaders
     });
     res.write("retry: 3000\n\n");
     let closed = false;
@@ -437,7 +443,22 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     });
   });
 
-  app.use(express.static(WEB_DIR, { dotfiles: "ignore", index: "index.html", maxAge: "5m", extensions: ["html"] }));
+  // Under a prefix the page is the file with its root addresses moved under the prefix and the prefix named on <html> (the page's scripts read it from there:
+  // an inline script is not allowed, and the policy's base-uri is none, so a <base> element is not an option). It is made once, here. It is answered for the
+  // page's name however it is spelled (a dot segment, a percent-coded letter, another letter case), by looking at the decoded and tidied path, and the static
+  // handler below is told to serve no index file, so the raw file is never what a visitor gets. Without a prefix the file is served as it is.
+  if (base) {
+    const page = renderIndex(readFileSync(join(WEB_DIR, "index.html"), "utf8"), base);
+    app.use((req, res, next) => {
+      if (req.method !== "GET" && req.method !== "HEAD") return next();
+      let name;
+      try { name = posix.normalize(decodeURIComponent(req.path)).toLowerCase(); } catch { return next(); }
+      if (name !== "/" && name !== "/index.html" && name !== "/index") return next();
+      res.setHeader("cache-control", "public, max-age=300");
+      return res.type("html").send(page);
+    });
+  }
+  app.use(express.static(WEB_DIR, { dotfiles: "ignore", index: base ? false : "index.html", maxAge: "5m", extensions: ["html"] }));
   app.use((_req, res) => res.status(404).type("text/plain").send("Not found"));
 
   // The last stop for anything that throws or calls next(error): a malformed address, a bad path, a bug.
@@ -461,6 +482,35 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     }
     res.status(status).type("text/plain").send(status === 400 ? "Bad request" : "Server error");
   });
-  return app;
+
+  if (!base) {
+    outer.use(app);
+    return outer;
+  }
+  const setSecurityHeaders = (res) => { for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v); };
+  // The page is at the prefix with a closing slash (its relative references need it): the same address without one is sent there, query kept.
+  outer.get(base, (req, res, next) => {
+    if (req.path.endsWith("/")) return next();
+    const q = req.originalUrl.indexOf("?");
+    setSecurityHeaders(res);
+    res.setHeader("cache-control", "no-store");
+    return res.redirect(308, `${base}/${q >= 0 ? req.originalUrl.slice(q) : ""}`);
+  });
+  outer.use(base, app);
+  // Anything outside the prefix is a plain 404, with the same security headers as everything else: no route, no file, not even /healthz.
+  outer.use((_req, res) => {
+    setSecurityHeaders(res);
+    res.setHeader("cache-control", "no-store");
+    res.status(404).type("text/plain").send("Not found");
+  });
+  return outer;
+}
+
+// The page for a prefix: every address in it that starts at the root of the site (src="/..." and href="/...", never "//host") moves under the prefix, and
+// <html> carries the prefix in data-base for the page's scripts. Throws, so the service does not start, when the file is not what this expects.
+export function renderIndex(html, base) {
+  const out = String(html).replace(/\b(src|href)="\/(?!\/)/g, `$1="${base}/`);
+  if (!out.includes('<html lang="en">')) throw new Error('index.html has no <html lang="en"> to carry the path prefix');
+  return out.replace('<html lang="en">', `<html lang="en" data-base="${base}">`);
 }
 

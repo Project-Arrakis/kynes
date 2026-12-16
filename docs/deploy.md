@@ -36,6 +36,8 @@ cp deploy/kynes.service /etc/systemd/system/ && systemctl daemon-reload && syste
 curl -s http://127.0.0.1:3102/healthz                                   # {"ok":true}
 ```
 
+With `KYNES_BASE_PATH` set (see [map.md](map.md)), the address is under the prefix: `curl -s http://127.0.0.1:3102/kynes/healthz`. The Docker image's own health check reads the same setting, so it follows the prefix; any other check you wrote (a proxy's, a monitor's) must be changed to `<prefix>/healthz`, because `/healthz` is a 404 then.
+
 To update, check out the new final tag the same way, `npm ci --omit=dev`, restart the service, and write down the new tag and commit; rolling back is checking out the previous tag you wrote down. Releases and tags: [RELEASING.md](RELEASING.md).
 
 `deploy/kynes.service` is hardened (no new privileges, strict file-system protection, no capabilities, IPv4/IPv6 only). The file `systemd/mentat-map.service` is the unit used by the original deployment, kept for installs that still use its name and paths; new installs should use `deploy/kynes.service`.
@@ -90,7 +92,7 @@ Plain `http` to the Console is accepted only for localhost, a private address or
 
 ## Check it
 
-- `curl -s http://127.0.0.1:3102/healthz` answers `{"ok":true}`.
+- `curl -s http://127.0.0.1:3102/healthz` answers `{"ok":true}` (`<prefix>/healthz` if you set `KYNES_BASE_PATH`).
 - `curl -s http://127.0.0.1:3102/api/map/config` lists the maps and which pictures it found.
 - The log (stdout, one JSON line per event) shows `map.listening` at start, and `map.deprecated_settings` if you still use the old names.
 - Open the page, pick a map, and find a worm the game also shows: the dot should be in the same place.

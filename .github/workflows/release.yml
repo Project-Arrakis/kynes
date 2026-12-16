@@ -12,6 +12,10 @@ name: release
 #           announced): one message with the text of docs/discord/X.Y.Z.md and the link to the release page is posted to Discord through the webhook address in the
 #           secret DISCORD_RELEASE_WEBHOOK_URL of the environment discord-release (scripts/discord-announce.js; docs/RELEASING.md). The address is read only in that step, never printed.
 #           Without the secret the step says so and ends; a failed post only prints a warning; the job can never fail the release run.
+#   notify    after a release run that succeeded (a final or a candidate, never an alpha): one repository_dispatch event, type kynes-release and the tag as
+#           the only payload, is sent to the one repository named in the environment release-notify, with a short-lived token of a GitHub App that holds the one
+#           permission that call needs (scripts/release-dispatch.js; docs/RELEASING.md). Without the settings the job says so and ends; a failed send only
+#           prints a warning; the job can never fail the release run, and a re-run of the workflow sends the event again.
 on:
   push:
     tags:
@@ -87,7 +91,7 @@ jobs:
         run: |
           # --paginate prints one JSON object per page; the check reads them all
           gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" --paginate > "$RUNNER_TEMP/runs.json"
-          node scripts/release-check.js checks --json "$RUNNER_TEMP/runs.json" --ignore "verify the tag" --ignore "publish the release" --ignore "announce the release on Discord" --require test
+          node scripts/release-check.js checks --json "$RUNNER_TEMP/runs.json" --ignore "verify the tag" --ignore "publish the release" --ignore "announce the release on Discord" --ignore "notify the repositories that follow releases" --require test
 
   release:
     name: publish the release
@@ -188,3 +192,57 @@ jobs:
           TAG: ${{ needs.verify.outputs.tag }}
           REPO: ${{ github.repository }}
         run: node scripts/discord-announce.js post --tag "$TAG" --text "docs/discord/${TAG#v}.md" --repo "$REPO"
+
+  notify:
+    name: notify the repositories that follow releases
+    needs: [verify, release]
+    # a final or a candidate, when the release job of this run succeeded (it also succeeds when the release was already published, so a re-run sends the event again);
+    # an alpha is never published, so its release job is skipped and nothing is sent. The receiver decides what a candidate means.
+    if: needs.verify.outputs.stage != 'alpha' && needs.release.result == 'success'
+    # the release is already public: nothing here can fail the run
+    continue-on-error: true
+    # the name of the receiving repository and the app's key are settings of this environment, whose deployment rule allows only v* tags (docs/RELEASING.md): a
+    # branch push or a run started on a branch cannot read them
+    environment: release-notify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      # the commit that verify checked, not the tag name
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      # Is it set up? Without the settings this prints one notice and the next two steps are skipped. The app's key is not given to the script: only whether it is there.
+      - name: is the notification set up
+        id: cfg
+        env:
+          DISPATCH_REPO: ${{ secrets.RELEASE_NOTIFY_REPO }}
+          DISPATCH_CLIENT_ID: ${{ vars.RELEASE_NOTIFY_CLIENT_ID }}
+          DISPATCH_HAVE_KEY: ${{ secrets.RELEASE_NOTIFY_APP_KEY != '' }}
+        run: node scripts/release-dispatch.js check
+
+      # A token that lives until this job ends and can do one thing in one repository (the permission repository_dispatch needs); the action revokes it at the end.
+      - name: a token for the one repository
+        id: app
+        if: steps.cfg.outputs.enabled == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_NOTIFY_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_NOTIFY_APP_KEY }}
+          owner: ${{ steps.cfg.outputs.owner }}
+          repositories: ${{ steps.cfg.outputs.repo }}
+          permission-contents: write
+
+      - name: send the release event
+        if: steps.cfg.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          DISPATCH_REPO: ${{ steps.cfg.outputs.owner }}/${{ steps.cfg.outputs.repo }}
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: node scripts/release-dispatch.js send --tag "$TAG"

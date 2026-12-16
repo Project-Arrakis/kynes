@@ -42,14 +42,23 @@ test('check: with the repository, the app id and the key all set, it is enabled 
   await withOutputFile(async (file, read) => {
     const o = io();
     assert.equal(await main(['check'], { env: { ...SETUP, GITHUB_OUTPUT: file }, io: o }), 0);
-    assert.equal(read().trim(), 'enabled=true');
-    assert.equal(o.all(), '');
+    assert.match(read(), /^enabled=true$/m);
+    assert.equal(o.all().split('\n').filter((l) => l && !l.startsWith('::add-mask::')).join('\n'), '', 'no notice and no warning');
+  });
+});
+
+test('check: when enabled it asks the runner to mask both parts of the receiving repository, so a public log shows ***', async () => {
+  await withOutputFile(async (file) => {
+    const o = io();
+    assert.equal(await main(['check'], { env: { ...SETUP, GITHUB_OUTPUT: file }, io: o }), 0);
+    const masks = o.outText().split('\n').filter((l) => l.startsWith('::add-mask::')).map((l) => l.slice('::add-mask::'.length)).sort();
+    assert.deepEqual(masks, ['acme', 'downstream']);
   });
 });
 
 test('check: each missing piece skips cleanly with a visible notice that names it, and the run goes on', async () => {
   const cases = [
-    ['DISPATCH_REPO', /repository variable RELEASE_NOTIFY_REPO/],
+    ['DISPATCH_REPO', /secret RELEASE_NOTIFY_REPO/],
     ['DISPATCH_CLIENT_ID', /variable RELEASE_NOTIFY_CLIENT_ID/],
     ['DISPATCH_HAVE_KEY', /secret RELEASE_NOTIFY_APP_KEY/],
   ];
@@ -63,6 +72,7 @@ test('check: each missing piece skips cleanly with a visible notice that names i
         assert.equal(read().trim(), 'enabled=false');
         assert.ok(o.outText().startsWith('::notice::'), o.outText());
         assert.match(o.outText(), words);
+        assert.ok(!o.outText().includes('::add-mask::'));
         assert.ok(!o.outText().includes('\n'), 'one line');
       });
     }
@@ -252,6 +262,8 @@ test('workflow: notify has read-only contents, its own environment, no job-level
   assert.ok(!block.some((l) => /set -x|echo .*(TOKEN|KEY)/.test(l)));
   const key = WORKFLOW.split('\n').filter((l) => l.includes('RELEASE_NOTIFY_APP_KEY'));
   assert.equal(key.filter((l) => l.includes('secrets.RELEASE_NOTIFY_APP_KEY')).length, 2, 'the secret is named in the flag line and in the one step that mints the token');
+  const repoSecret = WORKFLOW.split('\n').filter((l) => l.includes('secrets.RELEASE_NOTIFY_REPO'));
+  assert.equal(repoSecret.length, 1, 'the name of the receiving repository is read in one step (the check), a secret so a public log shows ***');
   for (const other of ['verify', 'release', 'announce']) assert.ok(!jobBlock(other).some((l) => l.includes('RELEASE_NOTIFY')), `${other} never sees it`);
 });
 
@@ -289,6 +301,7 @@ test('workflow: the dispatch step takes the token from the mint step only, and o
   const step = block.slice(Math.max(0, at - 12), at + 1).join('\n');
   assert.match(step, /if: steps\.cfg\.outputs\.enabled == 'true'/);
   assert.match(step, /GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \}\}/);
+  assert.match(step, /DISPATCH_REPO: \$\{\{ steps\.cfg\.outputs\.owner \}\}\/\$\{\{ steps\.cfg\.outputs\.repo \}\}/);
   assert.match(step, /release-dispatch\.js send --tag "\$TAG"/);
   assert.ok(!/secrets\./.test(step), 'no secret in the send step');
   assert.ok(!/github\.token/.test(block.join('\n')), 'the run token is not used to dispatch');
@@ -317,7 +330,7 @@ test('workflow: the check step runs before the mint step, with the variables and
   const mint = block.findIndex((l) => l.includes('actions/create-github-app-token@'));
   assert.ok(cfg >= 0 && cfg < mint);
   const step = block.slice(cfg - 2, cfg + 12).join('\n');
-  assert.match(step, /DISPATCH_REPO: \$\{\{ vars\.RELEASE_NOTIFY_REPO \}\}/);
+  assert.match(step, /DISPATCH_REPO: \$\{\{ secrets\.RELEASE_NOTIFY_REPO \}\}/);
   assert.match(step, /DISPATCH_CLIENT_ID: \$\{\{ vars\.RELEASE_NOTIFY_CLIENT_ID \}\}/);
   assert.match(step, /release-dispatch\.js check/);
 });

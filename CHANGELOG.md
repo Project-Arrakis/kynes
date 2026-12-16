@@ -9,6 +9,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **Plants by area, and lists of any size up to 150,000 rows (#81).** The service accepts the feed reader's full list (the Hagga Basin has about 99,000 nodes), refuses a bigger one whole and says why in `/api/map/status` (`too many rows`, `too large`, `unusable`), keeps the plants in an index of their own that is not built again when only a spent ore changes, and answers `/api/map/plants` with counts per cell (a quadtree that splits as the view gets closer) and the rows of one cell, and `/api/map/data?plants=area` without the plants. The page does not use it yet: this is the service half, and nothing changes for a visitor.
 - **Every resource row says live, farmed or possible, and plants are counted as plant spots (#81).** An ore or scrap node is `live`, or `farmed` once harvested and not back yet; a plant row is `possible`: a plant spot, a place where a plant can grow, because the reader cannot see whether one stands there now. The plants answers carry `"state": "possible"`; the Console's own rows carry no state. Documented in docs/map.md ("States").
 
+#### Releases
+
+- **Every release notifies a repository that follows releases (#ISSUE).** The release workflow has a new last job, `notify`: after a release run that succeeded (a final or a candidate, never an alpha) it sends one `repository_dispatch` event, type `kynes-release`, with the tag as the only payload, to the one repository named in the environment `release-notify`, using a short-lived token of a GitHub App that holds the one permission that call needs (Contents: Read and write on that one repository). It does nothing until the owner sets the environment up, prints one notice when it is not set up and can never fail a release. See "Telling repositories that follow releases" in `docs/RELEASING.md`.
+
 ### Changed
 
 #### Map
@@ -35,6 +39,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 ### Other operators and users
 
 - Nothing to change or install. A visitor's stored "Chronicle is open" choice is ignored. The map looks different on the Deep Desert (the grid) and in the Chronicle's place and the missing compass; the Sector grid switch works as before, links and settings are unchanged.
+- The release notification is off until the owner sets up the environment `release-notify` (`docs/RELEASING.md`); an operator who only runs the map changes nothing.
 
 ### Known issues
 

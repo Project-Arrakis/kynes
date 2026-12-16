@@ -9,6 +9,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **Plants by area, and lists of any size up to 150,000 rows (#81).** The service accepts the feed reader's full list (the Hagga Basin has about 99,000 nodes), refuses a bigger one whole and says why in `/api/map/status` (`too many rows`, `too large`, `unusable`), keeps the plants in an index of their own that is not built again when only a spent ore changes, and answers `/api/map/plants` with counts per cell (a quadtree that splits as the view gets closer) and the rows of one cell, and `/api/map/data?plants=area` without the plants. The page does not use it yet: this is the service half, and nothing changes for a visitor.
 - **Every resource row says live, farmed or possible, and plants are counted as plant spots (#81).** An ore or scrap node is `live`, or `farmed` once harvested and not back yet; a plant row is `possible`: a plant spot, a place where a plant can grow, because the reader cannot see whether one stands there now. The plants answers carry `"state": "possible"`; the Console's own rows carry no state. Documented in docs/map.md ("States").
 
+#### Service
+
+- **The map page can be shown in a frame of the same site, off by default (#119).** The new setting `KYNES_FRAME_SELF=1` changes the policy's `frame-ancestors` from `'none'` to `'self'` and also sends `X-Frame-Options: SAMEORIGIN`; nothing else in the headers changes. Only pages of the very same origin can frame the map, never another site, and there is no wildcard or origin list. Any value other than 1 or 0 (yes or no) stops the service at start. See "Showing the map in a frame of the same site" in `docs/map.md`.
+
 ### Changed
 
 #### Map
@@ -35,6 +39,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 ### Other operators and users
 
 - Nothing to change or install. A visitor's stored "Chronicle is open" choice is ignored. The map looks different on the Deep Desert (the grid) and in the Chronicle's place and the missing compass; the Sector grid switch works as before, links and settings are unchanged.
+- A new optional setting, `KYNES_FRAME_SELF`. Unset (the default), every response header is exactly what it was and the page still cannot be framed by anyone.
 
 ### Known issues
 

@@ -51,6 +51,7 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 | `KYNES_CLIENT_IP_HEADER` | none | e.g. `cf-connecting-ip`, when behind a tunnel; needs the next setting |
 | `KYNES_CLIENT_IP_HEADER_OVERWRITTEN` | `0` | `1` says every request comes through a proxy or tunnel that overwrites that header and nothing else reaches the port; without it the service refuses to start with the header named |
 | `KYNES_HOME_URL` | none | https address of the "back to home" link |
+| `KYNES_FRAME_SELF` | `0` | `1`: pages of the same origin may show the map in a frame. Anything other than 1/0 (yes/no, true/false) stops the service at start |
 | `KYNES_FEED_URL` / `KYNES_FEED_TOKEN_FILE` | none | optional second source, see below |
 | `KYNES_FEED_KINDS` | `field,ship,worm` | which feed kinds are accepted |
 | `KYNES_PUBLIC_URL` / `KYNES_SESSION_SECRET_FILE` / `KYNES_OWNED_KEY_FILE` | none | optional Steam sign-in, all three together, see "Sign-in" below |
@@ -58,6 +59,15 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 | `KYNES_SESSIONS_NOT_BEFORE` | none | a date such as `2026-12-07T08:00:00Z`; sign-ins made before it are refused (signs everyone out without rotating the secret) |
 | `KYNES_CONSOLE_CERT_FILE` / `KYNES_FEED_CERT_FILE` | none | pins the Console link / the feed link to the certificate(s) in the file (public PEM, 1 to 4): https and TLS 1.3 only, nothing else trusted |
 | `KYNES_REQUIRE_TLS` | off | `1` refuses plain http on both links (a pin is then optional) |
+
+## Showing the map in a frame of the same site
+
+The page is sent with `frame-ancestors 'none'`: no page, even one on the same origin, can show it in a frame. A site that wants the map as one part of a larger page of its own, with its own header and menu around it, sets `KYNES_FRAME_SELF=1`. Then the policy says `frame-ancestors 'self'` instead and `X-Frame-Options: SAMEORIGIN` is sent as well (for browsers that read only that header); nothing else in the policy or the headers changes.
+
+- **Same origin only.** `'self'` means a page with the very same scheme, host and port as the map. A page of another site, or another host of your own, still cannot frame it. There is no setting for a list of origins and none for a wildcard, on purpose.
+- **Why this is safe, and what it is not.** The risk of framing is clickjacking: another site shows the page invisibly under its own buttons. Allowing only the same origin means only your own pages can frame the map, and those could already read it or link to it. The map shows visitors nothing new in a frame. It is read-only and has no state-changing controls except signing out. It is not a way to let another site embed the map.
+- **Sign-in is unchanged.** The sign-in flow and its cookies are not touched by this setting.
+- **Default off.** Unset or `0`: every header is exactly what it was.
 
 ## Encrypted private links (TLS 1.3, pinned certificate)
 

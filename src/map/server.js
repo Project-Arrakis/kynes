@@ -92,6 +92,13 @@ const SECURITY_HEADERS = {
   "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=()"
 };
 
+// The headers every answer carries. With frameSelf (KYNES_FRAME_SELF=1) the one directive frame-ancestors is 'self' instead of 'none' and X-Frame-Options says
+// SAMEORIGIN, for browsers that read only that one; nothing else changes. Never a wildcard, never another origin. Off (the default): exactly the headers above.
+function securityHeaders(frameSelf) {
+  if (!frameSelf) return SECURITY_HEADERS;
+  return { ...SECURITY_HEADERS, "content-security-policy": SECURITY_HEADERS["content-security-policy"].replace("frame-ancestors 'none'", "frame-ancestors 'self'"), "x-frame-options": "SAMEORIGIN" };
+}
+
 // A picture is served only when it is a regular file inside the assets folder. A link is followed only when its
 // target is such a file inside the same folder; a link that leaves the folder is never listed, so never served.
 function isServable(path, root) {
@@ -107,6 +114,7 @@ function isServable(path, root) {
 }
 
 export function createMapApp({ config, hub, store, auth = null, owned = null, now = Date.now, log = (event, fields) => logWarn(event, fields) }) {
+  const headers = securityHeaders(Boolean(config.frameSelf));
   const app = express();
   app.disable("x-powered-by");
   app.set("etag", false);
@@ -133,7 +141,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
   }
 
   app.use((req, res, next) => {
-    for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
+    for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
     // Read-only, with one exception: signing out (a POST that must carry the CSRF token).
     const signOut = req.method === "POST" && req.path === "/auth/logout" && Boolean(auth);
     if (req.method !== "GET" && req.method !== "HEAD" && !signOut) {
@@ -380,7 +388,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
       "cache-control": "no-store",
       "x-accel-buffering": "no",
       connection: "keep-alive",
-      ...SECURITY_HEADERS
+      ...headers
     });
     res.write("retry: 3000\n\n");
     let closed = false;

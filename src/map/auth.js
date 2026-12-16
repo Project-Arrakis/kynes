@@ -52,10 +52,13 @@ export function parseCookies(header) {
   return out;
 }
 
-export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefore = 0, now = Date.now, fetchImpl = globalThis.fetch, steamEndpoint = STEAM_ENDPOINT }) {
+export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefore = 0, now = Date.now, fetchImpl = globalThis.fetch, steamEndpoint = STEAM_ENDPOINT, basePath = "" }) {
   const origin = new URL(publicUrl).origin;
   const secure = origin.startsWith("https:");
-  const prefix = secure ? "__Host-" : "";
+  // Under a path prefix (KYNES_BASE_PATH) the cookies are held at that path and nowhere wider. A __Host- cookie must have Path=/, so with a prefix the
+  // name takes __Secure- instead (still only over https); without a prefix everything is exactly what it was.
+  const cookiePath = basePath || "/";
+  const prefix = secure ? (basePath ? "__Secure-" : "__Host-") : "";
   const SESSION_COOKIE = `${prefix}kynes_session`;
   const STATE_COOKIE = `${prefix}kynes_state`;
   const usedNonces = new Map(); // nonce -> expiry
@@ -86,7 +89,7 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
   }
 
   function cookie(name, value, maxAgeSec) {
-    return `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure ? "; Secure" : ""}`;
+    return `${name}=${value}; Path=${cookiePath}; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure ? "; Secure" : ""}`;
   }
   const expire = (name) => cookie(name, "", 0);
 
@@ -110,7 +113,7 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
 
   function beginLogin() {
     const state = randomBytes(16).toString("hex");
-    const returnTo = `${origin}/auth/steam/return?state=${state}`;
+    const returnTo = `${origin}${basePath}/auth/steam/return?state=${state}`;
     const params = new URLSearchParams({
       "openid.ns": OPENID_NS,
       "openid.mode": "checkid_setup",
@@ -144,7 +147,7 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
       if (typeof v !== "string" || v.length > MAX_VALUE) throw new AuthError("shape");
       p[k] = v;
     }
-    const returnTo = `${origin}/auth/steam/return?state=${state}`;
+    const returnTo = `${origin}${basePath}/auth/steam/return?state=${state}`;
     if (p["openid.ns"] !== OPENID_NS || p["openid.mode"] !== "id_res") throw new AuthError("mode");
     if (p["openid.op_endpoint"] !== steamEndpoint || p["openid.return_to"] !== returnTo) throw new AuthError("endpoint");
     const claimed = CLAIMED_ID.exec(p["openid.claimed_id"] || "");

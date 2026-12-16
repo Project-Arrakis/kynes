@@ -114,6 +114,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
   const outer = express();
   outer.disable("x-powered-by");
   outer.set("etag", false);
+  outer.set("case sensitive routing", true); // the prefix is exact: /KYNES/ is not /kynes/ (the router below keeps its own, unchanged, matching)
   const app = express.Router();
 
   const apiLimit = createRateLimiter({ windowMs: 60_000, max: 240, now });

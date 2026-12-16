@@ -384,16 +384,16 @@ test('workflow comments and docs do not claim a deployment rule that the environ
 test('docs: the environment is set up the way that protects it (selected tags, one rule, before the secrets, checked after the first release)', () => {
   assert.match(DOCS, /Selected branches and tags/);
   assert.match(DOCS, /ONE rule of type Tag|one rule of type Tag/i);
-  assert.match(DOCS, /before (you )?add(ing)? (any )?(of )?the (secrets|settings)/i);
+  assert.match(DOCS, /before adding any secret/i);
   assert.match(DOCS, /first release/i);
-  assert.match(DOCS, /creat(ed|es) (it )?automatically|automatically creat/i);
+  assert.match(DOCS, /creates an environment automatically/i);
   assert.match(DOCS, /release tags creation|tag ruleset|ruleset/i, 'it depends on who may create v* tags');
 });
 
 test('docs: a resume run on a branch never notifies and the way to send again is named', () => {
   assert.match(DOCS, /Run workflow/);
   assert.match(DOCS, /never notif/i);
-  assert.match(DOCS, /re-run the .?notify.? job of the (original )?tag/i);
+  assert.match(DOCS, /notify job of the run the tag push started/i);
 });
 
 test('docs: the receiver is told to be idempotent and independent of order', () => {

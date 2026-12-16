@@ -11,7 +11,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Releases
 
-- **Every release notifies a repository that follows releases (#138).** The release workflow has a new last job, `notify`: after a release run that succeeded (a final or a candidate, never an alpha) it sends one `repository_dispatch` event, type `kynes-release`, with the tag as the only payload, to the one repository named in the environment `release-notify`, using a short-lived token of a GitHub App that holds the one permission that call needs (Contents: Read and write on that one repository). It does nothing until the owner sets the environment up, prints one notice when it is not set up and can never fail a release. See "Telling repositories that follow releases" in `docs/RELEASING.md`.
+- **Every release notifies a repository that follows releases (#138).** The release workflow has a new last job, `notify`: after a release run that succeeded (a final or a candidate, never an alpha) it sends one `repository_dispatch` event, type `kynes-release`, with the tag as the only payload, to the one repository named in the environment `release-notify`, using a short-lived token of a GitHub App that holds the one permission that call needs (Contents: Read and write on that one repository). A run started by hand on a branch never notifies. It does nothing until the owner sets the environment up, prints one notice when it is not set up and can never fail a release. See "Telling repositories that follow releases" in `docs/RELEASING.md`.
 
 ### Changed
 

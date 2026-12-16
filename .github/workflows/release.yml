@@ -15,7 +15,8 @@ name: release
 #   notify    after a release run that succeeded (a final or a candidate, never an alpha): one repository_dispatch event, type kynes-release and the tag as
 #           the only payload, is sent to the one repository named in the environment release-notify, with a short-lived token of a GitHub App that holds the one
 #           permission that call needs (scripts/release-dispatch.js; docs/RELEASING.md). Without the settings the job says so and ends; a failed send only
-#           prints a warning; the job can never fail the release run, and a re-run of the workflow sends the event again.
+#           prints a warning; the job can never fail the release run, and a re-run of the notify job of the tag's run sends the event again (a run started by hand on a
+#           branch never notifies).
 on:
   push:
     tags:
@@ -168,8 +169,8 @@ jobs:
     if: needs.verify.outputs.stage == 'final' && needs.release.outputs.published == 'true'
     # the release is already public: nothing here can fail the run
     continue-on-error: true
-    # the webhook address is a secret of this environment, whose deployment rule allows only v* tags (docs/RELEASING.md): a branch push or a
-    # run started on a branch cannot read it
+    # the webhook address is a secret of this environment. It is only as protected as the environment's own deployment rule: set "Selected branches
+    # and tags" with one Tag rule v* (docs/RELEASING.md); an environment with no rule can be used by a job on any branch
     environment: discord-release
     runs-on: ubuntu-24.04
     permissions:
@@ -197,12 +198,14 @@ jobs:
     name: notify the repositories that follow releases
     needs: [verify, release]
     # a final or a candidate, when the release job of this run succeeded (it also succeeds when the release was already published, so a re-run sends the event again);
-    # an alpha is never published, so its release job is skipped and nothing is sent. The receiver decides what a candidate means.
-    if: needs.verify.outputs.stage != 'alpha' && needs.release.result == 'success'
+    # an alpha is never published, so its release job is skipped and nothing is sent. The receiver decides what a candidate means. Only a run on a tag: a resume run
+    # started by hand on a branch (Run workflow on main) never notifies; to send again, re-run the notify job of the run the tag push started.
+    if: needs.verify.outputs.stage != 'alpha' && needs.release.result == 'success' && github.ref_type == 'tag'
     # the release is already public: nothing here can fail the run
     continue-on-error: true
-    # the name of the receiving repository and the app's key are settings of this environment, whose deployment rule allows only v* tags (docs/RELEASING.md): a
-    # branch push or a run started on a branch cannot read them
+    # the name of the receiving repository and the app's key are settings of this environment. GitHub creates a referenced environment with no restriction
+    # the first time a job uses it: set "Selected branches and tags" with ONE Tag rule v* and no branch rule BEFORE adding the settings, and look again after
+    # the first release (docs/RELEASING.md). With the rule, a run started by hand on a branch is refused, so the job's if skips it (ref_type) instead of failing
     environment: release-notify
     runs-on: ubuntu-24.04
     permissions:
@@ -231,6 +234,8 @@ jobs:
       - name: a token for the one repository
         id: app
         if: steps.cfg.outputs.enabled == 'true'
+        # a key that is wrong, or an app that is not installed on that repository, must not turn the job red: the next step then has no token, says so, and sends nothing
+        continue-on-error: true
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_NOTIFY_CLIENT_ID }}

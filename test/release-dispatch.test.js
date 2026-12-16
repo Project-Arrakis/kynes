@@ -27,11 +27,11 @@ function fakeFetch(behaviour) {
 }
 
 // where GITHUB_OUTPUT would be: a file the check appends enabled=... to
-function withOutputFile(fn) {
+async function withOutputFile(fn) {
   const dir = mkdtempSync(join(tmpdir(), 'release-dispatch-'));
   const file = join(dir, 'out.txt');
   writeFileSync(file, '');
-  try { return fn(file, () => readFileSync(file, 'utf8')); } finally { rmSync(dir, { recursive: true, force: true }); }
+  try { return await fn(file, () => readFileSync(file, 'utf8')); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
 const SETUP = { DISPATCH_REPO: TARGET, DISPATCH_CLIENT_ID: 'Iv1.abcdef0123456789', DISPATCH_HAVE_KEY: 'true' };
@@ -298,7 +298,8 @@ test('workflow: the dispatch step takes the token from the mint step only, and o
   const block = jobBlock('notify');
   const at = block.findIndex((l) => l.includes('release-dispatch.js send'));
   assert.ok(at >= 0, 'the send step');
-  const step = block.slice(Math.max(0, at - 12), at + 1).join('\n');
+  const from = block.map((l, i) => [l, i]).filter(([l, i]) => i < at && /^\s+- name: /.test(l)).pop()[1];
+  const step = block.slice(from, at + 1).join('\n');
   assert.match(step, /if: steps\.cfg\.outputs\.enabled == 'true'/);
   assert.match(step, /GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \}\}/);
   assert.match(step, /DISPATCH_REPO: \$\{\{ steps\.cfg\.outputs\.owner \}\}\/\$\{\{ steps\.cfg\.outputs\.repo \}\}/);
@@ -355,10 +356,9 @@ test('docs: RELEASING.md names the environment, the variables, the one permissio
   assert.ok(!new RegExp(KEY_WORDS).test(DOCS));
 });
 
-test('public text: the script, the workflow and the docs section name no private tool, host or repository', () => {
+test('public text: the script, the workflow and the docs name no address and no local path (private names are covered by no-private-names.test.js)', () => {
   const script = readFileSync(join(ROOT, 'scripts', 'release-dispatch.js'), 'utf8');
   for (const [name, text] of [['script', script], ['workflow', WORKFLOW], ['docs', DOCS]]) {
-    assert.doesNotMatch(text, /\b(portal|atrium|courser|trainer|tau)\b/i, name);
     assert.doesNotMatch(text, /\b(?:\d{1,3}\.){3}\d{1,3}\b/, `${name}: no address`);
     assert.doesNotMatch(text, /[A-Z]:\\Users|\/home\//, `${name}: no local path`);
   }

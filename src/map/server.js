@@ -94,9 +94,12 @@ const SECURITY_HEADERS = {
 
 // The headers every answer carries. With frameSelf (KYNES_FRAME_SELF=1) the one directive frame-ancestors is 'self' instead of 'none' and X-Frame-Options says
 // SAMEORIGIN, for browsers that read only that one; nothing else changes. Never a wildcard, never another origin. Off (the default): exactly the headers above.
+const FRAME_SELF_POLICY = SECURITY_HEADERS["content-security-policy"].replace("frame-ancestors 'none'", "frame-ancestors 'self'");
+// If the policy text ever changes so that the directive is not found, the swap would do nothing while X-Frame-Options still said SAMEORIGIN: stop at load instead.
+if (FRAME_SELF_POLICY === SECURITY_HEADERS["content-security-policy"]) throw new Error("the content security policy has no frame-ancestors 'none' to replace");
 function securityHeaders(frameSelf) {
   if (!frameSelf) return SECURITY_HEADERS;
-  return { ...SECURITY_HEADERS, "content-security-policy": SECURITY_HEADERS["content-security-policy"].replace("frame-ancestors 'none'", "frame-ancestors 'self'"), "x-frame-options": "SAMEORIGIN" };
+  return { ...SECURITY_HEADERS, "content-security-policy": FRAME_SELF_POLICY, "x-frame-options": "SAMEORIGIN" };
 }
 
 // A picture is served only when it is a regular file inside the assets folder. A link is followed only when its

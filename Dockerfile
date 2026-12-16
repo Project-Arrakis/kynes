@@ -33,8 +33,8 @@ RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin kyne
 USER 10001:10001
 
 EXPOSE 3102
-# The port is read from the same setting the service uses, so a changed KYNES_PORT is still checked.
+# The port and the path prefix are read from the same settings the service uses, so a changed KYNES_PORT or a KYNES_BASE_PATH is still checked.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.KYNES_PORT||process.env.MENTAT_MAP_PORT||3102)+'/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.KYNES_PORT||process.env.MENTAT_MAP_PORT||3102)+(process.env.KYNES_BASE_PATH||'').trim()+'/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 
 CMD ["node", "src/map/main.js"]

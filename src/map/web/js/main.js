@@ -1,5 +1,6 @@
 // main.js -- boots the survey table and wires input, camera, panels and store.
 
+import { at, setBase } from "./base.js";
 import { createStore } from "./store.js";
 import { createCamera } from "./camera.js";
 import { createRenderer } from "./render.js";
@@ -15,6 +16,7 @@ import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingT
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
+setBase(document.documentElement.dataset.base); // the path prefix the server put on <html> (KYNES_BASE_PATH), before anything asks for an address
 const store = createStore();
 const cam = createCamera();
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -502,7 +504,7 @@ let csrf = "";
 let mineTimer = null;
 async function loadMine() {
   try {
-    const r = await fetch("/api/map/owned", { cache: "no-store", credentials: "same-origin" });
+    const r = await fetch(at("/api/map/owned"), { cache: "no-store", credentials: "same-origin" });
     if (r.status === 401) { setSignedOut(); return; }
     if (!r.ok) return;
     const body = await r.json();
@@ -524,7 +526,7 @@ async function initSignIn() {
     setTimeout(() => app.toast(failed ? "Steam sign-in did not complete. Nothing was saved." : "Signed in. Your own bases and vehicles are marked."), 600);
   }
   let me;
-  try { me = await (await fetch("/api/map/me", { cache: "no-store", credentials: "same-origin" })).json(); } catch { return; }
+  try { me = await (await fetch(at("/api/map/me"), { cache: "no-store", credentials: "same-origin" })).json(); } catch { return; }
   if (!me.enabled) return;
   $("auth").hidden = false;
   if (!me.signedIn) { setSignedOut(); return; }
@@ -535,7 +537,7 @@ async function initSignIn() {
 }
 $("signout").addEventListener("click", async () => {
   let ok = false;
-  try { ok = (await fetch("/auth/logout", { method: "POST", credentials: "same-origin", headers: { "x-kynes-csrf": csrf } })).ok; } catch { ok = false; }
+  try { ok = (await fetch(at("/auth/logout"), { method: "POST", credentials: "same-origin", headers: { "x-kynes-csrf": csrf } })).ok; } catch { ok = false; }
   // Say "signed out" only when the server said so: a refused request leaves the session cookie valid.
   if (!ok) { app.toast("Could not sign out. Reload the page and try again."); return; }
   setSignedOut(); app.toast("Signed out.");

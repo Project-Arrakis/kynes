@@ -9,6 +9,7 @@
 // drawn from real positions; under prefers-reduced-motion it becomes static.
 
 import { CATEGORIES } from "./names.js";
+import { at } from "./base.js";
 import { PAINT, badgeText, dotPaint, isHostile, isLandmark } from "./icons.js";
 import { icons } from "./iconPaint.js";
 import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, createClusterCache, fanOffset, fieldPx, groupMark, groupPx, levelIndexFor, nudgeOffset } from "./cluster.js";
@@ -82,7 +83,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       img = new Image();
       img.decoding = "async";
       img.onload = () => { bgCache.clear(); onNeedFrame?.(); };
-      img.src = url;
+      img.src = at(url); // a picture of the map: the server names it from the root of the site, the prefix (KYNES_BASE_PATH) goes in front here
       imgs.set(url, img);
     }
     return img.complete && img.naturalWidth ? img : null;

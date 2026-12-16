@@ -105,6 +105,19 @@ export function isPrivateHost(hostname) {
   return !host.includes(".") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".lan");
 }
 
+// KYNES_BASE_PATH (#118): empty (the map is served at the root of its own host), or the path prefix it is served and embedded under, such as /map.
+// It starts with / and does not end with one, and holds only letters, digits, - and _ between slashes: nothing that could mean a different place to a
+// proxy, a browser or this service (no dots, no percent signs, no query, no spaces). The message never repeats a bad value.
+const BASE_PATH = /^(?:\/[A-Za-z0-9_-]+)+$/;
+export function parseBasePath(value) {
+  const text = String(value ?? "").trim();
+  if (text === "") return "";
+  if (text.length > 100 || !BASE_PATH.test(text)) {
+    throw new MapConfigError("KYNES_BASE_PATH must be empty or a path prefix such as /kynes: it starts with / and does not end with /, and holds only letters, digits, - and _ between the slashes (at most 100 characters).");
+  }
+  return text;
+}
+
 export function parseServiceUrl(value, name = "KYNES_CONSOLE_URL") {
   let url;
   try {
@@ -289,6 +302,8 @@ export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = read
     // A bad value is reported under the name that supplied it (the old alias is used only when the new name is not given).
     staticRate: parseStaticRate(env.KYNES_STATIC_RATE, deprecated.includes("MENTAT_MAP_STATIC_RATE") ? "MENTAT_MAP_STATIC_RATE" : "KYNES_STATIC_RATE"),
     clientIpHeader: trustHeader,
-    homeUrl: parseHomeUrl(env.KYNES_HOME_URL)
+    homeUrl: parseHomeUrl(env.KYNES_HOME_URL),
+    basePath: parseBasePath(env.KYNES_BASE_PATH),
+    frameSelf: parseFlag(env.KYNES_FRAME_SELF, "KYNES_FRAME_SELF") // 1: pages of the same origin may frame the map (#119); default off
   };
 }

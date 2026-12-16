@@ -53,7 +53,7 @@ npm start
 
 or with Docker: copy `deploy/docker-compose.example.yml` to `docker-compose.yml`, set `KYNES_CONSOLE_URL`, put the key in `secrets/kynes_api_key` (`chown 10001` and mode `0400`), then `docker compose up -d --build`.
 
-Check it: `curl -s http://127.0.0.1:3102/healthz` answers `{"ok":true}`, and the page is at `http://127.0.0.1:3102/`.
+Check it: `curl -s http://127.0.0.1:3102/healthz` answers `{"ok":true}`, and the page is at `http://127.0.0.1:3102/`. (If you set `KYNES_BASE_PATH`, both are under the prefix, for example `/kynes/healthz` and `/kynes/`.)
 
 ## 4. Copy the pictures (optional but recommended)
 

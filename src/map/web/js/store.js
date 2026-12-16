@@ -3,6 +3,7 @@
 
 import { classifyStatic, classifyLive } from "./names.js";
 import { breachLook } from "./breach.js";
+import { at } from "./base.js";
 
 const HISTORY_KINDS = new Set(["worm", "storm", "coriolis", "breach"]);
 const FRAME_MS = 5000;
@@ -43,7 +44,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   }
 
   async function loadConfig() {
-    s.config = (await getJson("/api/map/config")).body;
+    s.config = (await getJson(at("/api/map/config"))).body;
     return s.config;
   }
 
@@ -65,7 +66,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
 
   async function refreshStatic(gen) {
     try {
-      const r = await getJson(`/api/map/data?map=${encodeURIComponent(s.mapKey)}`, s.etag ? { "if-none-match": s.etag } : undefined);
+      const r = await getJson(at(`/api/map/data?map=${encodeURIComponent(s.mapKey)}`), s.etag ? { "if-none-match": s.etag } : undefined);
       if (gen !== s.gen) return;
       s.noStatic = false;
       if (r.notModified) return;
@@ -176,7 +177,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
 
   function connect(gen) {
     if (!s.config) return;
-    const es = new EventSourceImpl(`/api/map/stream?map=${encodeURIComponent(s.mapKey)}`);
+    const es = new EventSourceImpl(at(`/api/map/stream?map=${encodeURIComponent(s.mapKey)}`));
     s.es = es;
     const parse = (fn) => (e) => { try { fn(JSON.parse(e.data)); } catch { /* ignore a bad frame */ } };
     es.addEventListener("snap", parse((p) => { if (gen === s.gen) applySnap(p); }));
@@ -214,8 +215,8 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     connect(gen);
     await Promise.allSettled([
       refreshStatic(gen),
-      getJson(`/api/map/history?map=${def.key}`).then((r) => { if (gen === s.gen) { s.frames = (r.body.frames || []).concat(s.frames); emit("history", s); } }),
-      getJson(`/api/map/chronicle?map=${def.key}&limit=40`).then((r) => { if (gen === s.gen) { s.chronicle = (r.body.events || []).slice().reverse(); emit("chron", null); } })
+      getJson(at(`/api/map/history?map=${def.key}`)).then((r) => { if (gen === s.gen) { s.frames = (r.body.frames || []).concat(s.frames); emit("history", s); } }),
+      getJson(at(`/api/map/chronicle?map=${def.key}&limit=40`)).then((r) => { if (gen === s.gen) { s.chronicle = (r.body.events || []).slice().reverse(); emit("chron", null); } })
     ]);
     s.poll = setInterval(() => refreshStatic(gen), 15000);
     s.framer = setInterval(recordFrame, FRAME_MS);

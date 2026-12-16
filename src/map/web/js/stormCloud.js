@@ -16,6 +16,7 @@
 // layers. If a sheet does not load the cloud is drawn from its layers alone and looks the same in kind.
 
 import base from "./stormCloudBase.js";
+import { at } from "./base.js";
 
 export { base as stormBase };
 export const RENDER_MS = 50; // the Thumper picture (static, tint) is made again at most this often; frames between show the last one
@@ -250,7 +251,7 @@ export async function loadStormSheets({ makeImage, makeCanvas, urls = STORM_SHEE
     const url = urls && urls[key];
     if (typeof url !== "string" || !url.startsWith("/storm/")) continue;
     try {
-      const img = await makeImage(url);
+      const img = await makeImage(at(url));
       const [cols, rows] = SHEET_GRID[key], [cw, ch] = SHEET_CELL[key];
       const cv = makeCanvas(cols * cw, rows * ch), g = cv.getContext("2d");
       g.drawImage(img, 0, 0, cols * cw, rows * ch);

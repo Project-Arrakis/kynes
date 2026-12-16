@@ -26,6 +26,6 @@ Any of these works; none needs a change in Kynes:
 ## Contract
 
 - Settings are `KYNES_*` environment variables, listed in `.env.example`.
-- `GET /healthz` answers `{"ok":true}` when the process is up; the Docker image uses it as its health check.
+- `GET /healthz` answers `{"ok":true}` when the process is up; the Docker image uses it as its health check. With `KYNES_BASE_PATH` set it is at `<prefix>/healthz` (and a 404 at the root); the image's check follows the prefix.
 - The page and `GET /api/map/*` are public by design and carry only the allow-listed world objects.
 - The pictures are never part of the image or the repository; mount a folder with the Console's own map pictures at `KYNES_ASSETS_DIR` (`scripts/sync-map-assets.sh` copies them).

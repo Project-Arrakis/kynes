@@ -12,6 +12,7 @@
 // kind; spice has ONE picture for every blow state (the state is drawn as a ring and a badge, never as another picture).
 
 import { GROUPS } from "./kinds.js";
+import { at } from "./base.js";
 
 export const ICON_BASE = "/icons/";
 
@@ -82,7 +83,7 @@ export function iconFile(kk) {
   if (kk.startsWith("enemy-")) return ICON_BY_KIND["enemy-enemycamp"];
   return null;
 }
-export const iconUrl = (file) => `${ICON_BASE}${file}`;
+export const iconUrl = (file) => at(`${ICON_BASE}${file}`); // under a path prefix (KYNES_BASE_PATH) the prefix goes in front here, and only here
 export const hasIcon = (kk) => iconFile(kk) !== null;
 
 // The colour of a plain marker: the colour of the kind's group.

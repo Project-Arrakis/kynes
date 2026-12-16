@@ -39,7 +39,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 ### Other operators and users
 
 - Nothing to change or install. A visitor's stored "Chronicle is open" choice is ignored. The map looks different on the Deep Desert (the grid) and in the Chronicle's place and the missing compass; the Sector grid switch works as before, links and settings are unchanged.
-- A new optional setting, `KYNES_BASE_PATH`. Unset (the default), nothing changes. If you set it, point your proxy at the prefix, use `<prefix>/healthz` for health checks (`/healthz` is then a 404), and expect everyone to be signed out once (the cookie names and path change).
+- A new optional setting, `KYNES_BASE_PATH`. Unset (the default), nothing changes. If you set it, point your proxy at the prefix, use `<prefix>/healthz` for health checks of your own (`/healthz` is then a 404; the Docker image's built-in check follows the prefix by itself), and expect everyone to be signed out once (the cookie names and path change).
 
 ### Known issues
 

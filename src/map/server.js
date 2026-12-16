@@ -5,7 +5,7 @@ import { readdirSync, lstatSync, realpathSync, statSync, readFileSync } from "no
 import { isIP } from "node:net";
 import { gzip } from "node:zlib";
 import { promisify } from "node:util";
-import { join, dirname, sep } from "node:path";
+import { join, dirname, sep, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MAPS, MAP_KEYS, validMapKey, mapEntry } from "./catalog.js";
 import { PLANTS_MAX_Z } from "./plantIndex.js";
@@ -433,16 +433,21 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
   });
 
   // Under a prefix the page is the file with its root addresses moved under the prefix and the prefix named on <html> (the page's scripts read it from there:
-  // an inline script is not allowed, and the policy's base-uri is none, so a <base> element is not an option). It is made once, here; the three names it can
-  // be reached by are answered with it, so the raw file never is. Without a prefix the file is served as it is.
+  // an inline script is not allowed, and the policy's base-uri is none, so a <base> element is not an option). It is made once, here. It is answered for the
+  // page's name however it is spelled (a dot segment, a percent-coded letter, another letter case), by looking at the decoded and tidied path, and the static
+  // handler below is told to serve no index file, so the raw file is never what a visitor gets. Without a prefix the file is served as it is.
   if (base) {
     const page = renderIndex(readFileSync(join(WEB_DIR, "index.html"), "utf8"), base);
-    app.get(["/", "/index.html", "/index"], (_req, res) => {
+    app.use((req, res, next) => {
+      if (req.method !== "GET" && req.method !== "HEAD") return next();
+      let name;
+      try { name = posix.normalize(decodeURIComponent(req.path)).toLowerCase(); } catch { return next(); }
+      if (name !== "/" && name !== "/index.html" && name !== "/index") return next();
       res.setHeader("cache-control", "public, max-age=300");
-      res.type("html").send(page);
+      return res.type("html").send(page);
     });
   }
-  app.use(express.static(WEB_DIR, { dotfiles: "ignore", index: "index.html", maxAge: "5m", extensions: ["html"] }));
+  app.use(express.static(WEB_DIR, { dotfiles: "ignore", index: base ? false : "index.html", maxAge: "5m", extensions: ["html"] }));
   app.use((_req, res) => res.status(404).type("text/plain").send("Not found"));
 
   // The last stop for anything that throws or calls next(error): a malformed address, a bad path, a bug.

@@ -9,6 +9,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **Plants by area, and lists of any size up to 150,000 rows (#81).** The service accepts the feed reader's full list (the Hagga Basin has about 99,000 nodes), refuses a bigger one whole and says why in `/api/map/status` (`too many rows`, `too large`, `unusable`), keeps the plants in an index of their own that is not built again when only a spent ore changes, and answers `/api/map/plants` with counts per cell (a quadtree that splits as the view gets closer) and the rows of one cell, and `/api/map/data?plants=area` without the plants. The page does not use it yet: this is the service half, and nothing changes for a visitor.
 - **Every resource row says live, farmed or possible, and plants are counted as plant spots (#81).** An ore or scrap node is `live`, or `farmed` once harvested and not back yet; a plant row is `possible`: a plant spot, a place where a plant can grow, because the reader cannot see whether one stands there now. The plants answers carry `"state": "possible"`; the Console's own rows carry no state. Documented in docs/map.md ("States").
 
+#### Service
+
+- **The map can be served and embedded under a path prefix (#118).** The new setting `KYNES_BASE_PATH` (for example `/kynes`, empty by default) serves the page, its files, the API, the stream, `/healthz` and the sign-in routes under that prefix, and answers a plain 404 outside it, so the map can sit under a sub-path of a larger site behind a proxy that forwards only that path. The page learns its prefix from `data-base` on `<html>` (the server renders it; no inline script) and its scripts build every address from it. The sign-in return address and the cookies follow the prefix and never widen to the site root; with a prefix over https the cookie names take `__Secure-` instead of `__Host-` (a `__Host-` cookie must have `Path=/`). A setting that is not a plain path stops the service at start. With no prefix nothing changes: `index.html` and `map.css` are served as they are and every address is what it was. See "Running under a path prefix" in `docs/map.md`.
+
 ### Changed
 
 #### Map
@@ -35,6 +39,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 ### Other operators and users
 
 - Nothing to change or install. A visitor's stored "Chronicle is open" choice is ignored. The map looks different on the Deep Desert (the grid) and in the Chronicle's place and the missing compass; the Sector grid switch works as before, links and settings are unchanged.
+- A new optional setting, `KYNES_BASE_PATH`. Unset (the default), nothing changes. If you set it, point your proxy at the prefix, use `<prefix>/healthz` for health checks of your own (`/healthz` is then a 404; the Docker image's built-in check follows the prefix by itself), and expect everyone to be signed out once (the cookie names and path change).
 
 ### Known issues
 

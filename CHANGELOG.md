@@ -14,6 +14,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **The map can be served and embedded under a path prefix (#118).** The new setting `KYNES_BASE_PATH` (for example `/kynes`, empty by default) serves the page, its files, the API, the stream, `/healthz` and the sign-in routes under that prefix, and answers a plain 404 outside it, so the map can sit under a sub-path of a larger site behind a proxy that forwards only that path. The page learns its prefix from `data-base` on `<html>` (the server renders it; no inline script) and its scripts build every address from it. The sign-in return address and the cookies follow the prefix and never widen to the site root; with a prefix over https the cookie names take `__Secure-` instead of `__Host-` (a `__Host-` cookie must have `Path=/`). A setting that is not a plain path stops the service at start. With no prefix nothing changes: `index.html` and `map.css` are served as they are and every address is what it was. See "Running under a path prefix" in `docs/map.md`.
 - **The map page can be shown in a frame of the same site, off by default (#119).** The new setting `KYNES_FRAME_SELF=1` changes the policy's `frame-ancestors` from `'none'` to `'self'` and also sends `X-Frame-Options: SAMEORIGIN`; nothing else in the headers changes. Only pages of the very same origin can frame the map, never another site, and there is no wildcard or origin list. Any value other than 1 or 0 (yes or no) stops the service at start. See "Showing the map in a frame of the same site" in `docs/map.md`.
 
+#### Documentation
+
+- **A checklist for an operator who runs their own Kynes (`docs/operator-provides.md`).** It lists what the package ships and what the receiving operator provides (the Console key with only `maps:read` and `realtime:read`, the feed token and pin, the firewall rule, the service user and file modes, the setting names), what the link to the feed is, and what a site that proxies the map has to know (per-address limits, framing, caches). Documentation only; nothing changes in the service.
+
 ### Changed
 
 #### Map

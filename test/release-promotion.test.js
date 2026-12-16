@@ -37,6 +37,7 @@ if [ "$1 $2" = "release view" ]; then
   if [ "$3" = "$FAKE_RC" ]; then
     if [ "$FAKE_RC_MODE" = missing ]; then echo "release not found" >&2; exit 1; fi
     if [ "$FAKE_RC_MODE" = error ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi
+    if [ "$FAKE_RC_MODE" = empty ]; then exit 0; fi   # the call succeeds and prints nothing
     json=$(cat "$FAKE_RC_JSON")
   else
     json='{"tagName":"'"$3"'","isDraft":false,"isPrerelease":false,"url":"u"}'
@@ -101,6 +102,14 @@ test('promotion: a candidate release that does not exist stops the run with an e
 
 test('promotion: a candidate lookup that fails (the API answers with an error) stops the run and publishes nothing', opts, () => {
   const r = run({ mode: 'error' });
+  assert.notEqual(r.status, 0, 'the run must fail');
+  assert.match(r.text, /::error::/);
+  assert.ok(!r.published, `nothing may be published:\n${r.log}`);
+  assert.doesNotMatch(r.output, /published=true/);
+});
+
+test('promotion: a lookup that succeeds but prints nothing is not read as "no assets": the run stops and publishes nothing', opts, () => {
+  const r = run({ mode: 'empty' });
   assert.notEqual(r.status, 0, 'the run must fail');
   assert.match(r.text, /::error::/);
   assert.ok(!r.published, `nothing may be published:\n${r.log}`);

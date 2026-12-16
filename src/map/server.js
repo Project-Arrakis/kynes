@@ -487,7 +487,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     outer.use(app);
     return outer;
   }
-  const setSecurityHeaders = (res) => { for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v); };
+  const setSecurityHeaders = (res) => { for (const [k, v] of Object.entries(secHeaders)) res.setHeader(k, v); };
   // The page is at the prefix with a closing slash (its relative references need it): the same address without one is sent there, query kept.
   outer.get(base, (req, res, next) => {
     if (req.path.endsWith("/")) return next();

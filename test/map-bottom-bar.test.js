@@ -67,7 +67,7 @@ test("look: the status bar is one slim row under the map, beside the Atlas, as t
   assert.doesNotMatch(rule(".strip .sk"), /opacity/, "a faded label fell under the 4.5:1 contrast");
   assert.match(rule(".strip .sk"), /color: var\(--ink-2\)/);
   const cells = rule(".strip #cursor");
-  assert.match(cells, /max-width: 22ch/, "the same cap as the reference");
+  assert.match(cells, /max-width: 24ch/, "room for the longest Deep Desert text in a monospace skin");
   assert.doesNotMatch(css, /sector-read/);
   assert.match(cells, /text-overflow: ellipsis/);
   assert.doesNotMatch(cells, /font-family/, "the values are in the page's own face, as the reference's, not in a fixed-width one");

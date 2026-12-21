@@ -326,7 +326,6 @@ document.addEventListener("keydown", (e) => {
     case "0": cam.fit(); break;
     case "/": e.preventDefault(); $("q").focus(); return;
     case "s": case "S": setSkin(view.skin === "survey" ? "thumper" : "survey"); return;
-    case "l": case "L": panels.setLive(); return;
     case "?": openHelp(); return;
     case "[": case "]": {
       const keys = store.s.config.maps.map((m) => m.key);
@@ -586,10 +585,10 @@ async function boot() {
   store.on("live", () => { dirty = true; if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = null; panels.refreshLayers(); panels.refreshResults(); }, 2500); });
   store.on("status", () => { panels.refreshStatus(); dirty = true; });
   store.on("chron", (e) => panels.refreshChronicle(Boolean(e)));
-  store.on("history", () => panels.refreshDock());
+  store.on("history", () => panels.refreshCountdown());
   store.on("bloom", (item) => { renderer.erupt(item.x, item.y, performance.now()); dirty = true; });
   store.on("scrub", () => { dirty = true; });
-  setInterval(() => { panels.refreshDock(); panels.refreshChronicle(false); }, 1000);
+  setInterval(() => { panels.refreshCountdown(); panels.refreshChronicle(false); }, 1000);
 
   requestAnimationFrame(frame);
   initSignIn();

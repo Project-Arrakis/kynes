@@ -1,4 +1,4 @@
-// panels.js -- the DOM around the table: Atlas, Dossier, Chronicle, Prescience.
+// panels.js -- the DOM around the table: Atlas, Dossier, Chronicle, and the Coriolis countdown of the status bar.
 // Everything from the server is placed with textContent, never as markup.
 
 import { CATEGORIES, SPENT_WORDS, positionWords, shownName } from "./names.js";
@@ -420,55 +420,10 @@ export function createPanels(app) {
     $("chron-empty").hidden = rows.length > 0;
   }
 
-  // ---- prescience dock -----------------------------------------------------------------------
-  const scrub = $("scrub");
-  let playing = null;
-  function setLive() {
-    store.setScrub(null); scrub.value = "1000"; stopPlay();
-    $("live-btn").classList.add("on"); $("scrub-now").textContent = "now"; app.invalidate();
-  }
-  function stopPlay() { if (playing) { cancelAnimationFrame(playing); playing = null; document.body.classList.remove("replaying"); $("play-btn").textContent = "▶"; } }
-  function scrubTo(v) {
-    const span = store.span();
-    if (!span || v >= 995) return setLive();
-    const t = span.to - ((1000 - v) / 1000) * (span.to - span.from);
-    store.setScrub(t);
-    $("live-btn").classList.remove("on");
-    $("scrub-now").textContent = `${ago(Date.now() - t)} ago · ${new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
-    app.invalidate();
-  }
-  scrub.addEventListener("input", () => { stopPlay(); scrubTo(Number(scrub.value)); });
-  $("live-btn").addEventListener("click", setLive);
-  $("play-btn").addEventListener("click", () => {
-    if (playing) return stopPlay();
-    const span = store.span();
-    if (!span || span.to - span.from < 10000) return app.toast("Not enough history yet. The table has only just been lit.");
-    let t = s.scrub ?? span.from;
-    let last = performance.now();
-    document.body.classList.add("replaying"); $("play-btn").textContent = "❚❚"; $("live-btn").classList.remove("on");
-    const tick = (now) => {
-      t += (now - last) * 30; last = now;
-      const sp = store.span();
-      if (!sp || t >= sp.to) return setLive();
-      scrub.value = String(1000 - ((sp.to - t) / (sp.to - sp.from)) * 1000);
-      store.setScrub(t);
-      $("scrub-now").textContent = `replay · ${new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
-      app.invalidate();
-      playing = requestAnimationFrame(tick);
-    };
-    playing = requestAnimationFrame(tick);
-  });
-  function refreshDock() {
-    const span = store.span();
-    $("scrub-from").textContent = span ? `−${Math.max(1, Math.round((Date.now() - span.from) / 60000))} min` : "no history yet";
-    // A tick on the timeline for each breach in the recording, where the scrubber would take you to see it.
-    if (span && span.to > span.from) {
-      const ticks = store.breachMarks().filter((m) => m.t >= span.from && m.t <= span.to).slice(-60);
-      $("scrub-marks").replaceChildren(...ticks.map((m) => { const el = h("i", {}); el.style.left = `${(((m.t - span.from) / (span.to - span.from)) * 100).toFixed(2)}%`; return el; }));
-    } else $("scrub-marks").replaceChildren();
+  // ---- the Coriolis countdown, a cell of the status bar under the map (#135) -----------------------
+  function refreshCountdown() {
     const left = s.nextCycleAt ? Date.parse(s.nextCycleAt) - Date.now() : null;
-    const f = $("future");
-    f.replaceChildren(...(left && left > 0 ? ["Coriolis ", h("b", {}, clock(left))] : []));
+    $("future").textContent = left && left > 0 ? clock(left) : "—";
   }
 
   function refreshStatus() {
@@ -480,7 +435,7 @@ export function createPanels(app) {
   }
 
 
-  function refreshAll() { refreshResults(); refreshLayers(); refreshChronicle(false); refreshDock(); refreshStatus(); }
+  function refreshAll() { refreshResults(); refreshLayers(); refreshChronicle(false); refreshCountdown(); refreshStatus(); }
 
-  return { updateFade, refreshAll, refreshResults, refreshLayers, refreshChronicle, refreshDock, refreshStatus, showDossier, setLive, openMap, resultButtons: () => [...document.querySelectorAll(`#results button[${GO}]`)] };
+  return { updateFade, refreshAll, refreshResults, refreshLayers, refreshChronicle, refreshCountdown, refreshStatus, showDossier, openMap, resultButtons: () => [...document.querySelectorAll(`#results button[${GO}]`)] };
 }

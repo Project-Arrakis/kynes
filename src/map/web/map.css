@@ -3,7 +3,7 @@
    .skin-thumper: a seismic radar (dark glass, phosphor)
    Text floor: nothing is set below 12px. Narrow screens reflow instead of shrinking type. */
 
-:root { --bar-h: 3.25rem; --dock-h: 3.875rem; --strip-h: 2.125rem; --gap: 12px; --radius: 10px; --tap: 36px; --tools-h: calc(var(--tap) + 12px); --side-w: 340px; }
+:root { --bar-h: 3.25rem; --dock-h: 0px; --strip-h: 2.125rem; --gap: 12px; --radius: 10px; --tap: 36px; --tools-h: calc(var(--tap) + 12px); --side-w: 340px; }
 
 .skin-survey {
   --bg: #cdb685; --card: rgba(236, 222, 184, .93); --card-2: rgba(222, 204, 160, .95); --solid: #ecdeb8; --solid-2: #decca0;
@@ -82,7 +82,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .look-opt[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
 .look-note { margin: 6px 0 0; font-size: 0.75rem; color: var(--ink-2); }
 /* the dark Survey and the light Thumper: colours that were set for the old pair by name */
-.skin-survey.lk-dark .link, .skin-survey.lk-dark .dossier .kind, .skin-survey.lk-dark .maptools button:hover, .skin-survey.lk-dark .future b { color: var(--accent); }
+.skin-survey.lk-dark .link, .skin-survey.lk-dark .dossier .kind, .skin-survey.lk-dark .maptools button:hover { color: var(--accent); }
 .skin-survey.lk-dark .pill.live, .skin-thumper.lk-light .pill.live { color: var(--ink); } /* the accent on the bar's translucent chip is under 4.5:1 here; the border and the dot keep it */
 .skin-survey.lk-dark .panel { background-image: none; }
 .skin-thumper.lk-light .layers .head > .dot[data-hostile] { border-color: #9a4406; }
@@ -253,21 +253,9 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .strip #scale { margin-left: auto; font-family: var(--mono); flex: none; }
 .scale-bar { display: inline-block; height: 7px; border: 2px solid var(--ink); border-top: 0; }
 .scale-card { align-items: center; gap: 8px; font-family: var(--mono); font-size: 0.75rem; }
-.dock { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--dock-h); display: flex; align-items: center; gap: 12px; padding: 0 14px;
+.dock { display: none; position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--dock-h); align-items: center; gap: 12px; padding: 0 14px; /* only the phone has a dock: the two sheet buttons */
   background: linear-gradient(var(--solid), var(--solid-2)); border-top: 1px solid var(--line); box-shadow: var(--shadow); }
-.dock-time { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; }
-.live { border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-weight: 700; letter-spacing: .12em; background: var(--chip); min-height: var(--tap); }
-.live.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); box-shadow: 0 0 14px var(--glow); }
-.scrub { flex: 1; position: relative; min-width: 0; }
-.scrub input { display: block; width: 100%; accent-color: var(--accent); margin: 0; }
-.scrub-marks { position: absolute; left: 8px; right: 8px; top: 0; height: 16px; pointer-events: none; }
-.scrub-marks i { position: absolute; top: 2px; bottom: 2px; width: 3px; margin-left: -1px; border-radius: 1px; background: var(--accent); opacity: .85; }
-.scrub-ticks { display: flex; justify-content: space-between; gap: 8px; font-size: 0.75rem; color: var(--ink-2); font-family: var(--mono); }
-.scrub-ticks span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.future { font-family: var(--mono); font-size: 0.8125rem; color: var(--ink-2); white-space: nowrap; padding-left: 12px; border-left: 1px solid var(--line); }
-.future b { color: var(--accent); }
-.skin-survey .future b { color: #6e3706; }
-body.replaying #scrub-now::after { content: " · replaying"; color: var(--accent); }
+.strip #future { font-family: var(--mono); white-space: nowrap; color: var(--ink); }
 
 /* ---- first-visit hint ---- */
 .hint { position: fixed; z-index: 7; top: calc(var(--bar-h) + var(--gap)); right: var(--gap); width: var(--side-w); padding: 12px 14px; background: var(--solid-2); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow); }
@@ -276,7 +264,7 @@ body.replaying #scrub-now::after { content: " · replaying"; color: var(--accent
 
 .tip { display: flex; align-items: center; gap: 8px; position: fixed; z-index: 9; pointer-events: none; padding: 5px 9px; border-radius: 6px; background: var(--card-2); border: 1px solid var(--accent); box-shadow: var(--shadow); font-size: 0.8125rem; max-width: 260px; }
 .tip b { display: block; }
-.toast { position: fixed; z-index: 9; left: 50%; bottom: calc(var(--dock-h) + 24px); transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow); max-width: calc(100vw - 24px); text-align: center; }
+.toast { position: fixed; z-index: 9; left: 50%; bottom: calc(var(--dock-h) + var(--strip-h) + 24px); transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow); max-width: calc(100vw - 24px); text-align: center; }
 
 /* ---- help dialog ---- */
 dialog { background: var(--solid-2); color: var(--ink); border: 1px solid var(--accent); border-radius: 12px; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 32px); padding: 0; box-shadow: var(--shadow); font-family: var(--font); }
@@ -313,8 +301,8 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 
 /* ---- small screens: panels become sheets above one opaque dock ---- */
 @media (max-width: 900px), (max-width: 56.25em) {
-  :root { --bar-h: 6.25rem; --dock-h: calc(6.75rem + env(safe-area-inset-bottom, 0px)); --strip-h: 0px; --tap: 44px; --gap: 8px; }
-  .home, .brand-sub, .future, .slash { display: none; }
+  :root { --bar-h: 6.25rem; --dock-h: calc(3.5rem + env(safe-area-inset-bottom, 0px)); --strip-h: 0px; --tap: 44px; --gap: 8px; }
+  .home, .brand-sub, .slash { display: none; }
   .strip { display: none; }
   .maptools .scale-card { display: flex; }
   .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -387,15 +375,8 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .dossier .actions .primary { min-height: 44px; }
   body.sheet-atlas .maptools, body.sheet-chron .maptools, body.sheet-dossier .maptools { visibility: hidden; }
 
-  /* one opaque dock: the timeline on top, the two sheet buttons beneath */
-  .dock { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; padding: 4px 8px env(safe-area-inset-bottom, 0px); background: var(--solid); }
-  .dock-time { flex: none; height: 52px; gap: 8px; }
-  .live { min-width: 64px; padding: 0 12px; }
-  #play-btn { width: 44px; padding: 0; }
-  .scrub input { height: 44px; }
-  .scrub-marks { height: 44px; }
-  .scrub-marks i { top: 8px; bottom: 8px; }
-  .scrub-ticks { margin-top: -17px; position: relative; pointer-events: none; padding: 0 4px; }
+  /* one opaque dock: the two sheet buttons (the timeline is gone, #135) */
+  .dock { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; padding: 4px 8px env(safe-area-inset-bottom, 0px); background: var(--solid); }
   .mobile-nav { display: flex; gap: 8px; flex: none; }
   .mobile-nav button { flex: 1; min-height: 44px; background: var(--chip); border: 1px solid var(--line); border-radius: 999px; font-size: 0.875rem; letter-spacing: .04em; }
   .mobile-nav button[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }

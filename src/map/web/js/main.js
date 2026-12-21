@@ -235,7 +235,7 @@ function endPointer(e) {
 }
 canvas.addEventListener("pointerup", endPointer);
 canvas.addEventListener("pointercancel", (e) => { clearTimeout(press); pointers.delete(e.pointerId); pinch = null; drag = null; canvas.classList.remove("dragging"); });
-canvas.addEventListener("pointerleave", (e) => { hideTip(); if (view.hoverUid) { view.hoverUid = null; dirty = true; } });
+canvas.addEventListener("pointerleave", (e) => { hideTip(); $("cursor").textContent = cursorText(false); if (view.hoverUid) { view.hoverUid = null; dirty = true; } });
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
   if (!$("hint").hidden) hideHint();

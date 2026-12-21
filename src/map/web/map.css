@@ -249,7 +249,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 body.atlas-shut .strip { left: 0; }
 .strip .sg { display: inline-flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
 .strip .sk { color: var(--ink-2); }
-.strip #cursor { overflow: hidden; text-overflow: ellipsis; max-width: 22ch; } /* the same cap as the reference */
+.strip #cursor { overflow: hidden; text-overflow: ellipsis; max-width: 24ch; } /* room for the longest text on the Deep Desert in a monospace skin: "A1 · -1268450, -1261434" */
 .scale-bar { display: inline-block; height: 7px; border: 2px solid var(--ink); border-top: 0; }
 .dock { display: none; position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--dock-h); align-items: center; gap: 12px; padding: 0 14px; /* only the phone has a dock: the two sheet buttons */
   background: linear-gradient(var(--solid), var(--solid-2)); border-top: 1px solid var(--line); box-shadow: var(--shadow); }
@@ -327,13 +327,13 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 
   /* sheets: one at a time, above the dock, closed by default */
   .rail { display: contents; }
-  .panel, .rail > .panel { position: fixed; left: 0; right: 0; width: auto; top: auto; bottom: var(--dock-h); max-height: none; border-radius: 16px 16px 0 0; background: var(--solid); backdrop-filter: none;
+  .panel, .rail > .panel { position: fixed; left: 0; right: 0; width: auto; top: auto; bottom: calc(var(--dock-h) + var(--strip-h)); max-height: none; border-radius: 16px 16px 0 0; background: var(--solid); backdrop-filter: none;
     transform: translateY(100%); visibility: hidden; transition: transform .25s ease, visibility 0s linear .25s; z-index: 4; margin: 0; }
   .skin-survey .panel { background-image: none; }
   .atlas { height: 36vh; padding: 0 12px 8px; }
   body.sheet-full .atlas { height: 66vh; }
-  .rail > .presc { height: auto; max-height: min(46vh, calc(100vh - var(--bar-h) - var(--dock-h) - 16px)); }
-  .rail > .dossier { max-height: min(56vh, calc(100vh - var(--bar-h) - var(--dock-h) - 16px)); padding: 0 14px 12px; }
+  .rail > .presc { height: auto; max-height: min(46vh, calc(100vh - var(--bar-h) - var(--dock-h) - var(--strip-h) - 16px)); }
+  .rail > .dossier { max-height: min(56vh, calc(100vh - var(--bar-h) - var(--dock-h) - var(--strip-h) - 16px)); padding: 0 14px 12px; }
   body.sheet-atlas .atlas, body.sheet-presc .presc, body.sheet-dossier .dossier:not([hidden]) { transform: none; visibility: visible; transition: transform .25s ease, visibility 0s; }
   body.sheet-dossier .dossier:not([hidden]) { z-index: 6; }
 
@@ -383,7 +383,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .hint { left: 8px; right: 8px; width: auto; top: calc(var(--bar-h) + 8px); padding: 8px 12px; }
   .hint p { margin: 0 0 6px; font-size: 0.8125rem; line-height: 1.35; }
   .hint-actions .btn { min-height: 44px; flex: 1; }
-  .toast { bottom: calc(var(--dock-h) + 16px); }
+  .toast { bottom: calc(var(--dock-h) + var(--strip-h) + 16px); }
   .keys { grid-template-columns: 1fr; }
   .dlg-foot .btn { width: 100%; }
 }

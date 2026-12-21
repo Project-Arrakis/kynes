@@ -31,9 +31,9 @@ SIZES = [
     ("phone-landscape-844x390", 844, 390), ("phone-landscape-667x375", 667, 375), ("phone-landscape-640x360", 640, 360),
 ]
 TEXT_PX = [16, 20, 24]  # the browser's default font size: 100 %, 125 %, 150 %
-STATES = [("default", []), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"]), ("dossier-open", ["dossier"])]
+STATES = [("default", []), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"]), ("dossier-open", ["dossier"]), ("atlas-sheet-open", ["atlas"])]
 PANELS = {"tools": "#maptools", "strip": "#strip", "rail": ".dossier:not([hidden])", "presc": "#prescience", "atlas": "#atlas", "filters": "#filters", "look": ".look", "bar": "#bar", "dock": "#dock"}
-NO_OVERLAP = [("tools", "presc"), ("tools", "atlas"), ("tools", "bar"), ("tools", "dock"), ("tools", "strip"), ("tools", "rail"), ("strip", "atlas"), ("strip", "dock"), ("presc", "bar"), ("presc", "dock"), ("atlas", "dock"), ("look", "presc")]
+NO_OVERLAP = [("tools", "presc"), ("tools", "atlas"), ("tools", "bar"), ("tools", "dock"), ("tools", "strip"), ("tools", "rail"), ("strip", "atlas"), ("strip", "dock"), ("presc", "bar"), ("presc", "dock"), ("atlas", "dock"), ("look", "presc"), ("strip", "presc"), ("strip", "rail"), ("strip", "look")]
 MIN_FILTERS_PX = 120  # a wide window: the filters keep at least this much height beside the Prescience card
 
 RECTS = """(sel) => { const out = {}; for (const [k, s] of Object.entries(sel)) { const e = document.querySelector(s); if (!e) continue;
@@ -54,7 +54,9 @@ def open_state(pg, narrow, acts):
         elif act == "look":
             pg.evaluate("document.getElementById('look-btn')?.click()")
         elif act == "dossier":
-            pg.evaluate("document.getElementById('dossier').hidden = false; if (matchMedia('(max-width: 900px), (max-width: 56.25em)').matches) document.body.classList.add('sheet-dossier')")
+            pg.evaluate("const d = document.getElementById('dossier'); d.hidden = false; const f = document.createElement('div'); f.style.height = '2000px'; d.appendChild(f); if (matchMedia('(max-width: 900px), (max-width: 56.25em)').matches) document.body.classList.add('sheet-dossier')")
+        elif act == "atlas":
+            if narrow: pg.evaluate("document.querySelector('[data-sheet=atlas]')?.click()")
         elif act == "atlas-shut":
             pg.evaluate("document.getElementById('atlas-tab')?.click()")
     pg.wait_for_timeout(500)
@@ -79,9 +81,9 @@ def main():
                     rects = pg.evaluate(RECTS, PANELS)
                     label = f"text {text}px {name} {state}"
                     runs += 1
-                    chrome = (rects["bar"][3] - rects["bar"][1] if "bar" in rects else 0) + (rects["dock"][3] - rects["dock"][1] if "dock" in rects else 0)
+                    chrome = (rects["bar"][3] - rects["bar"][1] if "bar" in rects else 0) + (rects["dock"][3] - rects["dock"][1] if "dock" in rects else 0) + (rects["strip"][3] - rects["strip"][1] if "strip" in rects else 0)
                     if chrome > h - 60:
-                        skips += 1; print(f"SKIP {label}: the top bar and the dock alone fill the window ({round(chrome)} of {h} px)")
+                        skips += 1; print(f"SKIP {label}: the top bar, the status bar and the dock alone fill the window ({round(chrome)} of {h} px)")
                         pg.close(); continue
                     bad = []
                     presc_in_atlas = pg.evaluate("!!document.getElementById('prescience')?.closest('#atlas')")

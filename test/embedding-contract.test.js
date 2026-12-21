@@ -12,7 +12,7 @@ import { join } from "node:path";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const doc = read("docs/embedding.md");
-const files = { css: read("src/map/web/map.css"), html: read("src/map/web/index.html"), server: read("src/map/server.js"), env: read(".env.example"), mapDoc: read("docs/map.md") };
+const files = { css: read("src/map/web/map.css"), html: read("src/map/web/index.html"), server: read("src/map/server.js"), config: read("src/map/config.js"), env: read(".env.example"), mapDoc: read("docs/map.md") };
 
 test("the page lists its five parts, each with items, in plain bullets", () => {
   const items = contractItems(doc);
@@ -181,4 +181,12 @@ test("the checker holds no pattern built from a name (a security scan reads this
   const src = read("scripts/embedding-contract.js");
   assert.doesNotMatch(src, /new RegExp|RegExp\(/);
   assert.doesNotMatch(src, /escapeRe/);
+});
+
+test("a setting that the code no longer reads is a missing item, even when the example file and the guide still name it", () => {
+  const items = { variables: [], parts: [], routes: [], settings: ["KYNES_X"], internal: [] };
+  const base = { css: "", html: "", server: "", env: "# KYNES_X=\n", mapDoc: "`KYNES_X`" };
+  assert.deepEqual(contractMissing(items, { ...base, config: "const v = process.env.KYNES_X;" }), []);
+  assert.deepEqual(contractMissing(items, { ...base, config: "// KYNES_X is gone\nconst v = 1;" }), ["setting KYNES_X is not read by the code"]);
+  assert.deepEqual(contractMissing(items, { ...base, config: "const v = process.env.KYNES_X_OTHER;" }), ["setting KYNES_X is not read by the code"], "a longer name is another name");
 });

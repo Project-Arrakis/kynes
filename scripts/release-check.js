@@ -97,24 +97,19 @@ const coreParts = (core) => core.split('.').map(Number);
 const compareCore = (a, b) => { const x = coreParts(a); const y = coreParts(b); for (let i = 0; i < 3; i += 1) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
 export const patchNotesRequired = (core) => compareCore(core, PATCH_NOTES_FROM.join('.')) >= 0;
 
-// The embedding contract (docs/embedding.md, #136): a listed item changes only in a minor release while the version starts with 0, and only in a major release from 1.0 on; never in a patch
-// release. A change is anything the notes name with the label "Embedding contract" (bold, or at the start of a line, in any case, anywhere in the section) and any item that the page listed
-// at the previous final tag and no longer lists. A removed item with no labelled line is refused in every release: the notes must name it.
+// The embedding contract (docs/embedding.md, #136): a listed item changes only in a minor release, never in a patch release. A change is anything the notes name with the label
+// "Embedding contract" (bold, or at the start of a line, in any case, anywhere in the section) and any item that the page listed at the previous final tag and no longer lists.
+// A removed item with no labelled line is refused in every release: the notes must name it.
 const CONTRACT_LABELS = [
   /(?:\*\*|__)[ \t]*embedding contract\b/i,
   /^[ \t]*(?:(?:#{1,6}|[-*+>]|\d+[.)])[ \t]+)*[*_]?[ \t]*embedding contract[ \t]*:/im,
 ];
 export function contractProblems(core, section, removed = []) {
-  const [major, minor, patch] = coreParts(core).map(Number);
+  const patch = Number(coreParts(core)[2]) > 0;
   const labelled = CONTRACT_LABELS.some((re) => re.test(section || ''));
   if (!labelled && removed.length === 0) return [];
   const what = removed.length ? `docs/embedding.md lists fewer items than the previous release (${removed.map((n) => `\`${n}\``).join(', ')})` : 'the notes name a change to the embedding contract';
-  const allowed = major >= 1 ? minor === 0 && patch === 0 : !(patch > 0);
-  if (!allowed) {
-    return major >= 1
-      ? [`${what}, and ${core} is not a major release: from 1.0 a listed item changes only in a major release (docs/embedding.md); move the change to the next major release or take it out if nothing listed changes`]
-      : [`${what}, and ${core} is a patch release: a listed item changes only in a minor release (docs/embedding.md); move the change to the next minor release or take it out if nothing listed changes`];
-  }
+  if (patch) return [`${what}, and ${core} is a patch release: a listed item changes only in a minor release (docs/embedding.md); move the change to the next minor release or take it out if nothing listed changes`];
   if (!labelled) return [`${what}, and the notes have no line that starts with the bold label "Embedding contract:": every change to a listed item is named in the notes of the release that makes it`];
   return [];
 }

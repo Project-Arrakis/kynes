@@ -74,6 +74,15 @@ function listsSetting(env, name) {
   });
 }
 
+// A setting is read where its whole name is in the configuration code (comments left out).
+function readByCode(config, name) {
+  const code = withoutLineComments(withoutBlockComments(config || ""));
+  for (let at = code.indexOf(name); at !== -1; at = code.indexOf(name, at + 1)) {
+    if (!isNameChar(code[at - 1]) && !isNameChar(code[at + name.length])) return true;
+  }
+  return false;
+}
+
 const registered = (server, router, verb, path) => ['"', "'"].some((q) => server.includes(`${router}.${verb.toLowerCase()}(${q}${path}${q}`));
 
 // What the previous page listed and this one no longer does, in listing order. `prev` and `now` are contractItems() results; null (no earlier page) leaves nothing to compare.
@@ -86,7 +95,7 @@ export function removedItems(prev, now) {
 
 // The problems of a list against the files ({css, html, server, env, mapDoc}): one sentence per listed item that is gone. Empty when the list is true.
 export function contractMissing(items, rawFiles) {
-  const files = { ...rawFiles, css: withoutBlockComments(rawFiles.css), server: withoutLineComments(rawFiles.server) };
+  const files = { ...rawFiles, css: withoutBlockComments(rawFiles.css), server: withoutLineComments(rawFiles.server), config: rawFiles.config };
   const problems = [];
   for (const name of items.variables) {
     if (!definesVariable(files.css, name)) problems.push(`variable ${name} is not defined in map.css`);
@@ -109,6 +118,7 @@ export function contractMissing(items, rawFiles) {
     }
   }
   for (const name of items.settings) {
+    if (!readByCode(files.config, name)) problems.push(`setting ${name} is not read by the code`);
     if (!listsSetting(files.env, name)) problems.push(`setting ${name} is not in .env.example`);
     if (!files.mapDoc.includes(`\`${name}\``)) problems.push(`setting ${name} is not in docs/map.md`);
   }

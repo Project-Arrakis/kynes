@@ -73,7 +73,8 @@ test("sector text: the shown places of the square by kind, most first, at most e
 
 test("script: the pointer writes the Cursor and the Sector, the Sector table is rebuilt only when the shown places change, and the old readout is gone", () => {
   assert.match(main, /\$\("cursor"\)\.textContent = cursorText\(inside, sector, wx, wy\)/);
-  assert.match(main, /\$\("sector-read"\)\.textContent = /);
+  assert.match(main, /const cell = \$\("sector-read"\);\n\s*if \(cell\.textContent !== line\)/, "the Sector cell is written only when its words change");
+  assert.match(main, /sectorText\(sector, sectorTable\(\)\)/);
   assert.match(main, /sectorTally\(/);
   assert.doesNotMatch(main, /readoutText|\$\("readout"\)|\$\("hud"\)/);
 });
@@ -89,7 +90,7 @@ test("look: the status bar spans the bottom above the dock at the text floor (12
   assert.doesNotMatch(rule(".strip .sk"), /opacity/, "a faded label fell under the 4.5:1 contrast");
   assert.match(rule(".strip .sk"), /color: var\(--ink-2\)/);
   assert.match(rule(".strip #cursor, .strip #sector-read"), /font-family: var\(--mono\)/);
-  assert.match(rule(".strip #cursor, .strip #sector-read"), /min-width: \d+ch/, "a fixed width, so the next cell does not move as the digits change");
+  assert.match(rule(".strip #cursor"), /min-width: 22ch/, "a fixed width, so the next cell does not move as the digits change");
 });
 
 test("look: the zoom card sits at the lower right, never moves when a panel opens, and the panel on the right stops above it", () => {

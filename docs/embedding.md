@@ -1,8 +1,8 @@
 # Embedding contract
 
-This page is for a site that runs the Kynes map inside a larger page or site of its own: it serves the map under a path of its own (`KYNES_BASE_PATH`), shows it in a frame of the same origin (`KYNES_FRAME_SELF`), or puts its own style sheet on it. It says what you may depend on from one release to the next. Everything not listed here may change in any release, a patch release included.
+This page is for a site that runs the Kynes map inside a larger page or site of its own: it serves the map under a path of its own (`KYNES_BASE_PATH`), shows it in a frame of the same origin (`KYNES_FRAME_SELF`), or builds a skin of its own for it. It says what you may depend on from one release to the next. Everything not listed here may change in any release, a patch release included.
 
-**The rule.** An item listed below changes **only in a minor release** (0.2.0, 0.3.0 and so on while the version starts with 0; a new major version after that), **never in a patch release** (0.1.5). Every change to a listed item is named in that release's notes by a line that starts with **Embedding contract:**. The release check refuses a patch release whose notes have such a line, and `npm test` fails when a listed item is removed or renamed until this page and the notes say so. A new item may be added in any release. Pin a release, read this page once for it, and a patch release will not break your page.
+**The rule.** An item listed below changes **only in a minor release** while the version starts with 0 (0.2.0, 0.3.0 and so on) and only in a major release from 1.0 on, and **never in a patch release** (0.1.5). Every change to a listed item is named in that release's notes by a line that starts with **Embedding contract:**. The release check refuses a patch release (from 1.0 on, any release that is not a major one) whose notes have such a line, and refuses any release whose page lists fewer items than the page at the previous release while its notes name no change. `npm test` fails when a listed item is removed or renamed until this page and the notes say so. A new item may be added in any release. Pin a release, read this page once for it, and a patch release will not break your page.
 
 The page itself allows styles and scripts only from its own address (`style-src 'self'`), so a skin is a style sheet that the map's own address serves. It cannot be reached from the page that frames the map: a frame is a separate document.
 
@@ -61,7 +61,7 @@ The ids and classes below are in the page and in its style sheet, and a style sh
 - `.panel` - a floating panel
 - `.btn` - a button
 - `.pill` - a small label
-- `.link` - a link in the page's style
+- `.link` - a button that looks like a link, in the page's style
 - `.muted` - quiet text
 
 ## Routes
@@ -77,7 +77,7 @@ The page calls these, under the base path if one is set. They answer `GET` unles
 - `GET /api/map/me` - who is signed in
 - `GET /api/map/owned` - the signed-in player's own bases and vehicles
 - `GET /api/map/stream` - the live stream (server-sent events)
-- `GET /assets/:name` - a map picture or an icon
+- `GET /assets/:name` - a map picture (a file of the assets folder)
 - `GET /healthz` - the health check, for a proxy or a monitor
 - `GET /auth/steam/login` - starts the Steam sign-in, when it is switched on
 - `GET /auth/steam/return` - where Steam sends the visitor back
@@ -103,7 +103,7 @@ The settings a site that embeds the map sets. All of them are environment variab
 Do not depend on these. They may change in any release.
 
 - `The order and the nesting of the elements` - a style sheet that selects `#dock > div` or the n-th child breaks without notice
-- `The controls at the bottom of the map` - the zoom buttons and the readout have no listed class yet (see #135); only the three button ids above are listed
+- `The controls at the bottom of the map` - the zoom buttons and the readout have no listed class yet; only the three button ids above are listed
 - `The classes that the page's scripts set` - states such as an open sheet, a hovered marker or a hidden panel
 - `The scripts and the style sheet's own file names under /js` - only the page itself loads them
 - `The answers of the routes` - their fields are not listed (see the note under Routes)

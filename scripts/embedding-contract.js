@@ -16,6 +16,32 @@ export function contractItems(doc) {
   return out;
 }
 
+// The checks read the code, not its comments: block comments are cut out of the style sheet, and a line of the server file that starts with // is left out.
+function withoutBlockComments(css) {
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const open = css.indexOf("/*", at);
+    if (open === -1) return out + css.slice(at);
+    out += css.slice(at, open);
+    const close = css.indexOf("*/", open + 2);
+    if (close === -1) return out;
+    at = close + 2;
+  }
+}
+const withoutLineComments = (js) => js.split("\n").filter((line) => !line.trimStart().startsWith("//")).join("\n");
+
+// An attribute is in the markup where its name is not the tail of a longer one (data-id is not id), with either kind of quote.
+function hasAttribute(html, name, word) {
+  for (const quote of ['"', "'"]) {
+    const needle = `${name}=${quote}${word}${quote}`;
+    for (let at = html.indexOf(needle); at !== -1; at = html.indexOf(needle, at + 1)) {
+      if (!isNameChar(html[at - 1])) return true;
+    }
+  }
+  return false;
+}
+
 const isNameChar = (c) => c !== undefined && /[\w-]/.test(c);
 const isSpace = (c) => c === " " || c === "\t" || c === "\n" || c === "\r";
 
@@ -48,8 +74,19 @@ function listsSetting(env, name) {
   });
 }
 
+const registered = (server, router, verb, path) => ['"', "'"].some((q) => server.includes(`${router}.${verb.toLowerCase()}(${q}${path}${q}`));
+
+// What the previous page listed and this one no longer does, in listing order. `prev` and `now` are contractItems() results; null (no earlier page) leaves nothing to compare.
+// The part "Not part of the contract" is not a list of promises, so it never counts.
+export function removedItems(prev, now) {
+  if (!prev) return [];
+  const kept = new Set(SECTIONS.filter((s) => s !== "internal").flatMap((s) => (now && now[s]) || []));
+  return SECTIONS.filter((s) => s !== "internal").flatMap((s) => prev[s]).filter((item) => !kept.has(item));
+}
+
 // The problems of a list against the files ({css, html, server, env, mapDoc}): one sentence per listed item that is gone. Empty when the list is true.
-export function contractMissing(items, files) {
+export function contractMissing(items, rawFiles) {
+  const files = { ...rawFiles, css: withoutBlockComments(rawFiles.css), server: withoutLineComments(rawFiles.server) };
   const problems = [];
   for (const name of items.variables) {
     if (!definesVariable(files.css, name)) problems.push(`variable ${name} is not defined in map.css`);
@@ -57,7 +94,7 @@ export function contractMissing(items, files) {
   for (const part of items.parts) {
     const word = part.slice(1);
     if (part.startsWith("#")) {
-      if (!files.html.includes(`id="${word}"`)) problems.push(`part ${part} is not in index.html`);
+      if (!hasAttribute(files.html, "id", word)) problems.push(`part ${part} is not in index.html`);
     } else if (!usesClass(files.css, word)) {
       problems.push(`part ${part} is not in map.css`);
     }
@@ -66,8 +103,8 @@ export function contractMissing(items, files) {
     const [verb, path] = route.split(" ");
     if (path.startsWith("/api/map/")) {
       const rest = path.slice("/api/map".length);
-      if (!files.server.includes(`api.${verb.toLowerCase()}("${rest}"`)) problems.push(`route ${route} is not registered`);
-    } else if (!files.server.includes(`app.${verb.toLowerCase()}("${path}"`)) {
+      if (!registered(files.server, "api", verb, rest)) problems.push(`route ${route} is not registered`);
+    } else if (!registered(files.server, "app", verb, path)) {
       problems.push(`route ${route} is not registered`);
     }
   }

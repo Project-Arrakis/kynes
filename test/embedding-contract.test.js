@@ -92,7 +92,7 @@ test("removed items: what the previous release listed and this one no longer doe
   const now = contractItems(["## CSS custom properties", "- `--a` - x", "## Parts of the page", "- `#dock` - x", "- `.panel` - x", "- `.new` - x"].join("\n"));
   assert.deepEqual(removedItems(prev, now), ["--b"]);
   assert.deepEqual(removedItems(prev, prev), []);
-  assert.deepEqual(removedItems(now, prev), [], "an added item is not a removal");
+  assert.deepEqual(removedItems(contractItems(["## CSS custom properties", "- `--a` - x"].join("\n")), now), [], "an added item is not a removal");
   assert.deepEqual(removedItems(null, now), [], "no earlier page: nothing to compare");
 });
 
@@ -166,7 +166,7 @@ test("the search is by whole names: a longer name does not stand in for a listed
   assert.deepEqual(part(".a.foo { }"), []);
   assert.deepEqual(part(".a .foo:hover { }"), []);
   assert.deepEqual(part(".foo-bar { } .foo { }"), [], "the whole name is found even when a longer one comes first");
-  assert.deepEqual(part("/* .foo */ .bar { }"), [], "a rule is not told from a comment: the list is checked against the file's text");
+  assert.deepEqual(part("/* .foo */ .bar { }"), ["part .foo is not in map.css"], "a class that is only in a comment is gone");
   // settings: a line that starts with the name and "=", set or commented out; not a longer name, not a mention in the middle of a line
   const env = (text) => contractMissing(items({ settings: ["KYNES_X"] }), { ...base, env: text, mapDoc: "`KYNES_X`" });
   assert.deepEqual(env("# KYNES_X=\n"), []);

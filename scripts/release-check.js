@@ -26,6 +26,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { contractItems, removedItems } from './embedding-contract.js';
 
 const TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.([1-9]\d*))?$/;
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -96,13 +97,36 @@ const coreParts = (core) => core.split('.').map(Number);
 const compareCore = (a, b) => { const x = coreParts(a); const y = coreParts(b); for (let i = 0; i < 3; i += 1) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
 export const patchNotesRequired = (core) => compareCore(core, PATCH_NOTES_FROM.join('.')) >= 0;
 
-// The embedding contract (docs/embedding.md, #136): a listed item changes only in a minor release (or a major one), never in a patch release. A change is named in the notes by
-// a line that starts with the bold label "Embedding contract:" (after a list mark); a patch release (X.Y.Z with Z above 0) whose notes carry such a line is refused.
-const CONTRACT_LINE = /^[ \t]*(?:[-*+][ \t]+)?\*\*Embedding contract:\*\*/m;
-export function contractProblems(core, section) {
-  const patch = Number(coreParts(core)[2]) > 0;
-  if (!patch || !CONTRACT_LINE.test(section || '')) return [];
-  return [`the notes name a change to the embedding contract, and ${core} is a patch release: a listed item changes only in a minor release (docs/embedding.md); move the change to the next minor release or take the line out if nothing listed changes`];
+// The embedding contract (docs/embedding.md, #136): a listed item changes only in a minor release while the version starts with 0, and only in a major release from 1.0 on; never in a patch
+// release. A change is anything the notes name with the label "Embedding contract" (bold, or at the start of a line, in any case, anywhere in the section) and any item that the page listed
+// at the previous final tag and no longer lists. A removed item with no labelled line is refused in every release: the notes must name it.
+const CONTRACT_LABELS = [
+  /(?:\*\*|__)[ \t]*embedding contract\b/i,
+  /^[ \t]*(?:(?:#{1,6}|[-*+>]|\d+[.)])[ \t]+)*[*_]?[ \t]*embedding contract[ \t]*:/im,
+];
+export function contractProblems(core, section, removed = []) {
+  const [major, minor, patch] = coreParts(core).map(Number);
+  const labelled = CONTRACT_LABELS.some((re) => re.test(section || ''));
+  if (!labelled && removed.length === 0) return [];
+  const what = removed.length ? `docs/embedding.md lists fewer items than the previous release (${removed.map((n) => `\`${n}\``).join(', ')})` : 'the notes name a change to the embedding contract';
+  const allowed = major >= 1 ? minor === 0 && patch === 0 : !(patch > 0);
+  if (!allowed) {
+    return major >= 1
+      ? [`${what}, and ${core} is not a major release: from 1.0 a listed item changes only in a major release (docs/embedding.md); move the change to the next major release or take it out if nothing listed changes`]
+      : [`${what}, and ${core} is a patch release: a listed item changes only in a minor release (docs/embedding.md); move the change to the next minor release or take it out if nothing listed changes`];
+  }
+  if (!labelled) return [`${what}, and the notes have no line that starts with the bold label "Embedding contract:": every change to a listed item is named in the notes of the release that makes it`];
+  return [];
+}
+
+// The listed items that the page at the previous final tag had and the page at the commit no longer has (nothing when there is no earlier tag or it had no page; everything when the page is gone).
+export function contractRemoved(repo, core, sha) {
+  const base = previousFinal(repo, core, sha);
+  if (base === null) return [];
+  const before = git(repo, 'show', `${base}:docs/embedding.md`);
+  if (before.code !== 0) return [];
+  const now = git(repo, 'show', `${sha}:docs/embedding.md`);
+  return removedItems(contractItems(before.out), now.code === 0 ? contractItems(now.out) : null);
 }
 
 // The text under the "### Pull requests in this release" heading, up to the next ### heading ('' when there is none).
@@ -284,7 +308,7 @@ export function check(repo, tag, ref, preTag, defaultBranch) {
   if (section === null) problems.push(`CHANGELOG.md has no '## [${core}] - YYYY-MM-DD' section at the commit`);
   else if (section.trim() === '') problems.push(`the CHANGELOG.md section for ${core} is empty`);
   else if (patchNotesRequired(core)) {
-    problems.push(...contractProblems(core, section));
+    problems.push(...contractProblems(core, section, contractRemoved(repo, core, sha)));
     problems.push(...formatProblems(section));
     problems.push(...discordProblems(discordText(repo, core, sha), core));
     const found = releasePrs(repo, core, sha);

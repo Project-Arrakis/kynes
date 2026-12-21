@@ -110,7 +110,7 @@ test("script: the card is placed as the first card of the Atlas (a sheet on a ph
   assert.match(panels, /h\("button", \{ type: "button", class: "presc-go"/, "a row with a place holds a real button");
   assert.doesNotMatch(panels, /setAttribute\("role", "button"\)/, "no role=button on a list item");
   assert.match(panels, /data-key="\$\{CSS\.escape\(focusKey\)\}"|focusKey/, "focus is put back on its row after a rewrite");
-  assert.match(panels, /prescSig = sig;\s*\n?\s*\}\);?|const rebuilt|prescSig = sig; \/\/ after the rebuild/, "the signature is stored after the rows are built");
+  assert.match(panels, /prescSig = sig; \/\/ after the rows are built/, "the signature is stored after the rows are built");
   assert.match(panels, /app\.flyTo\(row\.x, row\.y/);
   for (const [name, src] of [["main", main], ["panels", panels], ["store", read("src/map/web/js/store.js")]]) assert.doesNotMatch(src, /chron|Chronicle/i, `${name}.js`);
   assert.match(main, /sheet-presc/);
@@ -120,7 +120,7 @@ test("look: a fixed height with the list scrolling inside it, so the Atlas does 
   assert.match(css, /\.atlas > \.presc \.presc-body \{[^}]*height: 8\.5rem/);
   assert.match(css, /\.presc-list li \{[^}]*display: grid/);
   assert.match(css, /\.presc-list li\.go:hover/);
-  assert.match(css, /\.presc-list li:focus-visible/);
+  assert.match(css, /\.presc-list \.presc-go:focus-visible/);
   assert.doesNotMatch(css, /chron/i);
 });
 

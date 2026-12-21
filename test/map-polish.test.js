@@ -1,4 +1,4 @@
-// Small fixes: a category highlights all its markers (66), a spice field says its size (68), the Chronicle reads easily (71).
+// Small fixes: the readout box keeps its size (54), a category highlights all its markers (66), a spice field says its size (68), the Prescience list reads easily (71).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -54,9 +54,9 @@ test("spice size (68): a field's card says Large, Medium or Small next to its ki
   assert.match(text("src/map/web/js/render.js"), /drawn\.push\(\{ \.\.\.groupMark\(g\), sx, sy/, "the page's drawn group is that mark");
 });
 
-test("Chronicle (71): the list has a clear time column and whole words; no flash under reduced motion", () => {
-  assert.match(css, /\.chron-list li button \{[^}]*overflow-wrap: break-word/);
-  assert.match(css, /grid-template-columns:\s*56px 20px minmax\(0, 1fr\)/);
-  assert.match(rule(".chron-list time"), /white-space:\s*nowrap/);
-  assert.match(css, /prefers-reduced-motion: reduce\) \{ \.chron-list li\.fresh \{ animation: none; \} \}/);
+test("Prescience (71): the rows keep whole words and a clear time column", () => {
+  assert.match(css, /\.presc-list \.pname \{[^}]*overflow-wrap: break-word/);
+  assert.match(css, /grid-template-columns:\s*20px minmax\(0, 1fr\) auto auto/);
+  assert.match(rule(".presc-list .pleft"), /text-align:\s*right/);
+  assert.match(css, /\.presc-list \.pplace, \.presc-list \.pleft \{[^}]*white-space: nowrap/);
 });

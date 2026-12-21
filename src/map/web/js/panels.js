@@ -1,9 +1,9 @@
-// panels.js -- the DOM around the table: Atlas, Dossier, Chronicle, and the Coriolis countdown of the status bar.
+// panels.js -- the DOM around the table: Atlas, Dossier and the Prescience card.
 // Everything from the server is placed with textContent, never as markup.
 
 import { CATEGORIES, SPENT_WORDS, positionWords, shownName } from "./names.js";
-import { STORM_AREA_TIP, stormExtentNote, stormSizeNote } from "./stormZones.js";
-import { chronicleKind } from "./icons.js";
+import { STORM_AREA_TIP, stormExtentNote, stormSizeNote, stormWords } from "./stormZones.js";
+import { leftText, prescienceRows, prescienceView } from "./prescience.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { allKinds, buildTree, carryIntoOnly, hideAll, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
@@ -409,21 +409,35 @@ export function createPanels(app) {
     if (item.live) dossierTimer = setInterval(render, 700);
   }
 
-  // ---- chronicle ---------------------------------------------------------------------------
-  // A line wears the picture of the kind it is about, the same as the filter row and the marker.
-  const chronicleIcon = (e) => icons().node(chronicleKind(e.type), 20);
-  function refreshChronicle(fresh) {
-    const list = $("chron-list");
-    const rows = s.chronicle.slice(0, 40).map((e, i) => h("li", { class: fresh && i === 0 ? "fresh" : "" },
-      h("button", { type: "button", onclick: () => { if (e.x || e.y) app.flyTo(e.x, e.y, null, { zoomBoost: 4 }); } }, h("time", {}, ago(Date.now() - e.t)), chronicleIcon(e), h("span", {}, e.text))));
-    list.replaceChildren(...rows);
-    $("chron-empty").hidden = rows.length > 0;
-  }
-
-  // ---- the Coriolis countdown, a cell of the status bar under the map (#135) -----------------------
-  function refreshCountdown() {
-    const left = s.nextCycleAt ? Date.parse(s.nextCycleAt) - Date.now() : null;
-    $("future").textContent = left && left > 0 ? clock(left) : "—";
+  // ---- the Prescience card: what is coming, and when --------------------------------------------------------------------------
+  // Always there (fixed height, the list scrolls inside it); "Nothing is coming." when there is no row; at most eight rows, soonest first; a row with a place takes the map there.
+  const PRESC_ICON = { coriolis: "live-storm", spice: "spice-live" };
+  let prescSig = "";
+  function refreshPrescience() {
+    const rows = prescienceRows({ nextCycleAt: s.nextCycleAt, items: [...s.live.values()], now: store.serverNow(), stormName: stormWords(mapKey())?.title });
+    const { shown, more } = prescienceView(rows);
+    // the text of each row changes only about once a minute: the DOM is rewritten only when it does
+    const sig = shown.map((r) => `${r.key}|${leftText(r.left)}`).join("\n") + `\n${more}`;
+    if (sig === prescSig) return;
+    prescSig = sig;
+    const list = $("presc-list");
+    list.replaceChildren(...shown.map((row) => {
+      const place = row.x !== undefined ? whereShort(null, row.x, row.y) : "";
+      const li = h("li", { class: row.x !== undefined ? "go" : "", title: row.title, "data-key": row.key },
+        icons().node(PRESC_ICON[row.kind], 20), h("span", { class: "pname" }, row.name), h("span", { class: "pplace" }, place), h("span", { class: "pleft" }, leftText(row.left)));
+      if (row.x !== undefined) {
+        const go = () => app.flyTo(row.x, row.y, null, { zoomBoost: 4 });
+        li.tabIndex = 0; li.setAttribute("role", "button");
+        li.addEventListener("click", go);
+        li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+      }
+      return li;
+    }));
+    list.hidden = shown.length === 0;
+    $("presc-empty").hidden = shown.length > 0;
+    const moreEl = $("presc-more");
+    moreEl.textContent = more;
+    moreEl.hidden = more === "";
   }
 
   function refreshStatus() {
@@ -435,7 +449,7 @@ export function createPanels(app) {
   }
 
 
-  function refreshAll() { refreshResults(); refreshLayers(); refreshChronicle(false); refreshCountdown(); refreshStatus(); }
+  function refreshAll() { refreshResults(); refreshLayers(); refreshPrescience(); refreshStatus(); }
 
-  return { updateFade, refreshAll, refreshResults, refreshLayers, refreshChronicle, refreshCountdown, refreshStatus, showDossier, openMap, resultButtons: () => [...document.querySelectorAll(`#results button[${GO}]`)] };
+  return { updateFade, refreshAll, refreshResults, refreshLayers, refreshPrescience, refreshStatus, showDossier, openMap, resultButtons: () => [...document.querySelectorAll(`#results button[${GO}]`)] };
 }

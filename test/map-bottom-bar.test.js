@@ -1,5 +1,5 @@
 // The bottom of the map (#135): the zoom buttons are a small card at the lower right and one slim status bar runs along the bottom, with the Cursor (the grid square first,
-// then the position in world units), the Coriolis countdown and the scale bar. There is no Sector cell: the operator left it out on 2026-12-21. There is no readout box at the lower left any more.
+// then the position in world units) and the scale bar, and nothing else. There is no Sector cell and no Coriolis cell (the operator left them out on 2026-12-21: the time to the next Coriolis storm is a row of the Prescience card). There is no readout box at the lower left any more.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -94,7 +94,7 @@ test("touch: the card's buttons are 44 px wherever the pointer is coarse, and on
   assert.match(media("@media (max-width: 900px), (max-width: 56.25em) {"), /--tool: 44px/);
 });
 
-test("phone: the bar stays (the scale, the Coriolis countdown), without the pointer cell; the card sits above it; a short window keeps the zoom buttons alone", () => {
+test("phone: the bar stays (the scale alone), without the pointer cell; the card sits above it; a short window keeps the zoom buttons alone", () => {
   const small = media("@media (max-width: 900px), (max-width: 56.25em) {");
   assert.doesNotMatch(small, /--strip-h: 0px/, "the bar is not dropped");
   assert.match(small, /\.strip \.sg-cur \{ display: none; \}/);
@@ -108,26 +108,27 @@ test("map area: the free area ends at the status bar (the dock is under it), and
   assert.match(main, /bottom \+ 6 \+ \$\("maptools"\)\.offsetHeight \+ 8/);
 });
 
-test("no timeline (form B): the dock holds only the phone's sheet buttons; the Coriolis countdown is a cell of the status bar, just before the scale", () => {
+test("no timeline (form B): the dock holds only the phone's sheet buttons; the status bar holds the Cursor and the scale and nothing else", () => {
   assert.doesNotMatch(html, /id="scrub"|id="live-btn"|id="play-btn"|dock-time|scrub-marks|scrub-ticks/);
   const dock = /<footer class="dock" id="dock">([\s\S]*?)<\/footer>/.exec(html);
   assert.ok(dock, "the dock is still there for the phone");
   assert.doesNotMatch(dock[1], /<input|id="future"/);
   assert.match(dock[1], /id="mobile-nav"/);
   const strip = /<div class="strip" id="strip"[^>]*>([\s\S]*?)\n<\/div>\n/.exec(html)[1];
-  const order = ['id="cursor"', 'id="future"', 'id="scale"'].map((k) => strip.indexOf(k));
-  assert.ok(order.every((n) => n >= 0) && order[0] < order[1] && order[1] < order[2], "Cursor, Coriolis, then the scale");
-  assert.match(strip, /<span class="sk">Coriolis<\/span>/);
+  const order = ['id="cursor"', 'id="scale"'].map((k) => strip.indexOf(k));
+  assert.ok(order.every((n) => n >= 0) && order[0] < order[1], "the Cursor, then the scale");
+  assert.doesNotMatch(strip, /Coriolis|id="future"/, "no Coriolis cell: the countdown is a row of the Prescience card");
+  assert.equal((strip.match(/class="sg/g) || []).length, 2, "two cells only");
   assert.doesNotMatch(css, /\.scrub|\.dock-time|\n\.live[ .{]|\.live\.on|body\.replaying/);
   assert.match(css, /:root \{[^}]*--dock-h: 0px/, "no dock on a wide window: the bar is at the very bottom");
   assert.match(rule(".dock"), /display: none/, "wide windows: no dock");
   assert.match(media("@media (max-width: 900px), (max-width: 56.25em) {"), /\.dock \{ display: flex;/, "a phone has the dock with the sheet buttons");
 });
 
-test("no timeline (form B): the keys and the script lose it; the countdown is written by the bar", () => {
+test("no timeline (form B): the keys and the script lose it; no script writes a countdown into the bar", () => {
   const panels = read("src/map/web/js/panels.js");
   assert.doesNotMatch(panels, /\$\("scrub"\)|\$\("live-btn"\)|\$\("play-btn"\)|setLive|scrub-marks/);
   assert.doesNotMatch(main, /panels\.setLive|case "l": case "L"/);
-  assert.match(panels, /\$\("future"\)/);
-  assert.match(css, /\.strip #future/);
+  assert.doesNotMatch(panels, /\$\("future"\)|refreshCountdown/);
+  assert.doesNotMatch(css, /#future/);
 });

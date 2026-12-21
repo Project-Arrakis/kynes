@@ -37,7 +37,7 @@ async function service(t, frameSelf) {
   const fake = await startFakeConsole({ port: 0, tickMs: 50 });
   const client = createConsoleClient({ baseUrl: fake.url, apiKey: fake.key });
   const hub = createRealtimeHub({ client, allowedKinds: ["worm"], feedKinds: [], pushHz: 2 });
-  const store = createStaticStore({ client, publicTypes: new Set(["ore"]), chronicle: hub.chronicle, announce: hub.announce });
+  const store = createStaticStore({ client, publicTypes: new Set(["ore"]) });
   const config = { publicKinds: ["worm"], feed: null, publicTypes: ["ore"], pushHz: 2, stormRadiusUu: 1, wormRingUu: 1, homeUrl: "", assetsDir: "", maxViewers: 4, maxViewersPerIp: 4, clientIpHeader: "" };
   if (frameSelf !== undefined) config.frameSelf = frameSelf;
   const server = await new Promise((resolve) => { const s = createMapApp({ config, hub, store }).listen(0, "127.0.0.1", function () { resolve(this); }); });

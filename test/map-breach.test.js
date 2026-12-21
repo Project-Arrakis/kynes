@@ -5,11 +5,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createRealtimeHub } from "../src/map/realtimeHub.js";
 import { createConsoleClient } from "../src/map/consoleClient.js";
 import { createFeedSource } from "../src/map/feedSource.js";
-import { createChronicle } from "../src/map/chronicle.js";
 import { createHistory } from "../src/map/history.js";
 import { MAPS } from "../src/map/catalog.js";
 import { DEFAULT_PUBLIC_KINDS, FEED_KINDS, FEED_STATES } from "../src/map/config.js";
-import { BREACH_KEYS, BREACH_STATES, BREACH_TIMING, breachLook, breachLabel, breachLine, breachDigestLine, validateBreach } from "../src/map/web/js/breach.js";
+import { BREACH_KEYS, BREACH_STATES, BREACH_TIMING, breachLook, breachLabel, validateBreach } from "../src/map/web/js/breach.js";
 import { classifyLive } from "../src/map/web/js/names.js";
 import { breachSnap, feedSnap } from "../scripts/map-fake-console.js";
 
@@ -200,75 +199,10 @@ test("hub: breaches are recorded for replay with their state, and only breaches 
   assert.deepEqual(history.since("DeepDesert", 0)[0].o, [["w:b1", "breach", 10, 21, "breached"], [5, "worm", 1, 2]]);
 });
 
-// ---- the Chronicle: rate limit and grouping -------------------------------------------------
-const MAP = MAPS.DeepDesert;
-const bo = (id, st, x = -2700, y = -238500) => ({ i: `w:${id}`, k: "breach", c: "", x, y, z: 0, st, e: 0, f: -1 });
-// the hub calls this once per event
-const see = (c, map, t, list, live = true) => list.flatMap((o) => c.observeBreach(map, o, t, live));
-
-test("chronicle: a breach is told as breaching, then has breached, in its sector, and gone stays silent", () => {
-  const c = createChronicle();
-  const a = see(c, MAP, 2, [bo("a", "breaching")]);
-  assert.deepEqual(a.map((e) => e.type), ["worm-breaching"]);
-  assert.match(a[0].text, /^A worm is breaching in sector [A-I][1-9].$/);
-  assert.equal(a[0].x, -2700);
-  const b = see(c, MAP, 3, [bo("a", "breached")]);
-  assert.deepEqual(b.map((e) => e.type), ["worm-breached"]);
-  assert.match(b[0].text, /^A worm has breached in sector [A-I][1-9].$/);
-  assert.deepEqual(see(c, MAP, 4, [bo("a", "gone")]), []);
-  assert.equal(c.recent(50).length, 2);
-});
-
-test("chronicle: breaches that were already open when the stream joined are learned, not told", () => {
-  const c = createChronicle();
-  assert.deepEqual(see(c, MAP, 1, [bo("a", "breaching")], false), []);
-  assert.deepEqual(see(c, MAP, 3, [bo("a", "breached")]), [], "never told, so not told as breached");
-  assert.deepEqual(see(c, MAP, 4, [bo("a", "breaching")]), [], "and not new afterwards");
-});
-
-test("chronicle: a burst is rate limited to three own lines a minute, and the rest fold into one digest", () => {
-  const c = createChronicle();
-  const burst = ["a", "b", "c", "d", "e", "f", "g", "h"].map((id) => bo(id, "breaching"));
-  const lines = see(c, MAP, 1000, burst);
-  assert.deepEqual(lines.map((e) => e.type), ["worm-breaching", "worm-breaching", "worm-breaching", "worm-breaches"]);
-  assert.equal(lines.at(-1).text, "4 worm breaches in the last hour.", "the digest is sent as soon as the first one is folded, with the count so far");
-  assert.equal(lines.at(-1).x, 0);
-  assert.deepEqual(see(c, MAP, 5000, [bo("i", "breaching"), bo("j", "breaching")]), [], "no second digest within five minutes");
-  const later = see(c, MAP, 1000 + 5 * 60_000, [bo("k", "breaching")]);
-  assert.deepEqual(later.map((e) => e.type), ["worm-breaching", "worm-breaches"], "a quiet minute earns a breach its own line again, and the folded ones are summed up once");
-  assert.equal(later[1].text, "11 worm breaches in the last hour.", "with the current hour's count");
-  assert.equal(c.recent(200).length, 6);
-});
-
-test("chronicle: a day of about 135 breach moments, with bursts, costs fewer than two lines a breach", () => {
-  const c = createChronicle();
-  let t = 0;
-  let own = 0;
-  let total = 0;
-  for (let n = 0; n < 135; n += 1) {
-    t += 10 * 60_000 + (n % 7) * 1000; // about one every ten minutes
-    const ids = n % 20 === 0 ? [0, 1, 2, 3, 4, 5].map((k) => `${n}-${k}`) : [`${n}`]; // a burst now and then: six at once
-    total += ids.length;
-    own += see(c, MAP, t, ids.map((id) => bo(id, "breaching"))).length;
-    own += see(c, MAP, t + 22_000, ids.map((id) => bo(id, "breached"))).length;
-    own += see(c, MAP, t + 70_000, ids.map((id) => bo(id, "gone"))).length;
-  }
-  assert.ok(own < total * 2, `${own} lines for ${total} breaches`);
-  assert.ok(c.recent(200).some((e) => /in the last hour/.test(e.text)), "the bursts were folded into digests");
-  assert.ok(c.recent(200).every((e) => e.type.startsWith("worm-")));
-});
-
-test("chronicle: the same id is not told twice, and a map's chronicle is its own", () => {
-  const c = createChronicle();
-  assert.equal(see(c, MAP, 1, [bo("a", "breaching")]).length, 1);
-  assert.deepEqual(see(c, MAP, 3, [bo("a", "breaching")]), []);
-  assert.equal(see(c, MAPS.HaggaBasin, 5, [bo("z", "breaching", 0, 0)]).length, 1);
-  assert.equal(c.recent(10, { map: "HaggaBasin" }).length, 1);
-});
-
-test("chronicle: lifecycle wording is breaching, has breached and the digest, and nothing else", () => {
-  const lines = [breachLine("breaching", "in sector F6"), breachLine("breached", "in sector F6"), breachDigestLine(1), breachDigestLine(12), ...Object.values({ a: breachLabel("breaching"), b: breachLabel("breached"), c: breachLabel("gone") })];
-  assert.deepEqual(lines, ["A worm is breaching in sector F6.", "A worm has breached in sector F6.", "1 worm breach in the last hour.", "12 worm breaches in the last hour.", "Breaching", "Has breached", "Gone"]);
+// ---- the words on the page ------------------------------------------------------------------------
+test("wording: the three words for a breach, and nothing else", () => {
+  const lines = [breachLabel("breaching"), breachLabel("breached"), breachLabel("gone")];
+  assert.deepEqual(lines, ["Breaching", "Has breached", "Gone"]);
   for (const line of lines) for (const word of FORBIDDEN) assert.ok(!line.toLowerCase().includes(word), `${line} / ${word}`);
 });
 

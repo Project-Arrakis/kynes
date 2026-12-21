@@ -376,21 +376,21 @@ $("zoom-in").addEventListener("click", () => zoomBy(1.4));
 $("zoom-out").addEventListener("click", () => zoomBy(1 / 1.4));
 $("zoom-fit").addEventListener("click", () => { cam.fit(); view.followUid = null; dirty = true; scheduleHash(); });
 
-// ---- the Chronicle: a card in the Atlas on a wide window, a sheet of its own on a narrow one (#127) -------------------------------------------------------------
-const chronCard = $("chron");
-function placeChronicle() {
-  if (PHONE.matches) { $("rail").append(chronCard); chronCard.classList.add("panel"); } // a sheet, opened by the dock's Chronicle button
-  else { $("atlas").querySelector(".search").before(chronCard); chronCard.classList.remove("panel"); } // the first card of the Atlas, directly above the filters (the reference map's slot), always there, so the panel does not jump
+// ---- Prescience: the first card of the Atlas on a wide window, a sheet of its own on a narrow one -------------------------------------------------------------
+const prescCard = $("prescience");
+function placePrescience() {
+  if (PHONE.matches) { $("rail").append(prescCard); prescCard.classList.add("panel"); } // a sheet, opened by the dock's Prescience button
+  else { $("atlas").querySelector(".search").before(prescCard); prescCard.classList.remove("panel"); } // the first card of the Atlas, directly above the filters, always there
 }
-placeChronicle();
-PHONE.addEventListener("change", placeChronicle);
+placePrescience();
+PHONE.addEventListener("change", placePrescience);
 
 // ---- phone: sheets above the dock (peek, full, closed) ------------------------------------------------------
 function visibleSheet() {
   const b = document.body.classList;
   if (b.contains("sheet-dossier") && !$("dossier").hidden) return $("dossier");
   if (b.contains("sheet-atlas")) return $("atlas");
-  if (b.contains("sheet-chron")) return $("chron");
+  if (b.contains("sheet-presc")) return $("prescience");
   return null;
 }
 // The camera centres on what the open sheet leaves visible, and the picture does not jump.
@@ -404,13 +404,13 @@ function syncNav() {
   $("atlas-handle").setAttribute("aria-expanded", String(document.body.classList.contains("sheet-full")));
 }
 function closeSheets() {
-  document.body.classList.remove("sheet-atlas", "sheet-chron", "sheet-full");
+  document.body.classList.remove("sheet-atlas", "sheet-presc", "sheet-full");
   syncNav(); syncSheetInset();
 }
 function toggleSheet(name) {
   const cls = `sheet-${name}`;
   const open = document.body.classList.contains(cls);
-  document.body.classList.remove("sheet-atlas", "sheet-chron", "sheet-full");
+  document.body.classList.remove("sheet-atlas", "sheet-presc", "sheet-full");
   if (!open) { setLookOpen(false); if (view.selectedUid) app.select(null); document.body.classList.add(cls); }
   syncNav(); syncSheetInset();
 }
@@ -436,7 +436,7 @@ $("atlas-handle").addEventListener("click", () => { if (swiped) return; document
   });
   head.addEventListener("pointercancel", () => { y0 = null; });
 }
-if (typeof ResizeObserver === "function") { const ro = new ResizeObserver(syncSheetInset); for (const id of ["atlas", "chron", "dossier"]) ro.observe($(id)); }
+if (typeof ResizeObserver === "function") { const ro = new ResizeObserver(syncSheetInset); for (const id of ["atlas", "prescience", "dossier"]) ro.observe($(id)); }
 PHONE.addEventListener?.("change", () => { closeSheets(); if (renderer) resize(); });
 
 // ---- desktop: the side panel folds into its tab at the left edge ------------------------------------------------
@@ -573,11 +573,9 @@ async function boot() {
   let liveTimer = null;
   store.on("live", () => { dirty = true; if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = null; panels.refreshLayers(); panels.refreshResults(); }, 2500); });
   store.on("status", () => { panels.refreshStatus(); dirty = true; });
-  store.on("chron", (e) => panels.refreshChronicle(Boolean(e)));
-  store.on("history", () => panels.refreshCountdown());
   store.on("bloom", (item) => { renderer.erupt(item.x, item.y, performance.now()); dirty = true; });
   store.on("scrub", () => { dirty = true; });
-  setInterval(() => { panels.refreshCountdown(); panels.refreshChronicle(false); }, 1000);
+  setInterval(() => { panels.refreshPrescience(); }, 1000);
 
   requestAnimationFrame(frame);
   initSignIn();

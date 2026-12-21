@@ -141,7 +141,7 @@ test("page: the phone has a peek sheet with a handle, a close button and 44px ta
   const css = web("map.css");
   assert.match(html, /id="atlas-handle"/);
   assert.match(html, /data-close="atlas"/);
-  assert.match(html, /data-close="chron"/);
+  assert.match(html, /data-close="presc"/);
   assert.match(css, /--tap: 44px/);
   assert.match(css, /\.atlas \{ height: 36vh/);
 });

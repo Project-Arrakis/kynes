@@ -187,8 +187,7 @@ test("source: an incomplete, oversized or wrong-map list is not used, but an old
 // ---- the store: replace, fall back, mark stale, etag -----------------------------------------------------
 function storeWith(clock, resources, poi = consoleRows) {
   const client = { async getJson(path) { return path === "/api/map/poi" ? { rows: poi } : { rows: [], currentSeed: "s", nextCycleAt: null }; } };
-  const chronicle = { observeSpice: () => [], observeSeed: () => [] };
-  return createStaticStore({ client, publicTypes: TYPES, chronicle, now: () => clock.t, resources });
+  return createStaticStore({ client, publicTypes: TYPES, now: () => clock.t, resources });
 }
 const feedBody = (rows, extra = {}) => ({ map: "HaggaBasin", seed: "s", readAt: 0, complete: true, rows, ...extra });
 const FEED = [{ i: "a", t: "ore", s: "BasaltOre", x: 10, y: 20, z: 1, sp: 0 }, { i: "b", t: "ore", s: "BasaltOre", x: 30, y: 40, z: 1, sp: 1 }];
@@ -242,7 +241,7 @@ test("store: rows of a type the operator does not publish are not served from th
   const { queue, source } = scripted(clock);
   queue.push({ body: feedBody([...FEED, { i: "c", t: "flora", s: "Primrose", x: 50, y: 60, z: 1, sp: 0 }]), etag: "" });
   const client = { async getJson(path) { return path === "/api/map/poi" ? { rows: consoleRows } : { rows: [] }; } };
-  const store = createStaticStore({ client, publicTypes: new Set(["ore", "poi", "scrap", "spice", "trainer"]), chronicle: { observeSpice: () => [], observeSeed: () => [] }, now: () => clock.t, resources: source });
+  const store = createStaticStore({ client, publicTypes: new Set(["ore", "poi", "scrap", "spice", "trainer"]), now: () => clock.t, resources: source });
   const data = await store.get("HaggaBasin");
   assert.ok(data.rows.some((r) => r.id === "ra") && data.rows.some((r) => r.id === "rb") && !data.rows.some((r) => r.id === "rc"), "plants are not a public type here");
 });

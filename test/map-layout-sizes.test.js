@@ -1,6 +1,6 @@
-// The Chronicle card, the compass-free map controls (the zoom card and the status bar), the Atlas and the Look panel stay clear of each other at every window size and text size (#127).
+// The Prescience card, the compass-free map controls (the zoom card and the status bar), the Atlas and the Look panel stay clear of each other at every window size and text size (#127).
 // The geometry itself is checked in a real browser by scripts/map-layout-check.py (a fixed list of sizes; run on a test host: this suite has no browser).
-// These tests pin what that check needs to stay true: the breakpoints follow the text size, the Chronicle is a card in the Atlas (a sheet on a narrow window), it is
+// These tests pin what that check needs to stay true: the breakpoints follow the text size, the Prescience card is a card in the Atlas (a sheet on a narrow window), it is
 // always there (no fold), a short window keeps the controls between the bars, and the check's size list is kept.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -19,20 +19,18 @@ test("breakpoints: the side-by-side layout and the sheet layout switch at 900 px
   assert.doesNotMatch(css, /@media \(min-width: 901px\) \{/, "no desktop rule left on the pixel width alone");
 });
 
-test("Chronicle: a card in the Atlas on a wide window, always there (no fold, no stored choice), a sheet on a narrow one", () => {
+test("Prescience: a card in the Atlas on a wide window, always there (no fold, no stored choice), a sheet on a narrow one", () => {
   const atlas = /<aside class="panel atlas" id="atlas"[\s\S]*?\n<\/aside>\n/.exec(html)[0];
-  assert.ok(atlas.includes('id="chron"'), "the Chronicle is inside the Atlas");
-  assert.ok(atlas.indexOf('id="chron"') < atlas.indexOf('id="q"') && atlas.indexOf('id="chron"') < atlas.indexOf('id="filters"'), "the reference map's slot: directly above the filters card (whose search is part of it), the first card of the panel");
-  assert.match(atlas, /<h2 class="chron-head">The Chronicle<\/h2>\s*<p class="chron-sub">[^<]+<\/p>/, "heading, then a one-line subtitle");
-  assert.ok(atlas.includes('id="chron-list"') && atlas.includes('id="chron-empty"'), "the log and its empty line");
-  assert.doesNotMatch(html, /chron-toggle|chron-latest|class="[^"]*collapsed/, "no fold");
-  assert.doesNotMatch(main, /CHRON_KEY|function setChron|arrakisSurvey\.chron/, "no stored fold choice");
-  assert.doesNotMatch(css, /\.chron\.collapsed|\.chron:not\(\.collapsed\)|\.chron-latest|\.chev \{/, "no fold styles");
-  assert.match(main, /function placeChronicle\(\)/, "the card moves to the rail (a sheet) on a narrow window and back");
-  assert.match(main, /\$\("atlas"\)\.querySelector\("\.search"\)\.before\(chronCard\)/, "and back to the top of the Atlas, above the search");
-  assert.match(main, /PHONE\.addEventListener\("change", placeChronicle\)/);
-  assert.match(css, /\.atlas > \.chron \{[^}]*flex: none/, "the card keeps its height: the panel does not jump");
-  assert.doesNotMatch(css, /\.rail > \.chron \{[^}]*margin-top: auto/);
+  assert.ok(atlas.includes('id="prescience"'), "the card is inside the Atlas");
+  assert.ok(atlas.indexOf('id="prescience"') < atlas.indexOf('id="q"') && atlas.indexOf('id="prescience"') < atlas.indexOf('id="filters"'), "the reference map's slot: directly above the filters card, the first card");
+  assert.match(atlas, /<h2 class="presc-head">Prescience<\/h2>\s*<p class="presc-sub">[^<]+<\/p>/, "heading, then a one-line subtitle");
+  assert.ok(atlas.includes('id="presc-list"') && atlas.includes('id="presc-empty"'), "the list and its empty line");
+  assert.doesNotMatch(html, /class="[^"]*collapsed/, "no fold");
+  assert.match(main, /function placePrescience\(\)/, "the card moves to the rail (a sheet) on a narrow window and back");
+  assert.match(main, /\$\("atlas"\)\.querySelector\("\.search"\)\.before\(prescCard\)/, "and back to the top of the Atlas, above the search");
+  assert.match(main, /PHONE\.addEventListener\("change", placePrescience\)/);
+  assert.match(css, /\.atlas > \.presc \{[^}]*flex: none/, "the card keeps its height: the panel does not jump");
+  assert.doesNotMatch(css, /\.rail > \.presc \{[^}]*margin-top: auto/);
 });
 
 test("short window: the zoom card is one small row between the top bar and the status bar", () => {
@@ -41,7 +39,7 @@ test("short window: the zoom card is one small row between the top bar and the s
   assert.match(rule, /\.maptools \{[^}]*gap: 4px/);
 });
 
-test("Look panel: opening it closes the sheets, and opening a sheet closes it (a wide window has nothing under it any more: the Chronicle left the right side)", () => {
+test("Look panel: opening it closes the sheets, and opening a sheet closes it (a wide window has nothing under it any more)", () => {
   const look = /function setLookOpen\(open\) \{([\s\S]*?)\n\}/.exec(main)[1];
   assert.match(look, /if \(open\) \{[^}]*closeSheets\(\)/);
   assert.doesNotMatch(look, /setChron/);
@@ -52,9 +50,9 @@ test("Look panel: opening it closes the sheets, and opening a sheet closes it (a
 test("guard: the layout check keeps its fixed list of sizes, text sizes and states, and says 'not run' (exit 3) when it cannot run", () => {
   for (const size of ["2560x1440", "1920x1080", "1366x768", "1280x720", "1024x768", "1000x600", "920x700", "768x1024", "390x844", "360x640", "844x390", "667x375", "640x360"]) assert.ok(check.includes(size), size);
   assert.match(check, /TEXT_PX = \[16, 20, 24\]/);
-  for (const state of ["atlas-shut", "look-open", "chronicle-sheet-open"]) assert.ok(check.includes(`"${state}"`), state);
+  for (const state of ["atlas-shut", "look-open", "prescience-sheet-open"]) assert.ok(check.includes(`"${state}"`), state);
   assert.match(check, /sys\.exit\(3\)/, "no playwright: not run, never a pass");
-  for (const pair of ['("tools", "chron")', '("tools", "bar")', '("tools", "dock")', '("tools", "strip")', '("tools", "atlas")', '("tools", "rail")', '("strip", "atlas")', '("look", "chron")']) assert.ok(check.includes(pair), pair);
-  assert.match(check, /chron_in_atlas/, "the Chronicle card must lie inside the Atlas when it is in it");
+  for (const pair of ['("tools", "presc")', '("tools", "bar")', '("tools", "dock")', '("tools", "strip")', '("tools", "atlas")', '("tools", "rail")', '("strip", "atlas")', '("look", "presc")']) assert.ok(check.includes(pair), pair);
+  assert.match(check, /presc_in_atlas/, "the Prescience card must lie inside the Atlas when it is in it");
   assert.doesNotMatch(check, /compass/i, "no compass to check");
 });

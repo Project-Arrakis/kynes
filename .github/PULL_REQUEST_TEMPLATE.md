@@ -21,6 +21,7 @@ What operators or visitors will notice.
 - [ ] No real host names, addresses, paths or keys in the change
 - [ ] Commit messages have no co-author or AI trailer
 - [ ] CHANGELOG updated for a user-visible change
+- [ ] A change under `src/map/web` says whether it changes the embedding contract (`docs/embedding.md`): no, or yes with a line starting **Embedding contract:** in the CHANGELOG, for a minor release only
 
 ## Known Limitations
 

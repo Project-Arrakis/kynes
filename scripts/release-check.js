@@ -96,6 +96,15 @@ const coreParts = (core) => core.split('.').map(Number);
 const compareCore = (a, b) => { const x = coreParts(a); const y = coreParts(b); for (let i = 0; i < 3; i += 1) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
 export const patchNotesRequired = (core) => compareCore(core, PATCH_NOTES_FROM.join('.')) >= 0;
 
+// The embedding contract (docs/embedding.md, #136): a listed item changes only in a minor release (or a major one), never in a patch release. A change is named in the notes by
+// a line that starts with the bold label "Embedding contract:" (after a list mark); a patch release (X.Y.Z with Z above 0) whose notes carry such a line is refused.
+const CONTRACT_LINE = /^[ \t]*(?:[-*+][ \t]+)?\*\*Embedding contract:\*\*/m;
+export function contractProblems(core, section) {
+  const patch = Number(coreParts(core)[2]) > 0;
+  if (!patch || !CONTRACT_LINE.test(section || '')) return [];
+  return [`the notes name a change to the embedding contract, and ${core} is a patch release: a listed item changes only in a minor release (docs/embedding.md); move the change to the next minor release or take the line out if nothing listed changes`];
+}
+
 // The text under the "### Pull requests in this release" heading, up to the next ### heading ('' when there is none).
 function everyChange(section) {
   const lines = (section || '').split(/\r?\n/);
@@ -275,6 +284,7 @@ export function check(repo, tag, ref, preTag, defaultBranch) {
   if (section === null) problems.push(`CHANGELOG.md has no '## [${core}] - YYYY-MM-DD' section at the commit`);
   else if (section.trim() === '') problems.push(`the CHANGELOG.md section for ${core} is empty`);
   else if (patchNotesRequired(core)) {
+    problems.push(...contractProblems(core, section));
     problems.push(...formatProblems(section));
     problems.push(...discordProblems(discordText(repo, core, sha), core));
     const found = releasePrs(repo, core, sha);

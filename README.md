@@ -31,7 +31,7 @@ set -a; . ./.env; set +a
 npm start                       # http://127.0.0.1:3102
 ```
 
-The full walk-through, with the exact key scopes, is in [docs/QUICKSTART.md](docs/QUICKSTART.md). What an operator who runs their own Kynes has to provide is listed in [docs/operator-provides.md](docs/operator-provides.md). To try it with no game server at all, use the built-in fake Console: `npm run map:fake-console` (see [docs/map.md](docs/map.md#try-it-without-a-game-server)).
+The full walk-through, with the exact key scopes, is in [docs/QUICKSTART.md](docs/QUICKSTART.md). A site that runs the map inside a page of its own finds what it may depend on from one release to the next in [docs/embedding.md](docs/embedding.md). What an operator who runs their own Kynes has to provide is listed in [docs/operator-provides.md](docs/operator-provides.md). To try it with no game server at all, use the built-in fake Console: `npm run map:fake-console` (see [docs/map.md](docs/map.md#try-it-without-a-game-server)).
 
 With Docker:
 

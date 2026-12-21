@@ -98,17 +98,17 @@
 
 </div>
 
-<div class="hud" id="hud">
-  <div class="hud-main">
-    <div class="zoomctl" role="group" aria-label="Zoom">
-      <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
-      <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
-      <button type="button" id="zoom-fit" class="fit" aria-label="Fit the whole map" title="Fit the whole map (0)">Fit</button>
-    </div>
-    <div class="scale" id="scale"><i id="scale-bar"></i><span id="scale-label"></span></div>
-    <div class="readout" id="readout" aria-live="off">—
+<div class="maptools" id="maptools" role="group" aria-label="Map view">
+  <div class="scale-card" aria-hidden="true"><i class="scale-bar"></i><span class="scale-label"></span></div>
+  <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
+  <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
+  <button type="button" id="zoom-fit" class="fit" aria-label="Fit the whole map" title="Fit the whole map (0)">Fit</button>
 </div>
-  </div>
+
+<div class="strip" id="strip" role="group" aria-label="Under the pointer, and the scale">
+  <span class="sg"><span class="sk">Cursor</span> <span id="cursor" title="The grid square under the pointer (the Deep Desert), then where it is in metres from the middle of the map">—</span></span>
+  <span class="sg"><span class="sk">Sector</span> <span id="sector-read" title="The grid square under the pointer and the places the map shows in it, by kind (the Deep Desert)">—</span></span>
+  <span class="sg" id="scale" title="The length of the bar on the map"><i class="scale-bar" aria-hidden="true"></i><span class="scale-label">—</span></span>
 </div>
 
 <div class="hint" id="hint" role="note" hidden>

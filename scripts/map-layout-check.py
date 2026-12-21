@@ -9,7 +9,7 @@ the Python `playwright` package with a Chromium. It is NOT part of `npm test` (t
 
 The text sizes are real: Chromium is started with a larger default font size, so rem sizes and the page's em breakpoints both follow it, as a visitor's browser setting does.
 
-What is checked, in every state: the Atlas (side panel), the map controls (HUD: zoom buttons, scale, position readout), the Chronicle, the top bar and the dock do not overlap one another; the Look panel does not
+What is checked, in every state: the Atlas (side panel), the map controls (the zoom card, and on a wide window the status bar under the map), the right-hand panel, the Chronicle, the top bar and the dock do not overlap one another; the Look panel does not
 overlap the Chronicle; nothing is outside the window. The first-run hint is a transient note and is not checked. A size whose top bar and dock alone fill the window
 (a phone held wide at a 200 % text size) is listed as SKIP, never as a pass.
 
@@ -31,9 +31,9 @@ SIZES = [
     ("phone-landscape-844x390", 844, 390), ("phone-landscape-667x375", 667, 375), ("phone-landscape-640x360", 640, 360),
 ]
 TEXT_PX = [16, 20, 24]  # the browser's default font size: 100 %, 125 %, 150 %
-STATES = [("default", []), ("chronicle-sheet-open", ["chron"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("chronicle-sheet-open-and-look-open", ["chron", "look"])]
-PANELS = {"hud": "#hud", "chron": "#chron", "atlas": "#atlas", "filters": "#filters", "look": ".look", "bar": "#bar", "dock": "#dock"}
-NO_OVERLAP = [("hud", "chron"), ("hud", "atlas"), ("hud", "bar"), ("hud", "dock"), ("chron", "bar"), ("chron", "dock"), ("atlas", "dock"), ("look", "chron")]
+STATES = [("default", []), ("chronicle-sheet-open", ["chron"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("chronicle-sheet-open-and-look-open", ["chron", "look"]), ("dossier-open", ["dossier"])]
+PANELS = {"tools": "#maptools", "strip": "#strip", "rail": ".dossier:not([hidden])", "chron": "#chron", "atlas": "#atlas", "filters": "#filters", "look": ".look", "bar": "#bar", "dock": "#dock"}
+NO_OVERLAP = [("tools", "chron"), ("tools", "atlas"), ("tools", "bar"), ("tools", "dock"), ("tools", "strip"), ("tools", "rail"), ("strip", "atlas"), ("strip", "dock"), ("chron", "bar"), ("chron", "dock"), ("atlas", "dock"), ("look", "chron")]
 MIN_FILTERS_PX = 120  # a wide window: the filters keep at least this much height beside the Chronicle card
 
 RECTS = """(sel) => { const out = {}; for (const [k, s] of Object.entries(sel)) { const e = document.querySelector(s); if (!e) continue;
@@ -53,6 +53,8 @@ def open_state(pg, narrow, acts):
             if narrow: pg.evaluate("document.querySelector('[data-sheet=chron]')?.click()")
         elif act == "look":
             pg.evaluate("document.getElementById('look-btn')?.click()")
+        elif act == "dossier":
+            pg.evaluate("document.getElementById('dossier').hidden = false; if (matchMedia('(max-width: 900px), (max-width: 56.25em)').matches) document.body.classList.add('sheet-dossier')")
         elif act == "atlas-shut":
             pg.evaluate("document.getElementById('atlas-tab')?.click()")
     pg.wait_for_timeout(500)

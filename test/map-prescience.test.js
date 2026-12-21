@@ -37,10 +37,27 @@ test("rows: the Coriolis storm from the next cycle time; nothing when it is not 
   assert.deepEqual(prescienceRows({ nextCycleAt: "not a date", items: [], now: NOW }), []);
 });
 
-test("rows: the Polar Sink names its big storm its own way, never Coriolis", () => {
-  const rows = prescienceRows({ nextCycleAt: iso(60_000), items: [], now: NOW, stormName: "Blizzard" });
-  assert.equal(rows[0].name, "Blizzard");
-  assert.doesNotMatch(rows[0].title, /coriolis/i);
+test("rows: where the map has no Coriolis storm (the Polar Sink) the cycle time is not shown as a storm: no row, no guess", () => {
+  assert.deepEqual(prescienceRows({ nextCycleAt: iso(60_000), items: [], now: NOW, coriolis: false }), []);
+  assert.equal(prescienceRows({ nextCycleAt: iso(60_000), items: [], now: NOW })[0].kind, "coriolis", "the default is the Coriolis row");
+  assert.doesNotMatch(prescienceRows({ nextCycleAt: iso(60_000), items: [], now: NOW })[0].title, /places on the map change/i, "the hover text claims nothing the page does not know");
+});
+
+test("rows: a time further away than a week is not believed; a place that is not a number gives no clickable row", () => {
+  assert.deepEqual(prescienceRows({ nextCycleAt: "9999-12-31T00:00:00Z", items: [], now: NOW }), []);
+  assert.equal(prescienceRows({ nextCycleAt: iso(6 * 86400_000), items: [], now: NOW }).length, 1);
+  const bad = prescienceRows({ nextCycleAt: null, now: NOW, items: [{ cat: "field", st: "pre", uid: "n", x: NaN, y: 2, e: NOW + 1000 }, { cat: "field", st: "pre", uid: "u", e: NOW + 1000 }] });
+  assert.deepEqual(bad, [], "no place, no row");
+});
+
+test("rows: while the stream is down no spice row is shown (a frozen snapshot is not a forecast); a row overdue by more than a minute is dropped, one overdue by less reads now", () => {
+  const f = (e) => ({ cat: "field", st: "pre", uid: `f${e}`, x: 1, y: 2, e });
+  assert.deepEqual(prescienceRows({ nextCycleAt: null, now: NOW, connected: false, items: [f(NOW + 1000)] }), []);
+  assert.equal(prescienceRows({ nextCycleAt: null, now: NOW, connected: false, items: [] }).length, 0);
+  assert.equal(prescienceRows({ nextCycleAt: iso(60_000), now: NOW, connected: false, items: [f(NOW + 1000)] }).length, 1, "the Coriolis time is an absolute time: it stays");
+  assert.equal(prescienceRows({ nextCycleAt: null, now: NOW, items: [f(NOW - 30_000)] })[0].left, -30_000);
+  assert.equal(leftText(-30_000), "now");
+  assert.deepEqual(prescienceRows({ nextCycleAt: null, now: NOW, items: [f(NOW - 61_000)] }), []);
 });
 
 test("rows: a spice field that is bubbling gives a row with its place; a field in any other state, and ships, ore and worms give none", () => {
@@ -64,7 +81,7 @@ test("rows: soonest first, ties in a fixed order; the view keeps eight and count
   assert.equal(PRESC_MAX, 8);
   const view = prescienceView(rows);
   assert.equal(view.shown.length, 8);
-  assert.equal(view.more, "and 3 more, later");
+  assert.equal(view.more, "and 3 more");
   assert.equal(prescienceView(rows.slice(0, 8)).more, "");
   assert.deepEqual(prescienceView([]), { shown: [], more: "" });
   const tie = prescienceRows({ nextCycleAt: iso(60_000), items: [{ cat: "field", st: "pre", uid: "a", x: 1, y: 1, e: NOW + 60_000 }], now: NOW });
@@ -76,18 +93,24 @@ test("markup: the card is always there with its heading, sub-line, empty line, l
   assert.match(html, /<h2 class="presc-head">Prescience<\/h2>/);
   assert.match(html, /<p class="presc-sub">What is coming, and when<\/p>/);
   assert.match(html, /<p class="muted" id="presc-empty">Nothing is coming\.<\/p>/);
-  assert.match(html, /<ul id="presc-list" class="presc-list" aria-live="polite" hidden><\/ul>/);
+  assert.match(html, /<ul id="presc-list" class="presc-list" hidden><\/ul>/);
+  assert.doesNotMatch(html, /id="presc-list"[^>]*aria-live/, "a countdown list is not a live region: it would be read again every minute");
   assert.match(html, /<p class="muted" id="presc-more" hidden><\/p>/);
   assert.match(html, /data-close="presc"/);
   assert.match(html, /<button type="button" data-sheet="presc" aria-expanded="false">Prescience<\/button>/);
   assert.doesNotMatch(html, /chron|Chronicle|Mentat's/i);
 });
 
-test("script: the card is placed as the first card of the Atlas (a sheet on a phone), refreshed every second and on a change of the items; every Chronicle hook is gone", () => {
+test("script: the card is placed as the first card of the Atlas (a sheet on a phone), refreshed every second; every Chronicle hook is gone", () => {
   assert.match(main, /\$\("prescience"\)/);
   assert.match(main, /panels\.refreshPrescience\(\)/);
   assert.match(panels, /function refreshPrescience\(\)/);
-  assert.match(panels, /prescienceRows\(\{ nextCycleAt: s\.nextCycleAt, items: \[\.\.\.s\.live\.values\(\)\], now: store\.serverNow\(\), stormName: stormWords\(mapKey\(\)\)\?\.title \}\)/);
+  assert.match(panels, /prescienceRows\(\{ nextCycleAt: s\.nextCycleAt, items: \[\.\.\.s\.live\.values\(\)\], now: store\.serverNow\(\), coriolis: mapKey\(\) !== "PolarCap", connected: s\.status\.connected \}\)/);
+  assert.doesNotMatch(panels, /stormName/, "the Polar Sink has no Coriolis row to name");
+  assert.match(panels, /h\("button", \{ type: "button", class: "presc-go"/, "a row with a place holds a real button");
+  assert.doesNotMatch(panels, /setAttribute\("role", "button"\)/, "no role=button on a list item");
+  assert.match(panels, /data-key="\$\{CSS\.escape\(focusKey\)\}"|focusKey/, "focus is put back on its row after a rewrite");
+  assert.match(panels, /prescSig = sig;\s*\n?\s*\}\);?|const rebuilt|prescSig = sig; \/\/ after the rebuild/, "the signature is stored after the rows are built");
   assert.match(panels, /app\.flyTo\(row\.x, row\.y/);
   for (const [name, src] of [["main", main], ["panels", panels], ["store", read("src/map/web/js/store.js")]]) assert.doesNotMatch(src, /chron|Chronicle/i, `${name}.js`);
   assert.match(main, /sheet-presc/);
@@ -106,4 +129,16 @@ test("the Chronicle is gone from the server: no module, no route, no stream even
   for (const f of ["src/map/server.js", "src/map/realtimeHub.js", "src/map/main.js", "src/map/staticStore.js"]) assert.doesNotMatch(read(f), /chronicle|"chron"/i, f);
   assert.doesNotMatch(read("src/map/web/js/icons.js"), /chronicleKind/);
   assert.doesNotMatch(read("src/map/web/js/breach.js"), /breachLine|breachDigestLine/);
+});
+
+test("the replay bar is not called Prescience: its label and its help line say Replay", () => {
+  assert.doesNotMatch(html, /Prescience: scrub/);
+  assert.doesNotMatch(html, /<b>Prescience<\/b> \(the bar/);
+  assert.match(html, /<label class="sr" for="scrub">Replay: scrub through the recorded past<\/label>/);
+  assert.match(html, /<b>Replay<\/b> \(the bar at the bottom\) scrubs back/);
+  assert.doesNotMatch(read("docs/map.md"), /Prescience (timeline|scrubber)|"Prescience" scrubber/);
+});
+
+test("the Coriolis time reads the same everywhere: the dock and the dossier use the server clock like the card", () => {
+  assert.doesNotMatch(panels, /Date\.parse\(s\.nextCycleAt\) - Date\.now\(\)/);
 });

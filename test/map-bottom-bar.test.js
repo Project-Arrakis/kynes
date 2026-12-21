@@ -127,3 +127,27 @@ test("map area: the free area ends at the status bar (the dock is under it), and
   assert.match(main, /const dock = \$\("strip"\)\.getBoundingClientRect\(\)/);
   assert.match(main, /bottom \+ 6 \+ \$\("maptools"\)\.offsetHeight \+ 8/);
 });
+
+test("no timeline (form B): the dock holds only the phone's sheet buttons; the Coriolis countdown is a cell of the status bar, just before the scale", () => {
+  assert.doesNotMatch(html, /id="scrub"|id="live-btn"|id="play-btn"|dock-time|scrub-marks|scrub-ticks/);
+  const dock = /<footer class="dock" id="dock">([\s\S]*?)<\/footer>/.exec(html);
+  assert.ok(dock, "the dock is still there for the phone");
+  assert.doesNotMatch(dock[1], /<input|id="future"/);
+  assert.match(dock[1], /id="mobile-nav"/);
+  const strip = /<div class="strip" id="strip"[^>]*>([\s\S]*?)\n<\/div>\n/.exec(html)[1];
+  const order = ['id="cursor"', 'id="sector-read"', 'id="future"', 'id="scale"'].map((k) => strip.indexOf(k));
+  assert.ok(order.every((n) => n >= 0) && order[0] < order[1] && order[1] < order[2] && order[2] < order[3], "Cursor, Sector, Coriolis, then the scale");
+  assert.match(strip, /<span class="sk">Coriolis<\/span>/);
+  assert.doesNotMatch(css, /\.scrub|\.dock-time|\.live\.on|body\.replaying/);
+  assert.match(css, /:root \{[^}]*--dock-h: 0px/, "no dock on a wide window: the bar is at the very bottom");
+  assert.match(rule(".dock"), /display: none/, "wide windows: no dock");
+  assert.match(media("@media (max-width: 900px), (max-width: 56.25em) {"), /\.dock \{ display: flex;/, "a phone has the dock with the sheet buttons");
+});
+
+test("no timeline (form B): the keys and the script lose it; the countdown is written by the bar", () => {
+  const panels = read("src/map/web/js/panels.js");
+  assert.doesNotMatch(panels, /\$\("scrub"\)|\$\("live-btn"\)|\$\("play-btn"\)|setLive|scrub-marks/);
+  assert.doesNotMatch(main, /panels\.setLive|case "l": case "L"/);
+  assert.match(panels, /\$\("future"\)/);
+  assert.match(css, /\.strip #future/);
+});

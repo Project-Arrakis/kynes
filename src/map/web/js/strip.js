@@ -4,10 +4,10 @@ import { SIZE_LABEL } from "./kinds.js";
 
 const MAX_KINDS = 8;
 
-// The Cursor cell: the grid square first (on a map that has one), then where the pointer is in metres from the middle of the map; a dash off the map.
+// The Cursor cell: the map square first (on a map that has one), then x and y in world units (centimetres), as the reference map writes them; a dash off the map.
 export function cursorText(inside, sector, wx, wy) {
   if (!inside) return "—";
-  const at = `${Math.round(wx / 100)} m, ${Math.round(wy / 100)} m`;
+  const at = `${Math.round(wx)}, ${Math.round(wy)}`;
   return sector ? `${sector} · ${at}` : at;
 }
 

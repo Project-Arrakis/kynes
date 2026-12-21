@@ -3,7 +3,7 @@
    .skin-thumper: a seismic radar (dark glass, phosphor)
    Text floor: nothing is set below 12px. Narrow screens reflow instead of shrinking type. */
 
-:root { --bar-h: 3.25rem; --dock-h: 0px; --strip-h: 2.125rem; --gap: 12px; --radius: 10px; --tap: 36px; --tools-h: calc(var(--tap) + 12px); --side-w: 340px; }
+:root { --bar-h: 3.25rem; --dock-h: 0px; --strip-h: 1.75rem; --gap: 12px; --radius: 10px; --tap: 36px; --tool: 32px; --tools-h: calc(var(--tool) + 12px); --side-w: 340px; }
 
 .skin-survey {
   --bg: #cdb685; --card: rgba(236, 222, 184, .93); --card-2: rgba(222, 204, 160, .95); --solid: #ecdeb8; --solid-2: #decca0;
@@ -92,7 +92,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .panel { position: fixed; z-index: 4; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); backdrop-filter: blur(6px);
   padding: 12px; overflow: auto; scrollbar-width: thin; }
 .skin-survey .panel { background-image: linear-gradient(rgba(255,255,255,.18), rgba(0,0,0,.04)); }
-.atlas { top: calc(var(--bar-h) + var(--gap)); left: var(--gap); width: var(--side-w); bottom: calc(var(--dock-h) + var(--strip-h) + var(--gap)); display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.atlas { top: calc(var(--bar-h) + var(--gap)); left: var(--gap); width: var(--side-w); bottom: calc(var(--dock-h) + var(--gap)); display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
 .panel h2 { margin: 0 0 6px; font-size: 0.8125rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
 
 /* The right-hand rail: the dossier. (The Chronicle is a card in the Atlas on a wide window; on a narrow one it is a sheet, and the script moves it into the rail.) */
@@ -235,27 +235,21 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 @keyframes fresh { from { background: var(--glow); } }
 
 /* ---- HUD + dock ---- */
-.maptools { position: fixed; z-index: 3; right: var(--gap); bottom: calc(var(--dock-h) + var(--strip-h) + var(--gap)); display: flex; align-items: center; gap: 6px; padding: 5px 6px;
+.maptools { position: fixed; z-index: 3; right: 10px; bottom: calc(var(--dock-h) + var(--strip-h) + 10px); display: flex; align-items: center; gap: 6px; padding: 5px 6px;
   background: var(--solid); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
-.maptools button { min-width: var(--tap); height: var(--tap); padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--chip); font-size: 1.25rem; line-height: 1; }
-.maptools button.fit { font-size: 0.75rem; text-transform: uppercase; letter-spacing: .08em; }
+.maptools button { min-width: var(--tool); height: var(--tool); padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--chip); font-size: 0.875rem; line-height: 1; }
 .maptools button:hover { border-color: var(--accent); color: var(--accent); }
 .skin-survey .maptools button:hover { color: #7a3f08; }
-.maptools .scale-card { display: none; }
-.strip { position: fixed; z-index: 4; left: 0; right: 0; bottom: var(--dock-h); height: var(--strip-h); display: flex; align-items: center; gap: 4px 24px; padding: 0 14px; background: var(--solid); border-top: 1px solid var(--line);
+.strip { position: fixed; z-index: 4; left: calc(var(--side-w) + 2 * var(--gap)); right: 0; bottom: var(--dock-h); height: var(--strip-h); display: flex; align-items: center; gap: 2px 16px; padding: 4px 12px; background: var(--solid); border-top: 1px solid var(--line);
   font-size: 0.75rem; color: var(--ink); }
+body.atlas-shut .strip { left: 0; }
 .strip .sg { display: inline-flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
 .strip .sk { color: var(--ink-2); }
-.strip #cursor, .strip #sector-read { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; }
-.strip #cursor { min-width: 22ch; }
-.strip .sg:nth-child(2) { flex: 1 1 auto; } /* the Sector takes the room between the Cursor and the scale and ends in an ellipsis (its full text is the hover title) */
-.strip #sector-read { min-width: 12ch; }
-.strip #scale { margin-left: auto; font-family: var(--mono); flex: none; }
+.strip #cursor, .strip #sector-read { overflow: hidden; text-overflow: ellipsis; max-width: 22ch; }
 .scale-bar { display: inline-block; height: 7px; border: 2px solid var(--ink); border-top: 0; }
-.scale-card { align-items: center; gap: 8px; font-family: var(--mono); font-size: 0.75rem; }
 .dock { display: none; position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--dock-h); align-items: center; gap: 12px; padding: 0 14px; /* only the phone has a dock: the two sheet buttons */
   background: linear-gradient(var(--solid), var(--solid-2)); border-top: 1px solid var(--line); box-shadow: var(--shadow); }
-.strip #future { font-family: var(--mono); white-space: nowrap; color: var(--ink); }
+.strip #future { white-space: nowrap; color: var(--ink); }
 
 /* ---- first-visit hint ---- */
 .hint { position: fixed; z-index: 7; top: calc(var(--bar-h) + var(--gap)); right: var(--gap); width: var(--side-w); padding: 12px 14px; background: var(--solid-2); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow); }
@@ -301,10 +295,10 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 
 /* ---- small screens: panels become sheets above one opaque dock ---- */
 @media (max-width: 900px), (max-width: 56.25em) {
-  :root { --bar-h: 6.25rem; --dock-h: calc(3.5rem + env(safe-area-inset-bottom, 0px)); --strip-h: 0px; --tap: 44px; --gap: 8px; }
+  :root { --bar-h: 6.25rem; --dock-h: calc(3.5rem + env(safe-area-inset-bottom, 0px)); --tap: 44px; --tool: 44px; --gap: 8px; }
   .home, .brand-sub, .slash { display: none; }
-  .strip { display: none; }
-  .maptools .scale-card { display: flex; }
+  .strip { left: 0; flex-wrap: wrap; }
+  .strip .sg-cur { display: none; } /* the pointer cells are of no use on a touch screen */
   .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .sigil { width: 28px; height: 28px; }
   .sigil::after { inset: 6px; }
@@ -369,9 +363,8 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   body.atlas-shut .atlas { display: flex; }
   .link { min-height: 44px; }
 
-  /* the map tools: a small card over the map at the lower right, above the dock, with the scale in it (the status bar is not there) */
-  .maptools { right: 8px; bottom: calc(var(--dock-h) + 8px); padding: 6px; }
-  .maptools button.fit { min-width: 44px; }
+  /* the map tools: a small card over the map at the lower right, above the status bar */
+  .maptools { right: 8px; bottom: calc(var(--dock-h) + var(--strip-h) + 8px); padding: 6px; }
   .dossier .actions .primary { min-height: 44px; }
   body.sheet-atlas .maptools, body.sheet-chron .maptools, body.sheet-dossier .maptools { visibility: hidden; }
 
@@ -394,7 +387,6 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 /* A short window (a phone held wide, at any text size): the controls are the zoom buttons alone, so they stay between the top bar and the dock (#127, #135). */
 @media (max-width: 900px) and (max-height: 26em), (max-width: 56.25em) and (max-height: 26em) {
   .maptools { gap: 4px; padding: 4px; }
-  .maptools .scale-card { display: none; }
 }
 
 @media (max-width: 380px) {
@@ -409,7 +401,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 
 /* A touch screen of any size (a tablet held wide is over 900px): every control is at least 44 by 44, as on a phone. */
 @media (pointer: coarse) {
-  :root { --tap: 44px; }
+  :root { --tap: 44px; --tool: 44px; }
   .tabs button { min-height: 44px; }
   .look-btn { min-height: 44px; padding: 5px 14px; }
   .look-opt { min-height: 44px; }

@@ -53,17 +53,18 @@
     <span class="sheet-title">Atlas</span>
     <button type="button" class="sheet-close" data-close="atlas" aria-label="Close the Atlas">&times;</button>
   </div>
-  <section class="chron" id="chron" aria-label="The Mentat's Chronicle">
+  <section class="presc" id="prescience" aria-label="Prescience">
     <div class="sheet-head">
       <span class="grab" aria-hidden="true"><i></i></span>
-      <span class="sheet-title">The Chronicle</span>
-      <button type="button" class="sheet-close" data-close="chron" aria-label="Close the Chronicle">&times;</button>
+      <span class="sheet-title">Prescience</span>
+      <button type="button" class="sheet-close" data-close="presc" aria-label="Close Prescience">&times;</button>
     </div>
-    <h2 class="chron-head">The Chronicle</h2>
-    <p class="chron-sub">What has happened, newest first</p>
-    <div class="chron-body" id="chron-body">
-      <ol id="chron-list" class="chron-list" aria-live="polite"></ol>
-      <p class="muted" id="chron-empty">Nothing has stirred since the table was lit.</p>
+    <h2 class="presc-head">Prescience</h2>
+    <p class="presc-sub">What is coming, and when</p>
+    <div class="presc-body" id="presc-body">
+      <p class="muted" id="presc-empty">Nothing is coming.</p>
+      <ul id="presc-list" class="presc-list" aria-live="polite" hidden></ul>
+      <p class="muted" id="presc-more" hidden></p>
     </div>
   </section>
   <div class="search">
@@ -130,7 +131,7 @@
   </div>
   <div class="mobile-nav" id="mobile-nav">
     <button type="button" data-sheet="atlas" aria-expanded="false">Atlas</button>
-    <button type="button" data-sheet="chron" aria-expanded="false">Chronicle</button>
+    <button type="button" data-sheet="presc" aria-expanded="false">Prescience</button>
   </div>
 </footer>
 

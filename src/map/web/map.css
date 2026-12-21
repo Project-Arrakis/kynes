@@ -95,15 +95,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .atlas { top: calc(var(--bar-h) + var(--gap)); left: var(--gap); width: var(--side-w); bottom: calc(var(--dock-h) + var(--gap)); display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
 .panel h2 { margin: 0 0 6px; font-size: 0.8125rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
 
-/* The right-hand rail: the dossier. (The Chronicle is a card in the Atlas on a wide window; on a narrow one it is a sheet, and the script moves it into the rail.) */
+/* The right-hand rail: the dossier. (Prescience is a card in the Atlas on a wide window; on a narrow one it is a sheet, and the script moves it into the rail.) */
 .rail { position: fixed; z-index: 4; top: calc(var(--bar-h) + var(--gap)); right: var(--gap); bottom: calc(var(--dock-h) + var(--gap)); width: var(--side-w); display: flex; flex-direction: column; gap: var(--gap); pointer-events: none; }
 .rail > .panel { position: relative; pointer-events: auto; }
 .dossier { flex: 0 1 auto; min-height: 0; }
-.chron { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-.chron-head { margin: 0; padding: 10px 12px 4px; font-size: 0.8125rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
-.chron-sub { margin: 0; padding: 0 12px 6px; font-size: 0.75rem; color: var(--ink-2); }
-.chron-body { padding: 0 12px 10px; flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
-.chron-body .muted { margin: 4px 0; font-size: 0.8125rem; }
+.presc { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.presc-head { margin: 0; padding: 10px 12px 4px; font-size: 0.8125rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+.presc-sub { margin: 0; padding: 0 12px 6px; font-size: 0.75rem; color: var(--ink-2); }
+.presc-body { padding: 0 12px 10px; flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.presc-body .muted { margin: 4px 0; font-size: 0.8125rem; }
 .sheet-head { display: none; }
 
 .search { position: relative; flex: none; }
@@ -224,84 +224,25 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .dossier li button:hover { color: var(--accent); }
 .dossier .note { font-size: 0.8125rem; color: var(--ink-2); margin: 6px 0 0; }
 
-/* ---- chronicle ---- */
-.chron-list { list-style: none; margin: 0; padding: 0; }
-.chron-list li button { display: grid; grid-template-columns: 56px 20px minmax(0, 1fr); gap: 8px; width: 100%; overflow-wrap: break-word; line-height: 1.35; background: none; border: 0; text-align: left; padding: 5px 2px; border-bottom: 1px solid var(--line); font-size: 0.8125rem; }
-.chron-list li button:hover { color: var(--accent); }
-.chron-list .ico { width: 20px; height: 20px; margin-top: 1px; }
-.chron-list time { font-family: var(--mono); font-size: 0.75rem; color: var(--ink-2); padding-top: 1px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.chron-list li.fresh { animation: fresh 2.4s ease-out; }
-@media (prefers-reduced-motion: reduce) { .chron-list li.fresh { animation: none; } }
-@keyframes fresh { from { background: var(--glow); } }
+/* ---- Prescience: what is coming, and when ---- */
+.presc-list { list-style: none; margin: 0; padding: 0; }
+.presc-list li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 5px 2px; border-bottom: 1px solid var(--line); font-size: 0.8125rem; line-height: 1.35; }
+.presc-list li.go { cursor: pointer; }
+.presc-list li.go:hover { color: var(--accent); }
+.presc-list li:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.presc-list .ico { width: 20px; height: 20px; }
+.presc-list .pname { overflow-wrap: break-word; }
+.presc-list .pplace, .presc-list .pleft { font-family: var(--mono); font-size: 0.75rem; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.presc-list .pleft { min-width: 5.5ch; text-align: right; color: inherit; }
+#presc-more { margin: 4px 0 0; }
 
-/* ---- HUD + dock ---- */
-.hud { position: fixed; z-index: 3; left: calc(var(--side-w) + 2 * var(--gap)); bottom: calc(var(--dock-h) + var(--gap)); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 8px;
-  background: var(--solid); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
-.hud-main { display: grid; gap: 4px; justify-items: start; }
-.zoomctl { display: flex; gap: 4px; }
-.zoomctl button { width: var(--tap); height: var(--tap); padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--chip); font-size: 1.25rem; line-height: 1; }
-.zoomctl button.fit { width: auto; padding: 0 10px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: .08em; }
-.zoomctl button:hover { border-color: var(--accent); color: var(--accent); }
-.skin-survey .zoomctl button:hover { color: #7a3f08; }
-.readout { font-family: var(--mono); font-size: 0.75rem; line-height: 1.2; color: var(--ink-2); width: 22ch; height: 2.4em; white-space: pre; overflow: hidden; pointer-events: none; } /* two lines, always (the sector or a dash over the position), no wrapping inside a number: the box never changes size */
-.scale { display: flex; flex-direction: column; gap: 2px; font-size: 0.75rem; font-family: var(--mono); }
-.scale i { display: block; height: 7px; border: 2px solid var(--ink); border-top: 0; }
-.dock { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--dock-h); display: flex; align-items: center; gap: 12px; padding: 0 14px;
-  background: linear-gradient(var(--solid), var(--solid-2)); border-top: 1px solid var(--line); box-shadow: var(--shadow); }
-.dock-time { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; }
-.live { border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-weight: 700; letter-spacing: .12em; background: var(--chip); min-height: var(--tap); }
-.live.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); box-shadow: 0 0 14px var(--glow); }
-.scrub { flex: 1; position: relative; min-width: 0; }
-.scrub input { display: block; width: 100%; accent-color: var(--accent); margin: 0; }
-.scrub-marks { position: absolute; left: 8px; right: 8px; top: 0; height: 16px; pointer-events: none; }
-.scrub-marks i { position: absolute; top: 2px; bottom: 2px; width: 3px; margin-left: -1px; border-radius: 1px; background: var(--accent); opacity: .85; }
-.scrub-ticks { display: flex; justify-content: space-between; gap: 8px; font-size: 0.75rem; color: var(--ink-2); font-family: var(--mono); }
-.scrub-ticks span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.future { font-family: var(--mono); font-size: 0.8125rem; color: var(--ink-2); white-space: nowrap; padding-left: 12px; border-left: 1px solid var(--line); }
-.future b { color: var(--accent); }
-.skin-survey .future b { color: #6e3706; }
-body.replaying #scrub-now::after { content: " · replaying"; color: var(--accent); }
-
-/* ---- first-visit hint ---- */
-.hint { position: fixed; z-index: 7; top: calc(var(--bar-h) + var(--gap)); right: var(--gap); width: var(--side-w); padding: 12px 14px; background: var(--solid-2); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow); }
-.hint p { margin: 0 0 10px; font-size: 0.8125rem; }
-.hint-actions { display: flex; gap: 8px; justify-content: flex-end; }
-
-.tip { display: flex; align-items: center; gap: 8px; position: fixed; z-index: 9; pointer-events: none; padding: 5px 9px; border-radius: 6px; background: var(--card-2); border: 1px solid var(--accent); box-shadow: var(--shadow); font-size: 0.8125rem; max-width: 260px; }
-.tip b { display: block; }
-.toast { position: fixed; z-index: 9; left: 50%; bottom: calc(var(--dock-h) + 24px); transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow); max-width: calc(100vw - 24px); text-align: center; }
-
-/* ---- help dialog ---- */
-dialog { background: var(--solid-2); color: var(--ink); border: 1px solid var(--accent); border-radius: 12px; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 32px); padding: 0; box-shadow: var(--shadow); font-family: var(--font); }
-dialog[open] { display: flex; flex-direction: column; }
-dialog::backdrop { background: rgba(0, 0, 0, .5); }
-.dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 8px 8px 20px; }
-.dlg-head h2 { margin: 0; font-size: 1.125rem; letter-spacing: .04em; }
-.dlg-head form { margin: 0; }
-.dlg-x { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--chip); font-size: 1.5rem; line-height: 1; padding: 0; }
-.dlg-body { padding: 0 20px 4px; overflow: auto; }
-.dlg-body h3 { margin: 14px 0 4px; font-size: 0.8125rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
-.dlg-body ul { margin: 0; padding-left: 18px; }
-dialog li { margin: 6px 0; font-size: 0.875rem; }
-.keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; margin: 6px 0 0; }
-.keys > div { display: flex; align-items: center; gap: 10px; }
-.keys dt { flex: none; min-width: 86px; display: flex; gap: 3px; }
-.keys dd { margin: 0; font-size: 0.8125rem; }
-kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: center; font: 600 13px var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--chip); }
-.fine { font-size: 0.8125rem; margin: 14px 0 8px; }
-.dlg-foot { margin: 0; padding: 10px 20px 16px; display: flex; justify-content: flex-end; }
-.noscript { position: fixed; inset: 40% 0 auto; text-align: center; }
-.mobile-nav { display: none; }
-
-.auth { display: inline-flex; align-items: center; gap: 6px; }
-.auth[hidden], .auth [hidden] { display: none; }
 #signin { text-decoration: none; color: inherit; font-size: 0.75rem; }
 
-/* ---- desktop: the Chronicle is a card in the Atlas ---- */
+/* ---- desktop: Prescience is a card in the Atlas ---- */
 /* The two layouts switch at 900 px, and at 56.25 em as well, so a larger browser text size (which makes every panel wider) gets the sheets earlier and the side panels never meet (#127). At the default text size 56.25 em is 900 px. */
 @media (min-width: 901px) and (min-width: 56.3125em) {
-  .atlas > .chron { flex: none; margin: 0 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--chip); } /* a card of the panel: a fixed height, so the panel does not jump */
-  .atlas > .chron .chron-body { flex: none; height: 8.5rem; padding-bottom: 8px; }
+  .atlas > .presc { flex: none; margin: 0 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--chip); } /* a card of the panel: a fixed height, so the panel does not jump */
+  .atlas > .presc .presc-body { flex: none; height: 8.5rem; padding-bottom: 8px; }
 }
 
 /* ---- small screens: panels become sheets above one opaque dock ---- */
@@ -338,9 +279,9 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .skin-survey .panel { background-image: none; }
   .atlas { height: 36vh; padding: 0 12px 8px; }
   body.sheet-full .atlas { height: 66vh; }
-  .rail > .chron { height: auto; max-height: min(46vh, calc(100vh - var(--bar-h) - var(--dock-h) - 16px)); }
+  .rail > .presc { height: auto; max-height: min(46vh, calc(100vh - var(--bar-h) - var(--dock-h) - 16px)); }
   .rail > .dossier { max-height: min(56vh, calc(100vh - var(--bar-h) - var(--dock-h) - 16px)); padding: 0 14px 12px; }
-  body.sheet-atlas .atlas, body.sheet-chron .chron, body.sheet-dossier .dossier:not([hidden]) { transform: none; visibility: visible; transition: transform .25s ease, visibility 0s; }
+  body.sheet-atlas .atlas, body.sheet-presc .presc, body.sheet-dossier .dossier:not([hidden]) { transform: none; visibility: visible; transition: transform .25s ease, visibility 0s; }
   body.sheet-dossier .dossier:not([hidden]) { z-index: 6; }
 
   .sheet-head { display: flex; align-items: center; gap: 8px; min-height: 48px; flex: none; position: relative; }
@@ -349,10 +290,10 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .handle i, .grab i { display: block; width: 44px; height: 5px; border-radius: 3px; background: var(--ink-2); opacity: .7; }
   .grab { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 120px; height: 24px; display: flex; align-items: center; justify-content: center; }
   .sheet-close { margin-left: auto; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--chip); font-size: 1.5rem; line-height: 1; padding: 0; }
-  .chron .sheet-head { padding: 0 12px; }
-  .chron-head, .chron-sub { display: none; }
-  .chron .chron-body { display: block; }
-  .chron .chron-list li button { padding: 10px 2px; min-height: 44px; }
+  .presc .sheet-head { padding: 0 12px; }
+  .presc-head, .presc-sub { display: none; }
+  .presc .presc-body { display: block; }
+  .presc .presc-list li { padding: 10px 2px; min-height: 44px; }
   .dossier .grab { display: block; position: relative; left: auto; transform: none; width: 100%; height: 22px; padding-top: 10px; }
   .dossier .grab i { margin: 0 auto; }
   .dossier header { margin-top: 0; }
@@ -376,7 +317,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .hud { left: 8px; bottom: calc(var(--dock-h) + 8px); flex-direction: row; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; }
   .zoomctl button.fit { min-width: 44px; }
   .dossier .actions .primary { min-height: 44px; }
-  body.sheet-atlas .hud, body.sheet-chron .hud, body.sheet-dossier .hud { visibility: hidden; }
+  body.sheet-atlas .hud, body.sheet-presc .hud, body.sheet-dossier .hud { visibility: hidden; }
 
   /* one opaque dock: the timeline on top, the two sheet buttons beneath */
   .dock { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; padding: 4px 8px env(safe-area-inset-bottom, 0px); background: var(--solid); }
@@ -413,7 +354,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pill.live::before, .chron-list li.fresh { animation: none; }
+  .pill.live::before { animation: none; }
   .panel { transition: none !important; }
 }
 

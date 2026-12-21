@@ -7,7 +7,6 @@ import { buildTree } from "../src/map/web/js/filters.js";
 import { createStormCloud } from "../src/map/web/js/stormCloud.js";
 import * as zonesModule from "../src/map/web/js/stormZones.js";
 import { stormLook, stormWords, stormZones } from "../src/map/web/js/stormZones.js";
-import { createChronicle } from "../src/map/chronicle.js";
 import { MAPS } from "../src/map/catalog.js";
 
 const strings = (item, mapKey) => {
@@ -53,15 +52,6 @@ test("blizzard: only the Polar Sink has the words and the skin; it keeps the Hag
   assert.equal(zonesModule.stormSizeFlag, undefined, "the Polar-only 'size estimated' hover note is gone");
   const p = stormZones("PolarCap"), h = stormZones("HaggaBasin");
   assert.deepEqual(p.zones, h.zones, "the Hagga Basin factors"); assert.equal(p.estimate, true); assert.equal(h.estimate, false);
-});
-
-test("blizzard: the chronicle tells the Polar Sink's storm as a blizzard and the deserts' as before", () => {
-  const polar = createChronicle(), desert = createChronicle();
-  const at = (m) => ({ i: 1, k: "storm", x: 0, y: 0, ...m });
-  for (const [c, map] of [[polar, MAPS.PolarCap], [desert, MAPS.DeepDesert]]) { c.observeLive(map, [], 1); c.observeLive(map, [at()], 2); }
-  const pt = polar.recent(5, { map: "PolarCap" }).map((e) => e.text).join(" "), dt = desert.recent(5, { map: "DeepDesert" }).map((e) => e.text).join(" ");
-  assert.match(pt, /blizzard gathers/i); assert.ok(!/coriolis|sand/i.test(pt), pt);
-  assert.match(dt, /sandstorm gathers/i); assert.ok(!/blizzard/i.test(dt), dt);
 });
 
 // A context that records every colour it is given and every picture it lays down.

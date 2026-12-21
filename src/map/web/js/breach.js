@@ -1,5 +1,5 @@
 // breach.js -- the one place that knows what a worm breach is. Pure functions,
-// no DOM: the server (feed validator, Chronicle) and the browser (drawing,
+// no DOM: the server (feed validator) and the browser (drawing,
 // dossier, replay) share this file, so the two cannot disagree.
 //
 // A breach has a lifecycle and nothing else: breaching, has breached, gone.
@@ -64,11 +64,3 @@ export function breachLook(state, ageMs) {
 // The only three words the page uses for a breach.
 export const BREACH_LABELS = Object.freeze({ breaching: "Breaching", breached: "Has breached", gone: "Gone" });
 export const breachLabel = (state) => BREACH_LABELS[state] || BREACH_LABELS.gone;
-
-// Chronicle lines. `where` is a placePhrase(): "in sector F6".
-export function breachLine(state, where) {
-  return state === "breached" ? `A worm has breached ${where}.` : `A worm is breaching ${where}.`;
-}
-
-// "7 worm breaches in the last hour."
-export const breachDigestLine = (n) => `${n} worm ${n === 1 ? "breach" : "breaches"} in the last hour.`;

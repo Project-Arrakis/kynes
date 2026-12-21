@@ -27,6 +27,7 @@ test("markup: the zoom card holds the three buttons with names a screen reader r
   for (const [id, name] of [["zoom-in", "Zoom in"], ["zoom-out", "Zoom out"], ["zoom-fit", "Fit the whole map"]]) assert.match(card[1], new RegExp(`id="${id}"[^>]*aria-label="${name}"`), id);
   assert.doesNotMatch(html, /id="readout"|class="hud"|id="hud"|class="zoomctl"/);
   assert.match(html, /<div class="maptools" id="maptools" role="group" aria-label="Map view">/);
+  assert.doesNotMatch(html, /scale-card/, "one scale bar, in the status bar (the reference has no second one)");
 });
 
 test("markup: the status bar is a labelled group with Cursor, Sector and the scale, in that order; no live region on the pointer values", () => {
@@ -38,14 +39,16 @@ test("markup: the status bar is a labelled group with Cursor, Sector and the sca
   assert.ok(order.every((n) => n >= 0) && order[0] < order[1] && order[1] < order[2], "Cursor, then Sector, then the scale");
   assert.match(body, />Cursor</);
   assert.match(body, />Sector</);
+  assert.equal((body.match(/class="sg sg-cur"/g) || []).length, 2, "the two pointer cells carry sg-cur, so a touch screen can leave them out");
   assert.doesNotMatch(strip[0], /aria-live/, "the pointer values change at every move: no live region");
   assert.doesNotMatch(body, /Region/, "Region waits for a source (#58)");
 });
 
-test("cursor text: the grid square first, then metres; no square on a map without a grid; a dash off the map", () => {
-  assert.equal(cursorText(true, "E5", -41400, -82200), "E5 · -414 m, -822 m");
-  assert.equal(cursorText(true, null, 5000, -5000), "50 m, -50 m");
-  assert.equal(cursorText(true, "", 5000, -5000), "50 m, -50 m");
+test("cursor text: the grid square first, then x and y in world units (centimetres, as the reference map writes them); no square on a map without a grid; a dash off the map", () => {
+  assert.equal(cursorText(true, "E5", -41400, -82200), "E5 · -41400, -82200");
+  assert.equal(cursorText(true, null, 5000, -5000), "5000, -5000");
+  assert.equal(cursorText(true, "", 5000, -5000), "5000, -5000");
+  assert.equal(cursorText(true, "E5", -41400.4, 99.6), "E5 · -41400, 100");
   assert.equal(cursorText(false, "E5", 0, 0), "—");
 });
 
@@ -79,48 +82,54 @@ test("script: the pointer writes the Cursor and the Sector, the Sector table is 
   assert.doesNotMatch(main, /readoutText|\$\("readout"\)|\$\("hud"\)/);
 });
 
-test("look: the status bar spans the bottom above the dock at the text floor (12 px) in readable colours; no faded labels", () => {
+test("look: the status bar is one slim row under the map, beside the Atlas, as the reference's (28 px, 12 px text, 16 px between cells, a divider above)", () => {
   const r = rule(".strip");
   assert.match(r, /position: fixed/);
   assert.match(r, /bottom: var\(--dock-h\)/);
-  assert.match(r, /left: 0; right: 0/);
+  assert.match(r, /left: calc\(var\(--side-w\) \+ 2 \* var\(--gap\)\); right: 0/, "under the map, not under the Atlas");
   assert.match(r, /height: var\(--strip-h\)/);
+  assert.match(r, /gap: 2px 16px/);
+  assert.match(r, /padding: 4px 12px/);
+  assert.match(r, /border-top: 1px solid var\(--line\)/);
   assert.match(r, /font-size: 0\.75rem/);
-  assert.match(css, /--strip-h: 2\.125rem/);
+  assert.match(css, /--strip-h: 1\.75rem/);
+  assert.match(rule("body.atlas-shut .strip"), /left: 0/, "with the Atlas shut the bar takes the whole width");
   assert.doesNotMatch(rule(".strip .sk"), /opacity/, "a faded label fell under the 4.5:1 contrast");
   assert.match(rule(".strip .sk"), /color: var\(--ink-2\)/);
-  assert.match(rule(".strip #cursor, .strip #sector-read"), /font-family: var\(--mono\)/);
-  assert.match(rule(".strip #cursor"), /min-width: 22ch/, "a fixed width, so the next cell does not move as the digits change");
+  const cells = rule(".strip #cursor, .strip #sector-read");
+  assert.match(cells, /max-width: 22ch/, "the same cap as the reference; the full text is the hover title");
+  assert.match(cells, /text-overflow: ellipsis/);
+  assert.doesNotMatch(cells, /font-family/, "the values are in the page's own face, as the reference's, not in a fixed-width one");
+  assert.doesNotMatch(rule(".strip #scale"), /margin-left: auto/, "the scale follows the cells, left-aligned, as the reference's");
 });
 
-test("look: the zoom card sits at the lower right, never moves when a panel opens, and the panel on the right stops above it", () => {
+test("look: the zoom card is the reference's (32 px buttons, 5 px 6 px, 10 px from the right and from the bar, 'Fit' in plain case) and never moves when a panel opens", () => {
   const r = rule(".maptools");
   assert.match(r, /position: fixed/);
-  assert.match(r, /right: var\(--gap\)/);
-  assert.match(r, /bottom: calc\(var\(--dock-h\) \+ var\(--strip-h\) \+ var\(--gap\)\)/);
+  assert.match(r, /right: 10px/);
+  assert.match(r, /bottom: calc\(var\(--dock-h\) \+ var\(--strip-h\) \+ 10px\)/);
+  assert.match(r, /gap: 6px; padding: 5px 6px/);
+  assert.match(rule(".maptools button"), /min-width: var\(--tool\); height: var\(--tool\)/);
+  assert.match(css, /--tool: 32px/);
+  assert.match(css, /--tools-h: calc\(var\(--tool\) \+ 12px\)/);
+  assert.doesNotMatch(rule(".maptools button.fit"), /text-transform/, "'Fit', not 'FIT'");
   assert.doesNotMatch(css, /:has\(\.dossier[^)]*\)[^{]*\.maptools/, "the card does not jump over the map when the dossier opens");
   assert.match(rule(".rail"), /bottom: calc\(var\(--dock-h\) \+ var\(--strip-h\) \+ var\(--tools-h\) \+ 2 \* var\(--gap\)\)/, "the right-hand panel ends above the card");
-  assert.match(css, /--tools-h: calc\(var\(--tap\) \+ 12px\)/);
-  assert.match(rule(".atlas"), /bottom: calc\(var\(--dock-h\) \+ var\(--strip-h\) \+ var\(--gap\)\)/, "the left panel ends above the bar");
+  assert.match(rule(".atlas"), /bottom: calc\(var\(--dock-h\) \+ var\(--gap\)\)/, "the Atlas runs down beside the bar, as the reference's side panel does");
 });
 
 test("touch: the card's buttons are 44 px wherever the pointer is coarse, and on a phone", () => {
-  assert.match(rule(".maptools button"), /min-width: var\(--tap\); height: var\(--tap\)/);
-  assert.match(css, /@media \(pointer: coarse\) \{[^}]*:root \{ --tap: 44px; \}/);
-  assert.match(media("@media (max-width: 900px), (max-width: 56.25em) {"), /--tap: 44px/);
+  assert.match(css, /@media \(pointer: coarse\) \{[^}]*:root \{ --tap: 44px; --tool: 44px; \}/);
+  assert.match(media("@media (max-width: 900px), (max-width: 56.25em) {"), /--tool: 44px/);
 });
 
-test("phone: the bar is dropped (it would hold only the scale) and the scale moves into the zoom card; a short window drops the scale too", () => {
+test("phone: the bar stays (the scale, the Coriolis countdown), without the two pointer cells; the card sits above it; a short window keeps the zoom buttons alone", () => {
   const small = media("@media (max-width: 900px), (max-width: 56.25em) {");
-  assert.match(small, /--strip-h: 0px/);
-  assert.match(small, /\.strip \{ display: none; \}/);
-  assert.match(small, /\.maptools \.scale-card \{ display: flex; \}/);
-  assert.match(html, /<div class="scale-card"[^>]*>\s*<i class="scale-bar"/);
-  const card = rule(".maptools .scale-card");
-  assert.match(card, /display: none/, "wide windows: the bar has the scale");
-  const short = media("@media (max-width: 900px) and (max-height: 26em)");
-  assert.match(short, /\.maptools \.scale-card \{ display: none; \}/);
-  assert.match(main, /querySelectorAll\("\.scale-bar"\)/, "both scale bars are drawn");
+  assert.doesNotMatch(small, /--strip-h: 0px/, "the bar is not dropped");
+  assert.match(small, /\.strip \.sg-cur \{ display: none; \}/);
+  assert.match(small, /\.strip \{ left: 0; flex-wrap: wrap; \}/);
+  assert.match(small, /\.maptools \{ right: 8px; bottom: calc\(var\(--dock-h\) \+ var\(--strip-h\) \+ 8px\)/);
+  assert.match(main, /querySelectorAll\("\.scale-bar"\)/, "the scale bar is drawn");
 });
 
 test("map area: the free area ends at the status bar (the dock is under it), and on a phone above the zoom card", () => {

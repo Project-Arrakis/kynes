@@ -35,10 +35,10 @@ test("Chronicle: a card in the Atlas on a wide window, always there (no fold, no
   assert.doesNotMatch(css, /\.rail > \.chron \{[^}]*margin-top: auto/);
 });
 
-test("short window: the zoom card is one small row between the top bar and the dock, without the scale", () => {
+test("short window: the zoom card is one small row between the top bar and the status bar", () => {
   assert.ok(css.includes("(max-height: 26em)"), "a short-window rule exists");
   const rule = css.slice(css.indexOf("(max-height: 26em)"));
-  assert.match(rule, /\.maptools \.scale-card \{[^}]*display: none/, "the scale bar is dropped");
+  assert.match(rule, /\.maptools \{[^}]*gap: 4px/);
 });
 
 test("Look panel: opening it closes the sheets, and opening a sheet closes it (a wide window has nothing under it any more: the Chronicle left the right side)", () => {

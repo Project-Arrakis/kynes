@@ -75,7 +75,7 @@ test("#38 wording: the status pill names its unit, the legend says how a spice f
 
 test("#35 text size: the bars grow with the text (heights in rem), so a larger setting is not clipped", () => {
   const css = web("map.css");
-  assert.match(css, /:root \{ --bar-h: 3\.25rem; --dock-h: 0px; --strip-h: 2\.125rem;/);
+  assert.match(css, /:root \{ --bar-h: 3\.25rem; --dock-h: 0px; --strip-h: 1\.75rem;/);
   assert.match(phoneBlock(css), /#status \{[^}]*white-space: normal/, "the status pill wraps instead of being cut");
   assert.match(phoneBlock(css), /:root \{ --bar-h: 6\.25rem; --dock-h: calc\(3\.5rem/);
 });

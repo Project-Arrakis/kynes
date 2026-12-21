@@ -74,6 +74,9 @@ test("release check: the labelled line, in any of its spellings, and a removed i
     "Embedding contract: the dock id changed.",
     "- Embedding contract: the dock id changed.",
     "  - **Embedding contract:** nested.",
+    "- *Embedding contract*: the dock id changed.",
+    "- **The embedding contract:** the dock id changed.",
+    "- **Embedding-contract:** the dock id changed.",
   ]) assert.equal(contractProblems("0.1.5", section(line)).length, 1, line);
   assert.equal(contractProblems("0.1.5", ["## Unreleased", "", change].join("\n")).length, 1, "wherever it sits in the section");
   // a removed item is a change by itself
@@ -189,4 +192,38 @@ test("a setting that the code no longer reads is a missing item, even when the e
   assert.deepEqual(contractMissing(items, { ...base, config: "const v = process.env.KYNES_X;" }), []);
   assert.deepEqual(contractMissing(items, { ...base, config: "// KYNES_X is gone\nconst v = 1;" }), ["setting KYNES_X is not read by the code"]);
   assert.deepEqual(contractMissing(items, { ...base, config: "const v = process.env.KYNES_X_OTHER;" }), ["setting KYNES_X is not read by the code"], "a longer name is another name");
+});
+
+test("the project's own Unreleased notes do not trip the gate: the entry that introduces the contract does not use the label as a line start", () => {
+  const log = read("CHANGELOG.md");
+  const at = log.indexOf("## Unreleased");
+  const end = log.indexOf("\n## [", at);
+  assert.ok(at >= 0 && end > at);
+  assert.deepEqual(contractProblems("0.1.5", log.slice(at, end)), []);
+});
+
+test("matching: HTML comments, block comments in the server file and a longer router name do not count", () => {
+  const items = (o) => ({ variables: [], parts: [], routes: [], settings: [], internal: [], ...o });
+  const base = { css: "", html: "", server: "", config: "", env: "", mapDoc: "" };
+  assert.deepEqual(contractMissing(items({ parts: ["#dock"] }), { ...base, html: '<!-- <div id="dock"> -->' }), ["part #dock is not in index.html"]);
+  assert.deepEqual(contractMissing(items({ parts: ["#dock"] }), { ...base, html: '<!-- note --><div id="dock">' }), []);
+  assert.deepEqual(contractMissing(items({ routes: ["GET /api/map/chronicle"] }), { ...base, server: '/*\n api.get("/chronicle", h);\n*/' }), ["route GET /api/map/chronicle is not registered"]);
+  assert.deepEqual(contractMissing(items({ routes: ["GET /api/map/chronicle"] }), { ...base, server: 'oldapi.get("/chronicle", h);' }), ["route GET /api/map/chronicle is not registered"]);
+  assert.deepEqual(contractMissing(items({ routes: ["GET /api/map/chronicle"] }), { ...base, server: 'x; api.get("/chronicle", h);' }), []);
+});
+
+test("an earlier page that parses to no items is refused, not read as 'nothing was promised'", () => {
+  const dir = mkdtempSync(join(tmpdir(), "contract-"));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t" };
+  const git = (...args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", env }).trim();
+  try {
+    git("init", "-q", "-b", "main");
+    mkdirSync(join(dir, "docs"));
+    writeFileSync(join(dir, "docs/embedding.md"), "# Embedding contract\n\n## Something else\n\n- `#dock` - x\n");
+    git("add", "-A"); git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "page");
+    git("-c", "commit.gpgsign=false", "tag", "-a", "v0.1.4", "-m", "v0.1.4");
+    writeFileSync(join(dir, "README.md"), "x");
+    git("add", "-A"); git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "next");
+    assert.throws(() => contractRemoved(dir, "0.1.5", git("rev-parse", "HEAD")), /no items/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

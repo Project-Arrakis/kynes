@@ -3,8 +3,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { contractItems, contractMissing, SECTIONS } from "../scripts/embedding-contract.js";
-import { contractProblems, formatProblems } from "../scripts/release-check.js";
+import { contractItems, contractMissing, removedItems, SECTIONS } from "../scripts/embedding-contract.js";
+import { contractProblems, contractRemoved } from "../scripts/release-check.js";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const doc = read("docs/embedding.md");
@@ -44,19 +48,106 @@ test("the page states the rule, and the readers find it: README, map guide, pull
   assert.match(read("docs/RELEASING.md"), /Embedding contract/);
 });
 
-test("release check: a patch release may not carry a contract change; a minor release may, and so may notes with none", () => {
+test("release check: the labelled line, in any of its spellings, and a removed item both count as a change; a patch may not carry one, and after 1.0 only a major may", () => {
   const section = (line) => ["### Changed", "", line, ""].join("\n");
   const change = "- **Embedding contract:** the dock id is now `#bottom`. (#999)";
   assert.deepEqual(contractProblems("0.1.5", section("- Nothing here.")), []);
   assert.deepEqual(contractProblems("0.2.0", section(change)), []);
-  assert.deepEqual(contractProblems("1.4.0", section(change)), []);
+  assert.deepEqual(contractProblems("1.0.0", section(change)), [], "a major may");
+  assert.deepEqual(contractProblems("2.0.0", section(change)), []);
   const patch = contractProblems("0.1.5", section(change));
   assert.equal(patch.length, 1);
   assert.match(patch[0], /patch release/);
   assert.match(patch[0], /minor release/);
-  assert.equal(contractProblems("0.1.5", section("A line that talks about the embedding contract in words.")).length, 0, "only the labelled line counts");
+  assert.equal(contractProblems("0.1.5", section("A line that talks about the embedding contract in words.")).length, 0, "only a label counts");
   assert.equal(contractProblems("2.0.1", section(change)).length, 1);
-  assert.ok(Array.isArray(formatProblems("")), "the format check still runs");
+  assert.equal(contractProblems("1.4.0", section(change)).length, 1, "after 1.0 a minor release may not change a listed item (the page says so)");
+  assert.match(contractProblems("1.4.0", section(change))[0], /major release/);
+  // the spellings the first version did not see
+  for (const line of [
+    "- **Embedding contract**: the dock id changed.",
+    "- **Embedding Contract:** the dock id changed.",
+    "- **Embedding contract: the dock id changed.**",
+    "1. **Embedding contract:** the dock id changed.",
+    "> **Embedding contract:** the dock id changed.",
+    "- __Embedding contract:__ the dock id changed.",
+    "- **The dock (#12).** Renamed. **Embedding contract:** the dock id changed.",
+    "Embedding contract: the dock id changed.",
+    "- Embedding contract: the dock id changed.",
+    "  - **Embedding contract:** nested.",
+  ]) assert.equal(contractProblems("0.1.5", section(line)).length, 1, line);
+  assert.equal(contractProblems("0.1.5", ["## Unreleased", "", change].join("\n")).length, 1, "wherever it sits in the section");
+  // a removed item is a change by itself
+  const gone = ["`#dock`"];
+  assert.equal(contractProblems("0.1.5", section("- Nothing here."), gone).length, 1, "patch with a removed item");
+  assert.match(contractProblems("0.1.5", section("- Nothing here."), gone)[0], /#dock/);
+  assert.equal(contractProblems("0.2.0", section("- Nothing here."), gone).length, 1, "a minor release with a removed item and no label: the notes must name it");
+  assert.match(contractProblems("0.2.0", section("- Nothing here."), gone)[0], /no line|names no/);
+  assert.deepEqual(contractProblems("0.2.0", section(change), gone), [], "a minor release that names it");
+  assert.deepEqual(contractProblems("0.1.5", section("- Nothing here."), []), []);
+});
+
+test("removed items: what the previous release listed and this one no longer does (not the section 'Not part of the contract')", () => {
+  const prev = contractItems(["## CSS custom properties", "- `--a` - x", "- `--b` - x", "## Parts of the page", "- `#dock` - x", "- `.panel` - x", "## Not part of the contract", "- `Whatever` - x"].join("\n"));
+  const now = contractItems(["## CSS custom properties", "- `--a` - x", "## Parts of the page", "- `#dock` - x", "- `.panel` - x", "- `.new` - x"].join("\n"));
+  assert.deepEqual(removedItems(prev, now), ["--b"]);
+  assert.deepEqual(removedItems(prev, prev), []);
+  assert.deepEqual(removedItems(now, prev), [], "an added item is not a removal");
+  assert.deepEqual(removedItems(null, now), [], "no earlier page: nothing to compare");
+});
+
+test("removed items from git: the page at the release's commit against the page at the previous final tag", () => {
+  const dir = mkdtempSync(join(tmpdir(), "contract-"));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t" };
+  const git = (...args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", env }).trim();
+  const page = (...bullets) => ["# Embedding contract", "", "## Parts of the page", "", ...bullets.map((b) => `- \`${b}\` - x`), ""].join("\n");
+  try {
+    git("init", "-q", "-b", "main");
+    mkdirSync(join(dir, "docs"));
+    const commit = (m) => { git("add", "-A"); git("-c", "commit.gpgsign=false", "commit", "-q", "-m", m); return git("rev-parse", "HEAD"); };
+    writeFileSync(join(dir, "README.md"), "x");
+    const before = commit("before the page");
+    assert.deepEqual(contractRemoved(dir, "0.1.5", before), [], "no earlier final tag: nothing to compare");
+    writeFileSync(join(dir, "docs/embedding.md"), page("#dock", "#help"));
+    commit("the page");
+    git("-c", "commit.gpgsign=false", "tag", "-a", "v0.1.4", "-m", "v0.1.4");
+    writeFileSync(join(dir, "docs/embedding.md"), page("#dock"));
+    const after = commit("help gone");
+    assert.deepEqual(contractRemoved(dir, "0.1.5", after), ["#help"]);
+    writeFileSync(join(dir, "docs/embedding.md"), page("#dock", "#help", "#more"));
+    const same = commit("more");
+    assert.deepEqual(contractRemoved(dir, "0.1.5", same), []);
+    git("rm", "-q", "docs/embedding.md");
+    const gonePage = commit("page deleted");
+    assert.deepEqual(contractRemoved(dir, "0.1.5", gonePage), ["#dock", "#help"], "a deleted page removes everything it listed");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the gate asks for the removed items: check() hands them to the contract rule", () => {
+  const src = read("scripts/release-check.js");
+  assert.match(src, /contractProblems\(core, section, contractRemoved\(repo, core, sha\)\)/);
+});
+
+test("matching ignores comments and look-alikes: a commented definition, a commented route, data-id for id, a longer attribute", () => {
+  const items = (o) => ({ variables: [], parts: [], routes: [], settings: [], internal: [], ...o });
+  const base = { css: "", html: "", server: "", env: "", mapDoc: "" };
+  assert.deepEqual(contractMissing(items({ variables: ["--accent"] }), { ...base, css: "/* --accent: old; */ .x { color: red; }" }), ["variable --accent is not defined in map.css"]);
+  assert.deepEqual(contractMissing(items({ variables: ["--accent"] }), { ...base, css: "/* note */ .x { --accent: red; }" }), []);
+  assert.deepEqual(contractMissing(items({ parts: [".foo"] }), { ...base, css: "/* .foo */ .bar { }" }), ["part .foo is not in map.css"]);
+  assert.deepEqual(contractMissing(items({ parts: ["#dock"] }), { ...base, html: '<div data-id="dock"></div>' }), ["part #dock is not in index.html"]);
+  assert.deepEqual(contractMissing(items({ parts: ["#dock"] }), { ...base, html: '<footer class="dock" id="dock">' }), []);
+  assert.deepEqual(contractMissing(items({ parts: ["#dock"] }), { ...base, html: "<footer id='dock'>" }), [], "single quotes are an id too");
+  assert.deepEqual(contractMissing(items({ routes: ["GET /api/map/chronicle"] }), { ...base, server: '  // api.get("/chronicle", h);\n' }), ["route GET /api/map/chronicle is not registered"]);
+  assert.deepEqual(contractMissing(items({ routes: ["GET /api/map/chronicle"] }), { ...base, server: '  api.get("/chronicle", h);\n' }), []);
+  assert.deepEqual(contractMissing(items({ routes: ["GET /api/map/chronicle"] }), { ...base, server: "  api.get('/chronicle', h);\n" }), [], "single quotes are a route too");
+});
+
+test("the page tells only what is true: no private issue numbers, no icon on /assets, no style sheet of the embedder's own, .link is a button", () => {
+  assert.doesNotMatch(doc, /#\d{2,}/, "the page is bundled into a public release: no issue numbers");
+  assert.doesNotMatch(doc, /a map picture or an icon/);
+  assert.doesNotMatch(doc, /puts its own style sheet on it/);
+  assert.doesNotMatch(doc, /`\.link` - a link/);
+  assert.match(doc, /1\.0/, "the page says what happens after 1.0");
 });
 
 test("the search is by whole names: a longer name does not stand in for a listed one, a commented default counts, a mention inside prose does not", () => {

@@ -132,3 +132,38 @@ test("no timeline (form B): the keys and the script lose it; no script writes a 
   assert.doesNotMatch(panels, /\$\("future"\)|refreshCountdown/);
   assert.doesNotMatch(css, /#future/);
 });
+
+test("review: on a phone the sheets stand above the status bar too, so it never covers their last rows; the toast clears it", () => {
+  const phone = media("@media (max-width: 900px), (max-width: 56.25em) {");
+  assert.match(phone, /\.panel, \.rail > \.panel \{[^}]*bottom: calc\(var\(--dock-h\) \+ var\(--strip-h\)\)/);
+  assert.match(phone, /\.rail > \.presc \{[^}]*100vh - var\(--bar-h\) - var\(--dock-h\) - var\(--strip-h\) - 16px/);
+  assert.match(phone, /\.rail > \.dossier \{[^}]*100vh - var\(--bar-h\) - var\(--dock-h\) - var\(--strip-h\) - 16px/);
+  assert.match(phone, /\.toast \{ bottom: calc\(var\(--dock-h\) \+ var\(--strip-h\) \+ 16px\)/);
+});
+
+test("review: the Cursor cell is wide enough for the longest text the Deep Desert can give, in a monospace skin too; it is reset when the pointer leaves the map", () => {
+  const worst = cursorText(true, "A1", -1268450, -1261434);
+  assert.equal(worst, "A1 · -1268450, -1261434");
+  const cap = /#cursor \{[^}]*max-width: (\d+)ch/.exec(css);
+  assert.ok(cap && Number(cap[1]) >= worst.length, `the cap of the Cursor cell (${cap && cap[1]}ch) holds ${worst.length} characters`);
+  assert.match(main, /canvas\.addEventListener\("pointerleave", \(e\) => \{[^}]*\$\("cursor"\)\.textContent = cursorText\(false\)/);
+  assert.equal(cursorText(false), "—");
+});
+
+test("review: the layout check covers the status bar against the sheets, opens the Atlas sheet and a filled dossier, and counts the bar as fixed chrome", () => {
+  const py = read("scripts/map-layout-check.py");
+  for (const pair of ['("strip", "presc")', '("strip", "rail")', '("strip", "look")']) assert.ok(py.includes(pair), pair);
+  assert.match(py, /\("atlas-sheet-open", \["atlas"\]\)/);
+  assert.match(py, /document\.querySelector\('\[data-sheet=atlas\]'\)\?\.click\(\)/);
+  assert.match(py, /rects\["strip"\]/, "the strip's height is in the chrome sum");
+  assert.match(py, /<div id=\\"fill\\"|createElement\('div'\)/, "the dossier is given real content so it reaches the card");
+});
+
+test("review: no sentence of the changelog or the guide describes the old layout", () => {
+  const log = read("CHANGELOG.md"); const guide = read("docs/map.md");
+  const unreleased = log.slice(0, log.indexOf("\n## ", log.indexOf("Unreleased") + 1));
+  assert.doesNotMatch(unreleased, /one small group at the bottom left|position readout only|the scale bar is dropped|Prescience scrubber/);
+  assert.doesNotMatch(guide, /position readout|the zoom buttons and the readout|drop the scale bar|Prescience timeline/);
+  assert.match(unreleased, /\*\*Embedding contract:\*\*[^\n]*`hud`[^\n]*`readout`[^\n]*`future`[^\n]*`scrub`[^\n]*`live-btn`[^\n]*`strip`/, "the label names the removed and the new parts of the bottom");
+  assert.match(unreleased, /--dock-h/, "the changed custom property is named");
+});

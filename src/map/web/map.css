@@ -245,7 +245,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 body.atlas-shut .strip { left: 0; }
 .strip .sg { display: inline-flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
 .strip .sk { color: var(--ink-2); }
-.strip #cursor, .strip #sector-read { overflow: hidden; text-overflow: ellipsis; max-width: 28ch; } /* the reference caps at 22ch in its sans face = about 168 px; the same width in this face is 28ch */
+.strip #cursor { overflow: hidden; text-overflow: ellipsis; max-width: 22ch; } /* the same cap as the reference */
 .scale-bar { display: inline-block; height: 7px; border: 2px solid var(--ink); border-top: 0; }
 .dock { display: none; position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--dock-h); align-items: center; gap: 12px; padding: 0 14px; /* only the phone has a dock: the two sheet buttons */
   background: linear-gradient(var(--solid), var(--solid-2)); border-top: 1px solid var(--line); box-shadow: var(--shadow); }

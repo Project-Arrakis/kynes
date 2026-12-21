@@ -240,7 +240,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .maptools button { min-width: var(--tool); height: var(--tool); padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--chip); font-size: 0.875rem; line-height: 1; }
 .maptools button:hover { border-color: var(--accent); color: var(--accent); }
 .skin-survey .maptools button:hover { color: #7a3f08; }
-.strip { position: fixed; z-index: 4; left: calc(var(--side-w) + 2 * var(--gap)); right: 0; bottom: var(--dock-h); height: var(--strip-h); display: flex; align-items: center; gap: 2px 16px; padding: 4px 12px; background: var(--solid); border-top: 1px solid var(--line);
+.strip { position: fixed; z-index: 4; left: calc(var(--side-w) + var(--gap)); right: 0; bottom: var(--dock-h); height: var(--strip-h); display: flex; align-items: center; gap: 2px 16px; padding: 4px 12px; background: var(--solid); border-top: 1px solid var(--line);
   font-size: 0.75rem; color: var(--ink); }
 body.atlas-shut .strip { left: 0; }
 .strip .sg { display: inline-flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }

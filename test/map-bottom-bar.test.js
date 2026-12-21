@@ -86,7 +86,7 @@ test("look: the status bar is one slim row under the map, beside the Atlas, as t
   const r = rule(".strip");
   assert.match(r, /position: fixed/);
   assert.match(r, /bottom: var\(--dock-h\)/);
-  assert.match(r, /left: calc\(var\(--side-w\) \+ 2 \* var\(--gap\)\); right: 0/, "under the map, not under the Atlas");
+  assert.match(r, /left: calc\(var\(--side-w\) \+ var\(--gap\)\); right: 0/, "under the map, not under the Atlas");
   assert.match(r, /height: var\(--strip-h\)/);
   assert.match(r, /gap: 2px 16px/);
   assert.match(r, /padding: 4px 12px/);

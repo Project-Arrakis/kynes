@@ -2,7 +2,7 @@
 
 This page is for a site that runs the Kynes map inside a larger page or site of its own: it serves the map under a path of its own (`KYNES_BASE_PATH`), shows it in a frame of the same origin (`KYNES_FRAME_SELF`), or builds a skin of its own for it. It says what you may depend on from one release to the next. Everything not listed here may change in any release, a patch release included.
 
-**The rule.** An item listed below changes **only in a minor release** (0.2.0, 0.3.0 and so on), **never in a patch release** (0.1.5). Every change to a listed item is named in that release's notes by a line that starts with **Embedding contract:**. The release check refuses a patch release whose notes have such a line, and refuses any release whose page lists fewer items than the page at the previous release while its notes name no change. `npm test` fails when a listed item is removed or renamed until this page and the notes say so. A new item may be added in any release. Pin a release, read this page once for it, and a patch release will not break your page.
+**The rule.** An item listed below changes **only in a minor release** (0.2.0, 0.3.0 and so on), **never in a patch release** (0.1.5). Every change to a listed item is named in that release's notes by a line that starts with **Embedding contract:**. The release check refuses a patch release whose notes have such a line, and refuses any release whose page lists fewer items than the page at the previous release while its notes name no change. `npm test` fails when a listed item is removed or renamed until this page is changed to match. A new item may be added in any release. Pin a release, read this page once for it, and a patch release will not break your page.
 
 The page itself allows styles and scripts only from its own address (`style-src 'self'`), so a skin is a style sheet that the map's own address serves. It cannot be reached from the page that frames the map: a frame is a separate document.
 
@@ -37,7 +37,7 @@ The sizes of the layout are variables too. A skin may read them; setting them is
 
 ## Parts of the page
 
-The ids and classes below are in the page and in its style sheet, and a style sheet of yours may select them. The skin and the mode are classes on `body`.
+The ids below are in the page (`index.html`) and the classes in its style sheet, and a style sheet of yours may select them. The skin and the mode are classes on `body`.
 
 - `.skin-survey` - the Survey skin (a chart on parchment)
 - `.skin-thumper` - the Thumper skin (a radar)

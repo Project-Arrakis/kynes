@@ -101,8 +101,8 @@ export const patchNotesRequired = (core) => compareCore(core, PATCH_NOTES_FROM.j
 // "Embedding contract" (bold, or at the start of a line, in any case, anywhere in the section) and any item that the page listed at the previous final tag and no longer lists.
 // A removed item with no labelled line is refused in every release: the notes must name it.
 const CONTRACT_LABELS = [
-  /(?:\*\*|__)[ \t]*embedding contract\b/i,
-  /^[ \t]*(?:(?:#{1,6}|[-*+>]|\d+[.)])[ \t]+)*[*_]?[ \t]*embedding contract[ \t]*:/im,
+  /(?:\*\*|__)[ \t]*(?:the[ \t]+)?embedding[ -]contract\b/i,
+  /^[ \t]*(?:(?:#{1,6}|[-*+>]|\d+[.)])[ \t]+)*(?:\*{1,2}|_{1,2})?[ \t]*(?:the[ \t]+)?embedding[ -]contract(?:\*{1,2}|_{1,2})?[ \t]*:/im,
 ];
 export function contractProblems(core, section, removed = []) {
   const patch = Number(coreParts(core)[2]) > 0;
@@ -119,9 +119,14 @@ export function contractRemoved(repo, core, sha) {
   const base = previousFinal(repo, core, sha);
   if (base === null) return [];
   const before = git(repo, 'show', `${base}:docs/embedding.md`);
-  if (before.code !== 0) return [];
+  if (before.code !== 0) {
+    if (/does not exist in|exists on disk, but not in/.test(before.err)) return [];
+    throw new Error(`docs/embedding.md at ${base} cannot be read, so the listed items cannot be compared: ${before.err}`);
+  }
+  const was = contractItems(before.out);
+  if (Object.values(was).every((list) => list.length === 0)) throw new Error(`docs/embedding.md at ${base} lists no items (a heading renamed?), so the listed items cannot be compared`);
   const now = git(repo, 'show', `${sha}:docs/embedding.md`);
-  return removedItems(contractItems(before.out), now.code === 0 ? contractItems(now.out) : null);
+  return removedItems(was, now.code === 0 ? contractItems(now.out) : null);
 }
 
 // The text under the "### Pull requests in this release" heading, up to the next ### heading ('' when there is none).
@@ -303,7 +308,7 @@ export function check(repo, tag, ref, preTag, defaultBranch) {
   if (section === null) problems.push(`CHANGELOG.md has no '## [${core}] - YYYY-MM-DD' section at the commit`);
   else if (section.trim() === '') problems.push(`the CHANGELOG.md section for ${core} is empty`);
   else if (patchNotesRequired(core)) {
-    problems.push(...contractProblems(core, section, contractRemoved(repo, core, sha)));
+    try { problems.push(...contractProblems(core, section, contractRemoved(repo, core, sha))); } catch (e) { problems.push(e.message); }
     problems.push(...formatProblems(section));
     problems.push(...discordProblems(discordText(repo, core, sha), core));
     const found = releasePrs(repo, core, sha);

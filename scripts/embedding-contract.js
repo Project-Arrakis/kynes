@@ -17,16 +17,16 @@ export function contractItems(doc) {
 }
 
 // The checks read the code, not its comments: block comments are cut out of the style sheet, and a line of the server file that starts with // is left out.
-function withoutBlockComments(css) {
+function withoutBlockComments(text, start = "/*", end = "*/") {
   let out = "";
   let at = 0;
   for (;;) {
-    const open = css.indexOf("/*", at);
-    if (open === -1) return out + css.slice(at);
-    out += css.slice(at, open);
-    const close = css.indexOf("*/", open + 2);
+    const open = text.indexOf(start, at);
+    if (open === -1) return out + text.slice(at);
+    out += text.slice(at, open);
+    const close = text.indexOf(end, open + start.length);
     if (close === -1) return out;
-    at = close + 2;
+    at = close + end.length;
   }
 }
 const withoutLineComments = (js) => js.split("\n").filter((line) => !line.trimStart().startsWith("//")).join("\n");
@@ -83,7 +83,15 @@ function readByCode(config, name) {
   return false;
 }
 
-const registered = (server, router, verb, path) => ['"', "'"].some((q) => server.includes(`${router}.${verb.toLowerCase()}(${q}${path}${q}`));
+function registered(server, router, verb, path) {
+  for (const q of ['"', "'"]) {
+    const needle = `${router}.${verb.toLowerCase()}(${q}${path}${q}`;
+    for (let at = server.indexOf(needle); at !== -1; at = server.indexOf(needle, at + 1)) {
+      if (!isNameChar(server[at - 1])) return true;
+    }
+  }
+  return false;
+}
 
 // What the previous page listed and this one no longer does, in listing order. `prev` and `now` are contractItems() results; null (no earlier page) leaves nothing to compare.
 // The part "Not part of the contract" is not a list of promises, so it never counts.
@@ -95,7 +103,7 @@ export function removedItems(prev, now) {
 
 // The problems of a list against the files ({css, html, server, env, mapDoc}): one sentence per listed item that is gone. Empty when the list is true.
 export function contractMissing(items, rawFiles) {
-  const files = { ...rawFiles, css: withoutBlockComments(rawFiles.css), server: withoutLineComments(rawFiles.server), config: rawFiles.config };
+  const files = { ...rawFiles, css: withoutBlockComments(rawFiles.css), html: withoutBlockComments(rawFiles.html, "<!--", "-->"), server: withoutLineComments(withoutBlockComments(rawFiles.server)), config: rawFiles.config };
   const problems = [];
   for (const name of items.variables) {
     if (!definesVariable(files.css, name)) problems.push(`variable ${name} is not defined in map.css`);

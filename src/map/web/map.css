@@ -71,7 +71,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* The Look sheet: a title, then a row for the mode and a row for the theme. Both rows put their choices in the same column. */
 .look { position: fixed; z-index: 8; top: calc(var(--bar-h) + var(--gap)); right: var(--gap); width: min(340px, calc(100vw - 2 * var(--gap))); padding: 8px 14px 12px; background: var(--solid-2);
   border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow);
-  max-height: calc(100vh - var(--bar-h) - 2 * var(--gap)); overflow-y: auto; overscroll-behavior: contain; } /* a short screen (a phone held wide) scrolls the sheet: the page itself does not scroll */
+  max-height: calc(100vh - var(--bar-h) - var(--strip-h) - var(--dock-h) - 2 * var(--gap)); overflow-y: auto; overscroll-behavior: contain; } /* a short screen (a phone held wide) scrolls the sheet: the page itself does not scroll */
 .look-head { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
 .look-title { font-weight: 700; }
 .look-head .sheet-close { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--chip); color: var(--ink); font-size: 1.25rem; line-height: 1; }

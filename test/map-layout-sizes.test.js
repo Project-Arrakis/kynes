@@ -42,7 +42,6 @@ test("short window: the zoom card is one small row between the top bar and the s
 test("Look panel: opening it closes the sheets, and opening a sheet closes it (a wide window has nothing under it any more)", () => {
   const look = /function setLookOpen\(open\) \{([\s\S]*?)\n\}/.exec(main)[1];
   assert.match(look, /if \(open\) \{[^}]*closeSheets\(\)/);
-  assert.doesNotMatch(look, /setChron/);
   const toggle = /function toggleSheet\(name\) \{([\s\S]*?)\n\}/.exec(main)[1];
   assert.match(toggle, /setLookOpen\(false\)/, "opening a sheet closes the Look");
 });

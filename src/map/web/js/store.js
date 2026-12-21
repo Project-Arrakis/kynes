@@ -220,7 +220,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     s.framer = setInterval(recordFrame, FRAME_MS);
   }
 
-  // ---- Prescience: what the world looked like at time t -------------------------
+  // ---- Replay: what the world looked like at time t -------------------------
   const ghosts = new Map();
   function ghost(id, cat) {
     let g = ghosts.get(id);

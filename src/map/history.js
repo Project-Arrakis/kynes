@@ -1,5 +1,5 @@
 // history.js -- a rolling record of where the things that matter have been,
-// so the page can scrub backwards ("Prescience"). In memory only: it resets
+// so the page can scrub backwards (the replay bar). In memory only: it resets
 // when the service restarts, and the page says so.
 //
 // Only the few objects worth replaying are kept (worms, storms, breaches); hundreds of

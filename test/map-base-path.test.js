@@ -239,7 +239,8 @@ test("script: the store asks for the config, the data, the stream, and the histo
       await store.loadConfig();
       await store.openMap("HaggaBasin");
       await new Promise((r) => setTimeout(r, 30));
-      assert.ok(asked.length >= 2, `the store asked for ${asked.join(", ")}`);
+      for (const part of ["/api/map/config", "/api/map/data?map=HaggaBasin", "/api/map/stream?map=HaggaBasin", "/api/map/history?map=HaggaBasin"]) assert.ok(asked.some((u) => u.endsWith(part)), `the store asked for ${part}: ${asked.join(", ")}`);
+      assert.ok(!asked.some((u) => /chronicle/.test(u)), "the Chronicle is not asked for any more");
       for (const url of asked) assert.ok(url.startsWith("/map/api/map/"), `${url} is under the prefix`);
     } finally { stopStore(store); }
   } finally { base.setBase(""); }

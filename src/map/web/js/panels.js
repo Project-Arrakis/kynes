@@ -2,7 +2,7 @@
 // Everything from the server is placed with textContent, never as markup.
 
 import { CATEGORIES, SPENT_WORDS, positionWords, shownName } from "./names.js";
-import { STORM_AREA_TIP, stormExtentNote, stormSizeNote, stormWords } from "./stormZones.js";
+import { STORM_AREA_TIP, stormExtentNote, stormSizeNote } from "./stormZones.js";
 import { leftText, prescienceRows, prescienceView } from "./prescience.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
@@ -362,7 +362,7 @@ export function createPanels(app) {
       if (item.cat === "aql" && item.step) dd.push(h("dt", {}, "Journey"), h("dd", {}, `Trial of Aql, step ${item.step}`));
       if (item.spent) dd.push(h("dt", {}, "State"), h("dd", {}, SPENT_WORDS));
       if (item.cat === "spice" || item.cat === "spice_active" || item.cat === "flour") {
-        const left = s.nextCycleAt ? Date.parse(s.nextCycleAt) - Date.now() : null;
+        const left = s.nextCycleAt ? Date.parse(s.nextCycleAt) - store.serverNow() : null;
         dd.push(h("dt", {}, "Coriolis"), h("dd", {}, left && left > 0 ? `resets in ${clock(left)}` : "reset time unknown"));
       }
       if (item.cat === "field" || item.cat === "ship") {
@@ -414,30 +414,28 @@ export function createPanels(app) {
   const PRESC_ICON = { coriolis: "live-storm", spice: "spice-live" };
   let prescSig = "";
   function refreshPrescience() {
-    const rows = prescienceRows({ nextCycleAt: s.nextCycleAt, items: [...s.live.values()], now: store.serverNow(), stormName: stormWords(mapKey())?.title });
+    const rows = prescienceRows({ nextCycleAt: s.nextCycleAt, items: [...s.live.values()], now: store.serverNow(), coriolis: mapKey() !== "PolarCap", connected: s.status.connected });
     const { shown, more } = prescienceView(rows);
     // the text of each row changes only about once a minute: the DOM is rewritten only when it does
     const sig = shown.map((r) => `${r.key}|${leftText(r.left)}`).join("\n") + `\n${more}`;
     if (sig === prescSig) return;
-    prescSig = sig;
     const list = $("presc-list");
+    const focusKey = list.contains(document.activeElement) ? document.activeElement.closest("li")?.dataset.key : null;
     list.replaceChildren(...shown.map((row) => {
       const place = row.x !== undefined ? whereShort(null, row.x, row.y) : "";
-      const li = h("li", { class: row.x !== undefined ? "go" : "", title: row.title, "data-key": row.key },
-        icons().node(PRESC_ICON[row.kind], 20), h("span", { class: "pname" }, row.name), h("span", { class: "pplace" }, place), h("span", { class: "pleft" }, leftText(row.left)));
-      if (row.x !== undefined) {
-        const go = () => app.flyTo(row.x, row.y, null, { zoomBoost: 4 });
-        li.tabIndex = 0; li.setAttribute("role", "button");
-        li.addEventListener("click", go);
-        li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
-      }
-      return li;
+      const cells = [icons().node(PRESC_ICON[row.kind], 20), h("span", { class: "pname" }, row.name), h("span", { class: "pplace" }, place), h("span", { class: "pleft" }, leftText(row.left))];
+      if (row.x === undefined) return h("li", { title: row.title, "data-key": row.key }, ...cells);
+      const go = h("button", { type: "button", class: "presc-go", title: row.title }, ...cells);
+      go.addEventListener("click", () => app.flyTo(row.x, row.y, null, { zoomBoost: 4 }));
+      return h("li", { class: "go", "data-key": row.key }, go);
     }));
+    if (focusKey) list.querySelector(`li[data-key="${CSS.escape(focusKey)}"] button`)?.focus();
     list.hidden = shown.length === 0;
     $("presc-empty").hidden = shown.length > 0;
     const moreEl = $("presc-more");
     moreEl.textContent = more;
     moreEl.hidden = more === "";
+    prescSig = sig; // after the rows are built: a failure above leaves the card to be rebuilt on the next beat
   }
 
   function refreshStatus() {

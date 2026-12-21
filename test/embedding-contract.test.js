@@ -58,3 +58,37 @@ test("release check: a patch release may not carry a contract change; a minor re
   assert.equal(contractProblems("2.0.1", section(change)).length, 1);
   assert.ok(Array.isArray(formatProblems("")), "the format check still runs");
 });
+
+test("the search is by whole names: a longer name does not stand in for a listed one, a commented default counts, a mention inside prose does not", () => {
+  const items = (o) => ({ variables: [], parts: [], routes: [], settings: [], internal: [], ...o });
+  const base = { css: "", html: "", server: "", env: "", mapDoc: "" };
+  // variables: --accent is not defined by --accent-ink alone, nor by a use of it; spaces before the colon are fine
+  assert.deepEqual(contractMissing(items({ variables: ["--accent"] }), { ...base, css: ".x { --accent-ink: #fff; color: var(--accent); }" }), ["variable --accent is not defined in map.css"]);
+  assert.deepEqual(contractMissing(items({ variables: ["--accent"] }), { ...base, css: ".x { --accent : #fff; }" }), []);
+  assert.deepEqual(contractMissing(items({ variables: ["--accent"] }), { ...base, css: ".x{--accent:#fff}" }), []);
+  assert.deepEqual(contractMissing(items({ variables: ["--bg"] }), { ...base, css: ".x { ---bg: 1; }" }), ["variable --bg is not defined in map.css"], "a longer run of dashes is another name");
+  // classes: .foo is not .foo-bar or .foo_bar or .foo2, but it is .a.foo, .foo, and .foo:hover
+  const part = (css) => contractMissing(items({ parts: [".foo"] }), { ...base, css });
+  assert.deepEqual(part(".foo-bar { }"), ["part .foo is not in map.css"]);
+  assert.deepEqual(part(".foo_bar { }"), ["part .foo is not in map.css"]);
+  assert.deepEqual(part(".foo2 { }"), ["part .foo is not in map.css"]);
+  assert.deepEqual(part(".a.foo { }"), []);
+  assert.deepEqual(part(".a .foo:hover { }"), []);
+  assert.deepEqual(part(".foo-bar { } .foo { }"), [], "the whole name is found even when a longer one comes first");
+  assert.deepEqual(part("/* .foo */ .bar { }"), [], "a rule is not told from a comment: the list is checked against the file's text");
+  // settings: a line that starts with the name and "=", set or commented out; not a longer name, not a mention in the middle of a line
+  const env = (text) => contractMissing(items({ settings: ["KYNES_X"] }), { ...base, env: text, mapDoc: "`KYNES_X`" });
+  assert.deepEqual(env("# KYNES_X=\n"), []);
+  assert.deepEqual(env("KYNES_X=1\n"), []);
+  assert.deepEqual(env("#KYNES_X=1\r\n"), []);
+  assert.deepEqual(env("  #   KYNES_X=\n"), []);
+  assert.deepEqual(env("# KYNES_X_Y=\n"), ["setting KYNES_X is not in .env.example"]);
+  assert.deepEqual(env("# set KYNES_X=1 to ...\n"), ["setting KYNES_X is not in .env.example"]);
+  assert.deepEqual(env("# KYNES_X is described here\n"), ["setting KYNES_X is not in .env.example"]);
+});
+
+test("the checker holds no pattern built from a name (a security scan reads this file): no RegExp constructor and no escape helper", () => {
+  const src = read("scripts/embedding-contract.js");
+  assert.doesNotMatch(src, /new RegExp|RegExp\(/);
+  assert.doesNotMatch(src, /escapeRe/);
+});

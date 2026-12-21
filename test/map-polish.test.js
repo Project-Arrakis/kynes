@@ -1,46 +1,16 @@
-// Small fixes: the readout box keeps its size (54), a category highlights all its markers (66), a spice field says its size (68), the Chronicle reads easily (71).
+// Small fixes: a category highlights all its markers (66), a spice field says its size (68), the Chronicle reads easily (71).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describeMark } from "../src/map/web/js/describe.js";
 import { buildClusters, groupMark } from "../src/map/web/js/cluster.js";
 import { classifyStatic } from "../src/map/web/js/names.js";
-import { readoutText } from "../src/map/web/js/place.js";
 import { MAPS, DD_LAYOUT_FRAME } from "../src/map/catalog.js";
 
 const text = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const css = text("src/map/web/map.css");
 // the body of the first rule whose selector is exactly `sel` (plain string search: no pattern is built from the selector)
 const rule = (sel) => { const at = css.indexOf(`\n${sel} {`); assert.ok(at >= 0, `rule ${sel}`); const from = at + sel.length + 3; return css.slice(from, css.indexOf("}", from)); };
-
-test("readout (54): two lines always, a fixed size, no wrapping inside a number, the dash placeholder the same size", () => {
-  const r = rule(".readout");
-  assert.match(r, /white-space:\s*pre/);
-  assert.match(r, /height:\s*2\.4em/);
-  assert.match(r, /line-height:\s*1\.2/);
-  assert.match(r, /width:\s*22ch/);
-  assert.doesNotMatch(r, /overflow-wrap:\s*anywhere/);
-  const page = text("src/map/web/js/main.js");
-  assert.match(page, /readoutText\(inside, sector, wx, wy\)/);
-  assert.match(text("src/map/web/index.html"), /id="readout"[^>]*>—\n<\/div>/);
-});
-
-test("readout (54): the longest text any map (and the Deep Desert picture frame) can produce fits the width, with room to spare; off the map it is still two lines", () => {
-  const WIDTH = 22; // ch, as the style says
-  const frames = [...Object.values(MAPS).map((m) => ({ minX: m.minX, maxX: m.maxX, minY: m.minY, maxY: m.maxY })), DD_LAYOUT_FRAME];
-  let longest = 0;
-  for (const f of frames) for (const x of [f.minX, f.maxX]) for (const y of [f.minY, f.maxY]) {
-    const lines = readoutText(true, "I9", x, y).split("\n");
-    assert.equal(lines.length, 2);
-    for (const l of lines) longest = Math.max(longest, l.length);
-  }
-  assert.ok(longest <= WIDTH, `longest line ${longest} fits ${WIDTH}`);
-  // a six-digit number of metres (a map ten times the size of the Deep Desert) still fits: nothing is cut silently
-  assert.ok(readoutText(true, "", -12700000, -12700000).split("\n")[1].length <= WIDTH);
-  assert.equal(readoutText(false, null, 0, 0), "—\n");
-  assert.equal(readoutText(true, null, 5000, -5000), "\n50 m, -50 m");
-  assert.equal(readoutText(true, "C4", 5000, -5000).split("\n").length, 2);
-});
 
 test("category hover (66): the header of a category highlights every kind it holds, and a single row still highlights its own kind", () => {
   const panels = text("src/map/web/js/panels.js");

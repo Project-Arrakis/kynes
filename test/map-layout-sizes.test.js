@@ -1,4 +1,4 @@
-// The Chronicle card, the compass-free map controls, the Atlas and the Look panel stay clear of each other at every window size and text size (#127).
+// The Chronicle card, the compass-free map controls (the zoom card and the status bar), the Atlas and the Look panel stay clear of each other at every window size and text size (#127).
 // The geometry itself is checked in a real browser by scripts/map-layout-check.py (a fixed list of sizes; run on a test host: this suite has no browser).
 // These tests pin what that check needs to stay true: the breakpoints follow the text size, the Chronicle is a card in the Atlas (a sheet on a narrow window), it is
 // always there (no fold), a short window keeps the controls between the bars, and the check's size list is kept.
@@ -35,10 +35,10 @@ test("Chronicle: a card in the Atlas on a wide window, always there (no fold, no
   assert.doesNotMatch(css, /\.rail > \.chron \{[^}]*margin-top: auto/);
 });
 
-test("short window: the controls are one small row between the top bar and the dock", () => {
+test("short window: the zoom card is one small row between the top bar and the dock, without the scale", () => {
   assert.ok(css.includes("(max-height: 26em)"), "a short-window rule exists");
   const rule = css.slice(css.indexOf("(max-height: 26em)"));
-  assert.match(rule, /\.scale \{[^}]*display: none/, "the scale bar is dropped");
+  assert.match(rule, /\.maptools \.scale-card \{[^}]*display: none/, "the scale bar is dropped");
 });
 
 test("Look panel: opening it closes the sheets, and opening a sheet closes it (a wide window has nothing under it any more: the Chronicle left the right side)", () => {
@@ -54,7 +54,7 @@ test("guard: the layout check keeps its fixed list of sizes, text sizes and stat
   assert.match(check, /TEXT_PX = \[16, 20, 24\]/);
   for (const state of ["atlas-shut", "look-open", "chronicle-sheet-open"]) assert.ok(check.includes(`"${state}"`), state);
   assert.match(check, /sys\.exit\(3\)/, "no playwright: not run, never a pass");
-  for (const pair of ['("hud", "chron")', '("hud", "bar")', '("hud", "dock")', '("hud", "atlas")', '("look", "chron")']) assert.ok(check.includes(pair), pair);
+  for (const pair of ['("tools", "chron")', '("tools", "bar")', '("tools", "dock")', '("tools", "strip")', '("tools", "atlas")', '("tools", "rail")', '("strip", "atlas")', '("look", "chron")']) assert.ok(check.includes(pair), pair);
   assert.match(check, /chron_in_atlas/, "the Chronicle card must lie inside the Atlas when it is in it");
   assert.doesNotMatch(check, /compass/i, "no compass to check");
 });

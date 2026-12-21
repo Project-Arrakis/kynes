@@ -277,7 +277,7 @@ test("breach drawing: it draws at the point it is given and reports a radius a f
 test("breach page: there is no timeline on the page any more (the status bar and the zoom card are all that is at the bottom of the map, #135)", () => {
   const html = web("index.html");
   assert.doesNotMatch(html, /id="scrub"|id="scrub-marks"|id="live-btn"|id="play-btn"|class="dock-time"/);
-  assert.doesNotMatch(web("map.css"), /\.scrub|\.dock-time|\.live \{|\.live\.on/);
+  assert.doesNotMatch(web("map.css"), /\.scrub|\.dock-time|\n\.live[ .{]|\.live\.on/);
 });
 
 test("breach page: the word under a mark is a plate drawn after the marks", () => {

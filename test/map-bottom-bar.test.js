@@ -138,7 +138,7 @@ test("no timeline (form B): the dock holds only the phone's sheet buttons; the C
   const order = ['id="cursor"', 'id="sector-read"', 'id="future"', 'id="scale"'].map((k) => strip.indexOf(k));
   assert.ok(order.every((n) => n >= 0) && order[0] < order[1] && order[1] < order[2] && order[2] < order[3], "Cursor, Sector, Coriolis, then the scale");
   assert.match(strip, /<span class="sk">Coriolis<\/span>/);
-  assert.doesNotMatch(css, /\.scrub|\.dock-time|\.live\.on|body\.replaying/);
+  assert.doesNotMatch(css, /\.scrub|\.dock-time|\n\.live[ .{]|\.live\.on|body\.replaying/);
   assert.match(css, /:root \{[^}]*--dock-h: 0px/, "no dock on a wide window: the bar is at the very bottom");
   assert.match(rule(".dock"), /display: none/, "wide windows: no dock");
   assert.match(media("@media (max-width: 900px), (max-width: 56.25em) {"), /\.dock \{ display: flex;/, "a phone has the dock with the sheet buttons");

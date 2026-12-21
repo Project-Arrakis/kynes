@@ -25,8 +25,9 @@ test("#33 Survey skin: the muted ink, the layout note, the zero-count row and th
   const ink2 = /\.skin-survey \{[^}]*--ink-2: (#[0-9a-f]{6})/s.exec(css)[1];
   const bg = /\.skin-survey \{[^}]*--bg: (#[0-9a-f]{6})/s.exec(css)[1];
   assert.ok(ratio(ink2, bg) >= 4.5, "muted ink on the page background: " + ratio(ink2, bg).toFixed(2));
-  const count = /\.skin-survey \.future b \{ color: (#[0-9a-f]{6})/.exec(css)[1];
-  assert.ok(ratio(count, bg) >= 4.5, "the countdown: " + ratio(count, bg).toFixed(2));
+  const ink = /\.skin-survey \{[^}]*--ink: (#[0-9a-f]{6})/s.exec(css)[1];
+  assert.match(css, /\.strip #future \{[^}]*color: var\(--ink\)/, "the Coriolis countdown in the status bar is in the full text colour");
+  assert.ok(ratio(ink, bg) >= 4.5, "the countdown: " + ratio(ink, bg).toFixed(2));
   assert.doesNotMatch(css, /\.tab-layout \{[^}]*opacity/, "the layout note is not faded");
   assert.doesNotMatch(css, /\.layers \.sub\.empty \.name[^{]*\{[^}]*opacity/, "a zero-count name is not faded");
 });
@@ -74,9 +75,9 @@ test("#38 wording: the status pill names its unit, the legend says how a spice f
 
 test("#35 text size: the bars grow with the text (heights in rem), so a larger setting is not clipped", () => {
   const css = web("map.css");
-  assert.match(css, /:root \{ --bar-h: 3\.25rem; --dock-h: 3\.875rem;/);
+  assert.match(css, /:root \{ --bar-h: 3\.25rem; --dock-h: 0px; --strip-h: 2\.125rem;/);
   assert.match(phoneBlock(css), /#status \{[^}]*white-space: normal/, "the status pill wraps instead of being cut");
-  assert.match(phoneBlock(css), /:root \{ --bar-h: 6\.25rem; --dock-h: calc\(6\.75rem/);
+  assert.match(phoneBlock(css), /:root \{ --bar-h: 6\.25rem; --dock-h: calc\(3\.5rem/);
 });
 test("#31 grid names (#130): a square's name is its letter then its number, A is the bottom row", () => {
   const g = web("js/gridLabels.js");

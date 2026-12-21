@@ -37,6 +37,12 @@ test("rows: the Coriolis storm from the next cycle time; nothing when it is not 
   assert.deepEqual(prescienceRows({ nextCycleAt: "not a date", items: [], now: NOW }), []);
 });
 
+test("rows: the Polar Sink names its big storm its own way, never Coriolis", () => {
+  const rows = prescienceRows({ nextCycleAt: iso(60_000), items: [], now: NOW, stormName: "Blizzard" });
+  assert.equal(rows[0].name, "Blizzard");
+  assert.doesNotMatch(rows[0].title, /coriolis/i);
+});
+
 test("rows: a spice field that is bubbling gives a row with its place; a field in any other state, and ships, ore and worms give none", () => {
   const field = (st, extra = {}) => ({ cat: "field", st, uid: `f-${st}`, x: 100, y: 200, ...extra });
   const rows = prescienceRows({ nextCycleAt: null, now: NOW, items: [field("pre", { e: NOW + 4 * 60_000 }), field("bloom", { e: NOW + 60_000 }), field("post"), { cat: "ship", st: "falling", x: 1, y: 2, e: NOW + 5000 }, { cat: "resource", spent: true, x: 1, y: 2 }, { cat: "breach", x: 1, y: 2 }] });
@@ -81,7 +87,7 @@ test("script: the card is placed as the first card of the Atlas (a sheet on a ph
   assert.match(main, /\$\("prescience"\)/);
   assert.match(main, /panels\.refreshPrescience\(\)/);
   assert.match(panels, /function refreshPrescience\(\)/);
-  assert.match(panels, /prescienceRows\(\{ nextCycleAt: s\.nextCycleAt, items: s\.items, now: store\.serverNow\(\) \}\)/);
+  assert.match(panels, /prescienceRows\(\{ nextCycleAt: s\.nextCycleAt, items: \[\.\.\.s\.live\.values\(\)\], now: store\.serverNow\(\), stormName: stormWords\(mapKey\(\)\)\?\.title \}\)/);
   assert.match(panels, /app\.flyTo\(row\.x, row\.y/);
   for (const [name, src] of [["main", main], ["panels", panels], ["store", read("src/map/web/js/store.js")]]) assert.doesNotMatch(src, /chron|Chronicle/i, `${name}.js`);
   assert.match(main, /sheet-presc/);

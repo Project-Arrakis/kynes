@@ -16,11 +16,12 @@ export function leftText(ms) {
 }
 
 // { nextCycleAt (ISO text or null), items (the map's places), now (ms) } -> rows, soonest first. A row: { key, kind, name, left (ms or null), x, y (when it has a place), title }.
-export function prescienceRows({ nextCycleAt, items = [], now }) {
+// `stormName` is what the map calls its big storm ("Coriolis storm"; the Polar Sink never uses that word).
+export function prescienceRows({ nextCycleAt, items = [], now, stormName = "Coriolis storm" }) {
   const rows = [];
   const cycle = nextCycleAt ? Date.parse(nextCycleAt) : NaN;
   if (Number.isFinite(cycle) && cycle - now > 0) {
-    rows.push({ key: "coriolis", kind: "coriolis", name: "Coriolis storm", left: cycle - now, title: "The next Coriolis storm. It rewrites the sands: the places on the map change." });
+    rows.push({ key: "coriolis", kind: "coriolis", name: stormName, left: cycle - now, title: `The next ${stormName}. It rewrites the sands: the places on the map change.` });
   }
   for (const item of items) {
     if (item.cat !== "field" || item.st !== "pre") continue;

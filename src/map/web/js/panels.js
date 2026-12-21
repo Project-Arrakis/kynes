@@ -2,7 +2,7 @@
 // Everything from the server is placed with textContent, never as markup.
 
 import { CATEGORIES, SPENT_WORDS, positionWords, shownName } from "./names.js";
-import { STORM_AREA_TIP, stormExtentNote, stormSizeNote } from "./stormZones.js";
+import { STORM_AREA_TIP, stormExtentNote, stormSizeNote, stormWords } from "./stormZones.js";
 import { leftText, prescienceRows, prescienceView } from "./prescience.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
@@ -414,7 +414,7 @@ export function createPanels(app) {
   const PRESC_ICON = { coriolis: "live-storm", spice: "spice-live" };
   let prescSig = "";
   function refreshPrescience() {
-    const rows = prescienceRows({ nextCycleAt: s.nextCycleAt, items: s.items, now: store.serverNow() });
+    const rows = prescienceRows({ nextCycleAt: s.nextCycleAt, items: [...s.live.values()], now: store.serverNow(), stormName: stormWords(mapKey())?.title });
     const { shown, more } = prescienceView(rows);
     // the text of each row changes only about once a minute: the DOM is rewritten only when it does
     const sig = shown.map((r) => `${r.key}|${leftText(r.left)}`).join("\n") + `\n${more}`;

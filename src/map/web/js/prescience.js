@@ -15,25 +15,33 @@ export function leftText(ms) {
   return `${Math.floor(hours / 24)} d ${hours % 24} h`;
 }
 
-// { nextCycleAt (ISO text or null), items (the map's places), now (ms) } -> rows, soonest first. A row: { key, kind, name, left (ms or null), x, y (when it has a place), title }.
-// `stormName` is what the map calls its big storm ("Coriolis storm"; the Polar Sink never uses that word).
-export function prescienceRows({ nextCycleAt, items = [], now, stormName = "Coriolis storm" }) {
+// { nextCycleAt (ISO text or null), items (the map's places), now (ms), coriolis (false on a map that has no Coriolis storm: the Polar Sink), connected (false while the stream is down) } -> rows, soonest first.
+// A row: { key, kind, name, left (ms or null), x, y (when it has a place), title }. Rows the page cannot stand behind are left out: a cycle time that is past or more than a week away; a spice field while the
+// stream is down (the list would be a frozen snapshot) or overdue by more than a minute; a field without a place.
+export const MAX_AHEAD_MS = 7 * 86400_000;
+export const GRACE_MS = 60_000;
+export function prescienceRows({ nextCycleAt, items = [], now, coriolis = true, connected = true }) {
   const rows = [];
   const cycle = nextCycleAt ? Date.parse(nextCycleAt) : NaN;
-  if (Number.isFinite(cycle) && cycle - now > 0) {
-    rows.push({ key: "coriolis", kind: "coriolis", name: stormName, left: cycle - now, title: `The next ${stormName}. It rewrites the sands: the places on the map change.` });
+  if (coriolis && Number.isFinite(cycle) && cycle - now > 0 && cycle - now <= MAX_AHEAD_MS) {
+    rows.push({ key: "coriolis", kind: "coriolis", name: "Coriolis storm", left: cycle - now, title: "The next Coriolis storm." });
   }
-  for (const item of items) {
-    if (item.cat !== "field" || item.st !== "pre") continue;
-    rows.push({ key: `spice-${item.uid ?? `${item.x},${item.y}`}`, kind: "spice", name: "Spice field erupts", left: item.e ? item.e - now : null, x: item.x, y: item.y, title: "A spice field is bubbling. Press to take the map there." });
+  if (connected) {
+    for (const item of items) {
+      if (item.cat !== "field" || item.st !== "pre") continue;
+      if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
+      const left = item.e ? item.e - now : null;
+      if (left !== null && left < -GRACE_MS) continue;
+      rows.push({ key: `spice-${item.uid ?? `${item.x},${item.y}`}`, kind: "spice", name: "Spice field erupts", left, x: item.x, y: item.y, title: "A spice field is bubbling. Press to take the map there." });
+    }
   }
   const order = { coriolis: 0, spice: 1 };
   return rows.sort((a, b) => (a.left === null) - (b.left === null) || (a.left ?? 0) - (b.left ?? 0) || order[a.kind] - order[b.kind] || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
-// The rows the card shows and the line under them: at most eight, then "and N more, later".
+// The rows the card shows and the line under them: at most eight, then "and N more".
 export function prescienceView(rows) {
   const shown = rows.slice(0, PRESC_MAX);
   const extra = rows.length - shown.length;
-  return { shown, more: extra > 0 ? `and ${extra} more, later` : "" };
+  return { shown, more: extra > 0 ? `and ${extra} more` : "" };
 }

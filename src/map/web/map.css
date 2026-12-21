@@ -226,10 +226,12 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 
 /* ---- Prescience: what is coming, and when ---- */
 .presc-list { list-style: none; margin: 0; padding: 0; }
-.presc-list li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 5px 2px; border-bottom: 1px solid var(--line); font-size: 0.8125rem; line-height: 1.35; }
-.presc-list li.go { cursor: pointer; }
+.presc-list li, .presc-list .presc-go { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 5px 2px; font-size: 0.8125rem; line-height: 1.35; }
+.presc-list li { border-bottom: 1px solid var(--line); }
+.presc-list li.go { padding: 0; }
+.presc-list .presc-go { width: 100%; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .presc-list li.go:hover { color: var(--accent); }
-.presc-list li:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.presc-list .presc-go:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .presc-list .ico { width: 20px; height: 20px; }
 .presc-list .pname { overflow-wrap: break-word; }
 .presc-list .pplace, .presc-list .pleft { font-family: var(--mono); font-size: 0.75rem; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -354,7 +356,8 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .presc .sheet-head { padding: 0 12px; }
   .presc-head, .presc-sub { display: none; }
   .presc .presc-body { display: block; }
-  .presc .presc-list li { padding: 10px 2px; min-height: 44px; }
+  .presc .presc-list li, .presc .presc-list .presc-go { padding: 10px 2px; min-height: 44px; }
+  .presc .presc-list li.go { padding: 0; }
   .dossier .grab { display: block; position: relative; left: auto; transform: none; width: 100%; height: 22px; padding-top: 10px; }
   .dossier .grab i { margin: 0 auto; }
   .dossier header { margin-top: 0; }

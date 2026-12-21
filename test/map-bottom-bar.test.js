@@ -100,7 +100,7 @@ test("look: the status bar is one slim row under the map, beside the Atlas, as t
   assert.match(cells, /max-width: 22ch/, "the same cap as the reference; the full text is the hover title");
   assert.match(cells, /text-overflow: ellipsis/);
   assert.doesNotMatch(cells, /font-family/, "the values are in the page's own face, as the reference's, not in a fixed-width one");
-  assert.doesNotMatch(rule(".strip #scale"), /margin-left: auto/, "the scale follows the cells, left-aligned, as the reference's");
+  assert.doesNotMatch(css, /\.strip #scale \{[^}]*margin-left: auto/, "the scale follows the cells, left-aligned, as the reference's");
 });
 
 test("look: the zoom card is the reference's (32 px buttons, 5 px 6 px, 10 px from the right and from the bar, 'Fit' in plain case) and never moves when a panel opens", () => {
@@ -112,7 +112,7 @@ test("look: the zoom card is the reference's (32 px buttons, 5 px 6 px, 10 px fr
   assert.match(rule(".maptools button"), /min-width: var\(--tool\); height: var\(--tool\)/);
   assert.match(css, /--tool: 32px/);
   assert.match(css, /--tools-h: calc\(var\(--tool\) \+ 12px\)/);
-  assert.doesNotMatch(rule(".maptools button.fit"), /text-transform/, "'Fit', not 'FIT'");
+  assert.doesNotMatch(css, /\.maptools button\.fit \{[^}]*text-transform/, "'Fit', not 'FIT'");
   assert.doesNotMatch(css, /:has\(\.dossier[^)]*\)[^{]*\.maptools/, "the card does not jump over the map when the dossier opens");
   assert.match(rule(".rail"), /bottom: calc\(var\(--dock-h\) \+ var\(--strip-h\) \+ var\(--tools-h\) \+ 2 \* var\(--gap\)\)/, "the right-hand panel ends above the card");
   assert.match(rule(".atlas"), /bottom: calc\(var\(--dock-h\) \+ var\(--gap\)\)/, "the Atlas runs down beside the bar, as the reference's side panel does");

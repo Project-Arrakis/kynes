@@ -16,19 +16,49 @@ export function contractItems(doc) {
   return out;
 }
 
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const isNameChar = (c) => c !== undefined && /[\w-]/.test(c);
+const isSpace = (c) => c === " " || c === "\t" || c === "\n" || c === "\r";
+
+// Plain string searches, no pattern is built from a name. A custom property is defined where the whole name (nothing name-like before it) is followed by optional spaces and a colon.
+function definesVariable(css, name) {
+  for (let at = css.indexOf(name); at !== -1; at = css.indexOf(name, at + 1)) {
+    if (isNameChar(css[at - 1])) continue;
+    let i = at + name.length;
+    while (isSpace(css[i])) i++;
+    if (css[i] === ":") return true;
+  }
+  return false;
+}
+
+// A class is used where ".word" is not followed by more of a name (so .foo is not .foo-bar).
+function usesClass(css, word) {
+  const needle = `.${word}`;
+  for (let at = css.indexOf(needle); at !== -1; at = css.indexOf(needle, at + 1)) {
+    if (!isNameChar(css[at + needle.length])) return true;
+  }
+  return false;
+}
+
+// A setting is in the example file on a line that starts with the name and "=", set or commented out (a "#" and spaces may come first).
+function listsSetting(env, name) {
+  return env.split("\n").some((line) => {
+    let rest = line.trimStart();
+    if (rest.startsWith("#")) rest = rest.slice(1).trimStart();
+    return rest.startsWith(`${name}=`);
+  });
+}
 
 // The problems of a list against the files ({css, html, server, env, mapDoc}): one sentence per listed item that is gone. Empty when the list is true.
 export function contractMissing(items, files) {
   const problems = [];
   for (const name of items.variables) {
-    if (!new RegExp(`${escapeRe(name)}\\s*:`).test(files.css)) problems.push(`variable ${name} is not defined in map.css`);
+    if (!definesVariable(files.css, name)) problems.push(`variable ${name} is not defined in map.css`);
   }
   for (const part of items.parts) {
     const word = part.slice(1);
     if (part.startsWith("#")) {
       if (!files.html.includes(`id="${word}"`)) problems.push(`part ${part} is not in index.html`);
-    } else if (!new RegExp(`\\.${escapeRe(word)}(?![\\w-])`).test(files.css)) {
+    } else if (!usesClass(files.css, word)) {
       problems.push(`part ${part} is not in map.css`);
     }
   }
@@ -42,7 +72,7 @@ export function contractMissing(items, files) {
     }
   }
   for (const name of items.settings) {
-    if (!new RegExp(`^#?\\s*${escapeRe(name)}=`, "m").test(files.env)) problems.push(`setting ${name} is not in .env.example`);
+    if (!listsSetting(files.env, name)) problems.push(`setting ${name} is not in .env.example`);
     if (!files.mapDoc.includes(`\`${name}\``)) problems.push(`setting ${name} is not in docs/map.md`);
   }
   return problems;

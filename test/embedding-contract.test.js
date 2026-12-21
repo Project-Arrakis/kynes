@@ -48,12 +48,12 @@ test("the page states the rule, and the readers find it: README, map guide, pull
   assert.match(read("docs/RELEASING.md"), /Embedding contract/);
 });
 
-test("release check: the labelled line, in any of its spellings, and a removed item both count as a change; a patch may not carry one, and after 1.0 only a major may", () => {
+test("release check: the labelled line, in any of its spellings, and a removed item both count as a change; a patch may not carry one", () => {
   const section = (line) => ["### Changed", "", line, ""].join("\n");
   const change = "- **Embedding contract:** the dock id is now `#bottom`. (#999)";
   assert.deepEqual(contractProblems("0.1.5", section("- Nothing here.")), []);
   assert.deepEqual(contractProblems("0.2.0", section(change)), []);
-  assert.deepEqual(contractProblems("1.0.0", section(change)), [], "a major may");
+  assert.deepEqual(contractProblems("1.0.0", section(change)), []);
   assert.deepEqual(contractProblems("2.0.0", section(change)), []);
   const patch = contractProblems("0.1.5", section(change));
   assert.equal(patch.length, 1);
@@ -61,8 +61,7 @@ test("release check: the labelled line, in any of its spellings, and a removed i
   assert.match(patch[0], /minor release/);
   assert.equal(contractProblems("0.1.5", section("A line that talks about the embedding contract in words.")).length, 0, "only a label counts");
   assert.equal(contractProblems("2.0.1", section(change)).length, 1);
-  assert.equal(contractProblems("1.4.0", section(change)).length, 1, "after 1.0 a minor release may not change a listed item (the page says so)");
-  assert.match(contractProblems("1.4.0", section(change))[0], /major release/);
+  assert.deepEqual(contractProblems("1.4.0", section(change)), [], "no stricter rule after 1.0 than the one the page states: only a patch is refused");
   // the spellings the first version did not see
   for (const line of [
     "- **Embedding contract**: the dock id changed.",
@@ -147,7 +146,7 @@ test("the page tells only what is true: no private issue numbers, no icon on /as
   assert.doesNotMatch(doc, /a map picture or an icon/);
   assert.doesNotMatch(doc, /puts its own style sheet on it/);
   assert.doesNotMatch(doc, /`\.link` - a link/);
-  assert.match(doc, /1\.0/, "the page says what happens after 1.0");
+  assert.doesNotMatch(doc, /1\.0|major/i, "the page states no rule the gate does not enforce");
 });
 
 test("the search is by whole names: a longer name does not stand in for a listed one, a commented default counts, a mention inside prose does not", () => {

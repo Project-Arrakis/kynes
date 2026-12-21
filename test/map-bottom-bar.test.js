@@ -97,7 +97,7 @@ test("look: the status bar is one slim row under the map, beside the Atlas, as t
   assert.doesNotMatch(rule(".strip .sk"), /opacity/, "a faded label fell under the 4.5:1 contrast");
   assert.match(rule(".strip .sk"), /color: var\(--ink-2\)/);
   const cells = rule(".strip #cursor, .strip #sector-read");
-  assert.match(cells, /max-width: 22ch/, "the same cap as the reference; the full text is the hover title");
+  assert.match(cells, /max-width: 28ch/, "the reference caps at 22ch in a sans face (about 168 px); 28ch in the narrower serif face is the same width on the page; the full text is the hover title");
   assert.match(cells, /text-overflow: ellipsis/);
   assert.doesNotMatch(cells, /font-family/, "the values are in the page's own face, as the reference's, not in a fixed-width one");
   assert.doesNotMatch(css, /\.strip #scale \{[^}]*margin-left: auto/, "the scale follows the cells, left-aligned, as the reference's");

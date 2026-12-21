@@ -236,6 +236,67 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .presc-list .pleft { min-width: 5.5ch; text-align: right; color: inherit; }
 #presc-more { margin: 4px 0 0; }
 
+/* ---- HUD + dock ---- */
+.hud { position: fixed; z-index: 3; left: calc(var(--side-w) + 2 * var(--gap)); bottom: calc(var(--dock-h) + var(--gap)); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 8px;
+  background: var(--solid); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.hud-main { display: grid; gap: 4px; justify-items: start; }
+.zoomctl { display: flex; gap: 4px; }
+.zoomctl button { width: var(--tap); height: var(--tap); padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--chip); font-size: 1.25rem; line-height: 1; }
+.zoomctl button.fit { width: auto; padding: 0 10px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: .08em; }
+.zoomctl button:hover { border-color: var(--accent); color: var(--accent); }
+.skin-survey .zoomctl button:hover { color: #7a3f08; }
+.readout { font-family: var(--mono); font-size: 0.75rem; line-height: 1.2; color: var(--ink-2); width: 22ch; height: 2.4em; white-space: pre; overflow: hidden; pointer-events: none; } /* two lines, always (the sector or a dash over the position), no wrapping inside a number: the box never changes size */
+.scale { display: flex; flex-direction: column; gap: 2px; font-size: 0.75rem; font-family: var(--mono); }
+.scale i { display: block; height: 7px; border: 2px solid var(--ink); border-top: 0; }
+.dock { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--dock-h); display: flex; align-items: center; gap: 12px; padding: 0 14px;
+  background: linear-gradient(var(--solid), var(--solid-2)); border-top: 1px solid var(--line); box-shadow: var(--shadow); }
+.dock-time { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.live { border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-weight: 700; letter-spacing: .12em; background: var(--chip); min-height: var(--tap); }
+.live.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); box-shadow: 0 0 14px var(--glow); }
+.scrub { flex: 1; position: relative; min-width: 0; }
+.scrub input { display: block; width: 100%; accent-color: var(--accent); margin: 0; }
+.scrub-marks { position: absolute; left: 8px; right: 8px; top: 0; height: 16px; pointer-events: none; }
+.scrub-marks i { position: absolute; top: 2px; bottom: 2px; width: 3px; margin-left: -1px; border-radius: 1px; background: var(--accent); opacity: .85; }
+.scrub-ticks { display: flex; justify-content: space-between; gap: 8px; font-size: 0.75rem; color: var(--ink-2); font-family: var(--mono); }
+.scrub-ticks span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.future { font-family: var(--mono); font-size: 0.8125rem; color: var(--ink-2); white-space: nowrap; padding-left: 12px; border-left: 1px solid var(--line); }
+.future b { color: var(--accent); }
+.skin-survey .future b { color: #6e3706; }
+body.replaying #scrub-now::after { content: " · replaying"; color: var(--accent); }
+
+/* ---- first-visit hint ---- */
+.hint { position: fixed; z-index: 7; top: calc(var(--bar-h) + var(--gap)); right: var(--gap); width: var(--side-w); padding: 12px 14px; background: var(--solid-2); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow); }
+.hint p { margin: 0 0 10px; font-size: 0.8125rem; }
+.hint-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+.tip { display: flex; align-items: center; gap: 8px; position: fixed; z-index: 9; pointer-events: none; padding: 5px 9px; border-radius: 6px; background: var(--card-2); border: 1px solid var(--accent); box-shadow: var(--shadow); font-size: 0.8125rem; max-width: 260px; }
+.tip b { display: block; }
+.toast { position: fixed; z-index: 9; left: 50%; bottom: calc(var(--dock-h) + 24px); transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow); max-width: calc(100vw - 24px); text-align: center; }
+
+/* ---- help dialog ---- */
+dialog { background: var(--solid-2); color: var(--ink); border: 1px solid var(--accent); border-radius: 12px; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 32px); padding: 0; box-shadow: var(--shadow); font-family: var(--font); }
+dialog[open] { display: flex; flex-direction: column; }
+dialog::backdrop { background: rgba(0, 0, 0, .5); }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 8px 8px 20px; }
+.dlg-head h2 { margin: 0; font-size: 1.125rem; letter-spacing: .04em; }
+.dlg-head form { margin: 0; }
+.dlg-x { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--chip); font-size: 1.5rem; line-height: 1; padding: 0; }
+.dlg-body { padding: 0 20px 4px; overflow: auto; }
+.dlg-body h3 { margin: 14px 0 4px; font-size: 0.8125rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+.dlg-body ul { margin: 0; padding-left: 18px; }
+dialog li { margin: 6px 0; font-size: 0.875rem; }
+.keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; margin: 6px 0 0; }
+.keys > div { display: flex; align-items: center; gap: 10px; }
+.keys dt { flex: none; min-width: 86px; display: flex; gap: 3px; }
+.keys dd { margin: 0; font-size: 0.8125rem; }
+kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: center; font: 600 13px var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--chip); }
+.fine { font-size: 0.8125rem; margin: 14px 0 8px; }
+.dlg-foot { margin: 0; padding: 10px 20px 16px; display: flex; justify-content: flex-end; }
+.noscript { position: fixed; inset: 40% 0 auto; text-align: center; }
+.mobile-nav { display: none; }
+
+.auth { display: inline-flex; align-items: center; gap: 6px; }
+.auth[hidden], .auth [hidden] { display: none; }
 #signin { text-decoration: none; color: inherit; font-size: 0.75rem; }
 
 /* ---- desktop: Prescience is a card in the Atlas ---- */

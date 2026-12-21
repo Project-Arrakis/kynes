@@ -17,6 +17,6 @@ test("compass: no ring, no N E S W, no arrow, no card: not in the page, the scri
 });
 
 test("map controls: the zoom buttons are a card at the lower right and the scale is in the status bar (#135); no readout box", () => {
-  for (const id of ["zoom-in", "zoom-out", "zoom-fit", "scale", "cursor", "sector-read"]) assert.ok(html.includes(`id="${id}"`), id);
+  for (const id of ["zoom-in", "zoom-out", "zoom-fit", "scale", "cursor"]) assert.ok(html.includes(`id="${id}"`), id);
   assert.doesNotMatch(html, /id="readout"|class="hud"/);
 });

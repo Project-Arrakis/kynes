@@ -1,10 +1,9 @@
 // The bottom of the map (#135): the zoom buttons are a small card at the lower right and one slim status bar runs along the bottom, with the Cursor (the grid square first,
-// then the position in metres), the Sector (what the shown places of that square are, by kind) and the scale bar. There is no readout box at the lower left any more.
+// then the position in world units), the Coriolis countdown and the scale bar. There is no Sector cell: the operator left it out on 2026-12-21. There is no readout box at the lower left any more.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cursorText, sectorTally, sectorText } from "../src/map/web/js/strip.js";
-import { sectorForWorldPoint } from "../src/map/web/js/place.js";
+import { cursorText } from "../src/map/web/js/strip.js";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const html = read("src/map/web/index.html");
@@ -15,12 +14,6 @@ const rule = (sel, from = 0) => { const at = css.indexOf(`\n${sel} {`, from); as
 // the block of the first @media rule that starts with `head`
 const media = (head) => { const at = css.indexOf(head); assert.ok(at >= 0, head); let depth = 0; for (let i = css.indexOf("{", at); i < css.length; i++) { if (css[i] === "{") depth++; if (css[i] === "}" && --depth === 0) return css.slice(at, i + 1); } return ""; };
 
-// a point in the middle of a Deep Desert square, from the square's name (the grid's own function, so the test does not repeat its numbers)
-function pointIn(sector) {
-  for (let x = -450000; x <= 450000; x += 2500) for (let y = -450000; y <= 450000; y += 2500) if (sectorForWorldPoint(x, y) === sector) return { x, y };
-  assert.fail(`no point in ${sector}`);
-}
-
 test("markup: the zoom card holds the three buttons with names a screen reader reads; the readout box and the old group are gone", () => {
   const card = /<div class="maptools" id="maptools"[^>]*>([\s\S]*?)\n<\/div>\n/.exec(html);
   assert.ok(card, "the zoom card");
@@ -30,16 +23,16 @@ test("markup: the zoom card holds the three buttons with names a screen reader r
   assert.doesNotMatch(html, /scale-card/, "one scale bar, in the status bar (the reference has no second one)");
 });
 
-test("markup: the status bar is a labelled group with Cursor, Sector and the scale, in that order; no live region on the pointer values", () => {
+test("markup: the status bar is a labelled group with Cursor and the scale, in that order, and no Sector cell (the operator left it out, 2026-12-21); no live region on the pointer values", () => {
   const strip = /<div class="strip" id="strip"([^>]*)>([\s\S]*?)\n<\/div>\n/.exec(html);
   assert.ok(strip, "the status bar");
   assert.match(strip[1], /role="group" aria-label="[^"]+"/);
   const body = strip[2];
-  const order = ["id=\"cursor\"", "id=\"sector-read\"", "id=\"scale\""].map((k) => body.indexOf(k));
-  assert.ok(order.every((n) => n >= 0) && order[0] < order[1] && order[1] < order[2], "Cursor, then Sector, then the scale");
+  const order = ["id=\"cursor\"", "id=\"scale\""].map((k) => body.indexOf(k));
+  assert.ok(order.every((n) => n >= 0) && order[0] < order[1], "Cursor, then the scale");
   assert.match(body, />Cursor</);
-  assert.match(body, />Sector</);
-  assert.equal((body.match(/class="sg sg-cur"/g) || []).length, 2, "the two pointer cells carry sg-cur, so a touch screen can leave them out");
+  assert.doesNotMatch(body, />Sector<|sector-read/, "no Sector cell: a square name adds nothing the Cursor does not show, and the Atlas has the per-kind counts");
+  assert.equal((body.match(/class="sg sg-cur"/g) || []).length, 1, "the pointer cell carries sg-cur, so a touch screen can leave it out");
   assert.doesNotMatch(strip[0], /aria-live/, "the pointer values change at every move: no live region");
   assert.doesNotMatch(body, /Region/, "Region waits for a source (#58)");
 });
@@ -52,33 +45,10 @@ test("cursor text: the grid square first, then x and y in world units (centimetr
   assert.equal(cursorText(false, "E5", 0, 0), "—");
 });
 
-test("sector text: the shown places of the square by kind, most first, at most eight kinds then '+N more'; nothing shown; a dash off the grid", () => {
-  const p = pointIn("E5"); const q = pointIn("D4");
-  const mk = (pt, kindLabel, extra = {}) => ({ x: pt.x, y: pt.y, kindLabel, kk: kindLabel.toLowerCase(), cat: "poi", ...extra });
-  const items = [mk(p, "Sietch"), mk(p, "Spice field", { sz: "spice-large" }), mk(p, "Spice field", { sz: "spice-large" }), mk(p, "Sietch"), mk(p, "Sietch"), mk(q, "Cave")];
-  const t = sectorTally(items, () => true);
-  assert.equal(sectorText("E5", t), "E5: Sietch 3 · Spice field (large) 2");
-  assert.equal(sectorText("D4", t), "D4: Cave 1");
-  assert.equal(sectorText("A1", t), "A1: nothing shown");
-  assert.equal(sectorText(null, t), "—");
-  // a place that is hidden (its kind is off, or the search does not match) is not counted
-  const only = sectorTally(items, (i) => i.kindLabel !== "Sietch");
-  assert.equal(sectorText("E5", only), "E5: Spice field (large) 2");
-  // ties are in name order, so the line does not change between two moves inside the square
-  const tie = sectorTally([mk(p, "Bravo"), mk(p, "Alpha")], () => true);
-  assert.equal(sectorText("E5", tie), "E5: Alpha 1 · Bravo 1");
-  // ten kinds: eight are named, the rest are counted
-  const ten = sectorTally("ABCDEFGHIJ".split("").map((k) => mk(p, `Kind ${k}`)), () => true);
-  assert.equal(sectorText("E5", ten), "E5: Kind A 1 · Kind B 1 · Kind C 1 · Kind D 1 · Kind E 1 · Kind F 1 · Kind G 1 · Kind H 1 · +2 more");
-  // a place on no square (outside the grid) is in no row
-  assert.equal(sectorTally([mk({ x: 9e9, y: 9e9 }, "Far")], () => true).size, 0);
-});
-
-test("script: the pointer writes the Cursor and the Sector, the Sector table is rebuilt only when the shown places change, and the old readout is gone", () => {
+test("script: the pointer writes the Cursor only (no Sector table), and the old readout is gone", () => {
   assert.match(main, /\$\("cursor"\)\.textContent = cursorText\(inside, sector, wx, wy\)/);
-  assert.match(main, /const cell = \$\("sector-read"\);\n\s*if \(cell\.textContent !== line\)/, "the Sector cell is written only when its words change");
-  assert.match(main, /sectorText\(sector, sectorTable\(\)\)/);
-  assert.match(main, /sectorTally\(/);
+  assert.doesNotMatch(main, /sector-read|sectorTable|sectorTally|sectorText|strip\.js.*sector/);
+  assert.doesNotMatch(read("src/map/web/js/strip.js"), /sectorTally|sectorText|MAX_KINDS/);
   assert.doesNotMatch(main, /readoutText|\$\("readout"\)|\$\("hud"\)/);
 });
 
@@ -96,8 +66,9 @@ test("look: the status bar is one slim row under the map, beside the Atlas, as t
   assert.match(rule("body.atlas-shut .strip"), /left: 0/, "with the Atlas shut the bar takes the whole width");
   assert.doesNotMatch(rule(".strip .sk"), /opacity/, "a faded label fell under the 4.5:1 contrast");
   assert.match(rule(".strip .sk"), /color: var\(--ink-2\)/);
-  const cells = rule(".strip #cursor, .strip #sector-read");
-  assert.match(cells, /max-width: 28ch/, "the reference caps at 22ch in a sans face (about 168 px); 28ch in the narrower serif face is the same width on the page; the full text is the hover title");
+  const cells = rule(".strip #cursor");
+  assert.match(cells, /max-width: 22ch/, "the same cap as the reference");
+  assert.doesNotMatch(css, /sector-read/);
   assert.match(cells, /text-overflow: ellipsis/);
   assert.doesNotMatch(cells, /font-family/, "the values are in the page's own face, as the reference's, not in a fixed-width one");
   assert.doesNotMatch(css, /\.strip #scale \{[^}]*margin-left: auto/, "the scale follows the cells, left-aligned, as the reference's");
@@ -123,7 +94,7 @@ test("touch: the card's buttons are 44 px wherever the pointer is coarse, and on
   assert.match(media("@media (max-width: 900px), (max-width: 56.25em) {"), /--tool: 44px/);
 });
 
-test("phone: the bar stays (the scale, the Coriolis countdown), without the two pointer cells; the card sits above it; a short window keeps the zoom buttons alone", () => {
+test("phone: the bar stays (the scale, the Coriolis countdown), without the pointer cell; the card sits above it; a short window keeps the zoom buttons alone", () => {
   const small = media("@media (max-width: 900px), (max-width: 56.25em) {");
   assert.doesNotMatch(small, /--strip-h: 0px/, "the bar is not dropped");
   assert.match(small, /\.strip \.sg-cur \{ display: none; \}/);
@@ -144,8 +115,8 @@ test("no timeline (form B): the dock holds only the phone's sheet buttons; the C
   assert.doesNotMatch(dock[1], /<input|id="future"/);
   assert.match(dock[1], /id="mobile-nav"/);
   const strip = /<div class="strip" id="strip"[^>]*>([\s\S]*?)\n<\/div>\n/.exec(html)[1];
-  const order = ['id="cursor"', 'id="sector-read"', 'id="future"', 'id="scale"'].map((k) => strip.indexOf(k));
-  assert.ok(order.every((n) => n >= 0) && order[0] < order[1] && order[1] < order[2] && order[2] < order[3], "Cursor, Sector, Coriolis, then the scale");
+  const order = ['id="cursor"', 'id="future"', 'id="scale"'].map((k) => strip.indexOf(k));
+  assert.ok(order.every((n) => n >= 0) && order[0] < order[1] && order[1] < order[2], "Cursor, Coriolis, then the scale");
   assert.match(strip, /<span class="sk">Coriolis<\/span>/);
   assert.doesNotMatch(css, /\.scrub|\.dock-time|\n\.live[ .{]|\.live\.on|body\.replaying/);
   assert.match(css, /:root \{[^}]*--dock-h: 0px/, "no dock on a wide window: the bar is at the very bottom");

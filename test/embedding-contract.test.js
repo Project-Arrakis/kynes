@@ -167,7 +167,7 @@ test("the search is by whole names: a longer name does not stand in for a listed
   assert.deepEqual(part(".foo-bar { } .foo { }"), [], "the whole name is found even when a longer one comes first");
   assert.deepEqual(part("/* .foo */ .bar { }"), ["part .foo is not in map.css"], "a class that is only in a comment is gone");
   // settings: a line that starts with the name and "=", set or commented out; not a longer name, not a mention in the middle of a line
-  const env = (text) => contractMissing(items({ settings: ["KYNES_X"] }), { ...base, env: text, mapDoc: "`KYNES_X`" });
+  const env = (text) => contractMissing(items({ settings: ["KYNES_X"] }), { ...base, env: text, mapDoc: "`KYNES_X`", config: "process.env.KYNES_X" });
   assert.deepEqual(env("# KYNES_X=\n"), []);
   assert.deepEqual(env("KYNES_X=1\n"), []);
   assert.deepEqual(env("#KYNES_X=1\r\n"), []);

@@ -20,6 +20,11 @@ test("the page lists its five parts, each with items, in plain bullets", () => {
   assert.ok(items.variables.includes("--accent") && items.variables.includes("--dock-h"));
   assert.ok(items.parts.includes("#dock") && items.parts.includes("#atlas") && items.parts.includes(".skin-survey"));
   assert.ok(items.routes.includes("GET /api/map/data") && items.routes.includes("GET /healthz"));
+  // the Prescience card replaced the Chronicle, and the status bar and the zoom group replaced the time bar and the readout
+  for (const id of ["#prescience", "#maptools", "#strip", "#cursor", "#sector-read", "#zoom-read", "#scale", ".sg-cur", "#zoom-in", "#zoom-out", "#zoom-fit"]) assert.ok(items.parts.includes(id), `${id} is listed`);
+  for (const gone of ["#chron", "#live-btn", ".hud", ".zoomctl", ".readout", "#hud", "#readout", "#future", "#scrub"]) assert.ok(!items.parts.includes(gone), `${gone} is no longer listed`);
+  assert.ok(!items.routes.includes("GET /api/map/chronicle"), "the Chronicle route is gone");
+  assert.ok(!/time controls|time bar|replay|live button/i.test(doc), "the page no longer describes a time bar");
   assert.ok(items.settings.includes("KYNES_BASE_PATH") && items.settings.includes("KYNES_FRAME_SELF"));
   assert.ok(items.internal.length >= 1, "what is NOT part of the contract is named too");
 });
@@ -34,7 +39,11 @@ test("a removed variable, id, class, route or setting is found by name", () => {
   assert.deepEqual(bad({ css: files.css.replaceAll("--accent-ink", "--accent-text") }), ["variable --accent-ink is not defined in map.css"]);
   assert.deepEqual(bad({ html: files.html.replace('id="dock"', 'id="bottom"') }), ["part #dock is not in index.html"]);
   assert.deepEqual(bad({ css: files.css.replaceAll(".skin-thumper", ".skin-radar") }), ["part .skin-thumper is not in map.css"]);
-  assert.deepEqual(bad({ server: files.server.replace('api.get("/chronicle"', 'api.get("/log"') }), ["route GET /api/map/chronicle is not registered"]);
+  assert.deepEqual(bad({ server: files.server.replace('api.get("/history"', 'api.get("/log"') }), ["route GET /api/map/history is not registered"]);
+  assert.deepEqual(bad({ html: files.html.replace('id="strip"', 'id="bar-bottom"') }), ["part #strip is not in index.html"]);
+  assert.deepEqual(bad({ html: files.html.replace('id="sector-read"', 'id="sector"') }), ["part #sector-read is not in index.html"]);
+  assert.deepEqual(bad({ html: files.html.replace('id="prescience"', 'id="forecast"') }), ["part #prescience is not in index.html"]);
+  assert.deepEqual(bad({ css: files.css.replaceAll(".sg-cur", ".sg-now") }), ["part .sg-cur is not in map.css"]);
   assert.deepEqual(bad({ env: files.env.replaceAll("KYNES_FRAME_SELF", "KYNES_FRAME_OWN") }), ["setting KYNES_FRAME_SELF is not in .env.example"]);
   assert.deepEqual(bad({ mapDoc: files.mapDoc.replaceAll("KYNES_BASE_PATH", "KYNES_PREFIX") }), ["setting KYNES_BASE_PATH is not in docs/map.md"]);
 });

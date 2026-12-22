@@ -249,7 +249,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 body.atlas-shut .strip { left: 0; }
 .strip .sg { display: inline-flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
 .strip .sk { color: var(--ink-2); }
-.strip #cursor { display: inline-block; overflow: hidden; text-overflow: ellipsis; width: 24ch; max-width: 24ch; } /* room for the longest text on the Deep Desert in a monospace skin: "A1 · -1268450, -1261434" */
+.strip #cursor { display: inline-block; overflow: hidden; text-overflow: ellipsis; width: 28ch; max-width: 28ch; } /* room for the longest text on the Deep Desert in a monospace skin: "A1 · -1,268,450, -1,261,434" */
 .strip #sector-read { flex: 0 1 28ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* the reference cuts its Sector line at 22ch of its sans face, about 168 px: 28ch in this face is the same width; the hover has the whole line; a fixed basis, so the cells after it stay put */
 .strip #zoom-read { display: inline-block; min-width: 5ch; text-align: right; }
 .scale-bar { display: inline-block; height: 7px; border: 2px solid var(--ink); border-top: 0; }

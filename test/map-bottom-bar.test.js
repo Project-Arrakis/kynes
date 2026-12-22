@@ -53,7 +53,7 @@ test("cursor text: the grid square first, then x and y in world units (centimetr
   assert.equal(cursorText(true, null, 5000, -5000), "5,000, -5,000");
   assert.equal(cursorText(true, "", 500, -50), "500, -50");
   assert.equal(cursorText(true, "E5", -41400.4, 99.6), "E5 · -41,400, 100");
-  assert.equal(cursorText(true, "A1", -450000, 450000), "A1 · -450,000, 450,000", "the longest text on the Deep Desert is 23 characters, inside the 24ch cell");
+  assert.equal(cursorText(true, "A1", -450000, 450000), "A1 · -450,000, 450,000");
   assert.equal(cursorText(false, "E5", 0, 0), "—");
 });
 
@@ -124,8 +124,8 @@ test("look: the status bar is one slim row under the map, beside the Atlas, as t
   assert.doesNotMatch(rule(".strip .sk"), /opacity/, "a faded label fell under the 4.5:1 contrast");
   assert.match(rule(".strip .sk"), /color: var\(--ink-2\)/);
   const cells = rule(".strip #cursor");
-  assert.match(cells, /max-width: 24ch/, "room for the longest Deep Desert text in a monospace skin");
-  assert.match(cells, /width: 24ch/, "a fixed width, so the next cell does not move as the digits change");
+  assert.match(cells, /max-width: 28ch/, "room for the longest Deep Desert text (27 characters with the separators), in a monospace skin too");
+  assert.match(cells, /width: 28ch/, "a fixed width, so the next cell does not move as the digits change");
   const sec = rule(".strip #sector-read");
   assert.match(sec, /flex: 0 1 28ch/, "the reference's width (about 168 px), shrinking on a narrow window; the title holds the whole line");
   assert.match(sec, /min-width: 0/);
@@ -210,7 +210,7 @@ test("review: on a phone the sheets stand above the status bar too, so it never 
 
 test("review: the Cursor cell is wide enough for the longest text the Deep Desert can give, in a monospace skin too; it is reset when the pointer leaves the map", () => {
   const worst = cursorText(true, "A1", -1268450, -1261434);
-  assert.equal(worst, "A1 · -1268450, -1261434");
+  assert.equal(worst, "A1 · -1,268,450, -1,261,434");
   const cap = /#cursor \{[^}]*max-width: (\d+)ch/.exec(css);
   assert.ok(cap && Number(cap[1]) >= worst.length, `the cap of the Cursor cell (${cap && cap[1]}ch) holds ${worst.length} characters`);
   assert.match(main, /canvas\.addEventListener\("pointerleave", \(e\) => \{[^}]*\$\("cursor"\)\.textContent = cursorText\(false\)/);

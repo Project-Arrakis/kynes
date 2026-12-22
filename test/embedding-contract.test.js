@@ -203,12 +203,17 @@ test("a setting that the code no longer reads is a missing item, even when the e
   assert.deepEqual(contractMissing(items, { ...base, config: "const v = process.env.KYNES_X_OTHER;" }), ["setting KYNES_X is not read by the code"], "a longer name is another name");
 });
 
-test("the project's own Unreleased notes do not trip the gate: the entry that introduces the contract does not use the label as a line start", () => {
+test("the project's own Unreleased notes: the entry that introduces the contract does not use the label as a line start, and the labelled lines of the changes planned for a minor release are only fit for a minor release", () => {
   const log = read("CHANGELOG.md");
   const at = log.indexOf("## Unreleased");
   const end = log.indexOf("\n## [", at);
   assert.ok(at >= 0 && end > at);
-  assert.deepEqual(contractProblems("0.1.5", log.slice(at, end)), []);
+  const unreleased = log.slice(at, end);
+  const entry = unreleased.split("\n").filter((line) => line.startsWith("- **An embedding contract (`docs/embedding.md`"));
+  assert.equal(entry.length, 1, "the entry that introduces the contract is there");
+  assert.deepEqual(contractProblems("0.1.5", entry.join("\n")), []);
+  assert.deepEqual(contractProblems("0.2.0", unreleased), [], "a minor release may carry the labelled lines");
+  assert.equal(contractProblems("0.1.5", unreleased).length, 1, "a patch release may not: the Chronicle and the bottom bar changes are named with the label");
 });
 
 test("matching: HTML comments, block comments in the server file and a longer router name do not count", () => {

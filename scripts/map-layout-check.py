@@ -78,6 +78,7 @@ def main():
                     pg.goto(base + "#map=DeepDesert"); pg.wait_for_timeout(1500)
                     narrow = pg.evaluate("matchMedia('(max-width: 900px), (max-width: 56.25em)').matches")
                     open_state(pg, narrow, acts)
+                    pg.mouse.move(w * 0.6, h * 0.5); pg.wait_for_timeout(150)  # the pointer over the map fills the Cursor and the Sector cells: the bar is measured with its longest text
                     rects = pg.evaluate(RECTS, PANELS)
                     label = f"text {text}px {name} {state}"
                     runs += 1
@@ -94,6 +95,8 @@ def main():
                     if not narrow and state != "atlas-shut":
                         if "presc" not in rects: bad.append("the Prescience card is missing (it is always there on a wide window)")
                         if "filters" in rects and rects["filters"][3] - rects["filters"][1] < MIN_FILTERS_PX: bad.append(f"the filters have only {round(rects['filters'][3] - rects['filters'][1])} px beside the Prescience card")
+                    over = pg.evaluate("(() => { const e = document.getElementById('strip'); const cs = getComputedStyle(e); if (cs.display === 'none') return null; return [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]; })()")
+                    if over and (over[0] > 1 or over[1] > 1): bad.append(f"the status bar's cells do not fit in it (over by {over[0]} px across, {over[1]} px down)")
                     for a, b in NO_OVERLAP:
                         if a in rects and b in rects:
                             o = overlap(rects[a], rects[b])

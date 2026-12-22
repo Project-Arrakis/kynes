@@ -249,7 +249,9 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 body.atlas-shut .strip { left: 0; }
 .strip .sg { display: inline-flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
 .strip .sk { color: var(--ink-2); }
-.strip #cursor { overflow: hidden; text-overflow: ellipsis; max-width: 24ch; } /* room for the longest text on the Deep Desert in a monospace skin: "A1 · -1268450, -1261434" */
+.strip #cursor { display: inline-block; overflow: hidden; text-overflow: ellipsis; width: 24ch; max-width: 24ch; } /* room for the longest text on the Deep Desert in a monospace skin: "A1 · -1268450, -1261434" */
+.strip #sector-read { flex: 0 1 44ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* room for a few kinds; the hover has the whole line; a fixed basis, so the cells after it stay put */
+.strip #zoom-read { display: inline-block; min-width: 5ch; text-align: right; }
 .scale-bar { display: inline-block; height: 7px; border: 2px solid var(--ink); border-top: 0; }
 .dock { display: none; position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--dock-h); align-items: center; gap: 12px; padding: 0 14px; /* only the phone has a dock: the two sheet buttons */
   background: linear-gradient(var(--solid), var(--solid-2)); border-top: 1px solid var(--line); box-shadow: var(--shadow); }
@@ -301,7 +303,6 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   :root { --bar-h: 6.25rem; --dock-h: calc(3.5rem + env(safe-area-inset-bottom, 0px)); --tap: 44px; --tool: 44px; --gap: 8px; }
   .home, .brand-sub, .slash { display: none; }
   .strip { left: 0; flex-wrap: wrap; }
-  .strip .sg-cur { display: none; } /* the pointer cells are of no use on a touch screen */
   .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .sigil { width: 28px; height: 28px; }
   .sigil::after { inset: 6px; }
@@ -389,6 +390,10 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 }
 
 /* A short window (a phone held wide, at any text size): the controls are the zoom buttons alone, so they stay between the top bar and the dock (#127, #135). */
+/* under 760 px the Cursor and the Sector leave together, as the reference map's do (a touch screen has no pointer to read) */
+@media (max-width: 760px) {
+  .strip .sg-cur { display: none; }
+}
 @media (max-width: 900px) and (max-height: 26em), (max-width: 56.25em) and (max-height: 26em) {
   .maptools { gap: 4px; padding: 4px; }
 }

@@ -57,13 +57,18 @@ export function createCamera() {
     cam.zoom = Math.min(cam.maxZoom, Math.max(cam.minZoom, cam.zoom));
   };
   cam.setBounds = (b) => { cam.bounds = b; cam.recalcLimits(); };
+  // The zoom the Fit button gives (the whole map in view, a little margin): the status bar reads 100% there.
+  cam.fitView = () => {
+    const b2 = cam.bounds;
+    if (!b2) return 0;
+    const room = Math.min(cam.fw / (b2.maxX - b2.minX), Math.max(60, cam.fh - cam.sheet) / (b2.maxY - b2.minY));
+    return Math.min(cam.maxZoom, Math.max(cam.minZoom, room * 0.97));
+  };
   cam.fit = () => {
     const b = cam.bounds;
     cam.cx = (b.minX + b.maxX) / 2;
     cam.cy = (b.minY + b.maxY) / 2;
-    const b2 = cam.bounds;
-    const room = Math.min(cam.fw / (b2.maxX - b2.minX), Math.max(60, cam.fh - cam.sheet) / (b2.maxY - b2.minY));
-    cam.zoom = Math.min(cam.maxZoom, Math.max(cam.minZoom, room * 0.97));
+    cam.zoom = cam.fitView();
     cam.anim = null;
     cam.fitted = true;
   };

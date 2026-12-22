@@ -7,11 +7,11 @@ import { createRenderer } from "./render.js";
 import { createPanels, fmtDist, h } from "./panels.js";
 import { SPENT_WORDS, tokensOf } from "./names.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
-import { cursorText } from "./strip.js";
+import { cursorText, sectorTally, sectorText, zoomPercent } from "./strip.js";
 import { icons } from "./iconPaint.js";
 import { describeMark, markIconKind } from "./describe.js";
 import { createStepper } from "./stepper.js";
-import { OPT_DEFAULTS, decodeFilters, encodeFilters } from "./filters.js";
+import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme } from "./look.js";
 
@@ -235,7 +235,7 @@ function endPointer(e) {
 }
 canvas.addEventListener("pointerup", endPointer);
 canvas.addEventListener("pointercancel", (e) => { clearTimeout(press); pointers.delete(e.pointerId); pinch = null; drag = null; canvas.classList.remove("dragging"); });
-canvas.addEventListener("pointerleave", (e) => { hideTip(); $("cursor").textContent = cursorText(false); if (view.hoverUid) { view.hoverUid = null; dirty = true; } });
+canvas.addEventListener("pointerleave", (e) => { hideTip(); $("cursor").textContent = cursorText(false); $("sector-read").textContent = "—"; $("sector-read").title = ""; if (view.hoverUid) { view.hoverUid = null; dirty = true; } });
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
   if (!$("hint").hidden) hideHint();
@@ -257,13 +257,24 @@ function nearWords(wx, wy) {
   const w = def?.bounds ? compassWord(def.bounds, wx, wy) : "";
   return w ? `in the ${w} of ${def.label}` : `near the centre of ${def?.label || "the map"}`;
 }
+// What is shown in each square, rebuilt only when the places or what hides them change (a move of the pointer inside a square costs nothing).
+let tallySig = "";
+let tally = new Map();
+function sectorTable() {
+  const sig = `${store.s.mapKey}|${store.s.items.length}|${[...view.off].join(",")}|${view.tokens.join(" ")}`;
+  if (sig !== tallySig) { tallySig = sig; tally = sectorTally(store.s.items, (item) => itemShown(item, view.off, view.tokens)); }
+  return tally;
+}
 function hover(x, y, e) {
   const [wx, wy] = cam.toWorld(x, y);
   const b = store.s.mapDef?.bounds;
   const inside = b && wx >= b.minX && wx <= b.maxX && wy >= b.minY && wy <= b.maxY;
   const sector = store.s.mapDef?.grid ? sectorForWorldPoint(wx, wy) : null;
-  // the status bar under the map: the Cursor (the square first)
+  // the status bar under the map: the Cursor (the square first), and the Sector (what the map shows in that square)
   $("cursor").textContent = cursorText(inside, sector, wx, wy);
+  const line = inside && sector ? sectorText(sector, sectorTable()) : "—";
+  const cell = $("sector-read");
+  if (cell.textContent !== line) { cell.textContent = line; cell.title = line === "—" ? "" : line; }
   const hit = renderer?.pick(x, y, e.pointerType === "touch" ? TOUCH_SLACK : 5);
   const uid = hit?.item?.uid || null;
   if (uid !== view.hoverUid) { view.hoverUid = uid; dirty = true; }
@@ -461,6 +472,7 @@ function updateScale() {
   for (const m of NICE) if (m * pxPerM <= 140) pick = m;
   for (const bar of document.querySelectorAll(".scale-bar")) bar.style.width = `${Math.max(8, pick * pxPerM)}px`;
   for (const label of document.querySelectorAll(".scale-label")) label.textContent = fmtDist(pick * 100);
+  $("zoom-read").textContent = zoomPercent(cam.zoom, cam.fitView());
 }
 // ---- frame loop -----------------------------------------------------------------------------------------------
 function frame(perf) {

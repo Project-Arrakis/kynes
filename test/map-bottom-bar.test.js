@@ -104,7 +104,7 @@ test("script: the pointer writes the Cursor and the Sector, the Sector table is 
 
 test("script: the zoom percent is read from the picture's own size, each frame, and written only when it changes", () => {
   assert.match(main, /zoomPercent\(cam\.zoom, b\.maxX - b\.minX, renderer\?\.pictureWidth\(\)\)/);
-  assert.match(main, /if \(zr\.textContent !== z\) zr\.textContent = z;/);
+  assert.match(main, /if \(zoomCell\.textContent !== z\) zoomCell\.textContent = z;/);
   assert.match(read("src/map/web/js/render.js"), /pictureWidth\(\)|pictureWidth: /, "the renderer says how wide the picture is");
   assert.doesNotMatch(read("src/map/web/js/camera.js"), /fitView/);
 });

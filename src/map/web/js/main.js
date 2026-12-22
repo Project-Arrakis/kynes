@@ -472,7 +472,13 @@ function updateScale() {
   for (const m of NICE) if (m * pxPerM <= 140) pick = m;
   for (const bar of document.querySelectorAll(".scale-bar")) bar.style.width = `${Math.max(8, pick * pxPerM)}px`;
   for (const label of document.querySelectorAll(".scale-label")) label.textContent = fmtDist(pick * 100);
-  $("zoom-read").textContent = zoomPercent(cam.zoom, cam.fitView());
+}
+// The zoom percent: how large the map's picture is drawn against its own size, read every frame (the picture may arrive after the first frame) and written only when it changes.
+const zoomCell = $("zoom-read");
+function updateZoomPercent() {
+  const b = store.s.mapDef?.bounds;
+  const z = b ? zoomPercent(cam.zoom, b.maxX - b.minX, renderer?.pictureWidth()) : "—";
+  if (zoomCell.textContent !== z) zoomCell.textContent = z;
 }
 // ---- frame loop -----------------------------------------------------------------------------------------------
 function frame(perf) {
@@ -490,6 +496,7 @@ function frame(perf) {
   dirty = false;
   renderer.draw(perf, store.s.scrub ?? Date.now());
   updateScale();
+  updateZoomPercent();
   if (moving) scheduleHash();
 }
 

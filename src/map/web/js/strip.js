@@ -4,10 +4,13 @@ import { SIZE_LABEL } from "./kinds.js";
 
 const MAX_KINDS = 8;
 
+// A whole number with thousands separators, as the reference map writes its numbers (82,481).
+const thousands = (v) => Math.round(v).toLocaleString("en-US");
+
 // The Cursor cell: the map square first (on a map that has one), then x and y in world units (centimetres), as the reference map writes them; a dash off the map.
 export function cursorText(inside, sector, wx, wy) {
   if (!inside) return "—";
-  const at = `${Math.round(wx)}, ${Math.round(wy)}`;
+  const at = `${thousands(wx)}, ${thousands(wy)}`;
   return sector ? `${sector} · ${at}` : at;
 }
 
@@ -39,8 +42,9 @@ export function sectorText(sector, table) {
   return `${sector}: ${named.join(" · ")}${kinds.length > MAX_KINDS ? ` · +${kinds.length - MAX_KINDS} more` : ""}`;
 }
 
-// The zoom cell: how far in the map is, as a percent of the view the Fit button gives (100% = the whole map in view). A dash while the map is not known yet.
-export function zoomPercent(zoom, fitView) {
-  if (!(Number.isFinite(zoom) && Number.isFinite(fitView) && zoom > 0 && fitView > 0)) return "—";
-  return `${Math.round((zoom / fitView) * 100)}%`;
+// The zoom cell, as the reference map writes it: how large the map's picture is drawn, as a percent of its own size (screen pixels per picture pixel; 100% is one for one).
+// `zoom` is screen pixels per world unit, `worldWidth` the world units the picture spans, `pictureWidth` its width in pixels. A dash while the map or its picture is not known.
+export function zoomPercent(zoom, worldWidth, pictureWidth) {
+  const ok = [zoom, worldWidth, pictureWidth].every((v) => Number.isFinite(v) && v > 0);
+  return ok ? `${Math.round((zoom * worldWidth / pictureWidth) * 100)}%` : "—";
 }

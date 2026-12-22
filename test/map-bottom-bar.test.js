@@ -125,13 +125,13 @@ test("look: the status bar is one slim row under the map, beside the Atlas, as t
   assert.match(rule(".strip .sk"), /color: var\(--ink-2\)/);
   const cells = rule(".strip #cursor");
   assert.match(cells, /max-width: 28ch/, "room for the longest Deep Desert text (27 characters with the separators), in a monospace skin too");
-  assert.match(cells, /width: 28ch/, "a fixed width, so the next cell does not move as the digits change");
+  assert.doesNotMatch(cells, /(^|[^-])width: \d+ch/, "the cell is as wide as its text, as the reference's are (rendered, 2026-12-21): the cells after it follow the text");
   const sec = rule(".strip #sector-read");
-  assert.match(sec, /flex: 0 1 28ch/, "the reference's width (about 168 px), shrinking on a narrow window; the title holds the whole line");
-  assert.match(sec, /min-width: 0/);
+  assert.match(sec, /max-width: 28ch/, "the reference cuts its Sector line at about 168 px; 28ch in this face is the same width; the title holds the whole line");
+  assert.doesNotMatch(sec, /flex:|(^|[^-])width: \d+ch/, "as wide as its text, up to the cap");
   assert.match(sec, /text-overflow: ellipsis/);
   assert.match(sec, /overflow: hidden/);
-  assert.match(rule(".strip #zoom-read"), /min-width: 5ch/, "a fixed width, so the scale does not move when 99% becomes 100%");
+  assert.doesNotMatch(css, /\.strip #zoom-read \{[^}]*(min-width|text-align)/, "the zoom percent is as wide as its text, as the reference's is");
   assert.match(cells, /text-overflow: ellipsis/);
   assert.doesNotMatch(cells, /font-family/, "the values are in the page's own face, as the reference's, not in a fixed-width one");
   assert.doesNotMatch(css, /\.strip #scale \{[^}]*margin-left: auto/, "the scale follows the cells, left-aligned, as the reference's");

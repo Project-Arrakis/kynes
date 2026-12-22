@@ -29,7 +29,7 @@ The colours and fonts of a skin are variables. A skin may set them (on `.skin-su
 The sizes of the layout are variables too. A skin may read them; setting them is allowed, and the panels follow.
 
 - `--bar-h` - the height of the top bar
-- `--dock-h` - the height of the bottom dock
+- `--dock-h` - the height of the bottom dock (`0px` on a wide window, where there is no dock; the dock is the phone's bottom bar)
 - `--gap` - the space between panels
 - `--radius` - the corner radius of a panel
 - `--tap` - the smallest size of a button (36 px, 44 px on a touch screen)
@@ -44,9 +44,9 @@ The ids below are in the page (`index.html`) and the classes in its style sheet,
 - `.lk-dark` - the dark mode of the Survey skin
 - `.lk-light` - the light mode of the Thumper skin
 - `#bar` - the top bar
-- `#dock` - the bottom dock with the time controls
+- `#dock` - the bottom dock of a phone, with the buttons that open the Atlas and the Prescience card (hidden on a wide window)
 - `#atlas` - the side panel
-- `#chron` - the Chronicle card, the first card of the Atlas
+- `#prescience` - the Prescience card, the first card of the Atlas
 - `#filters` - the filters card of the Atlas
 - `#dossier` - the details card of a selected place
 - `#rail` - the column on the right that holds the details card
@@ -54,10 +54,16 @@ The ids below are in the page (`index.html`) and the classes in its style sheet,
 - `#look-btn` - the button that opens the Look panel
 - `#tabs` - the map tabs (Hagga Basin, Deep Desert and so on)
 - `#q` - the search field
+- `#maptools` - the group of zoom buttons, in the lower right of the map
 - `#zoom-in` - the zoom in button
 - `#zoom-out` - the zoom out button
 - `#zoom-fit` - the button that fits the whole map
-- `#live-btn` - the button that returns the time bar to now
+- `#strip` - the status bar along the bottom of the map
+- `#cursor` - the cell of the status bar that shows the square and the position under the pointer
+- `#sector-read` - the cell that shows the grid square under the pointer and the places in it
+- `#zoom-read` - the cell that shows how large the map's picture is drawn, in percent
+- `#scale` - the scale bar with its length
+- `.sg-cur` - the cells of the status bar that are hidden on a phone (the position and the square)
 - `.panel` - a floating panel
 - `.btn` - a button
 - `.pill` - a small label
@@ -71,7 +77,6 @@ The page calls these, under the base path if one is set. They answer `GET` unles
 - `GET /api/map/config` - what the page needs to start: the maps and the settings it shows
 - `GET /api/map/data` - the places and live objects of one map
 - `GET /api/map/plants` - the plant spots of one map
-- `GET /api/map/chronicle` - the Chronicle
 - `GET /api/map/history` - what a place was before
 - `GET /api/map/status` - what the service knows about its sources
 - `GET /api/map/me` - who is signed in
@@ -103,7 +108,7 @@ The settings a site that embeds the map sets. All of them are environment variab
 Do not depend on these. They may change in any release.
 
 - `The order and the nesting of the elements` - a style sheet that selects `#dock > div` or the n-th child breaks without notice
-- `The controls at the bottom of the map` - the zoom buttons and the readout have no listed class yet; only the three button ids above are listed
+- `The controls and cells at the bottom of the map, except the ids above` - the classes of the zoom buttons and of the cells of the status bar have no listed name yet; only the ids above and `.sg-cur` are listed
 - `The classes that the page's scripts set` - states such as an open sheet, a hovered marker or a hidden panel
 - `The scripts and the style sheet's own file names under /js` - only the page itself loads them
 - `The answers of the routes` - their fields are not listed (see the note under Routes)

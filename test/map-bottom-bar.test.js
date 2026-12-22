@@ -124,7 +124,7 @@ test("look: the status bar is one slim row under the map, beside the Atlas, as t
   assert.match(cells, /max-width: 24ch/, "room for the longest Deep Desert text in a monospace skin");
   assert.match(cells, /width: 24ch/, "a fixed width, so the next cell does not move as the digits change");
   const sec = rule(".strip #sector-read");
-  assert.match(sec, /flex: 0 1 44ch/, "room for several kinds, shrinking on a narrow window");
+  assert.match(sec, /flex: 0 1 28ch/, "the reference's width (about 168 px), shrinking on a narrow window; the title holds the whole line");
   assert.match(sec, /min-width: 0/);
   assert.match(sec, /text-overflow: ellipsis/);
   assert.match(sec, /overflow: hidden/);
@@ -160,7 +160,9 @@ test("phone: the bar stays (the zoom percent and the scale), the Cursor and the 
   assert.doesNotMatch(small, /sg-cur/, "between 761 and 900 px the pointer cells still fit");
   const narrow = media("@media (max-width: 760px)");
   assert.match(narrow, /\.strip \.sg-cur \{ display: none; \}/, "the Cursor and the Sector carry the same class: they leave together");
-  assert.match(small, /\.strip \{ left: 0; flex-wrap: wrap; \}/);
+  assert.match(small, /\.strip \{ left: 0; \}/);
+  assert.doesNotMatch(small, /flex-wrap/, "between 761 and 900 px the four cells share one row (a wrapped bar overflowed its height at large text)");
+  assert.match(media("@media (max-width: 760px)"), /\.strip \{ flex-wrap: wrap; \}/);
   assert.match(small, /\.maptools \{ right: 8px; bottom: calc\(var\(--dock-h\) \+ var\(--strip-h\) \+ 8px\)/);
   assert.match(main, /querySelectorAll\("\.scale-bar"\)/, "the scale bar is drawn");
 });

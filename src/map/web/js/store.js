@@ -29,7 +29,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     config: null, mapKey: null, mapDef: null,
     items: [], byUid: new Map(),
     live: new Map(), // id -> { ...classifyLive, x, y, z, px, py, t0 }
-    frames: [], chronicle: [], seed: null, nextCycleAt: null, stale: false, resources: null, resourcesOmitted: 0,
+    frames: [], seed: null, nextCycleAt: null, stale: false, resources: null, resourcesOmitted: 0,
     status: { connected: false, reason: "connecting", objects: 0 },
     scrub: null, // null = live; otherwise epoch ms being replayed
     followTrails: new Map(), // id -> [[t,x,y]] for kinds history does not keep
@@ -183,7 +183,6 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     es.addEventListener("snap", parse((p) => { if (gen === s.gen) applySnap(p); }));
     es.addEventListener("pos", parse((p) => { if (gen === s.gen) applyPos(p); }));
     es.addEventListener("status", parse((p) => { if (gen === s.gen) { s.status = p; emit("status", s); } }));
-    es.addEventListener("chron", parse((p) => { if (gen === s.gen) { s.chronicle.unshift(p); s.chronicle.length = Math.min(s.chronicle.length, 80); emit("chron", p); } }));
     es.onerror = () => { if (gen === s.gen) { s.status = { ...s.status, connected: false, reason: "reconnecting" }; emit("status", s); } };
   }
 
@@ -210,19 +209,18 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     const gen = s.gen;
     s.es?.close();
     clearInterval(s.poll); clearInterval(s.framer);
-    Object.assign(s, { mapKey: def.key, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], chronicle: [], etag: null, scrub: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false });
+    Object.assign(s, { mapKey: def.key, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, scrub: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false });
     emit("map", s);
     connect(gen);
     await Promise.allSettled([
       refreshStatic(gen),
-      getJson(at(`/api/map/history?map=${def.key}`)).then((r) => { if (gen === s.gen) { s.frames = (r.body.frames || []).concat(s.frames); emit("history", s); } }),
-      getJson(at(`/api/map/chronicle?map=${def.key}&limit=40`)).then((r) => { if (gen === s.gen) { s.chronicle = (r.body.events || []).slice().reverse(); emit("chron", null); } })
+      getJson(at(`/api/map/history?map=${def.key}`)).then((r) => { if (gen === s.gen) { s.frames = (r.body.frames || []).concat(s.frames); emit("history", s); } })
     ]);
     s.poll = setInterval(() => refreshStatic(gen), 15000);
     s.framer = setInterval(recordFrame, FRAME_MS);
   }
 
-  // ---- Prescience: what the world looked like at time t -------------------------
+  // ---- Replay: what the world looked like at time t -------------------------
   const ghosts = new Map();
   function ghost(id, cat) {
     let g = ghosts.get(id);

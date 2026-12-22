@@ -338,13 +338,6 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     return res.end(body);
   });
 
-  api.get("/chronicle", (req, res) => {
-    const key = req.query.map === undefined ? undefined : validMapKey(req.query.map);
-    if (req.query.map !== undefined && !key) return res.status(400).json({ error: "unknown map" });
-    const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 40));
-    res.json({ events: hub.chronicle.recent(limit, { map: key }) });
-  });
-
   api.get("/history", (req, res) => {
     const key = validMapKey(req.query.map);
     if (!key) return res.status(400).json({ error: "unknown map" });

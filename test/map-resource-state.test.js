@@ -104,8 +104,7 @@ test("state: the answer carries counts and words only, never a row, an id or an 
 // ---- the store and the route ----------------------------------------------------------------------
 function storeWith(resources) {
   const client = { async getJson(path) { return path === "/api/map/poi" ? { rows: [] } : { rows: [], currentSeed: "s", nextCycleAt: null }; } };
-  const chronicle = { observeSpice: () => [], observeSeed: () => [] };
-  return createStaticStore({ client, publicTypes: new Set(["ore", "scrap", "flora", "poi", "spice", "trainer"]), chronicle, now: () => 1_000_000, resources });
+  return createStaticStore({ client, publicTypes: new Set(["ore", "scrap", "flora", "poi", "spice", "trainer"]), now: () => 1_000_000, resources });
 }
 
 test("store: resourceStates names every map, none when no reader is set up, the source's answer otherwise", async () => {

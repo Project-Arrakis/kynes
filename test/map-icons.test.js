@@ -6,7 +6,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { classifyLive, classifyStatic } from "../src/map/web/js/names.js";
 import { CANONICAL, GROUPS, LIVE_LAYERS, MATERIALS } from "../src/map/web/js/kinds.js";
 import {
-  ICON_BASE, ICON_BY_KIND, PAINT, PLAIN_KINDS, badgeText, chronicleKind, dotColor, dotPaint, hasIcon, hexRgb, iconFile, iconUrl, isHostile, isLandmark, paintPlan, remap, styleOf
+  ICON_BASE, ICON_BY_KIND, PAINT, PLAIN_KINDS, badgeText, dotColor, dotPaint, hasIcon, hexRgb, iconFile, iconUrl, isHostile, isLandmark, paintPlan, remap, styleOf
 } from "../src/map/web/js/icons.js";
 import { CELL_CAP, CLUSTER_STEPS, FIELD_PX, LEVELS, MAX_MARKERS, buildClusters, cellWorld, countMarkers, countBudget, createClusterCache, fanOffset, fieldPx, fieldScale, groupKey, groupMaxPx, groupPx, groupScale, layoutCells, levelFor, levelIndexFor } from "../src/map/web/js/cluster.js";
 import { describeMark, markIconKind, nextStopIndex, stepText, summaryText } from "../src/map/web/js/describe.js";
@@ -88,17 +88,9 @@ test("icons: no registered kind is an orphan (each is a row the page can show), 
   for (const m of Object.keys(MATERIALS)) assert.ok(hasIcon(`res-${m}`) || Object.hasOwn(PLAIN_KINDS, `res-${m}`), `ore ${m} has a picture or a stated reason it has none`);
 });
 
-test("icons: the chronicle's lines wear the picture of the kind they are about", () => {
-  const types = [...new Set([...text("src/map/chronicle.js").matchAll(/"((?:worm|storm|coriolis|spice|ship)-[a-z]+)"/g)].map((m) => m[1]))];
-  assert.ok(types.length >= 11, `found ${types.join(", ")}`);
-  assert.ok(types.some((x) => x.startsWith("ship-")), "the ship lines are checked too");
-  for (const t of types) { const kk = chronicleKind(t); assert.ok(hasIcon(kk) || Object.hasOwn(PLAIN_KINDS, kk), `a "${t}" line has neither an icon nor a plain dot on purpose`); }
-  assert.equal(chronicleKind("worm-breaching"), "live-worm");
-  assert.equal(chronicleKind("storm-gathers"), "live-storm");
-  assert.equal(chronicleKind("spice-blooms"), "spice-live");
-  assert.equal(chronicleKind("ship-falls"), "live-ship", "a ship line has no picture of its own: the plain dot, on purpose");
-  assert.ok(Object.hasOwn(PLAIN_KINDS, "live-ship"));
-  assert.equal(chronicleKind("nothing"), null);
+test("icons: the Prescience card's two rows wear the picture of the kind they are about", () => {
+  for (const k of ["live-storm", "spice-live"]) assert.ok(hasIcon(k), `${k} has a picture`);
+  assert.equal(Object.hasOwn(PLAIN_KINDS, "live-ship"), true);
 });
 
 

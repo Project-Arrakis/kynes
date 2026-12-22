@@ -11,7 +11,6 @@ import { createSseParser } from "./sse.js";
 import { MAPS, mapKeyForRealtime, mapKeyForFeed } from "./catalog.js";
 import { FEED_KINDS, FEED_STATES } from "./config.js";
 import { createHistory } from "./history.js";
-import { createChronicle } from "./chronicle.js";
 import { validateBreach, BREACH_STATES } from "./web/js/breach.js";
 
 const STALE_AFTER_MS = 30_000;
@@ -65,7 +64,6 @@ export function createRealtimeHub({
   let feedAt = 0;
   let lastRejectLog = -Infinity;
   const history = createHistory({ minutes: historyMinutes });
-  const chronicle = createChronicle();
   const index = new Map(); // id -> object
   const viewers = new Set(); // { map, send }
   const dirty = new Set(); // ids whose position changed since the last tick
@@ -149,7 +147,7 @@ export function createRealtimeHub({
     const next = new Map();
     let total = 0;
     for (const o of Array.isArray(payload?.objects) ? payload.objects : []) {
-      // The poll is the one source of storms and the Coriolis storm: should the stream ever carry them, they are not taken twice (not drawn, not told in the Chronicle).
+      // The poll is the one source of storms and the Coriolis storm: should the stream ever carry them, they are not taken twice (not drawn twice).
       if (!o || !allowed.has(o.k) || POLLED_KINDS.has(o.k)) continue;
       const mapKey = mapKeyForRealtime(sources[o.s]?.map);
       if (!mapKey) continue;
@@ -226,10 +224,6 @@ export function createRealtimeHub({
     const t = now();
     dropOwned(true);
     for (const [id, o] of next) index.set(id, o);
-    for (const key of Object.keys(MAPS)) {
-      const mine = [...next.values()].filter((o) => o.m === key);
-      for (const ev of chronicle.observeFeed(MAPS[key], mine, t)) sendAll("chron", ev, key);
-    }
     feedAt = t;
     setFeedConnected(true);
   }
@@ -306,7 +300,7 @@ export function createRealtimeHub({
   // A feed `worm` event: one breach changing state. The payload is {id, state, x, y, at} and nothing
   // else (see web/js/breach.js); the feed reports one map, the Deep Desert. A breach only moves
   // forward (breaching, breached, gone), and an event that is old when it arrives (the feed replays
-  // the open ones to a new stream) is held but not told in the Chronicle.
+  // the open ones to a new stream) is held but not drawn as new.
   function ingestBreach(payload) {
     if (!feedAllowed.has("worm")) return;
     const b = validateBreach(payload);
@@ -328,7 +322,6 @@ export function createRealtimeHub({
     const o = { i: key, k: "breach", c: "", m: BREACH_MAP, x: b.x, y: b.y, z: 0, st: b.state, e, f: -1 };
     index.set(key, o);
     membership.add(BREACH_MAP);
-    for (const ev of chronicle.observeBreach(MAPS[BREACH_MAP], o, t, ageMs <= LIVE_WITHIN_MS)) sendAll("chron", ev, BREACH_MAP);
     feedAt = t;
   }
 
@@ -376,11 +369,9 @@ export function createRealtimeHub({
     if ((connected || polledConnected) && t - lastHistoryAt >= history.intervalMs) {
       lastHistoryAt = t;
       // Each source is recorded and told only while it is up: a stream that is down must not read as every worm gone, nor a failed poll as every storm gone.
-      const liveKinds = ["worm", "storm", "coriolis"].filter((k) => (POLLED_KINDS.has(k) ? polledConnected : connected));
       for (const key of Object.keys(MAPS)) {
         const objects = objectsOf(key).filter((o) => (o.p ? polledConnected : connected));
         history.record(key, objects, t);
-        for (const e of chronicle.observeLive(MAPS[key], objects, t, liveKinds)) sendAll("chron", e, key);
       }
     }
   }
@@ -452,10 +443,6 @@ export function createRealtimeHub({
     viewerCount: () => viewers.size,
     status,
     history: (mapKey, sinceT) => history.since(mapKey, sinceT),
-    historySpan: (mapKey) => history.span(mapKey),
-    chronicle,
-    announce(events) {
-      for (const e of events) sendAll("chron", e, e.map);
-    }
+    historySpan: (mapKey) => history.span(mapKey)
   };
 }

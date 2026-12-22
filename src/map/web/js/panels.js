@@ -1,9 +1,9 @@
-// panels.js -- the DOM around the table: Atlas, Dossier, Chronicle, Prescience.
+// panels.js -- the DOM around the table: Atlas, Dossier, the Prescience card and the time bar.
 // Everything from the server is placed with textContent, never as markup.
 
 import { CATEGORIES, SPENT_WORDS, positionWords, shownName } from "./names.js";
 import { STORM_AREA_TIP, stormExtentNote, stormSizeNote } from "./stormZones.js";
-import { chronicleKind } from "./icons.js";
+import { leftText, prescienceRows, prescienceView } from "./prescience.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { allKinds, buildTree, carryIntoOnly, hideAll, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
@@ -362,7 +362,7 @@ export function createPanels(app) {
       if (item.cat === "aql" && item.step) dd.push(h("dt", {}, "Journey"), h("dd", {}, `Trial of Aql, step ${item.step}`));
       if (item.spent) dd.push(h("dt", {}, "State"), h("dd", {}, SPENT_WORDS));
       if (item.cat === "spice" || item.cat === "spice_active" || item.cat === "flour") {
-        const left = s.nextCycleAt ? Date.parse(s.nextCycleAt) - Date.now() : null;
+        const left = s.nextCycleAt ? Date.parse(s.nextCycleAt) - store.serverNow() : null;
         dd.push(h("dt", {}, "Coriolis"), h("dd", {}, left && left > 0 ? `resets in ${clock(left)}` : "reset time unknown"));
       }
       if (item.cat === "field" || item.cat === "ship") {
@@ -409,18 +409,36 @@ export function createPanels(app) {
     if (item.live) dossierTimer = setInterval(render, 700);
   }
 
-  // ---- chronicle ---------------------------------------------------------------------------
-  // A line wears the picture of the kind it is about, the same as the filter row and the marker.
-  const chronicleIcon = (e) => icons().node(chronicleKind(e.type), 20);
-  function refreshChronicle(fresh) {
-    const list = $("chron-list");
-    const rows = s.chronicle.slice(0, 40).map((e, i) => h("li", { class: fresh && i === 0 ? "fresh" : "" },
-      h("button", { type: "button", onclick: () => { if (e.x || e.y) app.flyTo(e.x, e.y, null, { zoomBoost: 4 }); } }, h("time", {}, ago(Date.now() - e.t)), chronicleIcon(e), h("span", {}, e.text))));
-    list.replaceChildren(...rows);
-    $("chron-empty").hidden = rows.length > 0;
+  // ---- the Prescience card: what is coming, and when --------------------------------------------------------------------------
+  // Always there (fixed height, the list scrolls inside it); "Nothing is coming." when there is no row; at most eight rows, soonest first; a row with a place takes the map there.
+  const PRESC_ICON = { coriolis: "live-storm", spice: "spice-live" };
+  let prescSig = "";
+  function refreshPrescience() {
+    const rows = prescienceRows({ nextCycleAt: s.nextCycleAt, items: [...s.live.values()], now: store.serverNow(), coriolis: mapKey() !== "PolarCap", connected: s.status.connected });
+    const { shown, more } = prescienceView(rows);
+    // the text of each row changes only about once a minute: the DOM is rewritten only when it does
+    const sig = shown.map((r) => `${r.key}|${leftText(r.left)}`).join("\n") + `\n${more}`;
+    if (sig === prescSig) return;
+    const list = $("presc-list");
+    const focusKey = list.contains(document.activeElement) ? document.activeElement.closest("li")?.dataset.key : null;
+    list.replaceChildren(...shown.map((row) => {
+      const place = row.x !== undefined ? whereShort(null, row.x, row.y) : "";
+      const cells = [icons().node(PRESC_ICON[row.kind], 20), h("span", { class: "pname" }, row.name), h("span", { class: "pplace" }, place), h("span", { class: "pleft" }, leftText(row.left))];
+      if (row.x === undefined) return h("li", { title: row.title, "data-key": row.key }, ...cells);
+      const go = h("button", { type: "button", class: "presc-go", title: row.title }, ...cells);
+      go.addEventListener("click", () => app.flyTo(row.x, row.y, null, { zoomBoost: 4 }));
+      return h("li", { class: "go", "data-key": row.key }, go);
+    }));
+    if (focusKey) list.querySelector(`li[data-key="${CSS.escape(focusKey)}"] button`)?.focus();
+    list.hidden = shown.length === 0;
+    $("presc-empty").hidden = shown.length > 0;
+    const moreEl = $("presc-more");
+    moreEl.textContent = more;
+    moreEl.hidden = more === "";
+    prescSig = sig; // after the rows are built: a failure above leaves the card to be rebuilt on the next beat
   }
 
-  // ---- prescience dock -----------------------------------------------------------------------
+  // ---- the time bar (replay) -----------------------------------------------------------------------
   const scrub = $("scrub");
   let playing = null;
   function setLive() {
@@ -466,7 +484,7 @@ export function createPanels(app) {
       const ticks = store.breachMarks().filter((m) => m.t >= span.from && m.t <= span.to).slice(-60);
       $("scrub-marks").replaceChildren(...ticks.map((m) => { const el = h("i", {}); el.style.left = `${(((m.t - span.from) / (span.to - span.from)) * 100).toFixed(2)}%`; return el; }));
     } else $("scrub-marks").replaceChildren();
-    const left = s.nextCycleAt ? Date.parse(s.nextCycleAt) - Date.now() : null;
+    const left = s.nextCycleAt ? Date.parse(s.nextCycleAt) - store.serverNow() : null;
     const f = $("future");
     f.replaceChildren(...(left && left > 0 ? ["Coriolis ", h("b", {}, clock(left))] : []));
   }
@@ -480,7 +498,7 @@ export function createPanels(app) {
   }
 
 
-  function refreshAll() { refreshResults(); refreshLayers(); refreshChronicle(false); refreshDock(); refreshStatus(); }
+  function refreshAll() { refreshResults(); refreshLayers(); refreshPrescience(); refreshDock(); refreshStatus(); }
 
-  return { updateFade, refreshAll, refreshResults, refreshLayers, refreshChronicle, refreshDock, refreshStatus, showDossier, setLive, openMap, resultButtons: () => [...document.querySelectorAll(`#results button[${GO}]`)] };
+  return { updateFade, refreshAll, refreshResults, refreshLayers, refreshPrescience, refreshDock, refreshStatus, showDossier, setLive, openMap, resultButtons: () => [...document.querySelectorAll(`#results button[${GO}]`)] };
 }

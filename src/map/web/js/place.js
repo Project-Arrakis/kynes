@@ -1,5 +1,5 @@
 // place.js -- where things are, in words. Pure functions, no DOM: the server
-// (Chronicle text) and the browser (cards, grid) share this one file.
+// (feed validation) and the browser (cards, grid) share this one file.
 
 // The Deep Desert's 9x9 lettered sector grid, measured in game (Console
 // liveMapSectorGrid.ts). I is at the top, A at the bottom; world +Y is down.
@@ -29,17 +29,6 @@ export function compassWord(map, x, y) {
   const col = Math.min(2, Math.max(0, Math.floor(u * 3)));
   const row = Math.min(2, Math.max(0, Math.floor(v * 3)));
   return DIRECTIONS[row][col];
-}
-
-// A phrase that fits after a verb: "in sector F6", "in the north of Polar Sink".
-export function placePhrase(map, x, y) {
-  if (!map || !Number.isFinite(x) || !Number.isFinite(y)) return "somewhere on Arrakis";
-  if (map.grid) {
-    const sector = sectorForWorldPoint(x, y);
-    if (sector) return `in sector ${sector}`;
-  }
-  const word = compassWord(map, x, y);
-  return word ? `in the ${word} of ${map.label}` : `at the heart of ${map.label}`;
 }
 
 // The two lines of the position readout: the sector (or nothing) over the position, or a dash over nothing off the map.

@@ -36,8 +36,7 @@ function scripted(clock) {
 }
 function storeWith(resources, consoleRows = []) {
   const client = { async getJson(path) { return path === "/api/map/poi" ? { rows: consoleRows } : { rows: [], currentSeed: "s", nextCycleAt: null }; } };
-  const chronicle = { observeSpice: () => [], observeSeed: () => [] };
-  return createStaticStore({ client, publicTypes: new Set(["ore", "scrap", "flora", "poi", "spice", "trainer"]), chronicle, now: () => 1_000_000, resources });
+  return createStaticStore({ client, publicTypes: new Set(["ore", "scrap", "flora", "poi", "spice", "trainer"]), now: () => 1_000_000, resources });
 }
 async function liveStore(rows, { consoleRows = [] } = {}) {
   const clock = { t: 1_000_000 };

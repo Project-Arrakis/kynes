@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The fixed-sizes layout check for the map page (#127): at a fixed list of window sizes and text sizes, no panel covers another and none leaves the window.
-The Chronicle is a card inside the Atlas on a wide window (it must lie inside it and always be there, and the filters must keep room) and a sheet on a narrow one.
+The Prescience is a card inside the Atlas on a wide window (it must lie inside it and always be there, and the filters must keep room) and a sheet on a narrow one.
 
     python3 scripts/map-layout-check.py [BASE_URL] [--shots DIR]
 
@@ -9,8 +9,8 @@ the Python `playwright` package with a Chromium. It is NOT part of `npm test` (t
 
 The text sizes are real: Chromium is started with a larger default font size, so rem sizes and the page's em breakpoints both follow it, as a visitor's browser setting does.
 
-What is checked, in every state: the Atlas (side panel), the map controls (HUD: zoom buttons, scale, position readout), the Chronicle, the top bar and the dock do not overlap one another; the Look panel does not
-overlap the Chronicle; nothing is outside the window. The first-run hint is a transient note and is not checked. A size whose top bar and dock alone fill the window
+What is checked, in every state: the Atlas (side panel), the map controls (the zoom card, and on a wide window the status bar under the map), the right-hand panel, the Prescience, the top bar and the dock do not overlap one another; the Look panel does not
+overlap the Prescience; nothing is outside the window. The first-run hint is a transient note and is not checked. A size whose top bar and dock alone fill the window
 (a phone held wide at a 200 % text size) is listed as SKIP, never as a pass.
 
 Exit code: 0 all pass, 1 an overlap, 3 the check could not run (no playwright): that is "not run", not a pass.
@@ -31,10 +31,10 @@ SIZES = [
     ("phone-landscape-844x390", 844, 390), ("phone-landscape-667x375", 667, 375), ("phone-landscape-640x360", 640, 360),
 ]
 TEXT_PX = [16, 20, 24]  # the browser's default font size: 100 %, 125 %, 150 %
-STATES = [("default", []), ("chronicle-sheet-open", ["chron"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("chronicle-sheet-open-and-look-open", ["chron", "look"])]
-PANELS = {"hud": "#hud", "chron": "#chron", "atlas": "#atlas", "filters": "#filters", "look": ".look", "bar": "#bar", "dock": "#dock"}
-NO_OVERLAP = [("hud", "chron"), ("hud", "atlas"), ("hud", "bar"), ("hud", "dock"), ("chron", "bar"), ("chron", "dock"), ("atlas", "dock"), ("look", "chron")]
-MIN_FILTERS_PX = 120  # a wide window: the filters keep at least this much height beside the Chronicle card
+STATES = [("default", []), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"]), ("dossier-open", ["dossier"]), ("atlas-sheet-open", ["atlas"])]
+PANELS = {"tools": "#maptools", "strip": "#strip", "rail": ".dossier:not([hidden])", "presc": "#prescience", "atlas": "#atlas", "filters": "#filters", "look": ".look", "bar": "#bar", "dock": "#dock"}
+NO_OVERLAP = [("tools", "presc"), ("tools", "atlas"), ("tools", "bar"), ("tools", "dock"), ("tools", "strip"), ("tools", "rail"), ("strip", "atlas"), ("strip", "dock"), ("presc", "bar"), ("presc", "dock"), ("atlas", "dock"), ("look", "presc"), ("strip", "presc"), ("strip", "rail"), ("strip", "look")]
+MIN_FILTERS_PX = 120  # a wide window: the filters keep at least this much height beside the Prescience card
 
 RECTS = """(sel) => { const out = {}; for (const [k, s] of Object.entries(sel)) { const e = document.querySelector(s); if (!e) continue;
   const cs = getComputedStyle(e); const r = e.getBoundingClientRect();
@@ -49,10 +49,14 @@ def overlap(a, b):
 
 def open_state(pg, narrow, acts):
     for act in acts:
-        if act == "chron":
-            if narrow: pg.evaluate("document.querySelector('[data-sheet=chron]')?.click()")
+        if act == "presc":
+            if narrow: pg.evaluate("document.querySelector('[data-sheet=presc]')?.click()")
         elif act == "look":
             pg.evaluate("document.getElementById('look-btn')?.click()")
+        elif act == "dossier":
+            pg.evaluate("const d = document.getElementById('dossier'); d.hidden = false; const f = document.createElement('div'); f.style.height = '2000px'; d.appendChild(f); if (matchMedia('(max-width: 900px), (max-width: 56.25em)').matches) document.body.classList.add('sheet-dossier')")
+        elif act == "atlas":
+            if narrow: pg.evaluate("document.querySelector('[data-sheet=atlas]')?.click()")
         elif act == "atlas-shut":
             pg.evaluate("document.getElementById('atlas-tab')?.click()")
     pg.wait_for_timeout(500)
@@ -74,22 +78,25 @@ def main():
                     pg.goto(base + "#map=DeepDesert"); pg.wait_for_timeout(1500)
                     narrow = pg.evaluate("matchMedia('(max-width: 900px), (max-width: 56.25em)').matches")
                     open_state(pg, narrow, acts)
+                    pg.mouse.move(w * 0.6, h * 0.5); pg.wait_for_timeout(150)  # the pointer over the map fills the Cursor and the Sector cells: the bar is measured with its longest text
                     rects = pg.evaluate(RECTS, PANELS)
                     label = f"text {text}px {name} {state}"
                     runs += 1
-                    chrome = (rects["bar"][3] - rects["bar"][1] if "bar" in rects else 0) + (rects["dock"][3] - rects["dock"][1] if "dock" in rects else 0)
+                    chrome = (rects["bar"][3] - rects["bar"][1] if "bar" in rects else 0) + (rects["dock"][3] - rects["dock"][1] if "dock" in rects else 0) + (rects["strip"][3] - rects["strip"][1] if "strip" in rects else 0)
                     if chrome > h - 60:
-                        skips += 1; print(f"SKIP {label}: the top bar and the dock alone fill the window ({round(chrome)} of {h} px)")
+                        skips += 1; print(f"SKIP {label}: the top bar, the status bar and the dock alone fill the window ({round(chrome)} of {h} px)")
                         pg.close(); continue
                     bad = []
-                    chron_in_atlas = pg.evaluate("!!document.getElementById('chron')?.closest('#atlas')")
-                    if chron_in_atlas != (not narrow): bad.append("the Chronicle is not where this layout puts it (a card in the Atlas on a wide window, a sheet on a narrow one)")
-                    if chron_in_atlas and "chron" in rects and "atlas" in rects:
-                        c, a_ = rects["chron"], rects["atlas"]
-                        if c[0] < a_[0] - 1 or c[2] > a_[2] + 1 or c[1] < a_[1] - 1 or c[3] > a_[3] + 1: bad.append("the Chronicle card is not inside the Atlas")
+                    presc_in_atlas = pg.evaluate("!!document.getElementById('prescience')?.closest('#atlas')")
+                    if presc_in_atlas != (not narrow): bad.append("the Prescience is not where this layout puts it (a card in the Atlas on a wide window, a sheet on a narrow one)")
+                    if presc_in_atlas and "presc" in rects and "atlas" in rects:
+                        c, a_ = rects["presc"], rects["atlas"]
+                        if c[0] < a_[0] - 1 or c[2] > a_[2] + 1 or c[1] < a_[1] - 1 or c[3] > a_[3] + 1: bad.append("the Prescience card is not inside the Atlas")
                     if not narrow and state != "atlas-shut":
-                        if "chron" not in rects: bad.append("the Chronicle card is missing (it is always there on a wide window)")
-                        if "filters" in rects and rects["filters"][3] - rects["filters"][1] < MIN_FILTERS_PX: bad.append(f"the filters have only {round(rects['filters'][3] - rects['filters'][1])} px beside the Chronicle card")
+                        if "presc" not in rects: bad.append("the Prescience card is missing (it is always there on a wide window)")
+                        if "filters" in rects and rects["filters"][3] - rects["filters"][1] < MIN_FILTERS_PX: bad.append(f"the filters have only {round(rects['filters'][3] - rects['filters'][1])} px beside the Prescience card")
+                    over = pg.evaluate("(() => { const e = document.getElementById('strip'); const cs = getComputedStyle(e); if (cs.display === 'none') return null; return [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]; })()")
+                    if over and (over[0] > 1 or over[1] > 1): bad.append(f"the status bar's cells do not fit in it (over by {over[0]} px across, {over[1]} px down)")
                     for a, b in NO_OVERLAP:
                         if a in rects and b in rects:
                             o = overlap(rects[a], rects[b])

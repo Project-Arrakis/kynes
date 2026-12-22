@@ -71,7 +71,7 @@ async function service(t, { basePath = "", assets = false, staticRate, auth = nu
   const fake = await startFakeConsole({ port: 0, tickMs: 50 });
   const client = createConsoleClient({ baseUrl: fake.url, apiKey: fake.key });
   const hub = createRealtimeHub({ client, allowedKinds: ["worm"], feedKinds: [], pushHz: 2 });
-  const store = createStaticStore({ client, publicTypes: new Set(["ore"]), chronicle: hub.chronicle, announce: hub.announce });
+  const store = createStaticStore({ client, publicTypes: new Set(["ore"]) });
   let assetsDir = "";
   if (assets) {
     assetsDir = mkdtempSync(join(tmpdir(), "map-base-assets-"));
@@ -222,7 +222,7 @@ test("script: base.js reads the prefix once from the page and puts it in front o
   } finally { base.setBase(""); }
 });
 
-test("script: the store asks for the config, the data, the stream, the history and the chronicle under the prefix", async () => {
+test("script: the store asks for the config, the data, the stream, and the history under the prefix", async () => {
   const base = await import("../src/map/web/js/base.js");
   const { createStore } = await import("../src/map/web/js/store.js");
   base.setBase("/map");
@@ -239,7 +239,8 @@ test("script: the store asks for the config, the data, the stream, the history a
       await store.loadConfig();
       await store.openMap("HaggaBasin");
       await new Promise((r) => setTimeout(r, 30));
-      assert.ok(asked.length >= 2, `the store asked for ${asked.join(", ")}`);
+      for (const part of ["/api/map/config", "/api/map/data?map=HaggaBasin", "/api/map/stream?map=HaggaBasin", "/api/map/history?map=HaggaBasin"]) assert.ok(asked.some((u) => u.endsWith(part)), `the store asked for ${part}: ${asked.join(", ")}`);
+      assert.ok(!asked.some((u) => /chronicle/.test(u)), "the Chronicle is not asked for any more");
       for (const url of asked) assert.ok(url.startsWith("/map/api/map/"), `${url} is under the prefix`);
     } finally { stopStore(store); }
   } finally { base.setBase(""); }

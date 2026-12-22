@@ -140,7 +140,7 @@ test("look sheet: the Live status keeps its own contrast on the two new looks, t
   assert.ok(css.includes(".skin-survey.lk-dark .pill.live, .skin-thumper.lk-light .pill.live { color: var(--ink); }"), "Live status text is the ink on both");
   assert.ok(!css.includes(".skin-survey.lk-dark .pill.live, .skin-survey.lk-dark .link"), "the dark Survey's Live status is not set to the accent any more");
   const at = css.indexOf("\n.look {"); const look = css.slice(at, css.indexOf("}", at));
-  assert.ok(look.includes("max-height: calc(100vh - var(--bar-h) - 2 * var(--gap))") && look.includes("overflow-y: auto") && look.includes("overscroll-behavior: contain"), "a short screen (568 by 320) scrolls the sheet");
+  assert.ok(look.includes("max-height: calc(100vh - var(--bar-h) - var(--strip-h) - var(--dock-h) - 2 * var(--gap))") && look.includes("overflow-y: auto") && look.includes("overscroll-behavior: contain"), "a short screen (568 by 320) scrolls the sheet");
   const touch = css.slice(css.indexOf("@media (pointer: coarse)"));
   assert.ok(touch.includes(".look-head .sheet-close { width: 44px; height: 44px; }"), "44px on a coarse pointer");
   const phone = css.slice(css.indexOf("@media (max-width: 900px)"), css.indexOf("@media (max-width: 380px)"));

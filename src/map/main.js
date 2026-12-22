@@ -43,7 +43,7 @@ const resources = config.feed
   ? createResourceSource({ client: createConsoleClient({ baseUrl: config.feed.url, apiKey: config.feed.token, fetchImpl: config.feed.pins ? createPinnedFetch(config.feed.pins) : undefined, timeoutMs: 6000 }), log })
   : null;
 const store = createStaticStore({
-  client, publicTypes: config.publicTypes, chronicle: hub.chronicle, announce: hub.announce, log,
+  client, publicTypes: config.publicTypes, log,
   places: createPlacesLoader(config.placesFile, { log }), layout: () => config.ddLayout, resources
 });
 // Sign-in is off unless all three settings are present (see docs/map.md "Sign-in").

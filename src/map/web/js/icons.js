@@ -1,7 +1,7 @@
 // icons.js -- the one icon registry. Pure: no DOM, no network, no imports but the kinds.
 //
 // An icon belongs to a KIND (the key of a row of the left panel: "res-azurite", "poi-cave", ...). The marker on the chart, the
-// row of the filter panel, the hover card, the dossier, the search results and the Chronicle all ask this module which picture a
+// row of the filter panel, the hover card, the dossier, and the search results all ask this module which picture a
 // kind has, so a visitor learns one picture for one thing. A skin never changes the picture, only its paint (see PAINT).
 //
 // A kind with no entry here keeps a plain marker: a dot in the colour of its group (travel destinations, dungeons, unknown
@@ -92,16 +92,6 @@ export function dotColor(kk) {
   const prefix = String(kk || "").split("-")[0];
   const group = GROUPS.find((g) => g.key === GROUP_OF_PREFIX[prefix]);
   return group ? group.color : "#9aa4b2";
-}
-
-// The kind a Chronicle line is about (its `type`), so the line wears the same picture as the filter row.
-export function chronicleKind(type) {
-  const t = String(type || "");
-  if (t.startsWith("worm-")) return "live-worm";
-  if (t.startsWith("storm-") || t.startsWith("coriolis-")) return "live-storm";
-  if (t.startsWith("spice-")) return "spice-live";
-  if (t.startsWith("ship-")) return "live-ship"; // no picture of its own: the group-coloured dot, on purpose (PLAIN_KINDS)
-  return null;
 }
 
 // ---- paint -----------------------------------------------------------------------------------------------------------------

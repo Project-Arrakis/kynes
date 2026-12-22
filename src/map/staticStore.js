@@ -202,7 +202,7 @@ export function mergePlaces(consoleRows, placeRows) {
   return out;
 }
 
-export function createStaticStore({ client, publicTypes, chronicle, announce = () => {}, now = Date.now, log = () => {}, places = () => NO_PLACES, layout = () => null, resources = null }) {
+export function createStaticStore({ client, publicTypes, now = Date.now, log = () => {}, places = () => NO_PLACES, layout = () => null, resources = null }) {
   const allowed = new Set(publicTypes);
   const entries = new Map(); // mapKey -> { poi, spice, inflight, view }
 
@@ -346,8 +346,6 @@ export function createStaticStore({ client, publicTypes, chronicle, announce = (
         const seed = typeof body?.currentSeed === "string" && body.currentSeed ? body.currentSeed.slice(0, 64) : null;
         const next = typeof body?.nextCycleAt === "string" && body.nextCycleAt ? body.nextCycleAt.slice(0, 40) : null;
         e.spice = { rows, seed, nextCycleAt: next, at: now() };
-        const at = now();
-        announce([...chronicle.observeSpice(mapDef, rows, at), ...chronicle.observeSeed(mapDef, seed, at)]);
       }));
     }
     const results = await Promise.allSettled(jobs);

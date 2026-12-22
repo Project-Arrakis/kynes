@@ -52,7 +52,7 @@ function storeWith({ consoleRows, places, feed }) {
   const client = { async getJson(path) { return path === "/api/map/poi" ? { rows: consoleRows } : { rows: [] }; } };
   const resources = feed ? { due: () => false, ensure: async () => {}, peek: () => ({ state: "live", copy: { rows: feed, omitted: 0 } }) } : null;
   const store = createStaticStore({
-    client, publicTypes: TYPES, chronicle: { observeSpice: () => [], observeSeed: () => [] }, places: () => places || {}, layout: () => null, resources,
+    client, publicTypes: TYPES, places: () => places || {}, layout: () => null, resources,
     log: (event, fields) => logs.push({ event, ...fields })
   });
   return { store, logs };

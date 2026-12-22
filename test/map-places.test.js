@@ -189,7 +189,7 @@ function storeWith({ byMap, layout }) {
   const client = { async getJson(path, query) { return path === "/api/map/poi" ? { rows: consoleRows[query.map] || [] } : { rows: [] }; } };
   const state = { layout };
   const store = createStaticStore({
-    client, publicTypes: TYPES, chronicle: { observeSpice: () => [], observeSeed: () => [] }, places: () => byMap, layout: () => state.layout
+    client, publicTypes: TYPES, places: () => byMap, layout: () => state.layout
   });
   return { store, state };
 }
@@ -250,7 +250,7 @@ test("store: a malformed places file leaves the Console's rows alone", async () 
   const load = createPlacesLoader("x.json", { readFile: () => "{broken", stat: () => ({ mtimeMs: 1, size: 7 }) });
   const s = createStaticStore({
     client: { async getJson(path) { return path === "/api/map/poi" ? { rows: consoleRows.HaggaBasin } : { rows: [] }; } },
-    publicTypes: TYPES, chronicle: { observeSpice: () => [], observeSeed: () => [] }, places: load
+    publicTypes: TYPES, places: load
   });
   assert.equal((await s.get("HaggaBasin")).rows.length, consoleRows.HaggaBasin.length);
 });

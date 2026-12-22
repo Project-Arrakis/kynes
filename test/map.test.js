@@ -8,12 +8,11 @@ import { loadMapConfig, MapConfigError, isPrivateHost, parseDdLayout, DEFAULT_PU
 import { createSseParser } from "../src/map/sse.js";
 import { createConsoleClient, ConsoleError } from "../src/map/consoleClient.js";
 import { createRealtimeHub, reasonFor } from "../src/map/realtimeHub.js";
-import { createChronicle } from "../src/map/chronicle.js";
 import { createHistory } from "../src/map/history.js";
 import { sanitizeRow, createStaticStore } from "../src/map/staticStore.js";
 import { createMapApp, clientIp } from "../src/map/server.js";
 import { MAPS, mapKeyForRealtime, mapKeyForFeed, mapEntry, ddLayoutImage, DD_LAYOUT_FRAME } from "../src/map/catalog.js";
-import { sectorForWorldPoint, placePhrase } from "../src/map/web/js/place.js";
+import { sectorForWorldPoint } from "../src/map/web/js/place.js";
 import { classifyLive, classifyStatic, matchesQuery, tokensOf } from "../src/map/web/js/names.js";
 import { startFakeConsole, feedSnap } from "../scripts/map-fake-console.js";
 
@@ -144,7 +143,7 @@ test("hub: pos deltas move objects, removals remove them, and a lost link clears
   hub.status().connected && assert.equal(hub.status().objects, 1);
 });
 
-test("hub: history and chronicle record the live kinds every interval", () => {
+test("hub: history records the live kinds every interval", () => {
   let t = 1_000_000;
   const { hub } = hubWith({ now: () => t });
   hub.ingest(consoleSnap([{ i: 1, k: "worm", c: "w", x: 0, y: 0, z: 0 }]));
@@ -195,42 +194,13 @@ test("feed: kinds the operator did not enable are ignored", () => {
   assert.equal(hub.status().objects, 0);
 });
 
-test("feed: the chronicle tells bubbling, eruption, falls and landings, but not the first pass", () => {
-  const c = createChronicle();
-  const m = MAPS.DeepDesert;
-  const f = (st, e = 0) => [{ i: "f:1", k: "field", c: "large", x: -2700, y: -238500, st, e }];
-  assert.deepEqual(c.observeFeed(m, f("pre", 9e12), 1), []);
-  assert.deepEqual(c.observeFeed(m, f("pre", 9e12), 2), []);
-  assert.deepEqual(c.observeFeed(m, f("bloom"), 3).map((e) => e.type), ["spice-erupts"]);
-  const [bubble] = c.observeFeed(m, f("post"), 4).concat(c.observeFeed(m, f("pre", 4 + 300_000), 5));
-  assert.equal(bubble.type, "spice-bubbles");
-  assert.match(bubble.text, /ground bubbles in sector/);
-  assert.match(bubble.text, /about 5 minutes/);
-  const s = (st) => [{ i: "f:2", k: "ship", c: "smallshipwreck", x: 0, y: 0, st }];
-  c.observeFeed(m, s("waiting"), 6);
-  assert.equal(c.observeFeed(m, s("falling"), 7)[0].type, "ship-falls");
-  assert.equal(c.observeFeed(m, s("landed"), 8)[0].type, "ship-lands");
-});
-
 test("feed: the fake feed cycles through every state", () => {
   const seen = new Set();
   for (let at = 0; at < 600_000; at += 5000) for (const o of feedSnap(at).objects) seen.add(`${o.k}:${o.st}`);
   for (const s of ["field:pre", "field:bloom", "field:post", "ship:falling", "ship:landed", "ship:waiting"]) assert.ok(seen.has(s), s);
 });
 
-// ---- chronicle / history -------------------------------------------------------------------
-test("chronicle: baselines silently, tells new worms, and needs three misses to say gone", () => {
-  const c = createChronicle();
-  const m = MAPS.DeepDesert;
-  const worm = (i) => ({ i, k: "worm", x: -2700, y: -238500 });
-  assert.deepEqual(c.observeLive(m, [worm(1)], 1), []);
-  assert.match(c.observeLive(m, [worm(1), worm(2)], 2)[0].text, /great worm stirs in sector/);
-  assert.deepEqual(c.observeLive(m, [worm(1)], 3), []);
-  assert.deepEqual(c.observeLive(m, [worm(1)], 4), []);
-  assert.equal(c.observeLive(m, [worm(1)], 5)[0].type, "worm-sinks");
-  assert.equal(c.recent(10, { map: "DeepDesert" }).length, 2);
-});
-
+// ---- history ---------------------------------------------------------------------------------
 test("history: ring buffer keeps only replay kinds and caps its length", () => {
   const h = createHistory({ minutes: 1, intervalMs: 10_000 });
   for (let i = 0; i < 20; i += 1) h.record("HaggaBasin", [{ i: 1, k: "worm", x: i, y: 0 }, { i: 2, k: "npc", x: 0, y: 0 }], i * 10_000);
@@ -264,8 +234,6 @@ test("names: feed objects get a human title", () => {
 
 test("places: the Deep Desert grid names sectors with A at the bottom", () => {
   assert.equal(sectorForWorldPoint(-1268450 + 1000, 1163467 - 1000), "A1");
-  assert.match(placePhrase(MAPS.DeepDesert, 0, 0), /sector/);
-  assert.match(placePhrase(MAPS.HaggaBasin, 0, 0), /Hagga Basin/);
   assert.equal(mapKeyForRealtime("Survival_1"), "HaggaBasin");
   assert.equal(mapKeyForRealtime("Story_Hub"), null);
   assert.equal(mapKeyForFeed("PolarCap_1"), "PolarCap");
@@ -355,7 +323,7 @@ test("server: routes, headers, and what the public can and cannot ask for", asyn
   const fake = await startFakeConsole({ port: 0, tickMs: 50 });
   const client = createConsoleClient({ baseUrl: fake.url, apiKey: fake.key });
   const hub = createRealtimeHub({ client, allowedKinds: DEFAULT_PUBLIC_KINDS, feedKinds: ["field", "ship"], pushHz: 10 });
-  const store = createStaticStore({ client, publicTypes: new Set(["ore"]), chronicle: hub.chronicle, announce: hub.announce });
+  const store = createStaticStore({ client, publicTypes: new Set(["ore"]), });
   const config = { publicKinds: DEFAULT_PUBLIC_KINDS, feed: { kinds: ["field", "ship"] }, publicTypes: ["ore"], pushHz: 10, stormRadiusUu: 1, wormRingUu: 1, homeUrl: "", assetsDir: "", maxViewers: 2, maxViewersPerIp: 1, clientIpHeader: "" };
   const app = createMapApp({ config, hub, store });
   const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
@@ -424,7 +392,7 @@ for (const mode of [undefined, "development", "production"]) {
       const config = { publicKinds: DEFAULT_PUBLIC_KINDS, feed: null, publicTypes: ["ore"], pushHz: 2, stormRadiusUu: 1, wormRingUu: 1, homeUrl: "", assetsDir: dir, maxViewers: 2, maxViewersPerIp: 1, clientIpHeader: "" };
       const lines = [];
       let t = 0;
-      // hub is empty on purpose: /api/map/chronicle throws a TypeError inside the handler.
+      // hub is empty on purpose: /api/map/history (which asks the hub) throws a TypeError inside the handler.
       const app = createMapApp({ config, hub: {}, store: {}, now: () => t, log: (event, fields) => lines.push({ event, fields }) });
       const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
       try {
@@ -433,7 +401,7 @@ for (const mode of [undefined, "development", "production"]) {
           ["/assets/%E0%A4%A", 400, "Bad request"],
           ["/js/%E0%A4%A", 404, "Not found"],
           ["/%E0%A4%A", 404, "Not found"],
-          ["/api/map/chronicle", 500, "Server error"]
+          ["/api/map/history?map=HaggaBasin", 500, "Server error"]
         ];
         for (const [path, status, body] of cases) {
           const res = await fetch(base + path);

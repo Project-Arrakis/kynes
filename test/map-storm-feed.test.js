@@ -105,16 +105,6 @@ test("storm feed: a storm that moves is sent as a position delta, not a new snap
   assert.equal(lastSnap(sent).objects.find((o) => o.k === "storm").h, 200);
 });
 
-test("storm feed: the Chronicle tells a storm gathering and blowing itself out, from the polled objects alone", () => {
-  const { hub, sent, at } = setup();
-  const chron = () => sent.filter(([e]) => e === "chron").map(([, p]) => p.type);
-  at(1_000_000); hub.ingestObjects(snapshot([])); hub.tick(); // the first pass only learns
-  at(1_005_000); hub.ingestObjects(snapshot([storm()])); hub.tick();
-  assert.deepEqual(chron(), ["storm-gathers"]);
-  for (let i = 0; i < 3; i++) { at(1_010_000 + i * 5000); hub.ingestObjects(snapshot([])); hub.tick(); }
-  assert.deepEqual(chron(), ["storm-gathers", "storm-dies"]);
-});
-
 test("storm feed: the source asks the objects route for storms and the Coriolis storm, never opens the stream, and a failing route drops the storm after three misses", async () => {
   const { hub, sent } = setup();
   const asked = [];
@@ -198,23 +188,21 @@ test("storm feed: a slow turn is told once it adds up (compared with the heading
   assert.ok(Math.abs(lastSnap(sent).objects.find((o) => o.k === "storm").h - 19) <= 2, "the viewers' heading never lags the real one by more than 2 degrees");
 });
 
-test("storm feed: a stream that is down is not read as every worm gone, and a failed poll not as every storm gone", () => {
+test("storm feed: a stream that is down does not take the polled storm with it, and a failed poll does not take the streamed worm", () => {
   const { hub, sent, at } = setup();
-  const chron = () => sent.filter(([e]) => e === "chron").map(([, p]) => p.type);
   const streamSnap = (objects) => ({ event: "snap", data: JSON.stringify({ sources: [{ map: "deepdesert_1", partition: 0, ready: true, n: 1 }], objects: objects.map((o) => ({ s: 0, ...o })) }) });
   const worm = { i: 3, k: "worm", c: "SandwormArrakis", x: 100, y: 200, z: 0 };
   at(1_000_000); hub.ingest(streamSnap([worm])); hub.ingestObjects(snapshot([storm()])); hub.tick();
-  // the stream drops, the poll stays up: 20 s of passes say nothing about the worm
-  const before = chron().length;
-  hub.setConnected(false, "network"); // the live stream drops: its worms are dropped with it
+  hub.setConnected(false, "network"); // the live stream drops: its worms are dropped with it, the polled storm stays
   for (let i = 1; i <= 5; i++) { at(1_000_000 + i * 5000); hub.ingestObjects(snapshot([storm()])); hub.tick(); }
-  assert.ok(!chron().slice(before).some((t) => t === "worm-sinks"));
-  // the poll fails while the stream is up: no storm line
+  assert.equal(stormsIn(sent).length, 1, "the storm is still on the map");
+  // the poll fails while the stream is up: the storm goes, the worm stays
   const { hub: h2, sent: s2, at: at2 } = setup();
   at2(2_000_000); h2.ingest(streamSnap([worm])); h2.ingestObjects(snapshot([storm()])); h2.tick();
   h2.dropPolled();
   for (let i = 1; i <= 5; i++) { at2(2_000_000 + i * 5000); h2.ingest(streamSnap([worm])); h2.tick(); }
-  assert.ok(!s2.filter(([e]) => e === "chron").some(([, p]) => p.type === "storm-dies"));
+  assert.equal(stormsIn(s2).length, 0, "no storm once the poll is gone");
+  assert.ok(lastSnap(s2).objects.some((o) => o.k === "worm"), "the worm is still there");
 });
 
 test("storm feed: a poll that was in flight when the source stopped does not land", async () => {
@@ -321,13 +309,12 @@ test("storm feed: the log says why a poll failed (status, timeout, bad JSON, net
   assert.equal(failed[0].status, 502);
 });
 
-test("storm feed: the stream never brings storms in a second time (not drawn, not in the Chronicle)", () => {
+test("storm feed: the stream never brings storms in a second time (not drawn twice)", () => {
   const { hub, sent, at } = setup();
   const streamSnap = (objects) => ({ event: "snap", data: JSON.stringify({ sources: [{ map: "deepdesert_1", partition: 0, ready: true, n: 1 }], objects: objects.map((o) => ({ s: 0, ...o })) }) });
   at(1_000_000); hub.ingest(streamSnap([])); hub.ingestObjects(snapshot([])); hub.tick();
   at(1_005_000); hub.ingest(streamSnap([{ i: 17, k: "storm", c: "BP_SandStorm_C", x: 120000, y: -340000, z: 0 }])); hub.ingestObjects(snapshot([storm()])); hub.tick();
   assert.equal(stormsIn(sent).length, 1, "one storm on the map");
-  assert.deepEqual(sent.filter(([e]) => e === "chron").map(([, p]) => p.type), ["storm-gathers"], "one line in the Chronicle");
 });
 
 test("storm feed: the yaw unit and zero direction (checked against a recorded storm: its yaw is atan2(dy, dx) of its own movement, in degrees, 0 along +x)", () => {

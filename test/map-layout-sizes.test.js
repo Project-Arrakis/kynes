@@ -52,6 +52,8 @@ test("guard: the layout check keeps its fixed list of sizes, text sizes and stat
   for (const state of ["atlas-shut", "look-open", "prescience-sheet-open"]) assert.ok(check.includes(`"${state}"`), state);
   assert.match(check, /sys\.exit\(3\)/, "no playwright: not run, never a pass");
   for (const pair of ['("tools", "presc")', '("tools", "bar")', '("tools", "dock")', '("tools", "strip")', '("tools", "atlas")', '("tools", "rail")', '("strip", "atlas")', '("look", "presc")']) assert.ok(check.includes(pair), pair);
+  assert.match(check, /pg\.mouse\.move\(/, "the pointer is over the map, so the bar is measured with its Cursor and Sector text");
+  assert.match(check, /the status bar's cells do not fit in it/, "the bar's cells must fit its one row");
   assert.match(check, /presc_in_atlas/, "the Prescience card must lie inside the Atlas when it is in it");
   assert.doesNotMatch(check, /compass/i, "no compass to check");
 });

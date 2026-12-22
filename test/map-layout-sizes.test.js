@@ -1,4 +1,4 @@
-// The Prescience card, the compass-free map controls, the Atlas and the Look panel stay clear of each other at every window size and text size (#127).
+// The Prescience card, the compass-free map controls (the zoom card and the status bar), the Atlas and the Look panel stay clear of each other at every window size and text size (#127).
 // The geometry itself is checked in a real browser by scripts/map-layout-check.py (a fixed list of sizes; run on a test host: this suite has no browser).
 // These tests pin what that check needs to stay true: the breakpoints follow the text size, the Prescience card is a card in the Atlas (a sheet on a narrow window), it is
 // always there (no fold), a short window keeps the controls between the bars, and the check's size list is kept.
@@ -33,10 +33,10 @@ test("Prescience: a card in the Atlas on a wide window, always there (no fold, n
   assert.doesNotMatch(css, /\.rail > \.presc \{[^}]*margin-top: auto/);
 });
 
-test("short window: the controls are one small row between the top bar and the dock", () => {
+test("short window: the zoom card is one small row between the top bar and the status bar", () => {
   assert.ok(css.includes("(max-height: 26em)"), "a short-window rule exists");
   const rule = css.slice(css.indexOf("(max-height: 26em)"));
-  assert.match(rule, /\.scale \{[^}]*display: none/, "the scale bar is dropped");
+  assert.match(rule, /\.maptools \{[^}]*gap: 4px/);
 });
 
 test("Look panel: opening it closes the sheets, and opening a sheet closes it (a wide window has nothing under it any more)", () => {
@@ -51,7 +51,9 @@ test("guard: the layout check keeps its fixed list of sizes, text sizes and stat
   assert.match(check, /TEXT_PX = \[16, 20, 24\]/);
   for (const state of ["atlas-shut", "look-open", "prescience-sheet-open"]) assert.ok(check.includes(`"${state}"`), state);
   assert.match(check, /sys\.exit\(3\)/, "no playwright: not run, never a pass");
-  for (const pair of ['("hud", "presc")', '("hud", "bar")', '("hud", "dock")', '("hud", "atlas")', '("look", "presc")']) assert.ok(check.includes(pair), pair);
+  for (const pair of ['("tools", "presc")', '("tools", "bar")', '("tools", "dock")', '("tools", "strip")', '("tools", "atlas")', '("tools", "rail")', '("strip", "atlas")', '("look", "presc")']) assert.ok(check.includes(pair), pair);
+  assert.match(check, /pg\.mouse\.move\(/, "the pointer is over the map, so the bar is measured with its Cursor and Sector text");
+  assert.match(check, /the status bar's cells do not fit in it/, "the bar's cells must fit its one row");
   assert.match(check, /presc_in_atlas/, "the Prescience card must lie inside the Atlas when it is in it");
   assert.doesNotMatch(check, /compass/i, "no compass to check");
 });

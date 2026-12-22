@@ -6,11 +6,12 @@ import { createCamera } from "./camera.js";
 import { createRenderer } from "./render.js";
 import { createPanels, fmtDist, h } from "./panels.js";
 import { SPENT_WORDS, tokensOf } from "./names.js";
-import { compassWord, readoutText, sectorForWorldPoint } from "./place.js";
+import { compassWord, sectorForWorldPoint } from "./place.js";
+import { cursorText, sectorTally, sectorText, zoomPercent } from "./strip.js";
 import { icons } from "./iconPaint.js";
 import { describeMark, markIconKind } from "./describe.js";
 import { createStepper } from "./stepper.js";
-import { OPT_DEFAULTS, decodeFilters, encodeFilters } from "./filters.js";
+import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme } from "./look.js";
 
@@ -234,7 +235,7 @@ function endPointer(e) {
 }
 canvas.addEventListener("pointerup", endPointer);
 canvas.addEventListener("pointercancel", (e) => { clearTimeout(press); pointers.delete(e.pointerId); pinch = null; drag = null; canvas.classList.remove("dragging"); });
-canvas.addEventListener("pointerleave", (e) => { hideTip(); if (view.hoverUid) { view.hoverUid = null; dirty = true; } });
+canvas.addEventListener("pointerleave", (e) => { hideTip(); $("cursor").textContent = cursorText(false); $("sector-read").textContent = "—"; $("sector-read").title = ""; if (view.hoverUid) { view.hoverUid = null; dirty = true; } });
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
   if (!$("hint").hidden) hideHint();
@@ -256,13 +257,24 @@ function nearWords(wx, wy) {
   const w = def?.bounds ? compassWord(def.bounds, wx, wy) : "";
   return w ? `in the ${w} of ${def.label}` : `near the centre of ${def?.label || "the map"}`;
 }
+// What is shown in each square, rebuilt only when the places or what hides them change (a move of the pointer inside a square costs nothing).
+let tallySig = "";
+let tally = new Map();
+function sectorTable() {
+  const sig = `${store.s.mapKey}|${store.s.items.length}|${[...view.off].join(",")}|${view.tokens.join(" ")}`;
+  if (sig !== tallySig) { tallySig = sig; tally = sectorTally(store.s.items, (item) => itemShown(item, view.off, view.tokens)); }
+  return tally;
+}
 function hover(x, y, e) {
   const [wx, wy] = cam.toWorld(x, y);
   const b = store.s.mapDef?.bounds;
   const inside = b && wx >= b.minX && wx <= b.maxX && wy >= b.minY && wy <= b.maxY;
   const sector = store.s.mapDef?.grid ? sectorForWorldPoint(wx, wy) : null;
-  // always two lines, so the box above the map never changes height: the sector (or a dash) over the position
-  $("readout").textContent = readoutText(inside, sector, wx, wy);
+  // the status bar under the map: the Cursor (the square first), and the Sector (what the map shows in that square)
+  $("cursor").textContent = cursorText(inside, sector, wx, wy);
+  const line = inside && sector ? sectorText(sector, sectorTable()) : "—";
+  const cell = $("sector-read");
+  if (cell.textContent !== line) { cell.textContent = line; cell.title = line === "—" ? "" : line; }
   const hit = renderer?.pick(x, y, e.pointerType === "touch" ? TOUCH_SLACK : 5);
   const uid = hit?.item?.uid || null;
   if (uid !== view.hoverUid) { view.hoverUid = uid; dirty = true; }
@@ -314,7 +326,6 @@ document.addEventListener("keydown", (e) => {
     case "0": cam.fit(); break;
     case "/": e.preventDefault(); $("q").focus(); return;
     case "s": case "S": setSkin(view.skin === "survey" ? "thumper" : "survey"); return;
-    case "l": case "L": panels.setLive(); return;
     case "?": openHelp(); return;
     case "[": case "]": {
       const keys = store.s.config.maps.map((m) => m.key);
@@ -459,8 +470,15 @@ function updateScale() {
   const pxPerM = cam.zoom * 100;
   let pick = NICE[0];
   for (const m of NICE) if (m * pxPerM <= 140) pick = m;
-  $("scale-bar").style.width = `${Math.max(8, pick * pxPerM)}px`;
-  $("scale-label").textContent = fmtDist(pick * 100);
+  for (const bar of document.querySelectorAll(".scale-bar")) bar.style.width = `${Math.max(8, pick * pxPerM)}px`;
+  for (const label of document.querySelectorAll(".scale-label")) label.textContent = fmtDist(pick * 100);
+}
+// The zoom percent: how large the map's picture is drawn against its own size, read every frame (the picture may arrive after the first frame) and written only when it changes.
+const zoomCell = $("zoom-read");
+function updateZoomPercent() {
+  const b = store.s.mapDef?.bounds;
+  const z = b ? zoomPercent(cam.zoom, b.maxX - b.minX, renderer?.pictureWidth()) : "—";
+  if (zoomCell.textContent !== z) zoomCell.textContent = z;
 }
 // ---- frame loop -----------------------------------------------------------------------------------------------
 function frame(perf) {
@@ -478,15 +496,16 @@ function frame(perf) {
   dirty = false;
   renderer.draw(perf, store.s.scrub ?? Date.now());
   updateScale();
+  updateZoomPercent();
   if (moving) scheduleHash();
 }
 
 // The free area of the window: what is left when the bars, the dock and the Atlas panel are taken away.
 function freeInsets() {
   const bar = $("bar").getBoundingClientRect();
-  const dock = $("dock").getBoundingClientRect();
+  const dock = $("strip").getBoundingClientRect(); // the status bar sits right above the dock; both are taken away (on a phone the bar is not there: its top is the dock's)
   const top = Math.round(bar.bottom); const bottom = Math.round(window.innerHeight - dock.top);
-  if (PHONE.matches) return { l: 6, t: top + 6, r: 6, b: bottom + 6 + $("hud").offsetHeight + 8 };
+  if (PHONE.matches) return { l: 6, t: top + 6, r: 6, b: bottom + 6 + $("maptools").offsetHeight + 8 };
   const atlas = $("atlas").getBoundingClientRect();
   // The side panel folds into its tab: the map takes the room.
   if (document.body.classList.contains("atlas-shut")) return { l: 44, t: top + 12, r: 12, b: bottom + 12 };
@@ -573,10 +592,9 @@ async function boot() {
   let liveTimer = null;
   store.on("live", () => { dirty = true; if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = null; panels.refreshLayers(); panels.refreshResults(); }, 2500); });
   store.on("status", () => { panels.refreshStatus(); dirty = true; });
-  store.on("history", () => panels.refreshDock());
   store.on("bloom", (item) => { renderer.erupt(item.x, item.y, performance.now()); dirty = true; });
   store.on("scrub", () => { dirty = true; });
-  setInterval(() => { panels.refreshDock(); panels.refreshPrescience(); }, 1000);
+  setInterval(() => { panels.refreshPrescience(); }, 1000);
 
   requestAnimationFrame(frame);
   initSignIn();

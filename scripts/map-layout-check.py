@@ -9,7 +9,7 @@ the Python `playwright` package with a Chromium. It is NOT part of `npm test` (t
 
 The text sizes are real: Chromium is started with a larger default font size, so rem sizes and the page's em breakpoints both follow it, as a visitor's browser setting does.
 
-What is checked, in every state: the Atlas (side panel), the map controls (HUD: zoom buttons, scale, position readout), the Prescience, the top bar and the dock do not overlap one another; the Look panel does not
+What is checked, in every state: the Atlas (side panel), the map controls (the zoom card, and on a wide window the status bar under the map), the right-hand panel, the Prescience, the top bar and the dock do not overlap one another; the Look panel does not
 overlap the Prescience; nothing is outside the window. The first-run hint is a transient note and is not checked. A size whose top bar and dock alone fill the window
 (a phone held wide at a 200 % text size) is listed as SKIP, never as a pass.
 
@@ -31,9 +31,9 @@ SIZES = [
     ("phone-landscape-844x390", 844, 390), ("phone-landscape-667x375", 667, 375), ("phone-landscape-640x360", 640, 360),
 ]
 TEXT_PX = [16, 20, 24]  # the browser's default font size: 100 %, 125 %, 150 %
-STATES = [("default", []), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"])]
-PANELS = {"hud": "#hud", "presc": "#prescience", "atlas": "#atlas", "filters": "#filters", "look": ".look", "bar": "#bar", "dock": "#dock"}
-NO_OVERLAP = [("hud", "presc"), ("hud", "atlas"), ("hud", "bar"), ("hud", "dock"), ("presc", "bar"), ("presc", "dock"), ("atlas", "dock"), ("look", "presc")]
+STATES = [("default", []), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"]), ("dossier-open", ["dossier"]), ("atlas-sheet-open", ["atlas"])]
+PANELS = {"tools": "#maptools", "strip": "#strip", "rail": ".dossier:not([hidden])", "presc": "#prescience", "atlas": "#atlas", "filters": "#filters", "look": ".look", "bar": "#bar", "dock": "#dock"}
+NO_OVERLAP = [("tools", "presc"), ("tools", "atlas"), ("tools", "bar"), ("tools", "dock"), ("tools", "strip"), ("tools", "rail"), ("strip", "atlas"), ("strip", "dock"), ("presc", "bar"), ("presc", "dock"), ("atlas", "dock"), ("look", "presc"), ("strip", "presc"), ("strip", "rail"), ("strip", "look")]
 MIN_FILTERS_PX = 120  # a wide window: the filters keep at least this much height beside the Prescience card
 
 RECTS = """(sel) => { const out = {}; for (const [k, s] of Object.entries(sel)) { const e = document.querySelector(s); if (!e) continue;
@@ -53,6 +53,10 @@ def open_state(pg, narrow, acts):
             if narrow: pg.evaluate("document.querySelector('[data-sheet=presc]')?.click()")
         elif act == "look":
             pg.evaluate("document.getElementById('look-btn')?.click()")
+        elif act == "dossier":
+            pg.evaluate("const d = document.getElementById('dossier'); d.hidden = false; const f = document.createElement('div'); f.style.height = '2000px'; d.appendChild(f); if (matchMedia('(max-width: 900px), (max-width: 56.25em)').matches) document.body.classList.add('sheet-dossier')")
+        elif act == "atlas":
+            if narrow: pg.evaluate("document.querySelector('[data-sheet=atlas]')?.click()")
         elif act == "atlas-shut":
             pg.evaluate("document.getElementById('atlas-tab')?.click()")
     pg.wait_for_timeout(500)
@@ -74,12 +78,13 @@ def main():
                     pg.goto(base + "#map=DeepDesert"); pg.wait_for_timeout(1500)
                     narrow = pg.evaluate("matchMedia('(max-width: 900px), (max-width: 56.25em)').matches")
                     open_state(pg, narrow, acts)
+                    pg.mouse.move(w * 0.6, h * 0.5); pg.wait_for_timeout(150)  # the pointer over the map fills the Cursor and the Sector cells: the bar is measured with its longest text
                     rects = pg.evaluate(RECTS, PANELS)
                     label = f"text {text}px {name} {state}"
                     runs += 1
-                    chrome = (rects["bar"][3] - rects["bar"][1] if "bar" in rects else 0) + (rects["dock"][3] - rects["dock"][1] if "dock" in rects else 0)
+                    chrome = (rects["bar"][3] - rects["bar"][1] if "bar" in rects else 0) + (rects["dock"][3] - rects["dock"][1] if "dock" in rects else 0) + (rects["strip"][3] - rects["strip"][1] if "strip" in rects else 0)
                     if chrome > h - 60:
-                        skips += 1; print(f"SKIP {label}: the top bar and the dock alone fill the window ({round(chrome)} of {h} px)")
+                        skips += 1; print(f"SKIP {label}: the top bar, the status bar and the dock alone fill the window ({round(chrome)} of {h} px)")
                         pg.close(); continue
                     bad = []
                     presc_in_atlas = pg.evaluate("!!document.getElementById('prescience')?.closest('#atlas')")
@@ -90,6 +95,8 @@ def main():
                     if not narrow and state != "atlas-shut":
                         if "presc" not in rects: bad.append("the Prescience card is missing (it is always there on a wide window)")
                         if "filters" in rects and rects["filters"][3] - rects["filters"][1] < MIN_FILTERS_PX: bad.append(f"the filters have only {round(rects['filters'][3] - rects['filters'][1])} px beside the Prescience card")
+                    over = pg.evaluate("(() => { const e = document.getElementById('strip'); const cs = getComputedStyle(e); if (cs.display === 'none') return null; return [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]; })()")
+                    if over and (over[0] > 1 or over[1] > 1): bad.append(f"the status bar's cells do not fit in it (over by {over[0]} px across, {over[1]} px down)")
                     for a, b in NO_OVERLAP:
                         if a in rects and b in rects:
                             o = overlap(rects[a], rects[b])

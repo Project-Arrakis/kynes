@@ -3,7 +3,7 @@
    .skin-thumper: a seismic radar (dark glass, phosphor)
    Text floor: nothing is set below 12px. Narrow screens reflow instead of shrinking type. */
 
-:root { --bar-h: 3.25rem; --dock-h: 3.875rem; --gap: 12px; --radius: 10px; --tap: 36px; --side-w: 340px; }
+:root { --bar-h: 3.25rem; --dock-h: 0px; --strip-h: 1.75rem; --gap: 12px; --radius: 10px; --tap: 36px; --tool: 32px; --tools-h: calc(var(--tool) + 12px); --side-w: 340px; }
 
 .skin-survey {
   --bg: #cdb685; --card: rgba(236, 222, 184, .93); --card-2: rgba(222, 204, 160, .95); --solid: #ecdeb8; --solid-2: #decca0;
@@ -71,7 +71,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* The Look sheet: a title, then a row for the mode and a row for the theme. Both rows put their choices in the same column. */
 .look { position: fixed; z-index: 8; top: calc(var(--bar-h) + var(--gap)); right: var(--gap); width: min(340px, calc(100vw - 2 * var(--gap))); padding: 8px 14px 12px; background: var(--solid-2);
   border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow);
-  max-height: calc(100vh - var(--bar-h) - 2 * var(--gap)); overflow-y: auto; overscroll-behavior: contain; } /* a short screen (a phone held wide) scrolls the sheet: the page itself does not scroll */
+  max-height: calc(100vh - var(--bar-h) - var(--strip-h) - var(--dock-h) - 2 * var(--gap)); overflow-y: auto; overscroll-behavior: contain; } /* a short screen (a phone held wide) scrolls the sheet: the page itself does not scroll */
 .look-head { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
 .look-title { font-weight: 700; }
 .look-head .sheet-close { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--chip); color: var(--ink); font-size: 1.25rem; line-height: 1; }
@@ -82,7 +82,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .look-opt[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
 .look-note { margin: 6px 0 0; font-size: 0.75rem; color: var(--ink-2); }
 /* the dark Survey and the light Thumper: colours that were set for the old pair by name */
-.skin-survey.lk-dark .link, .skin-survey.lk-dark .dossier .kind, .skin-survey.lk-dark .zoomctl button:hover, .skin-survey.lk-dark .future b { color: var(--accent); }
+.skin-survey.lk-dark .link, .skin-survey.lk-dark .dossier .kind, .skin-survey.lk-dark .maptools button:hover { color: var(--accent); }
 .skin-survey.lk-dark .pill.live, .skin-thumper.lk-light .pill.live { color: var(--ink); } /* the accent on the bar's translucent chip is under 4.5:1 here; the border and the dot keep it */
 .skin-survey.lk-dark .panel { background-image: none; }
 .skin-thumper.lk-light .layers .head > .dot[data-hostile] { border-color: #9a4406; }
@@ -96,7 +96,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .panel h2 { margin: 0 0 6px; font-size: 0.8125rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
 
 /* The right-hand rail: the dossier. (Prescience is a card in the Atlas on a wide window; on a narrow one it is a sheet, and the script moves it into the rail.) */
-.rail { position: fixed; z-index: 4; top: calc(var(--bar-h) + var(--gap)); right: var(--gap); bottom: calc(var(--dock-h) + var(--gap)); width: var(--side-w); display: flex; flex-direction: column; gap: var(--gap); pointer-events: none; }
+.rail { position: fixed; z-index: 4; top: calc(var(--bar-h) + var(--gap)); right: var(--gap); bottom: calc(var(--dock-h) + var(--strip-h) + var(--tools-h) + 2 * var(--gap)); width: var(--side-w); display: flex; flex-direction: column; gap: var(--gap); pointer-events: none; }
 .rail > .panel { position: relative; pointer-events: auto; }
 .dossier { flex: 0 1 auto; min-height: 0; }
 .presc { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
@@ -239,32 +239,21 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 #presc-more { margin: 4px 0 0; }
 
 /* ---- HUD + dock ---- */
-.hud { position: fixed; z-index: 3; left: calc(var(--side-w) + 2 * var(--gap)); bottom: calc(var(--dock-h) + var(--gap)); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 8px;
+.maptools { position: fixed; z-index: 3; right: 10px; bottom: calc(var(--dock-h) + var(--strip-h) + 10px); display: flex; align-items: center; gap: 6px; padding: 5px 6px;
   background: var(--solid); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
-.hud-main { display: grid; gap: 4px; justify-items: start; }
-.zoomctl { display: flex; gap: 4px; }
-.zoomctl button { width: var(--tap); height: var(--tap); padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--chip); font-size: 1.25rem; line-height: 1; }
-.zoomctl button.fit { width: auto; padding: 0 10px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: .08em; }
-.zoomctl button:hover { border-color: var(--accent); color: var(--accent); }
-.skin-survey .zoomctl button:hover { color: #7a3f08; }
-.readout { font-family: var(--mono); font-size: 0.75rem; line-height: 1.2; color: var(--ink-2); width: 22ch; height: 2.4em; white-space: pre; overflow: hidden; pointer-events: none; } /* two lines, always (the sector or a dash over the position), no wrapping inside a number: the box never changes size */
-.scale { display: flex; flex-direction: column; gap: 2px; font-size: 0.75rem; font-family: var(--mono); }
-.scale i { display: block; height: 7px; border: 2px solid var(--ink); border-top: 0; }
-.dock { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--dock-h); display: flex; align-items: center; gap: 12px; padding: 0 14px;
+.maptools button { min-width: var(--tool); height: var(--tool); padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--chip); font-size: 0.875rem; line-height: 1; }
+.maptools button:hover { border-color: var(--accent); color: var(--accent); }
+.skin-survey .maptools button:hover { color: #7a3f08; }
+.strip { position: fixed; z-index: 4; left: calc(var(--side-w) + var(--gap)); right: 0; bottom: var(--dock-h); height: var(--strip-h); display: flex; align-items: center; gap: 2px 16px; padding: 4px 12px; background: var(--solid); border-top: 1px solid var(--line);
+  font-size: 0.75rem; color: var(--ink); }
+body.atlas-shut .strip { left: 0; }
+.strip .sg { display: inline-flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
+.strip .sk { color: var(--ink-2); }
+.strip #cursor { overflow: hidden; text-overflow: ellipsis; max-width: 28ch; } /* as wide as its text, as the reference's cells are; room for the longest text on the Deep Desert in a monospace skin: "A1 · -1,268,450, -1,261,434" */
+.strip #sector-read { overflow: hidden; text-overflow: ellipsis; max-width: 28ch; } /* the reference cuts its Sector line at about 168 px (22ch of its sans face): 28ch in this face is the same width; the hover has the whole line */
+.scale-bar { display: inline-block; height: 7px; border: 2px solid var(--ink); border-top: 0; }
+.dock { display: none; position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: var(--dock-h); align-items: center; gap: 12px; padding: 0 14px; /* only the phone has a dock: the two sheet buttons */
   background: linear-gradient(var(--solid), var(--solid-2)); border-top: 1px solid var(--line); box-shadow: var(--shadow); }
-.dock-time { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; }
-.live { border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-weight: 700; letter-spacing: .12em; background: var(--chip); min-height: var(--tap); }
-.live.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); box-shadow: 0 0 14px var(--glow); }
-.scrub { flex: 1; position: relative; min-width: 0; }
-.scrub input { display: block; width: 100%; accent-color: var(--accent); margin: 0; }
-.scrub-marks { position: absolute; left: 8px; right: 8px; top: 0; height: 16px; pointer-events: none; }
-.scrub-marks i { position: absolute; top: 2px; bottom: 2px; width: 3px; margin-left: -1px; border-radius: 1px; background: var(--accent); opacity: .85; }
-.scrub-ticks { display: flex; justify-content: space-between; gap: 8px; font-size: 0.75rem; color: var(--ink-2); font-family: var(--mono); }
-.scrub-ticks span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.future { font-family: var(--mono); font-size: 0.8125rem; color: var(--ink-2); white-space: nowrap; padding-left: 12px; border-left: 1px solid var(--line); }
-.future b { color: var(--accent); }
-.skin-survey .future b { color: #6e3706; }
-body.replaying #scrub-now::after { content: " · replaying"; color: var(--accent); }
 
 /* ---- first-visit hint ---- */
 .hint { position: fixed; z-index: 7; top: calc(var(--bar-h) + var(--gap)); right: var(--gap); width: var(--side-w); padding: 12px 14px; background: var(--solid-2); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow); }
@@ -273,7 +262,7 @@ body.replaying #scrub-now::after { content: " · replaying"; color: var(--accent
 
 .tip { display: flex; align-items: center; gap: 8px; position: fixed; z-index: 9; pointer-events: none; padding: 5px 9px; border-radius: 6px; background: var(--card-2); border: 1px solid var(--accent); box-shadow: var(--shadow); font-size: 0.8125rem; max-width: 260px; }
 .tip b { display: block; }
-.toast { position: fixed; z-index: 9; left: 50%; bottom: calc(var(--dock-h) + 24px); transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow); max-width: calc(100vw - 24px); text-align: center; }
+.toast { position: fixed; z-index: 9; left: 50%; bottom: calc(var(--dock-h) + var(--strip-h) + 24px); transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow); max-width: calc(100vw - 24px); text-align: center; }
 
 /* ---- help dialog ---- */
 dialog { background: var(--solid-2); color: var(--ink); border: 1px solid var(--accent); border-radius: 12px; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 32px); padding: 0; box-shadow: var(--shadow); font-family: var(--font); }
@@ -310,8 +299,9 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 
 /* ---- small screens: panels become sheets above one opaque dock ---- */
 @media (max-width: 900px), (max-width: 56.25em) {
-  :root { --bar-h: 6.25rem; --dock-h: calc(6.75rem + env(safe-area-inset-bottom, 0px)); --tap: 44px; --gap: 8px; }
-  .home, .brand-sub, .future, .slash, .readout { display: none; }
+  :root { --bar-h: 6.25rem; --dock-h: calc(3.5rem + env(safe-area-inset-bottom, 0px)); --tap: 44px; --tool: 44px; --gap: 8px; }
+  .home, .brand-sub, .slash { display: none; }
+  .strip { left: 0; }
   .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .sigil { width: 28px; height: 28px; }
   .sigil::after { inset: 6px; }
@@ -337,13 +327,13 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 
   /* sheets: one at a time, above the dock, closed by default */
   .rail { display: contents; }
-  .panel, .rail > .panel { position: fixed; left: 0; right: 0; width: auto; top: auto; bottom: var(--dock-h); max-height: none; border-radius: 16px 16px 0 0; background: var(--solid); backdrop-filter: none;
+  .panel, .rail > .panel { position: fixed; left: 0; right: 0; width: auto; top: auto; bottom: calc(var(--dock-h) + var(--strip-h)); max-height: none; border-radius: 16px 16px 0 0; background: var(--solid); backdrop-filter: none;
     transform: translateY(100%); visibility: hidden; transition: transform .25s ease, visibility 0s linear .25s; z-index: 4; margin: 0; }
   .skin-survey .panel { background-image: none; }
   .atlas { height: 36vh; padding: 0 12px 8px; }
   body.sheet-full .atlas { height: 66vh; }
-  .rail > .presc { height: auto; max-height: min(46vh, calc(100vh - var(--bar-h) - var(--dock-h) - 16px)); }
-  .rail > .dossier { max-height: min(56vh, calc(100vh - var(--bar-h) - var(--dock-h) - 16px)); padding: 0 14px 12px; }
+  .rail > .presc { height: auto; max-height: min(46vh, calc(100vh - var(--bar-h) - var(--dock-h) - var(--strip-h) - 16px)); }
+  .rail > .dossier { max-height: min(56vh, calc(100vh - var(--bar-h) - var(--dock-h) - var(--strip-h) - 16px)); padding: 0 14px 12px; }
   body.sheet-atlas .atlas, body.sheet-presc .presc, body.sheet-dossier .dossier:not([hidden]) { transform: none; visibility: visible; transition: transform .25s ease, visibility 0s; }
   body.sheet-dossier .dossier:not([hidden]) { z-index: 6; }
 
@@ -377,21 +367,13 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   body.atlas-shut .atlas { display: flex; }
   .link { min-height: 44px; }
 
-  /* HUD: a small card over the map, above the dock */
-  .hud { left: 8px; bottom: calc(var(--dock-h) + 8px); flex-direction: row; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; }
-  .zoomctl button.fit { min-width: 44px; }
+  /* the map tools: a small card over the map at the lower right, above the status bar */
+  .maptools { right: 8px; bottom: calc(var(--dock-h) + var(--strip-h) + 8px); padding: 6px; }
   .dossier .actions .primary { min-height: 44px; }
-  body.sheet-atlas .hud, body.sheet-presc .hud, body.sheet-dossier .hud { visibility: hidden; }
+  body.sheet-atlas .maptools, body.sheet-presc .maptools, body.sheet-dossier .maptools { visibility: hidden; }
 
-  /* one opaque dock: the timeline on top, the two sheet buttons beneath */
-  .dock { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; padding: 4px 8px env(safe-area-inset-bottom, 0px); background: var(--solid); }
-  .dock-time { flex: none; height: 52px; gap: 8px; }
-  .live { min-width: 64px; padding: 0 12px; }
-  #play-btn { width: 44px; padding: 0; }
-  .scrub input { height: 44px; }
-  .scrub-marks { height: 44px; }
-  .scrub-marks i { top: 8px; bottom: 8px; }
-  .scrub-ticks { margin-top: -17px; position: relative; pointer-events: none; padding: 0 4px; }
+  /* one opaque dock: the two sheet buttons (the timeline is gone, #135) */
+  .dock { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; padding: 4px 8px env(safe-area-inset-bottom, 0px); background: var(--solid); }
   .mobile-nav { display: flex; gap: 8px; flex: none; }
   .mobile-nav button { flex: 1; min-height: 44px; background: var(--chip); border: 1px solid var(--line); border-radius: 999px; font-size: 0.875rem; letter-spacing: .04em; }
   .mobile-nav button[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -401,15 +383,19 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .hint { left: 8px; right: 8px; width: auto; top: calc(var(--bar-h) + 8px); padding: 8px 12px; }
   .hint p { margin: 0 0 6px; font-size: 0.8125rem; line-height: 1.35; }
   .hint-actions .btn { min-height: 44px; flex: 1; }
-  .toast { bottom: calc(var(--dock-h) + 16px); }
+  .toast { bottom: calc(var(--dock-h) + var(--strip-h) + 16px); }
   .keys { grid-template-columns: 1fr; }
   .dlg-foot .btn { width: 100%; }
 }
 
-/* A short window (a phone held wide, at any text size): the controls are the zoom buttons and the position readout, so they stay between the top bar and the dock (#127). */
+/* A short window (a phone held wide, at any text size): the controls are the zoom buttons alone, so they stay between the top bar and the dock (#127, #135). */
+/* under 760 px the Cursor and the Sector leave together, as the reference map's do (a touch screen has no pointer to read) */
+@media (max-width: 760px) {
+  .strip { flex-wrap: wrap; }
+  .strip .sg-cur { display: none; }
+}
 @media (max-width: 900px) and (max-height: 26em), (max-width: 56.25em) and (max-height: 26em) {
-  .hud { gap: 6px; padding: 4px 8px 4px 4px; }
-  .scale { display: none; }
+  .maptools { gap: 4px; padding: 4px; }
 }
 
 @media (max-width: 380px) {
@@ -424,7 +410,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 
 /* A touch screen of any size (a tablet held wide is over 900px): every control is at least 44 by 44, as on a phone. */
 @media (pointer: coarse) {
-  :root { --tap: 44px; }
+  :root { --tap: 44px; --tool: 44px; }
   .tabs button { min-height: 44px; }
   .look-btn { min-height: 44px; padding: 5px 14px; }
   .look-opt { min-height: 44px; }

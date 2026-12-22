@@ -1066,6 +1066,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     resize, draw, pick, stops, summary,
     groupSteps: () => clusterCache.size(),
     cellWidth: () => drawnCell,
+    // The width in pixels of the picture of the map shown (the zoom percent in the status bar is against it); 0 while there is none or it has not arrived.
+    pictureWidth: () => { const def = store.s.mapDef; const img = def?.image ? image(def.image) : null; return img ? img.naturalWidth : 0; },
+    // The width in pixels of the picture of the map shown (the zoom percent in the status bar is against it); 0 while there is none or it has not arrived.
+    pictureWidth: () => { const def = store.s.mapDef; const img = def?.image ? image(def.image) : null; return img ? img.naturalWidth : 0; },
     plates: () => lastPlates.map((p) => ({ text: p.text, n: p.n, danger: p.danger, must: p.must })),
     erupt(x, y, perf) { eruptions.push({ x, y, t0: perf }); if (eruptions.length > 12) eruptions.shift(); },
     animating: () => eruptions.length > 0 || [...store.s.live.values()].some((o) => o.st === "pre" || o.st === "falling" || (o.cat === "breach" && breachLook(o.st, store.serverNow() - o.e).phase !== "none")),

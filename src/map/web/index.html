@@ -99,17 +99,17 @@
 
 </div>
 
-<div class="hud" id="hud">
-  <div class="hud-main">
-    <div class="zoomctl" role="group" aria-label="Zoom">
-      <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
-      <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
-      <button type="button" id="zoom-fit" class="fit" aria-label="Fit the whole map" title="Fit the whole map (0)">Fit</button>
-    </div>
-    <div class="scale" id="scale"><i id="scale-bar"></i><span id="scale-label"></span></div>
-    <div class="readout" id="readout" aria-live="off">—
+<div class="maptools" id="maptools" role="group" aria-label="Map view">
+  <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
+  <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
+  <button type="button" id="zoom-fit" class="fit" aria-label="Fit the whole map" title="Show the whole map (0)">Fit</button>
 </div>
-  </div>
+
+<div class="strip" id="strip" role="group" aria-label="Under the pointer, and the scale">
+  <span class="sg sg-cur"><span class="sk">Cursor</span> <span id="cursor" title="The map square under the pointer (the Deep Desert), then x and y in world units (centimetres)">—</span></span>
+  <span class="sg sg-cur"><span class="sk">Sector</span> <span id="sector-read" title="The grid square under the pointer and the places the map shows in it, by kind (the Deep Desert)">—</span></span>
+  <span class="sg"><span id="zoom-read" title="How large the map's picture is drawn against its own size: 100% is one screen pixel for one picture pixel">—</span></span>
+  <span class="sg" id="scale" title="The length of the bar on the map"><i class="scale-bar" aria-hidden="true"></i><span class="scale-label">—</span></span>
 </div>
 
 <div class="hint" id="hint" role="note" hidden>
@@ -118,17 +118,6 @@
 </div>
 
 <footer class="dock" id="dock">
-  <div class="dock-time">
-    <button type="button" id="live-btn" class="live on" title="Return to the present (L)">LIVE</button>
-    <button type="button" id="play-btn" class="btn" title="Replay at 30× speed" aria-label="Replay">▶</button>
-    <div class="scrub">
-      <label class="sr" for="scrub">Replay: scrub through the recorded past</label>
-      <input id="scrub" type="range" min="0" max="1000" step="1" value="1000">
-      <div class="scrub-marks" id="scrub-marks" aria-hidden="true"></div>
-      <div class="scrub-ticks"><span id="scrub-from">—</span><span id="scrub-now">now</span></div>
-    </div>
-    <div class="future" id="future" title="Counting down to the next Coriolis storm"></div>
-  </div>
   <div class="mobile-nav" id="mobile-nav">
     <button type="button" data-sheet="atlas" aria-expanded="false">Atlas</button>
     <button type="button" data-sheet="presc" aria-expanded="false">Prescience</button>
@@ -157,7 +146,6 @@
     <h3>Find things</h3>
     <ul>
       <li>Type in the search box: the map shows only the matches, nearest first. A match whose kind is switched off says so; click it to switch the kind on. The switches in the Atlas choose which kinds are drawn. A shared link carries them.</li>
-      <li><b>Replay</b> (the bar at the bottom) scrubs back through what the server has recorded of worms and storms. <b>LIVE</b> returns to now.</li>
     </ul>
     <h3>Keys</h3>
     <dl class="keys">
@@ -167,7 +155,6 @@
       <div><dt><kbd>0</kbd></dt><dd>Fit the whole map</dd></div>
       <div><dt><kbd>/</kbd></dt><dd>Search</dd></div>
       <div><dt><kbd>S</kbd></dt><dd>Swap instrument</dd></div>
-      <div><dt><kbd>L</kbd></dt><dd>Back to live</dd></div>
       <div><dt><kbd>[</kbd><kbd>]</kbd></dt><dd>Previous or next map</dd></div>
       <div><dt><kbd>Esc</kbd></dt><dd>Close or clear</dd></div>
     </dl>

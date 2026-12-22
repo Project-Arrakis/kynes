@@ -131,11 +131,10 @@ test("the Chronicle is gone from the server: no module, no route, no stream even
   assert.doesNotMatch(read("src/map/web/js/breach.js"), /breachLine|breachDigestLine/);
 });
 
-test("the replay bar is not called Prescience: its label and its help line say Replay", () => {
+test("the replay bar is gone, so nothing on the page is called a Prescience bar", () => {
   assert.doesNotMatch(html, /Prescience: scrub/);
   assert.doesNotMatch(html, /<b>Prescience<\/b> \(the bar/);
-  assert.match(html, /<label class="sr" for="scrub">Replay: scrub through the recorded past<\/label>/);
-  assert.match(html, /<b>Replay<\/b> \(the bar at the bottom\) scrubs back/);
+  assert.doesNotMatch(html, /for="scrub"|\(the bar at the bottom\) scrubs/, "the scrubber is gone from the page (form B)");
   assert.doesNotMatch(read("docs/map.md"), /Prescience (timeline|scrubber)|"Prescience" scrubber/);
 });
 

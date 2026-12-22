@@ -47,11 +47,13 @@ test("markup: the status bar is a labelled group with Cursor, Sector, the zoom p
   assert.equal((body.match(/class="sg/g) || []).length, 4, "four cells");
 });
 
-test("cursor text: the grid square first, then x and y in world units (centimetres, as the reference map writes them); no square on a map without a grid; a dash off the map", () => {
-  assert.equal(cursorText(true, "E5", -41400, -82200), "E5 · -41400, -82200");
-  assert.equal(cursorText(true, null, 5000, -5000), "5000, -5000");
-  assert.equal(cursorText(true, "", 5000, -5000), "5000, -5000");
-  assert.equal(cursorText(true, "E5", -41400.4, 99.6), "E5 · -41400, 100");
+test("cursor text: the grid square first, then x and y in world units (centimetres, with thousands separators, as the reference map writes them); no square on a map without a grid; a dash off the map", () => {
+  assert.equal(cursorText(true, "E5", -41400, -82200), "E5 · -41,400, -82,200");
+  assert.equal(cursorText(true, null, 82481, 54966), "82,481, 54,966", "thousands separators, as the reference writes its numbers");
+  assert.equal(cursorText(true, null, 5000, -5000), "5,000, -5,000");
+  assert.equal(cursorText(true, "", 500, -50), "500, -50");
+  assert.equal(cursorText(true, "E5", -41400.4, 99.6), "E5 · -41,400, 100");
+  assert.equal(cursorText(true, "A1", -450000, 450000), "A1 · -450,000, 450,000", "the longest text on the Deep Desert is 23 characters, inside the 24ch cell");
   assert.equal(cursorText(false, "E5", 0, 0), "—");
 });
 
@@ -82,13 +84,13 @@ test("sector text: the shown places of the square by kind, most first, at most e
   assert.equal(sectorTally([mk(p, "")], () => true).size, 0);
 });
 
-test("zoom percent: 100% is the view the Fit button gives; zooming in raises it, zooming out lowers it; a dash when nothing is known yet", () => {
-  assert.equal(zoomPercent(0.002, 0.002), "100%");
-  assert.equal(zoomPercent(0.0042, 0.01), "42%");
-  assert.equal(zoomPercent(0.06, 0.002), "3000%");
-  assert.equal(zoomPercent(0.0007, 0.002), "35%");
-  assert.equal(zoomPercent(0.0000001, 0.002), "0%");
-  for (const bad of [[0, 0.002], [0.002, 0], [NaN, 0.002], [0.002, NaN], [Infinity, 1], [-1, 1], [undefined, undefined]]) assert.equal(zoomPercent(...bad), "—", String(bad));
+test("zoom percent: the picture's scale as the reference map shows it (screen pixels per picture pixel, as a percent); a dash while the map or its picture is not known", () => {
+  // a picture 4096 px wide that spans 900000 world units, shown at 0.0004 screen px per unit: 900000 * 0.0004 = 360 screen px across, 360 / 4096 = 8.8%
+  assert.equal(zoomPercent(0.0004, 900000, 4096), "9%");
+  assert.equal(zoomPercent(0.00455, 900000, 4096), "100%", "one screen pixel per picture pixel");
+  assert.equal(zoomPercent(0.0092, 900000, 4096), "202%");
+  assert.equal(zoomPercent(0.00001, 900000, 4096), "0%");
+  for (const bad of [[0, 9e5, 4096], [0.001, 0, 4096], [0.001, 9e5, 0], [NaN, 9e5, 4096], [0.001, 9e5, NaN], [Infinity, 9e5, 1], [-1, 9e5, 1], [undefined, undefined, undefined]]) assert.equal(zoomPercent(...bad), "—", String(bad));
 });
 
 test("script: the pointer writes the Cursor and the Sector, the Sector table is rebuilt only when the shown places change, a pointer that leaves resets both, and the old readout is gone", () => {
@@ -100,10 +102,11 @@ test("script: the pointer writes the Cursor and the Sector, the Sector table is 
   assert.doesNotMatch(main, /readoutText|\$\("readout"\)|\$\("hud"\)/);
 });
 
-test("script: the zoom percent follows the camera and is redrawn when the window is refitted", () => {
-  assert.match(main, /\$\("zoom-read"\)\.textContent = zoomPercent\(cam\.zoom, cam\.fitView\(\)\)/);
-  assert.match(read("src/map/web/js/camera.js"), /cam\.fitView = /);
-  assert.match(read("src/map/web/js/camera.js"), /cam\.zoom = cam\.fitView\(\)/, "Fit and the percent read the same number");
+test("script: the zoom percent is read from the picture's own size, each frame, and written only when it changes", () => {
+  assert.match(main, /zoomPercent\(cam\.zoom, b\.maxX - b\.minX, renderer\?\.pictureWidth\(\)\)/);
+  assert.match(main, /if \(zr\.textContent !== z\) zr\.textContent = z;/);
+  assert.match(read("src/map/web/js/render.js"), /pictureWidth\(\)|pictureWidth: /, "the renderer says how wide the picture is");
+  assert.doesNotMatch(read("src/map/web/js/camera.js"), /fitView/);
 });
 
 test("look: the status bar is one slim row under the map, beside the Atlas, as the reference's (28 px, 12 px text, 16 px between cells, a divider above)", () => {

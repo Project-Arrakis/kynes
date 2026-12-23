@@ -81,16 +81,18 @@ function labelled() {
   for (const line of lines) {
     let side = null;
     let kind = null;
-    for (const m of line.matchAll(/(removed:|\bnew:|\bchanged:|\bare removed\b|\bare new\b|\bids?\b|\bclasses\b|\bclass\b|custom propert(?:y|ies)|\bbody class(?:es)?\b|`[^`]+`)/g)) {
+    for (const m of line.matchAll(/(removed:|\bnew:|\bchanged:|\bids?\b|\bclasses\b|\bclass\b|custom propert(?:y|ies)|\bbody class(?:es)?\b|\b(?:key|route|event|setting)\b|`[^`]+`)/g)) {
       const t = m[1];
-      if (t === "removed:" || t === "are removed") { side = "removed"; kind = null; continue; }
-      if (t === "new:" || t === "are new") { side = "added"; kind = null; continue; }
+      if (t === "removed:") { side = "removed"; kind = null; continue; }
+      if (t === "new:") { side = "added"; kind = null; continue; }
       if (t === "changed:") { side = null; kind = null; continue; }
       if (/^custom propert/.test(t)) { kind = "properties"; continue; }
       if (/^body class/.test(t)) { kind = "bodyClasses"; continue; }
       if (/^ids?$/.test(t)) { kind = "ids"; continue; }
       if (/^class(es)?$/.test(t)) { kind = "classes"; continue; }
-      if (side && kind) found[side].push([kind, t.slice(1, -1)]);
+      if (/^(key|route|event|setting)$/.test(t)) { kind = "other"; continue; }
+      const name = t.slice(1, -1);
+      if (side && kind && /^(--)?[A-Za-z][\w-]*$/.test(name)) found[side].push([kind, name]);
     }
   }
   return found;
@@ -100,9 +102,8 @@ const names = (pairs, kind) => pairs.filter(([k]) => k === kind).map(([, n]) => 
 test("0.2.0 embedding contract lines: every id, class and property that changed is named, under the right heading, and nothing else", () => {
   const { removed, added } = labelled();
   for (const kind of ["ids", "classes", "bodyClasses"]) {
-    const got = names(removed, kind).filter((n) => !/^(chron-\*|chron)$/.test(n) || kind !== "classes");
     for (const n of REMOVED[kind]) assert.ok(names(removed, kind).includes(n), `removed ${kind}: '${n}' is not named in the notes`);
-    for (const n of got) if (n !== "chron-*") assert.ok(REMOVED[kind].includes(n), `removed ${kind}: '${n}' is named but did not change`);
+    for (const n of names(removed, kind)) assert.ok(REMOVED[kind].includes(n), `removed ${kind}: '${n}' is named but did not change`);
   }
   for (const kind of ["ids", "classes", "bodyClasses", "properties"]) {
     for (const n of ADDED[kind]) assert.ok(names(added, kind).includes(n), `new ${kind}: '${n}' is not named in the notes`);
@@ -119,7 +120,8 @@ test("0.2.0 embedding contract lines: what they call removed is gone from the pa
   const cssClasses = new Set([...css.replace(/\{[^}]*\}/g, "{}").matchAll(/\.([A-Za-z_][\w-]*)/g)].map((m) => m[1]));
   const props = new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
   for (const n of REMOVED.ids) assert.ok(!ids.has(n), `id '${n}' is still in index.html`);
-  for (const n of REMOVED.classes) assert.ok(!classes.has(n) && !cssClasses.has(n), `class '${n}' is still in the page or the style sheet`);
+  // `live` was the class of the LIVE button; the status pill still carries `.pill.live`, so only index.html must be free of it.
+  for (const n of REMOVED.classes) assert.ok(!classes.has(n) && (n === "live" || !cssClasses.has(n)), `class '${n}' is still in the page or the style sheet`);
   for (const n of ADDED.ids) assert.ok(ids.has(n), `id '${n}' is not in index.html`);
   for (const n of ADDED.classes) assert.ok(classes.has(n) || cssClasses.has(n), `class '${n}' is in neither index.html nor map.css`);
   for (const n of ADDED.properties) assert.ok(props.has(n), `custom property '${n}' is not defined in map.css`);

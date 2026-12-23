@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+#### Service
+
+- **The default public kinds no longer include `npc` and `civilian` (#162).** The default of `KYNES_PUBLIC_KINDS` is now `worm,storm,coriolis`. The map page never draws soldiers, infected or civilians, so the service used to receive, hold and send them to every browser for nothing. An operator who names the kinds in `KYNES_PUBLIC_KINDS` themselves is not affected; one who relied on the default and reads the stream with their own tool no longer gets them (name `npc,civilian` to bring them back). No change to the page.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

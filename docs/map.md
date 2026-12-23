@@ -270,7 +270,7 @@ The Console's agent reads worms, storms and NPCs. It does not read **spice-field
 | `c` | field: `small`, `medium`, `large`, `flour`. ship: a lower-case slug |
 | `x`, `y`, `z` | world centimetres, the same space as the Console's rows |
 | `st` | field: `pre` (the ground bubbles), `bloom` (erupted, harvestable), `post` (settled; not drawn). ship: `falling`, `landed` (any other state is dropped) |
-| `e` | optional epoch milliseconds: when a `pre` field erupts, or a `bloom` expires |
+| `e` | optional epoch milliseconds: when a `pre` field erupts, as the reader measured it (the page says "about"). Ignored for a `bloom` field and for a ship: an end or landing time would be a guess, and for a ship one drawn from who is near |
 | `f` | optional 0 to 1: the share of a `bloom`'s yield still unharvested |
 
 ### Worm breaches (event `worm`)

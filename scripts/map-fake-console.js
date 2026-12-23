@@ -163,8 +163,8 @@ export function feedSnap(at = Date.now()) {
     else objects.push({ ...base, st: "post" });
   });
   FEED_SHIPS.forEach(([map, x, y, off], n) => {
-    const p = ((at / 1000) + off) % 300;
-    objects.push({ i: `ship:${n}`, k: "ship", map, c: "smallshipwreck", x, y, z: 1500, st: p < 59 ? "falling" : p < 240 ? "landed" : "waiting" });
+    const p = ((at / 1000) + off) % 300; // a ship falls for a minute, then stays landed (the feed decides when it is gone)
+    objects.push({ i: `ship:${n}`, k: "ship", map, c: "smallshipwreck", x, y, z: 1500, st: p < 59 ? "falling" : "landed" });
   });
   return { t: at, objects };
 }

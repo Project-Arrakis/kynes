@@ -61,7 +61,7 @@ export const PLAIN_KINDS = Object.freeze({
   "obj-surveypoint": "the game's own map has no picture for a survey point",
   "res-corefragment": "the game's own picture for core fragments is its question-mark placeholder",
   "res-poorice": "the game has no name, item or picture for poor ice (it is only a resource-spawner group)",
-  "live-ship": "fallen ships are not published in the beta, so there is no row"
+  "live-ship": "fallen ships are drawn with their own marks (a streak while falling, a ring once landed) and have no filter row"
 });
 
 // Kinds the page draws as a danger: Thumper paints them amber instead of phosphor, Survey rings them in oxblood red.

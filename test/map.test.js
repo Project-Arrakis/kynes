@@ -216,7 +216,8 @@ test("feed: kinds the operator did not enable are ignored", () => {
 test("feed: the fake feed cycles through every state", () => {
   const seen = new Set();
   for (let at = 0; at < 600_000; at += 5000) for (const o of feedSnap(at).objects) seen.add(`${o.k}:${o.st}`);
-  for (const s of ["field:pre", "field:bloom", "field:post", "ship:falling", "ship:landed", "ship:waiting"]) assert.ok(seen.has(s), s);
+  for (const s of ["field:pre", "field:bloom", "field:post", "ship:falling", "ship:landed"]) assert.ok(seen.has(s), s);
+  assert.ok(!seen.has("ship:waiting"), "no waiting ship (#169)");
 });
 
 // ---- history ---------------------------------------------------------------------------------

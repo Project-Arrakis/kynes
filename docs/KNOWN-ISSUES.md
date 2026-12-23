@@ -2,14 +2,14 @@
 
 What is wrong or unfinished in the map today, kept honest at every release. The release notes of each version carry a copy of this list as it stood on the day (its "Known issues" section); this file is the living one. If a problem is not here, it is not known: tell us on the issue tracker.
 
-As of 2026-12-14 (version 0.1.4).
+As of 2026-12-22 (version 0.2.0).
 
 ## Data
 
 - **Plants are plant spots, and plants standing now are not known** (#81). The feed reader lists every place the game put a plant; whether a plant is on a place now (or was picked and has not grown back) is not in the memory it reads, so the map cannot tell. Plant counts are counts of plant spots, not of plants. For ore and scrap the map does tell live from farmed.
 - **Resource markers look sparse on the Hagga Basin and the Deep Desert** (#81). The feed reader's list is capped at 25,000 rows per map and plants go first, so a large share of the plants is not drawn. The page says how many ("Plants thinned: N not drawn" under Resources). Ore and scrap are kept whole when the list is complete.
 - **The Polar Sink is missing some resource nodes that are in the game** (#93). The status says where each map's list comes from (#112). Its live list is not in use, so the page shows the Console's own list for that map; Glacial Ice and Plant Fiber are the furthest short.
-- **Some Trial of Aql caves may still be filed as plain Sietches** (#70). The Trial of Aql has its own entry, but the caves and Sietch Ta'lab only move there once the optional fixed-places file is made again from the game export (see "Fixed places from the game's files" in [map.md](map.md)).
+- **Some Trial of Aql caves may still be filed as plain Sietches** (#70). The Trial of Aql has its own entry, but the caves and Sietch Ta'lab only move there once the optional fixed-places file is made again from the game export (see "Fixed places from the game's files" in `docs/map.md`).
 
 ## Looks and storms
 

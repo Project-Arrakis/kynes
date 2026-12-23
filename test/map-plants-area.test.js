@@ -427,7 +427,9 @@ test("docs (81): plants are 'plant spots', defined once, the states are document
   const known = readFileSync(new URL("../docs/KNOWN-ISSUES.md", import.meta.url), "utf8");
   assert.match(known, /plants standing now are not known/i);
   const log = readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
-  const unreleased = log.split(/^## \[/m)[0];
+  const from = log.indexOf("## [0.2.0] - ");
+  assert.ok(from >= 0, "the 0.2.0 section is there");
+  const unreleased = log.slice(from, log.indexOf("\n## [", from + 1));
   assert.match(unreleased, /plant spots/);
   assert.doesNotMatch(unreleased, /possible plant places?/i);
   assert.match(unreleased, /### Known issues[\s\S]*plants standing now are not known/i);

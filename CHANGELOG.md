@@ -64,11 +64,11 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **The Chronicle (the log of what had happened), dropped for Prescience.** The card, its phone sheet and its dock button, the stream event `chron` and the route `GET /api/map/chronicle` are gone, with the code, the tests and the words. The recorded history, the trails and the breach times on the map stay.
 - **The compass (#127).** The ring, N, E, S and W, the arrow and the card are gone. The arrow was the only thing it gave: the way the nearest storm drifts. A storm's heading belongs on the storm; that is #133. The zoom buttons stay, as a small card at the lower right, and the scale bar and the Cursor are in the status bar along the bottom (#135).
 - The grid's ruler tabs, the per-square name chips, the marked square, the hover chip and the heavier block lines, and the 22 px strip they reserved. (#130)
-- **The bottom-right overlay of the earlier map (#127).** The overlay in the lower right that held the Chronicle and the compass is gone; the zoom buttons are a small card at the lower right and Prescience is a card of the Atlas.
+- **The bottom-right overlay of the earlier map (#127).** The overlay in the lower right that held the Chronicle is gone; the zoom buttons are a small card at the lower right and Prescience is a card of the Atlas.
 
 #### For a site that embeds the map, and for operators
 
-- **The page ids, classes, body classes and the key named in the "Embedding contract:" lines under Changed.** The old zoom group, the position readout, the timeline, the compass and the Chronicle are removed from the page, with the route, the stream event and the sheet attributes of the Chronicle. The names stay listed in the two labelled lines, where the release check reads them; this entry is the same removal seen from the embedder's side.
+- **The page ids, classes, body classes and the key named in the "Embedding contract:" lines under Changed.** The old zoom group, the position readout, the timeline, the compass and the Chronicle are removed from the page, with the route, the stream event and the sheet attributes of the Chronicle. The names stay listed in the two labelled lines under Changed (the release check reads a labelled line anywhere in the section); this entry is the same removal seen from the embedder's side.
 
 ### Known issues
 

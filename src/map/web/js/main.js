@@ -9,6 +9,7 @@ import { SPENT_WORDS, tokensOf } from "./names.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { cursorText, sectorTally, sectorText, zoomPercent } from "./strip.js";
 import { icons } from "./iconPaint.js";
+import { hintMayShow } from "./hint.js";
 import { describeMark, markIconKind } from "./describe.js";
 import { createStepper } from "./stepper.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown } from "./filters.js";
@@ -376,7 +377,7 @@ const HINT_KEY = "arrakisSurvey.hint";
 function hideHint() { $("hint").hidden = true; }
 function maybeHint() {
   if (lsGet(HINT_KEY)) return;
-  setTimeout(() => { if (!$("help").open) { $("hint").hidden = false; lsSet(HINT_KEY, "1"); } }, 1800);
+  setTimeout(() => { if (hintMayShow({ helpOpen: $("help").open, bodyClasses: document.body.classList })) { $("hint").hidden = false; lsSet(HINT_KEY, "1"); } }, 1800);
 }
 $("hint-ok").addEventListener("click", hideHint);
 $("hint-help").addEventListener("click", openHelp);

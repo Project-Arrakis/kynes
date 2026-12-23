@@ -24,6 +24,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
+#### Map
+
+- **The first-visit card no longer lands on top of an open sheet (#164).** On a small phone the "First time here?" card sits at the top of the screen. A visitor who opened the Atlas or Prescience sheet within the 1.8 seconds before the card appeared got it shown over the sheet. The card is now only shown when no sheet and not the help is open (a visitor who has done nothing still gets it once). A new file, `js/hint.js`, holds the rule; no id or class of the page changed.
+
 #### Tests
 
 - **The sign-in cookie test no longer fails now and then (#46).** The test that changes one character of a real cookie chose the new character by looking at the last character of the cookie, but replaced the one before it; about one run in 64 the new character equalled the old one, the cookie stayed unchanged and the check got 200 instead of 401. The new character now comes from the one replaced, and a test of the test pins the cases. No change to the service.

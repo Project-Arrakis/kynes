@@ -4,6 +4,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+## [0.2.0] - 2026-12-22
+
 ### Added
 
 - **Plants by area, and lists of any size up to 150,000 rows (#81).** The service accepts the feed reader's full list (the Hagga Basin has about 99,000 nodes), refuses a bigger one whole and says why in `/api/map/status` (`too many rows`, `too large`, `unusable`), keeps the plants in an index of their own that is not built again when only a spent ore changes, and answers `/api/map/plants` with counts per cell (a quadtree that splits as the view gets closer) and the rows of one cell, and `/api/map/data?plants=area` without the plants. The page does not use it yet: this is the service half, and nothing changes for a visitor.
@@ -31,6 +33,16 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **Prescience, "What is coming, and when", is the first card of the Atlas, in place of the Chronicle (#127).** The card sits directly above the search and the filters (the slot the reference map gives its own card of that kind), with a heading, a one-line subtitle and a fixed height, so the panel does not jump. It is always there; with nothing to say it reads "Nothing is coming."; rows are listed soonest first, at most eight, then "and N more, later"; a row with a place takes the map there. Rows come only from what the page really knows: the time of the next Coriolis storm (from the Console) and a spice field about to erupt (from the live feed, where that kind is switched on). Ship landings, a field running out, ore coming back and worms have no row, on purpose. On a phone it is a sheet, opened by the dock's Prescience button. The bottom-right overlay of the earlier map is gone.
 - **The Deep Desert grid matches the reference map's grid (#130).** The grid is thin lines of one weight under the marks, and each square is named at its top left corner in plain outlined text, with the reference map's own font, outline, colours and sizes (11 px at the smallest, 30 px at the largest; this is the one place the page's 12 px text floor is not used). The ruler strip, the name chips, the marked square (tint, corner brackets and accent chip) and the heavier block lines are gone, and the strip's 22 px is given back to the map. The square under the pointer is named in the Cursor cell of the status bar only. The line colour follows the skin: white on the dark skins, a dark line on the light ones. The reference map's one-line summary of what is in the square under the pointer is not part of this change.
 
+#### For a site that embeds the map, and for operators
+
+- A page that restyles or embeds the map: the zoom group (`.hud`, `.zoomctl`) and the position readout (`.readout`) are gone. The zoom buttons are `#maptools` (class `maptools`), and the status bar is `#strip` (class `strip`) with `#cursor` and `#scale`. The Coriolis countdown `#future` is gone: it is a row of the Prescience card. Settings, routes and links are unchanged.
+- **Embedding contract:** removed: the ids `hud`, `readout`, `future`, `scrub`, `scrub-marks`, `scrub-from`, `scrub-now`, `live-btn`, `play-btn`, `scale-bar` and `scale-label` (the last two are now classes), the classes `hud`, `hud-main`, `zoomctl`, `readout`, `future`, `live`, `dock-time`, `scrub`, `scale` and `scrub-marks`, the body class `replaying`, and the key `L`; new: the ids `maptools`, `strip`, `cursor`, `sector-read`, `zoom-read` and `scale`, the classes `maptools`, `strip`, `sg`, `sg-cur` and `sk`, and the custom properties `--strip-h`, `--tool` and `--tools-h`; changed: `--dock-h` is `0px` on a wide window (there is no dock) and `3.5rem` plus the bottom safe area on a phone, `#dock` is hidden on a wide window, and the zoom controls moved from the lower left to the lower right. An embedder that styles or positions against any of these must change; this is a change for a minor release, never a patch release.
+- Nothing to change or install. A visitor's stored "Chronicle is open" choice is ignored. The map looks different on the Deep Desert (the grid) and in the Chronicle's place (Prescience) and the missing compass; the Sector grid switch works as before, links and settings are unchanged. The page files are cached by a browser (and by a proxy that honours it) for up to five minutes, so right after the update a visitor may need to reload once; a tab that is already open keeps working, only its Chronicle stays empty.
+- **Embedding contract:** the id `chron`, the route `GET /api/map/chronicle`, the stream event `chron`, `data-sheet="chron"`, `data-close="chron"` and the `chron-*` classes are removed, and the ids `prescience`, `presc-body`, `presc-list`, `presc-empty` and `presc-more`, `data-sheet="presc"`, `data-close="presc"` and the classes `presc`, `presc-head`, `presc-sub`, `presc-body`, `presc-list` and `presc-go` are new (listed here, in full). An embedder that relies on the Chronicle must change; this is a change for a minor release, never a patch release.
+- A new optional setting, `KYNES_BASE_PATH`. Unset (the default), nothing changes. If you set it, point your proxy at the prefix, use `<prefix>/healthz` for health checks of your own (`/healthz` is then a 404; the Docker image's built-in check follows the prefix by itself), and expect everyone to be signed out once (the cookie names and path change).
+- A new optional setting, `KYNES_FRAME_SELF`. Unset (the default), every response header is exactly what it was and the page still cannot be framed by anyone.
+- The release notification is off until the owner sets up the environment `release-notify` (`docs/RELEASING.md`); an operator who only runs the map changes nothing.
+
 ### Fixed
 
 #### Release process
@@ -52,19 +64,37 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **The compass (#127).** The ring, N, E, S and W, the arrow and the card are gone. The arrow was the only thing it gave: the way the nearest storm drifts. A storm's heading belongs on the storm; that is #133. The zoom buttons stay, as a small card at the lower right, and the scale bar and the Cursor are in the status bar along the bottom (#135).
 - The grid's ruler tabs, the per-square name chips, the marked square and the hover chip, and the 22 px strip they reserved. (#130)
 
-### Other operators and users
-
-- A page that restyles or embeds the map: the zoom group (`.hud`, `.zoomctl`) and the position readout (`.readout`) are gone. The zoom buttons are `#maptools` (class `maptools`), and the status bar is `#strip` (class `strip`) with `#cursor` and `#scale`. The Coriolis countdown `#future` is gone: it is a row of the Prescience card. Settings, routes and links are unchanged.
-- **Embedding contract:** removed: the ids `hud`, `readout`, `future`, `scrub`, `scrub-marks`, `scrub-from`, `scrub-now`, `live-btn`, `play-btn`, `scale-bar` and `scale-label` (the last two are now classes), the classes `hud`, `hud-main`, `zoomctl`, `readout`, `future`, `live`, `dock-time`, `scrub`, `scale` and `scrub-marks`, the body class `replaying`, and the key `L`; new: the ids `maptools`, `strip`, `cursor`, `sector-read`, `zoom-read` and `scale`, the classes `maptools`, `strip`, `sg`, `sg-cur` and `sk`, and the custom properties `--strip-h`, `--tool` and `--tools-h`; changed: `--dock-h` is `0px` on a wide window (there is no dock) and `3.5rem` plus the bottom safe area on a phone, `#dock` is hidden on a wide window, and the zoom controls moved from the lower left to the lower right. An embedder that styles or positions against any of these must change; this is a change for a minor release, never a patch release.
-- Nothing to change or install. A visitor's stored "Chronicle is open" choice is ignored. The map looks different on the Deep Desert (the grid) and in the Chronicle's place (Prescience) and the missing compass; the Sector grid switch works as before, links and settings are unchanged. The page files are cached by a browser (and by a proxy that honours it) for up to five minutes, so right after the update a visitor may need to reload once; a tab that is already open keeps working, only its Chronicle stays empty.
-- **Embedding contract:** the id `chron`, the route `GET /api/map/chronicle`, the stream event `chron`, `data-sheet="chron"`, `data-close="chron"` and the `chron-*` classes are removed, and the ids `prescience`, `presc-body`, `presc-list`, `presc-empty` and `presc-more`, `data-sheet="presc"`, `data-close="presc"` and the classes `presc`, `presc-head`, `presc-sub`, `presc-body`, `presc-list` and `presc-go` are new (listed here, in full). An embedder that relies on the Chronicle must change; this is a change for a minor release, never a patch release.
-- A new optional setting, `KYNES_BASE_PATH`. Unset (the default), nothing changes. If you set it, point your proxy at the prefix, use `<prefix>/healthz` for health checks of your own (`/healthz` is then a 404; the Docker image's built-in check follows the prefix by itself), and expect everyone to be signed out once (the cookie names and path change).
-- A new optional setting, `KYNES_FRAME_SELF`. Unset (the default), every response header is exactly what it was and the page still cannot be framed by anyone.
-- The release notification is off until the owner sets up the environment `release-notify` (`docs/RELEASING.md`); an operator who only runs the map changes nothing.
-
 ### Known issues
 
-- Plants standing now are not known: every plant on the map is a plant spot from the reader's list, so a count of plants is a count of plant spots (#81).
+#### Data
+
+- **Plants are plant spots, and plants standing now are not known** (#81). The feed reader lists every place the game put a plant; whether a plant is on a place now (or was picked and has not grown back) is not in the memory it reads, so the map cannot tell. Plant counts are counts of plant spots, not of plants. For ore and scrap the map does tell live from farmed.
+- **Resource markers look sparse on the Hagga Basin and the Deep Desert** (#81). The feed reader's list is capped at 25,000 rows per map and plants go first, so a large share of the plants is not drawn. The page says how many ("Plants thinned: N not drawn" under Resources). Ore and scrap are kept whole when the list is complete.
+- **The Polar Sink is missing some resource nodes that are in the game** (#93). The status says where each map's list comes from (#112). Its live list is not in use, so the page shows the Console's own list for that map; Glacial Ice and Plant Fiber are the furthest short.
+- **Some Trial of Aql caves may still be filed as plain Sietches** (#70). The Trial of Aql has its own entry, but the caves and Sietch Ta'lab only move there once the optional fixed-places file is made again from the game export (see "Fixed places from the game's files" in [map.md](map.md)).
+
+#### Looks and storms
+
+- **Storm zone sizes are calibrated values, not our own measurements** (#110). The Deep Desert's are fitted to recorded storm crossings, the Hagga Basin's are scaled from them, and none has been cross-checked by Kynes. No storm size has been recorded for the Polar Sink, which uses the Hagga Basin's factors (an estimate); the page says nothing about it on the map or the card.
+- **A storm cloud made for each new look is not done.** On the dark Survey and the light Thumper the storm cloud is the Survey cloud in its own dust colour. Storms and blizzards have not been checked on a live storm together with the two newer looks.
+- **The Trial of Aql and the exploration objective share one picture** (#24).
+
+### Pull requests in this release
+
+| PR | What |
+| --- | --- |
+| 108 | The Resources group says in plain words that plants are thinned (#81) |
+| 116 | Every plant on every map, the service half: big lists, a plants index, plants by area (#81) |
+| 131 | The Deep Desert grid matches the reference map; hover picks marks before the grid (#129, #130) |
+| 132 | Layout: the compass goes, panels stay clear at every size (#127) |
+| 140 | Serve Kynes under a path prefix (#118) |
+| 141 | Allow framing by the same origin only (#119) |
+| 142 | Release notification to dependent repositories (#138) |
+| 144 | Release workflow stops when the candidate release is missing, unreadable or a draft (#139) |
+| 147 | Docs: a checklist for an operator who runs their own Kynes |
+| 148 | The embedding contract (#136) |
+| 151 | Prescience replaces the Chronicle (#149, #127) |
+| 152 | The bottom of the map: a zoom card and one status bar with the Cursor, the Sector and the scale (#135) |
 
 ## [0.1.4] - 2026-12-14
 

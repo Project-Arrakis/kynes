@@ -1,6 +1,6 @@
 // prescience.js -- the rows of the Prescience card, "What is coming, and when" (pure: no page, no clock of its own). Rows only from what the page really knows:
 // the time of the next Coriolis storm (the Console's next cycle time), the window of the next ordinary sandstorm (the feed's last spawn request plus the game's own gap, said as an estimate) and a spice field that is bubbling (from the live objects feed, when that kind is on).
-// Not here, on purpose: a field running out (its life is not settled), a ship landing (no time), ore returning (no timer), a worm (a breach is not forecast).
+// Not here, on purpose: a field running out (its life is not settled), a time for a ship landing or a bloom ending (neither is measured), ore returning (no timer), a worm (a breach is not forecast).
 import { stormWindow, stormWindowText } from "./stormSpawn.js";
 
 export const PRESC_MAX = 8;
@@ -39,8 +39,15 @@ export function prescienceRows({ nextCycleAt, items = [], now, coriolis = true, 
       if (left !== null && left < -GRACE_MS) continue;
       rows.push({ key: `spice-${item.uid ?? `${item.x},${item.y}`}`, kind: "spice", name: "Spice field erupts", left, x: item.x, y: item.y, title: "A spice field is bubbling. Press to take the map there." });
     }
+    // A ship that is falling or has landed: where it is and which of the two, never a time (a landing or a despawn time would be a guess). Each state is the feed's own.
+    for (const item of items) {
+      if (item.cat !== "ship" || (item.st !== "falling" && item.st !== "landed")) continue;
+      if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
+      const falling = item.st === "falling";
+      rows.push({ key: `ship-${item.uid ?? `${item.x},${item.y}`}`, kind: "ship", name: falling ? "Ship falling" : "Ship landed", left: null, text: falling ? "falling now" : "on the ground", x: item.x, y: item.y, title: falling ? "A ship is falling from the sky. Press to take the map there." : "A fallen ship is on the ground. Press to take the map there." });
+    }
   }
-  const order = { storm: 0, coriolis: 1, spice: 2 };
+  const order = { storm: 0, coriolis: 1, spice: 2, ship: 3 };
   return rows.sort((a, b) => (a.left === null) - (b.left === null) || (a.left ?? 0) - (b.left ?? 0) || order[a.kind] - order[b.kind] || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 

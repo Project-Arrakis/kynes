@@ -221,7 +221,8 @@ export function createRealtimeHub({
       const f = Number(o.f);
       next.set(`f:${o.i}`, {
         i: `f:${o.i}`, k: o.k, c, m, x: round(x), y: round(y), z: round(Number(o.z) || 0), st: o.st,
-        e: Number.isFinite(e) && e > 0 ? round(e) : 0,
+        // Only a bubbling field has a time (the feed's measured eruption); an erupted field and a ship carry none: an end or a landing time would be a guess, and for a ship one derived from who is near.
+        e: o.st === "pre" && Number.isFinite(e) && e > 0 ? round(e) : 0,
         f: Number.isFinite(f) ? Math.round(Math.min(1, Math.max(0, f)) * 1000) / 1000 : -1
       });
     }

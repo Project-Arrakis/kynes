@@ -269,7 +269,7 @@ The Console's agent reads worms, storms and NPCs. It does not read **spice-field
 | `map` | `HaggaBasin`, `DeepDesert` or `PolarCap_1` (the realtime names `Survival_1`, `DeepDesert_1` are accepted too) |
 | `c` | field: `small`, `medium`, `large`, `flour`. ship: a lower-case slug |
 | `x`, `y`, `z` | world centimetres, the same space as the Console's rows |
-| `st` | field: `pre` (the ground bubbles), `bloom` (erupted, harvestable), `post` (settled; not drawn). ship: `falling`, `landed`, `waiting` |
+| `st` | field: `pre` (the ground bubbles), `bloom` (erupted, harvestable), `post` (settled; not drawn). ship: `falling`, `landed` (any other state is dropped) |
 | `e` | optional epoch milliseconds: when a `pre` field erupts, or a `bloom` expires |
 | `f` | optional 0 to 1: the share of a `bloom`'s yield still unharvested |
 

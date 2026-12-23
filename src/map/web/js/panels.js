@@ -368,10 +368,9 @@ export function createPanels(app) {
       }
       if (item.cat === "field" || item.cat === "ship") {
         const left = item.e ? item.e - store.serverNow() : null;
-        const phase = { pre: "Bubbling: about to erupt", bloom: "Erupted: harvestable", post: "Settled", falling: "Falling from the sky", landed: "Landed: loot is open", waiting: "Waiting for a traveller to come near" }[item.st] || item.st;
+        const phase = { pre: "Bubbling: about to erupt", bloom: "Erupted: harvestable", post: "Settled", falling: "Falling from the sky", landed: "Landed: loot is open" }[item.st] || item.st;
         dd.push(h("dt", {}, "State"), h("dd", {}, phase));
-        if (item.st === "pre") dd.push(h("dt", {}, "Erupts in"), h("dd", {}, left !== null ? (left > 0 ? clock(left) : "any moment") : "soon"));
-        if (item.st === "bloom" && left !== null && left > 0) dd.push(h("dt", {}, "Expires in"), h("dd", {}, clock(left)));
+        if (item.st === "pre") dd.push(h("dt", {}, "Erupts in"), h("dd", {}, left !== null ? (left > 0 ? `about ${clock(left)}` : "any moment") : "soon"));
         if (item.cat === "field" && item.st === "bloom" && item.f >= 0) dd.push(h("dt", {}, "Yield left"), h("dd", {}, `${Math.round(item.f * 100)}%`));
       }
       if (item.cat === "worm" && roamWords(item.st)) dd.push(h("dt", {}, "Movement"), h("dd", {}, roamWords(item.st)));
@@ -413,7 +412,7 @@ export function createPanels(app) {
 
   // ---- the Prescience card: what is coming, and when --------------------------------------------------------------------------
   // Always there (fixed height, the list scrolls inside it); "Nothing is coming." when there is no row; at most eight rows, soonest first; a row with a place takes the map there.
-  const PRESC_ICON = { coriolis: "live-storm", storm: "live-storm", spice: "spice-live" };
+  const PRESC_ICON = { coriolis: "live-storm", storm: "live-storm", spice: "spice-live", ship: "live-ship" };
   let prescSig = "";
   function refreshPrescience() {
     const rows = prescienceRows({ nextCycleAt: s.nextCycleAt, items: [...s.live.values()], now: store.serverNow(), coriolis: mapKey() !== "PolarCap", connected: s.status.connected, stormSpawnAt: s.stormSpawn, feedLive: s.feedLive });

@@ -43,7 +43,8 @@ export const DEFAULT_PUBLIC_KINDS = Object.freeze(["worm", "storm", "coriolis", 
 export const FEED_KINDS = Object.freeze(["field", "ship", "worm", "storm-spawn", "roam"]);
 export const FEED_STATES = Object.freeze({
   field: Object.freeze(["pre", "bloom", "post"]),
-  ship: Object.freeze(["falling", "landed", "waiting"]),
+  // A ship is shown while it falls or has landed. A third state the reader may know ("waiting", a body that has not fallen because nobody is near) is not accepted: it would say where people are.
+  ship: Object.freeze(["falling", "landed"]),
   // A worm breach: its whole lifecycle, and nothing about why (see web/js/breach.js).
   worm: Object.freeze(["breaching", "breached", "gone"])
 });

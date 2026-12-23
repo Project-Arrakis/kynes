@@ -43,6 +43,19 @@ async function harness(t, { steamAnswer = "ns:http://specs.openid.net/auth/2.0\n
   return { fake, base, steam, auth };
 }
 
+// One character of a cookie, changed to a different one. The character is the second to last, so the choice must look at THAT
+// character (the last one is not what is replaced): picking by the last character left the cookie unchanged about one run in 64.
+function changeSecondToLast(cookie) {
+  return cookie.slice(0, -2) + (cookie.endsWith("A") ? "B" : "A") + cookie.slice(-1);
+}
+
+test("test helper: changing one character of a cookie always changes it, whatever the characters are", () => {
+  for (const c of ["kynes_session=abc.defgAh", "kynes_session=abc.defgBA", "kynes_session=abc.defgAA", "kynes_session=abc.defgBB", "kynes_session=abc.defg-_"]) {
+    assert.notEqual(changeSecondToLast(c), c, c);
+    assert.equal(changeSecondToLast(c).length, c.length, c);
+  }
+});
+
 const pair = (setCookies) => setCookies.map((c) => c.split(";")[0]).filter((c) => !/=$/.test(c)).join("; ");
 
 // Start a login and return what the browser would hold and what Steam would be sent back.
@@ -162,7 +175,8 @@ test("sign-in: no cookie, a forged cookie, a tampered cookie and an expired cook
   const h2 = await harness(t);
   const good = (await signIn(h2, ALICE)).cookie;
   assert.equal((await fetch(`${h2.base}/api/map/owned`, { headers: { cookie: good } })).status, 200);
-  const flipped = good.slice(0, -2) + (good.endsWith("A") ? "B" : "A") + good.slice(-1);
+  const flipped = changeSecondToLast(good);
+  assert.notEqual(flipped, good, "the test's own change must change the cookie");
   assert.equal((await fetch(`${h2.base}/api/map/owned`, { headers: { cookie: flipped } })).status, 401);
   // A cookie signed with another secret.
   const other = createAuth({ publicUrl: h2.base, secret: "o".repeat(48), fetchImpl: async () => new Response("is_valid:true\n") });

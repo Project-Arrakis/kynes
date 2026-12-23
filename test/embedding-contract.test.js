@@ -203,10 +203,10 @@ test("a setting that the code no longer reads is a missing item, even when the e
   assert.deepEqual(contractMissing(items, { ...base, config: "const v = process.env.KYNES_X_OTHER;" }), ["setting KYNES_X is not read by the code"], "a longer name is another name");
 });
 
-test("the project's own Unreleased notes: the entry that introduces the contract does not use the label as a line start, and the labelled lines of the changes planned for a minor release are only fit for a minor release", () => {
+test("the project's own 0.2.0 notes: the entry that introduces the contract does not use the label as a line start, and the labelled lines of the changes of a minor release are only fit for a minor release", () => {
   const log = read("CHANGELOG.md");
-  const at = log.indexOf("## Unreleased");
-  const end = log.indexOf("\n## [", at);
+  const at = log.indexOf("## [0.2.0] - ");
+  const end = log.indexOf("\n## [", at + 1);
   assert.ok(at >= 0 && end > at);
   const unreleased = log.slice(at, end);
   const entry = unreleased.split("\n").filter((line) => line.startsWith("- **An embedding contract (`docs/embedding.md`"));

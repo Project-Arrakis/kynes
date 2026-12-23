@@ -228,7 +228,9 @@ test("review: the layout check covers the status bar against the sheets, opens t
 
 test("review: no sentence of the changelog or the guide describes the old layout", () => {
   const log = read("CHANGELOG.md"); const guide = read("docs/map.md");
-  const unreleased = log.slice(0, log.indexOf("\n## ", log.indexOf("Unreleased") + 1));
+  const from = log.indexOf("## [0.2.0] - ");
+  assert.ok(from >= 0, "the 0.2.0 section is there");
+  const unreleased = log.slice(from, log.indexOf("\n## [", from + 1));
   assert.doesNotMatch(unreleased, /one small group at the bottom left|position readout only|the scale bar is dropped|Prescience scrubber/);
   assert.doesNotMatch(guide, /position readout|the zoom buttons and the readout|drop the scale bar|Prescience timeline/);
   assert.match(unreleased, /\*\*Embedding contract:\*\*[^\n]*`hud`[^\n]*`readout`[^\n]*`future`[^\n]*`scrub`[^\n]*`live-btn`[^\n]*`strip`/, "the label names the removed and the new parts of the bottom");

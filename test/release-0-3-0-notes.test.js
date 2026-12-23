@@ -33,6 +33,12 @@ test("0.3.0 notes: the feed's ship state waiting and the end time of a bloom are
   for (const name of ["Added", "Changed", "Fixed"]) assert.doesNotMatch(part(name), /state `waiting`/, `not under ${name}`);
 });
 
+test("0.3.0 notes: the dossier's 'Expires in' line is listed under Removed > Map", () => {
+  const removed = part("Removed");
+  const map = removed.slice(removed.indexOf("#### Map"), removed.indexOf("#### Service"));
+  assert.match(map, /Expires in/);
+});
+
 test("0.3.0 notes: no 'Embedding contract:' line, because no id, class or custom property of the page changed (a minor release would be needed if one had)", () => {
   assert.doesNotMatch(section, /^- \*\*Embedding contract:\*\*/m);
 });

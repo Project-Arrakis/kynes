@@ -37,6 +37,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Removed
 
+#### Map
+
+- **The "Expires in" line of an erupted spice field, and the words for a waiting ship, are gone from the details (#169).** The map never knew when an erupted field ends, and a waiting ship is no longer accepted from the feed (see Service below).
+
 #### Service
 
 - **The feed's `ship` state `waiting` and the `e` of a `bloom` or a ship are no longer accepted from the feed (#169).** A snapshot object whose ship state is `waiting` is dropped like any unknown state, and `e` is kept only for a `pre` field. A feed that already sends only `falling` and `landed` for ships and a time only for bubbling fields changes nothing.

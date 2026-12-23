@@ -226,8 +226,8 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 
 /* ---- Prescience: what is coming, and when ---- */
 .presc-list { list-style: none; margin: 0; padding: 0; }
-.presc-list li, .presc-list .presc-go { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 5px 2px; font-size: 0.8125rem; line-height: 1.35; }
-.presc-list li { border-bottom: 1px solid var(--line); }
+.presc-list li:not(.go), .presc-list .presc-go { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 5px 2px; }
+.presc-list li { border-bottom: 1px solid var(--line); font-size: 0.8125rem; line-height: 1.35; }
 .presc-list li.go { padding: 0; }
 .presc-list .presc-go { width: 100%; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .presc-list li.go:hover { color: var(--accent); }

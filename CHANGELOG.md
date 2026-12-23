@@ -55,6 +55,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - A fixed-sizes layout check, `scripts/map-layout-check.py` (15 window sizes, three text sizes, seven states), keeps it from coming back. It is not part of `npm test` and needs the Python `playwright` package.
 - **Hover, click and touch pick a mark before anything the grid draws (#129).** The grid is no longer a drawn target at all: nothing it draws lies above a mark, and a mark inside a grid square is picked, the nearest one winning. A test places marks inside a square, under a square's name and close together, and checks hover, click and touch at three zooms.
 - **The Resources group says in plain words that plants are thinned (#81).** The note used to live only in the tooltip of the group's count, which a phone never shows. It is now a visible line under the group's name ("Plants thinned: 74,306 not drawn"), and the tooltip says the same. The thinning itself is the feed's size cap, not a page defect; the issue is re-scoped to the feed reader.
+- **The name of a Prescience row that has a place is shown beside its place and time, not squeezed into a narrow column (#159).** The row of a spice field that is about to erupt is a button that takes the map to the field; its name, its place and its time sit beside each other, on a wide window and on a phone. A long name may take a second line at a large text size. The Coriolis storm row has no place and is a plain line. The fixed-sizes layout check now puts both kinds of row in the card and measures the name.
 
 ### Removed
 
@@ -101,6 +102,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 | 148 | The embedding contract (#136) |
 | 151 | Prescience replaces the Chronicle (#149, #127) |
 | 152 | The bottom of the map: a zoom card and one status bar with the Cursor, the Sector and the scale (#135) |
+| 158 | Release 0.2.0: version, changelog section, Discord text, known issues (#157) |
+| 160 | The name of a Prescience row that has a place is shown beside its place and time, not squeezed into a narrow column (#159) |
 
 ## [0.1.4] - 2026-12-14
 

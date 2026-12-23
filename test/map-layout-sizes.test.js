@@ -55,5 +55,10 @@ test("guard: the layout check keeps its fixed list of sizes, text sizes and stat
   assert.match(check, /pg\.mouse\.move\(/, "the pointer is over the map, so the bar is measured with its Cursor and Sector text");
   assert.match(check, /the status bar's cells do not fit in it/, "the bar's cells must fit its one row");
   assert.match(check, /presc_in_atlas/, "the Prescience card must lie inside the Atlas when it is in it");
+  assert.match(check, /PRESC_ROWS/, "a Prescience row that has a place and one that has not are measured (159)");
+  assert.match(check, /<li class="go"><button type="button" class="presc-go">/, "the row with a place is the shape panels.js builds");
+  assert.match(check, /the Prescience row '/, "and a name squeezed into a sliver fails the check");
+  assert.match(check, /row\["display"\] != "grid"/, "a row's own box (the button of a row with a place, the list item of a plain row) must be a grid");
+  assert.match(check, /row\["offset"\] < PRESC_ICON_COLUMN_PX/, "and its name must sit to the right of the icon column");
   assert.doesNotMatch(check, /compass/i, "no compass to check");
 });

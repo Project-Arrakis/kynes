@@ -149,3 +149,17 @@ test("0.2.0 notes: wording that the review asked for", () => {
   assert.match(prefix, /https/, "the cookie name changes only over https");
   assert.match(prefix, /plain http/, "over plain http the old cookie stays until it expires");
 });
+
+test("0.2.0 notes: the Prescience row line (159) claims only what holds, and its table row repeats its words", () => {
+  const line = part("Fixed").split("\n").find((l) => l.includes("(#159)"));
+  assert.ok(line, "a Fixed line for #159");
+  // The name keeps `overflow-wrap: break-word`, so at a large text size on a narrow phone it may wrap to a second line: the notes must not promise one line.
+  assert.doesNotMatch(line, /on one line|one line/i, "no promise of one line");
+  const lead = /^- \*\*(.+?)\*\*/.exec(line)?.[1] ?? "";
+  assert.match(lead, /beside its place and time/);
+  assert.match(lead, /not squeezed into a narrow column/);
+  const title = lead.replace(/\.$/, "");
+  const row = section.split("\n").find((l) => /^\| 160 \|/.test(l));
+  assert.ok(row, "the table has the row of pull request 160");
+  assert.ok(row.includes(title), `the table row says the same as the Fixed line: ${title}`);
+});

@@ -52,7 +52,6 @@ test("0.2.0 notes: a relative link in the root changelog names its folder (it re
   assert.doesNotMatch(section, /\]\(map\.md\)/);
 });
 
-
 // The ids, classes and custom properties of the map page that changed between v0.1.4 and 0.2.0, read from index.html and map.css of both (a frozen list: the live page is not read). A name that
 // is not on this list is not part of the change; a name on it is in the two labelled lines, under the right heading.
 const REMOVED = {
@@ -120,7 +119,8 @@ test("0.2.0 embedding contract lines: they say, from the frozen text only, which
   const lines = section.split("\n").filter((l) => l.startsWith("- **Embedding contract:**")).join("\n");
   const at = lines.indexOf("not listed in `docs/embedding.md`");
   assert.ok(at >= 0, "the line says which new names docs/embedding.md does not list");
-  const sentence = lines.slice(Math.max(0, at - 700), at + 400);
+  const sentence = lines.slice(at, lines.indexOf(". ", at)); // from "not listed in docs/embedding.md" to the end of that sentence, so a name taken out of it fails
+  assert.ok(sentence.length > 100 && !sentence.includes("new:"), "the slice is the one sentence, not the \"new:\" list");
   for (const n of ["--strip-h", "--tool", "--tools-h", "maptools", "strip", "sg", "sk", "scale-bar", "scale-label"]) assert.ok(sentence.includes(`\`${n}\``), `the sentence names ${n}`);
   assert.doesNotMatch(lines, /lists only/, "the old sentence ('lists only #maptools ...') was false");
   assert.match(lines, /no listed name yet/, "it repeats what the page says of the bottom classes");

@@ -50,11 +50,12 @@ PRESC_ROWS = """() => {
   const cells = (name, place, left) => `<canvas class="ico" width="20" height="20"></canvas><span class="pname">${name}</span><span class="pplace">${place}</span><span class="pleft">${left}</span>`;
   list.innerHTML = `<li class="go"><button type="button" class="presc-go">${cells('Spice field erupts', 'centre', '12 min')}</button></li><li>${cells('Coriolis storm', '', '3 h 17 min')}</li>`;
   list.hidden = false;
-  const out = [...list.querySelectorAll('.pname')].map((e) => { const r = e.getBoundingClientRect(); const lh = parseFloat(getComputedStyle(e).lineHeight) || 16; return { text: e.textContent, width: r.width, lines: r.height / lh }; });
+  const out = [...list.querySelectorAll('.pname')].map((e) => { const r = e.getBoundingClientRect(); const lh = parseFloat(getComputedStyle(e).lineHeight) || 16; const box = e.parentElement; return { text: e.textContent, width: r.width, lines: r.height / lh, display: getComputedStyle(box).display, offset: r.left - box.getBoundingClientRect().left }; });
   list.replaceChildren(...keep); list.hidden = wasHidden;
   return out; }"""
 PRESC_NAME_MIN_PX = 60
 PRESC_NAME_MAX_LINES = 3.2
+PRESC_ICON_COLUMN_PX = 20  # the first column of a row is the icon; the name starts to its right
 
 
 def overlap(a, b):
@@ -113,6 +114,7 @@ def main():
                     if "presc" in rects:
                         for row in pg.evaluate(PRESC_ROWS) or []:
                             if row["width"] < PRESC_NAME_MIN_PX or row["lines"] > PRESC_NAME_MAX_LINES: bad.append(f"the Prescience row '{row['text']}' has its name {round(row['width'])} px wide and {round(row['lines'], 1)} lines tall")
+                            if row["display"] != "grid" or row["offset"] < PRESC_ICON_COLUMN_PX: bad.append(f"the Prescience row '{row['text']}' is not laid out as icon, name, place, time (its box is display {row['display']}, its name starts {round(row['offset'])} px from the left)")
                     over = pg.evaluate("(() => { const e = document.getElementById('strip'); const cs = getComputedStyle(e); if (cs.display === 'none') return null; return [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]; })()")
                     if over and (over[0] > 1 or over[1] > 1): bad.append(f"the status bar's cells do not fit in it (over by {over[0]} px across, {over[1]} px down)")
                     for a, b in NO_OVERLAP:

@@ -105,7 +105,7 @@ test("script: the card is placed as the first card of the Atlas (a sheet on a ph
   assert.match(main, /\$\("prescience"\)/);
   assert.match(main, /panels\.refreshPrescience\(\)/);
   assert.match(panels, /function refreshPrescience\(\)/);
-  assert.match(panels, /prescienceRows\(\{ nextCycleAt: s\.nextCycleAt, items: \[\.\.\.s\.live\.values\(\)\], now: store\.serverNow\(\), coriolis: mapKey\(\) !== "PolarCap", connected: s\.status\.connected \}\)/);
+  assert.match(panels, /prescienceRows\(\{ nextCycleAt: s\.nextCycleAt, items: \[\.\.\.s\.live\.values\(\)\], now: store\.serverNow\(\), coriolis: mapKey\(\) !== "PolarCap", connected: s\.status\.connected, stormSpawnAt: s\.stormSpawn, feedLive: s\.feedLive \}\)/);
   assert.doesNotMatch(panels, /stormName/, "the Polar Sink has no Coriolis row to name");
   assert.match(panels, /h\("button", \{ type: "button", class: "presc-go"/, "a row with a place holds a real button");
   assert.doesNotMatch(panels, /setAttribute\("role", "button"\)/, "no role=button on a list item");

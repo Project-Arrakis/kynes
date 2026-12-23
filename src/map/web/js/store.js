@@ -84,6 +84,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     const next = new Map();
     if (Number.isFinite(p.serverT)) s.skew = p.serverT - t;
     s.feedLive = Boolean(p.feed);
+    s.stormSpawn = Number.isFinite(p.stormSpawn) ? p.stormSpawn : null; // when the game last asked for a sandstorm here (the server's ms), or null
     const sn = serverNow();
     for (const o of p.objects || []) {
       // A breach that has already run its course shows nothing (a page opened late, a stale feed).
@@ -209,7 +210,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     const gen = s.gen;
     s.es?.close();
     clearInterval(s.poll); clearInterval(s.framer);
-    Object.assign(s, { mapKey: def.key, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, scrub: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false });
+    Object.assign(s, { mapKey: def.key, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, scrub: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, stormSpawn: null });
     emit("map", s);
     connect(gen);
     await Promise.allSettled([

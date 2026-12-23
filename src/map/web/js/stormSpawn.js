@@ -48,5 +48,7 @@ const clock = (ms) => {
 export function stormWindowText({ minMs, maxMs }) {
   if (maxMs <= 0) return "due now";
   if (minMs <= 0) return `within ${clock(maxMs)}`;
+  // Both ends inside the hour: "45 to 55 min"; otherwise each end carries its own unit.
+  if (Math.round(maxMs / 60_000) < 60) return `about ${Math.max(1, Math.round(minMs / 60_000))} to ${clock(maxMs)}`;
   return `about ${clock(minMs)} to ${clock(maxMs)}`;
 }

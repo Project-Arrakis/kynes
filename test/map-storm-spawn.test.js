@@ -77,7 +77,7 @@ test("rows: a Sandstorm row beside the Coriolis storm, sorted soonest first, onl
   assert.deepEqual(prescienceRows({ ...base, stormSpawnAt: null, feedLive: true }), []);
   assert.deepEqual(prescienceRows({ ...base, stormSpawnAt: NOW - 120 * MIN, feedLive: true }), [], "long past: no row");
   assert.deepEqual(prescienceRows({ ...base, feedLive: true }), [], "no spawn known: no row, as before");
-  assert.equal(prescienceRows({ ...base, stormSpawnAt: NOW - 50 * MIN, feedLive: true })[0].text, "within 15 min");
+  assert.equal(prescienceRows({ ...base, stormSpawnAt: NOW - 58 * MIN, feedLive: true })[0].text, "within 7 min");
   assert.equal(leftText(storm.left), "45 min", "the plain left text stays for the sort and the old rows");
 });
 

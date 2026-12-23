@@ -118,7 +118,7 @@ test("script: the card is placed as the first card of the Atlas (a sheet on a ph
 
 test("look: a fixed height with the list scrolling inside it, so the Atlas does not jump; the same hover and focus as the other rows; no .chron rule left", () => {
   assert.match(css, /\.atlas > \.presc \.presc-body \{[^}]*height: 8\.5rem/);
-  assert.match(css, /\.presc-list li, \.presc-list \.presc-go \{[^}]*display: grid/);
+  assert.match(css, /\.presc-list li:not\(\.go\), \.presc-list \.presc-go \{[^}]*display: grid/, "the grid is a plain row's list item and the button of a row with a place, never the list item that holds the button (159)");
   assert.match(css, /\.presc-list li\.go:hover/);
   assert.match(css, /\.presc-list \.presc-go:focus-visible/);
   assert.doesNotMatch(css, /chron/i);

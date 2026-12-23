@@ -1,6 +1,6 @@
 # Kynes, the Planetologist's Table: the live map (reference)
 
-A public, read-only map of Dune: Awakening. It shows what the game servers are doing right now (worms, storms, the Coriolis storm, NPCs, and, with the optional feed reader on the game host, worm breaches, spice fields about to erupt, fallen ships and the full resource-node lists) over the fixed places the Console already knows (Imperial Testing Stations, caves, ore, spice fields, sietches, trainers, and the rest).
+A public, read-only map of Dune: Awakening. It shows what the game servers are doing right now (worms, storms, the Coriolis storm and, with the optional feed reader on the game host, worm breaches, spice fields about to erupt, fallen ships and the full resource-node lists) over the fixed places the Console already knows (Imperial Testing Stations, caves, ore, spice fields, sietches, trainers, and the rest).
 
 It is one process (`node src/map/main.js`, or `npm start`) with its own port. Its only credentials are the Console key and, if you switch them on, a feed token and a second key for sign-in. It does not need to run on the game host and reaches it only through the optional feed reader's address. Running it on its own machine is recommended ([deploy.md](deploy.md)): a crash or a flood on the public page then starts away from the machine that runs the game. Nothing in Kynes enforces that separation.
 
@@ -18,7 +18,7 @@ The map service never reads game memory itself. It holds read-only Console keys 
 
 Privacy is built in, not filtered at the last moment:
 
-- **Allow-lists at ingest.** Objects of a kind that is not on the list are dropped the moment they arrive, so they are never held in memory. The default public kinds are `worm`, `storm`, `coriolis`, `npc`, `civilian`.
+- **Allow-lists at ingest.** Objects of a kind that is not on the list are dropped the moment they arrive, so they are never held in memory. The default public kinds are `worm`, `storm`, `coriolis`.
 - **Players and vehicles are off by default.** They show where people are, and so where their bases are. Turn them on only by naming them in `KYNES_PUBLIC_KINDS`, and only if your community agrees.
 - **Actor routes are never called.** The service does not use the Console route that returns players, bases, storage or vehicles. Static rows are copied field by field.
 - **Use a key without `players:read`.** Then the Console's realtime stream cannot send players, whatever this service is set to. **Be aware:** in the Console today, `maps:read` also covers `/api/map/players`, `/api/map/bases` and `/api/map/storage`, so a leaked key could read those routes. This service never calls them, but the key can. Until the Console splits the world-data routes (`/api/map/poi`, `/spice`, `/overlays`) into their own narrower action, keep the key file `0400`, owned by the service user, and rotate it if the host is ever suspect.
@@ -40,7 +40,7 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 | `KYNES_ASSETS_DIR` | none | folder filled by `sync-map-assets.sh`; without it the maps draw without art |
 | `KYNES_DD_LAYOUT` | none | the live Deep Desert layout, a whole number 0 to 11 (the game picks one per week; the Console API does not say which). Set, with `deep-desert-L<NN>.webp` in the assets folder (two digits: `deep-desert-L06.webp`), the Deep Desert draws that layout's picture and the page shows "Layout N" beside the map name. Unset, invalid, or picture missing: the flat Deep Desert picture, as before (a layout number that is set but whose picture is missing is still shown) |
 | `KYNES_PLACES_FILE` | none | optional JSON of extra fixed places from the operator's own game files; see "Fixed places from the game's files" below. A file that is not valid is refused whole and logged (`map.places.refused`) |
-| `KYNES_PUBLIC_KINDS` | `worm,storm,coriolis,npc,civilian` | live kinds shown |
+| `KYNES_PUBLIC_KINDS` | `worm,storm,coriolis` | live kinds shown |
 | `KYNES_PUBLIC_TYPES` | all fixed-place types | fixed-place types shown |
 | `KYNES_PUSH_HZ` | `2` | how often browsers get position updates (1 to 10) |
 | `KYNES_MAX_VIEWERS` / `_PER_IP` | `200` / `4` | open live streams |

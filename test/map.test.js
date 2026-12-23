@@ -120,6 +120,25 @@ test("hub: players and vehicles never enter memory or reach a browser by default
   assert.ok(!JSON.stringify(sent).includes("Alice"));
 });
 
+test("hub: soldiers, infected and civilians (npc, civilian) never enter memory or reach a browser by default", () => {
+  assert.deepEqual([...DEFAULT_PUBLIC_KINDS], ["worm", "storm", "coriolis"]);
+  const f = files();
+  assert.deepEqual(loadMapConfig(baseEnv(f)).publicKinds, ["worm", "storm", "coriolis"]);
+  const { hub, sent } = hubWith();
+  hub.ingest(consoleSnap([
+    { i: 1, k: "worm", c: "SandwormArrakis", x: 100, y: 200, z: 0 },
+    { i: 2, k: "npc", c: "Soldier", x: 5, y: 5, z: 0 },
+    { i: 3, k: "civilian", c: "Civilian", x: 6, y: 6, z: 0 }
+  ]));
+  hub.tick();
+  assert.equal(hub.status().objects, 1);
+  const last = sent.filter(([e]) => e === "snap").at(-1)[1];
+  assert.deepEqual(last.objects.map((o) => o.k), ["worm"]);
+  assert.ok(!JSON.stringify(sent).includes("Soldier") && !JSON.stringify(sent).includes("Civilian"));
+  // An operator who names them still gets them: the setting, not the default, decides.
+  assert.deepEqual(loadMapConfig({ ...baseEnv(f), KYNES_PUBLIC_KINDS: "worm,npc" }).publicKinds, ["worm", "npc"]);
+});
+
 test("hub: other maps' objects, bad numbers and overflow are dropped", () => {
   const { hub } = hubWith({ maxObjects: 100 });
   hub.ingest({ event: "snap", data: JSON.stringify({ sources: [{ map: "Story_Hub" }, { map: "Survival_1" }], objects: [

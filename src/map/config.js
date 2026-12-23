@@ -35,8 +35,10 @@ export const STATIC_TYPES = Object.freeze([
 
 // Safe defaults for a PUBLIC page: the world and its dangers, nobody's
 // whereabouts. Players and vehicles reveal where people are (and so where
-// their bases are); the operator must opt in to either, by name.
-export const DEFAULT_PUBLIC_KINDS = Object.freeze(["worm", "storm", "coriolis", "npc", "civilian"]);
+// their bases are); the operator must opt in to either, by name. Soldiers,
+// infected and civilians (npc, civilian) are not here either: the page never
+// draws them, so sending them only costs memory and bandwidth.
+export const DEFAULT_PUBLIC_KINDS = Object.freeze(["worm", "storm", "coriolis"]);
 
 // What the optional second source (a reader on the game host,
 // see docs/map.md "Feed contract") may add. States are allow-listed too.

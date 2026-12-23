@@ -18,6 +18,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **A new feed event, `roam` (#166).** `{"id","map","x","y","at","moving"}` and nothing else (any other key rejects the event). The newest reading of each worm is kept, at most 100; where the Console's own stream already carries worms on a map, the feed's roaming worms for that map are not drawn. A feed that does not send the event is not affected, and an old feed works with this version. `KYNES_FEED_KINDS` now also lists `roam` by default; leave it out to refuse it.
 - **A new feed event, `storm-spawn` (#72).** `{"map":"DeepDesert","at":<unix seconds>}` and nothing else (any other key rejects the event); the newest request of a map is kept and sent to the page as `stormSpawn` in its snapshot. `KYNES_FEED_KINDS` now lists `field,ship,worm,storm-spawn` by default; leave `storm-spawn` out to refuse it. A feed that does not send the event is not affected, and an old feed works with this version.
 
+### Changed
+
+#### Service
+
+- **The default public kinds no longer include `npc` and `civilian` (#162).** The default of `KYNES_PUBLIC_KINDS` is now `worm,storm,coriolis`. The map page never draws soldiers, infected or civilians, so the service used to receive, hold and send them to every browser for nothing. An operator who names the kinds in `KYNES_PUBLIC_KINDS` themselves is not affected; one who relied on the default and reads the stream with their own tool no longer gets them (name `npc,civilian` to bring them back). No change to the page.
+
 ### Fixed
 
 #### Tests

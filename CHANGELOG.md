@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+#### Tests
+
+- **The sign-in cookie test no longer fails now and then (#46).** The test that changes one character of a real cookie chose the new character by looking at the last character of the cookie, but replaced the one before it; about one run in 64 the new character equalled the old one, the cookie stayed unchanged and the check got 200 instead of 401. The new character now comes from the one replaced, and a test of the test pins the cases. No change to the service.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

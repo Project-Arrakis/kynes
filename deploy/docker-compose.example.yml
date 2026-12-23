@@ -18,7 +18,7 @@ services:
       # (nginx: $remote_addr, not $proxy_add_x_forwarded_for) and nothing else can reach the port. See docs/deploy.md.
       # KYNES_CLIENT_IP_HEADER: x-forwarded-for
       # KYNES_CLIENT_IP_HEADER_OVERWRITTEN: "1"
-      # KYNES_PUBLIC_KINDS: worm,storm,coriolis,npc,civilian
+      # KYNES_PUBLIC_KINDS: worm,storm,coriolis
     secrets:
       - kynes_api_key
     volumes:

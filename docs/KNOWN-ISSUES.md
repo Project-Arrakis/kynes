@@ -13,8 +13,8 @@ As of 2026-12-23 (version 0.3.0).
 
 ## Live data
 
-- **The live data depends on the feed reader, and nothing here has run against a real one yet.** The new events (`storm-spawn`, `roam`) and the spice and ship states are proven against a stand-in feed only. Until the reader on the game host sends them, the map shows none of it and says nothing is missing.
-- **The next sandstorm is an estimate, and only on the Deep Desert for now.** The window counts the game's own gap (55 to 65 minutes) from the last spawn request the feed reported; the page says "about". A map with no report shows no row.
+- **Each live source shows only on a server whose feed has the matching source switched on.** The sandstorm window needs the feed's log source; roaming worms, spice fields about to erupt and fallen ships need its memory source. Where a source is off, the map shows no row or mark for it and says nothing is missing; the status of the map names the feed kinds it accepts.
+- **The next sandstorm is an estimate.** The window counts the game's own gap (55 to 65 minutes) from the last spawn request the feed reported for a map; the page says "about" for the first phase. A map the feed reports no request for shows no row.
 - **The Deep Desert layout is still set by hand** (#20). After each Coriolis storm someone sets `KYNES_DD_LAYOUT`; until then the layout-specific places and picture are those of the old layout, or none.
 - **A spice field's eruption time is shown only when the feed measured it.** Without one the row says "soon"; the page never says when an erupted field ends, and never says when a ship will land or leave.
 

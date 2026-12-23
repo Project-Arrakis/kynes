@@ -4,6 +4,16 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+#### Map
+
+- **Roaming worms (#166).** When the feed reports a roaming worm (the new `roam` event), the map draws it with the worm mark and its trail at the exact point the game reports, with no delay, and the details say "Moving" or "Standing still". Nothing about why a worm acts or where it goes is ever shown. A worm not heard of for a minute leaves the map. Without the event nothing changes.
+
+#### Service
+
+- **A new feed event, `roam` (#166).** `{"id","map","x","y","at","moving"}` and nothing else (any other key rejects the event). The newest reading of each worm is kept, at most 100; where the Console's own stream already carries worms on a map, the feed's roaming worms for that map are not drawn. `KYNES_FEED_KINDS` now lists `field,ship,worm,roam` by default; leave `roam` out to refuse it. A feed that does not send the event is not affected, and an old feed works with this version.
+
 ### Fixed
 
 #### Tests

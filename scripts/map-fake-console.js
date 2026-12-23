@@ -135,6 +135,18 @@ export function breachSnap(at = Date.now()) {
   });
   return out;
 }
+// Roaming worms the feed's memory reader would report (invented): a few worms that walk a slow circle, standing still for part of each lap.
+// Each is the payload of a `roam` event.
+const FEED_ROAMERS = [["DeepDesert", 100, 40000, 300000, 250000], ["DeepDesert", 101, -380000, 90000, 180000], ["HaggaBasin", 200, -60000, -40000, 90000]];
+export function roamEvents(at = Date.now()) {
+  const sec = Math.floor(at / 1000);
+  return FEED_ROAMERS.map(([map, id, cx, cy, r], n) => {
+    const lap = (sec + n * 37) % 240;
+    const moving = lap < 180;
+    const a = (Math.min(lap, 180) / 180) * Math.PI * 2;
+    return { id: String(id), map, x: Math.round(cx + Math.cos(a) * r * 0.2), y: Math.round(cy + Math.sin(a) * r * 0.2), at: sec, moving };
+  });
+}
 export function feedSnap(at = Date.now()) {
   const objects = [];
   FEED_SITES.forEach(([map, c, x, y, off], n) => {
@@ -187,9 +199,9 @@ export const FAKE_OWNED = {
 };
 export const sha256Hex = (s) => createHash("sha256").update(String(s)).digest("hex");
 
-export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", ownedKey = "dak_11111111_fakeowned", host = "127.0.0.1", tickMs = 200, feed = feedSnap, breaches = breachSnap, resources = (map) => resourceBody(map) } = {}) {
-  // `feed` and `breaches` stand in for the feed reader's snapshot and its open breaches, so a test can stage exactly what the page should see.
-  const world = makeWorld();
+export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", ownedKey = "dak_11111111_fakeowned", host = "127.0.0.1", tickMs = 200, feed = feedSnap, breaches = breachSnap, roamers = roamEvents, consoleWorms = true, resources = (map) => resourceBody(map) } = {}) {
+  // `feed`, `breaches` and `roamers` stand in for the feed reader's snapshot, its open breaches and its roaming worms (`consoleWorms: false` takes the worms out of the Console's own stream, so the feed's are the only ones), so a test can stage exactly what the page should see.
+  const world = makeWorld().filter((o) => consoleWorms || o.k !== "worm");
   const r = rng(7);
   const sources = Object.values(BOUNDS).map((b, index) => ({ map: b.realtime, partition: index + 1, ready: true, n: 0 }));
   const sourceIndex = (map) => Object.keys(BOUNDS).indexOf(map);
@@ -254,6 +266,7 @@ export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", owned
       const told = new Map(); // like the real feed: a breach's event goes out when its state changes
       const send = () => {
         res.write(`event: snap\ndata: ${JSON.stringify(feed())}\n\n`);
+        for (const w of roamers()) res.write(`event: roam\ndata: ${JSON.stringify(w)}\n\n`);
         for (const b of breaches()) {
           if (told.get(b.id) === b.state) continue;
           told.set(b.id, b.state);
@@ -294,6 +307,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
   // --resources N: how many resource nodes the fake feed reports per map (default 600; the feed aims at 25000 or fewer).
   const count = Number(arg("resources", 600));
-  const fake = await startFakeConsole({ port: Number(arg("port", 8088)), key: arg("key", "dak_00000000_fake"), resources: (map) => resourceBody(map, count) });
+  const fake = await startFakeConsole({ consoleWorms: !process.argv.includes("--no-console-worms"), port: Number(arg("port", 8088)), key: arg("key", "dak_00000000_fake"), resources: (map) => resourceBody(map, count) });
   console.log(`fake console on ${fake.url}  (key ${fake.key}, owned key ${fake.ownedKey})`);
 }

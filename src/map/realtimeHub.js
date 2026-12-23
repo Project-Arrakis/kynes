@@ -12,6 +12,7 @@ import { MAPS, mapKeyForRealtime, mapKeyForFeed } from "./catalog.js";
 import { FEED_KINDS, FEED_STATES } from "./config.js";
 import { createHistory } from "./history.js";
 import { validateBreach, BREACH_STATES } from "./web/js/breach.js";
+import { validateRoam, ROAM_MAX_AGE_MS } from "./web/js/roam.js";
 
 const STALE_AFTER_MS = 30_000;
 const BACKOFF_MIN_MS = 1_000;
@@ -22,6 +23,7 @@ const BREACH_MAX_SKEW_MS = 60_000;
 const MAX_BREACHES = 200;
 const LIVE_WITHIN_MS = 15_000; // an event older than this when it arrives is a replay: held, not told
 const BREACH_MAP = "DeepDesert"; // the feed reports one map
+const MAX_ROAMING = 100; // roaming worms held at once (the game has about nine a map)
 // The third source: the Console's snapshot route, polled for the kinds the live stream does not carry (the agent's stream holds no storm, its objects route does).
 const POLLED_KINDS = new Set(["storm", "coriolis"]);
 const MAX_POLLED = 200;
@@ -91,10 +93,10 @@ export function createRealtimeHub({
 
   // The three sources own different objects: a Console stream snapshot replaces only its
   // own objects, a feed snapshot only the feed's, and the polled snapshot only the polled ones (flag `p`).
-  // Breaches arrive as their own events, not in snapshots, so a snapshot leaves them alone.
+  // Breaches and roaming worms arrive as their own events, not in snapshots, so a snapshot leaves them alone.
   function dropOwned(feed, withBreaches = false) {
     for (const [id, o] of index) {
-      if (o.p || Boolean(o.st) !== feed || (o.k === "breach" && !withBreaches)) continue;
+      if (o.p || Boolean(o.st) !== feed || ((o.k === "breach" || o.r) && !withBreaches)) continue;
       index.delete(id);
       dirty.delete(id);
       membership.add(o.m);
@@ -162,6 +164,9 @@ export function createRealtimeHub({
     for (const [id, o] of index) if (!o.st && !o.p && next.get(id)?.m !== o.m) membership.add(o.m);
     dropOwned(false);
     for (const [id, o] of next) index.set(id, o);
+    // One source per kind: a map whose Console stream carries worms does not also show the feed's roaming ones.
+    const consoleWormMaps = new Set([...next.values()].filter((o) => o.k === "worm").map((o) => o.m));
+    for (const [id, o] of index) if (o.r && consoleWormMaps.has(o.m)) { index.delete(id); dirty.delete(id); membership.add(o.m); }
     const byMap = new Map();
     sources.forEach((s) => {
       const key = mapKeyForRealtime(s?.map);
@@ -220,7 +225,7 @@ export function createRealtimeHub({
       const old = index.get(id);
       if (!old || old.m !== o.m || old.st !== o.st || old.e !== o.e || old.f !== o.f || old.x !== o.x || old.y !== o.y) membership.add(o.m);
     }
-    for (const [id, o] of index) if (o.st && o.k !== "breach" && !next.has(id)) membership.add(o.m);
+    for (const [id, o] of index) if (o.st && o.k !== "breach" && !o.r && !next.has(id)) membership.add(o.m);
     const t = now();
     dropOwned(true);
     for (const [id, o] of next) index.set(id, o);
@@ -325,6 +330,37 @@ export function createRealtimeHub({
     feedAt = t;
   }
 
+  // A feed `roam` event: one roaming worm at one reading. The payload is {id, map, x, y, at, moving} and nothing else (see web/js/roam.js). The worm is
+  // drawn at the exact reported point, with no delay; the newest reading of each id wins; one not heard of for ROAM_MAX_AGE_MS is dropped (tick).
+  function ingestRoam(payload) {
+    if (!feedAllowed.has("roam")) return;
+    const r = validateRoam(payload, Object.keys(MAPS));
+    const t = now();
+    const ageMs = r ? t - r.at * 1000 : 0;
+    if (!r || ageMs > ROAM_MAX_AGE_MS || ageMs < -BREACH_MAX_SKEW_MS) {
+      if (t - lastRejectLog >= 60_000) { lastRejectLog = t; log("map.feed.rejected", { events: 1 }); }
+      return;
+    }
+    // One source per kind: where the Console's own stream carries worms, the feed's are not drawn twice.
+    for (const o of index.values()) if (o.k === "worm" && !o.r && !o.p && o.m === r.map) return;
+    const key = `r:${r.id}`;
+    const old = index.get(key);
+    const st = r.moving ? "moving" : "still";
+    const e = r.at * 1000;
+    if (old && e < old.e) return;
+    if (!old && [...index.values()].filter((o) => o.r).length >= MAX_ROAMING) return;
+    if (!old || old.m !== r.map || old.st !== st) membership.add(r.map);
+    if (old && (old.x !== r.x || old.y !== r.y)) dirty.add(key);
+    index.set(key, { i: key, k: "worm", c: "", m: r.map, x: r.x, y: r.y, z: 0, st, e, f: -1, r: true, u: t });
+    feedAt = t;
+  }
+
+  function pruneRoaming(t) {
+    for (const [id, o] of index) {
+      if (o.r && t - o.u > ROAM_MAX_AGE_MS) { index.delete(id); dirty.delete(id); membership.add(o.m); }
+    }
+  }
+
   function pruneBreaches(t) {
     for (const [id, o] of index) {
       if (o.k === "breach" && t - o.e > BREACH_MAX_AGE_MS) { index.delete(id); membership.add(o.m); }
@@ -351,6 +387,7 @@ export function createRealtimeHub({
   function tick() {
     const t = now();
     pruneBreaches(t);
+    pruneRoaming(t);
     const deltas = new Map();
     for (const id of dirty) {
       const o = index.get(id);
@@ -431,6 +468,7 @@ export function createRealtimeHub({
     ingestObjects,
     dropPolled,
     ingestBreach,
+    ingestRoam,
     setFeedConnected,
     setConnected,
     subscribe(viewer) {

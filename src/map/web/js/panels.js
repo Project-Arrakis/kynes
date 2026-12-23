@@ -9,6 +9,7 @@ import { DEFAULT_OFF } from "./kinds.js";
 import { allKinds, buildTree, carryIntoOnly, hideAll, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
+import { roamWords } from "./roam.js";
 import { plantsThinnedText } from "./resources.js";
 
 export function h(tag, props = {}, ...kids) {
@@ -373,6 +374,7 @@ export function createPanels(app) {
         if (item.st === "bloom" && left !== null && left > 0) dd.push(h("dt", {}, "Expires in"), h("dd", {}, clock(left)));
         if (item.cat === "field" && item.st === "bloom" && item.f >= 0) dd.push(h("dt", {}, "Yield left"), h("dd", {}, `${Math.round(item.f * 100)}%`));
       }
+      if (item.cat === "worm" && roamWords(item.st)) dd.push(h("dt", {}, "Movement"), h("dd", {}, roamWords(item.st)));
       if (item.cat === "breach") {
         dd.push(h("dt", {}, "State"), h("dd", {}, breachLabel(item.st)));
         if (item.e) dd.push(h("dt", {}, "Reported"), h("dd", {}, ago(store.serverNow() - item.e) === "now" ? "just now" : `${ago(store.serverNow() - item.e)} ago`));

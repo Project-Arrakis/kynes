@@ -53,7 +53,7 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 | `KYNES_BASE_PATH` | none | serve and embed the map under a path prefix of a larger site, such as `/kynes` (see "Running under a path prefix" below). Starts with `/`, does not end with one; letters, digits, `-` and `_` only. Anything else stops the service at start |
 | `KYNES_FRAME_SELF` | `0` | `1`: pages of the same origin may show the map in a frame. Anything other than 1/0 (yes/no, true/false) stops the service at start |
 | `KYNES_FEED_URL` / `KYNES_FEED_TOKEN_FILE` | none | optional second source, see below |
-| `KYNES_FEED_KINDS` | `field,ship,worm` | which feed kinds are accepted |
+| `KYNES_FEED_KINDS` | `field,ship,worm,roam` | which feed kinds are accepted |
 | `KYNES_PUBLIC_URL` / `KYNES_SESSION_SECRET_FILE` / `KYNES_OWNED_KEY_FILE` | none | optional Steam sign-in, all three together, see "Sign-in" below |
 | `KYNES_SESSION_HOURS` | `12` | how long a sign-in lasts (1 to 168) |
 | `KYNES_SESSIONS_NOT_BEFORE` | none | a date such as `2026-12-07T08:00:00Z`; sign-ins made before it are refused (signs everyone out without rotating the secret) |
@@ -249,7 +249,7 @@ The game ships twelve Deep Desert layouts (0 to 11). The flat Deep Desert pictur
 
 The Console's agent reads worms, storms and NPCs. It does not read **spice-field state** (the countdown to an eruption, how much is left) or **fallen ships**. A reader on the game host can supply them. The reader is a separate program (it needs the game's process memory, so it runs on the game host and is not part of this repository); this service only defines what it must send, and validates every field again on arrival. Give it a bearer token (`KYNES_FEED_TOKEN_FILE`) and point `KYNES_FEED_URL` at it; the same rules as for the Console link apply (plain http only on a private network, otherwise https, optionally pinned), and the reader should be firewalled so only the Kynes host can reach it.
 
-`GET /feed/v1/stream` with `Authorization: Bearer <token>`, as `text/event-stream`. Two event types. `snap` is a **full** state snapshot of the feed's fields and ships, every few seconds; `worm` is one worm breach changing state (below):
+`GET /feed/v1/stream` with `Authorization: Bearer <token>`, as `text/event-stream`. Three event types. `snap` is a **full** state snapshot of the feed's fields and ships, every few seconds; `worm` is one worm breach changing state (below); `roam` is one roaming worm (below). An event kind the service does not know is ignored:
 
 ```json
 { "t": 1796618507935,
@@ -296,6 +296,25 @@ The validator (`validateBreach` in `src/map/web/js/breach.js`, used by the hub) 
 On the page: only "Breaching" is written beside a breach; once it has breached the mark speaks for itself. Worms and storms carry no permanent name either: the name shows on hover or select (and in the details panel, which still reads Has breached or Gone). Breaching is an animated churn ring over a darkening mound; has breached is a settled mound that holds for 15 s and fades over 30 s, so the mark is on the map 45 s after the breach settled. `gone` changes the word at once (the label and the dossier read Gone) but does not clear the mark: the mound is drawn for the rest of those 45 s, counted from when the breach settled (from when it began, if it never reported `breached`), because the real feed sends `gone` soon after the breach settles. A breach that never reports `gone` times out on its own: the churn settles after 45 s and everything is off the map 90 s after it began. The word under each mark sits on a solid plate in the style of the sector chips and moves aside for them; when a whole map is on screen at phone size and no clear spot exists, it takes the one with the least overlap and is drawn on top of the chips. Under `prefers-reduced-motion` the rings are drawn once and the mound dims in one step instead of fading. Every breach also leaves a thin marker on the replay bar and is replayed from the frame that first saw it.
 
 Not shown, on purpose: any prediction of when a worm will arrive anywhere, who or what it is after, a giant worm taking a spice field, a yield ring or a field's remaining life. Those stay design-only until they are settled with evidence.
+
+### Roaming worms (event `roam`)
+
+A worm that walks the sand is shown **at the exact point the game reports, live**: no rounding, no delay. The details say only "Moving" or "Standing still". The page never shows why a worm acts, what it is after or where it is going.
+
+```
+event: roam
+data: {"id":"42","map":"DeepDesert","x":-310000,"y":215000,"at":1796618506,"moving":true}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | opaque string of 1 to 20 decimal digits; the same id for as long as the worm is read |
+| `map` | `HaggaBasin`, `DeepDesert` or `PolarCap`; anything else rejects the event |
+| `x`, `y` | integer world centimetres, within 10 million |
+| `at` | unix **seconds** of the reading |
+| `moving` | `true` or `false` (a boolean; anything else rejects the event) |
+
+Nothing else: any other key rejects the whole event (`validateRoam` in `src/map/web/js/roam.js`). The feed sends no removal: a worm not heard of for 60 seconds is dropped, and a reading older than 60 seconds or more than a minute ahead when it arrives is ignored. The newest reading of each id wins. At most 100 are held. One source per kind: where the Console's own stream already carries worms on a map, the feed's roaming worms for that map are not drawn (they would be drawn twice). Turn the kind off with `KYNES_FEED_KINDS` (leave `roam` out). A feed that never sends the event changes nothing.
 
 Rules the reader should follow: one snapshot per map set must contain every field and ship it knows (an absent id means gone); only the server's active dimension is reported; and a Hagga Basin snapshot merges every server process that serves that map. A feed with only breach events is connected as soon as the stream opens. If the stream drops, the map removes the feed's objects and says the feed is paused. It never shows frozen state as live.
 

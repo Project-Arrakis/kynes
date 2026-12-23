@@ -1,6 +1,6 @@
 # Kynes, the Planetologist's Table: the live map (reference)
 
-A public, read-only map of Dune: Awakening. It shows what the game servers are doing right now (worms, storms, the Coriolis storm, NPCs, and, with the optional feed reader on the game host, worm breaches, spice fields about to erupt, fallen ships and the full resource-node lists) over the fixed places the Console already knows (Imperial Testing Stations, caves, ore, spice fields, sietches, trainers, and the rest).
+A public, read-only map of Dune: Awakening. It shows what the game servers are doing right now (worms, storms, the Coriolis storm and, with the optional feed reader on the game host, worm breaches, spice fields about to erupt, fallen ships and the full resource-node lists) over the fixed places the Console already knows (Imperial Testing Stations, caves, ore, spice fields, sietches, trainers, and the rest).
 
 It is one process (`node src/map/main.js`, or `npm start`) with its own port. Its only credentials are the Console key and, if you switch them on, a feed token and a second key for sign-in. It does not need to run on the game host and reaches it only through the optional feed reader's address. Running it on its own machine is recommended ([deploy.md](deploy.md)): a crash or a flood on the public page then starts away from the machine that runs the game. Nothing in Kynes enforces that separation.
 
@@ -18,7 +18,7 @@ The map service never reads game memory itself. It holds read-only Console keys 
 
 Privacy is built in, not filtered at the last moment:
 
-- **Allow-lists at ingest.** Objects of a kind that is not on the list are dropped the moment they arrive, so they are never held in memory. The default public kinds are `worm`, `storm`, `coriolis`, `npc`, `civilian`.
+- **Allow-lists at ingest.** Objects of a kind that is not on the list are dropped the moment they arrive, so they are never held in memory. The default public kinds are `worm`, `storm`, `coriolis`.
 - **Players and vehicles are off by default.** They show where people are, and so where their bases are. Turn them on only by naming them in `KYNES_PUBLIC_KINDS`, and only if your community agrees.
 - **Actor routes are never called.** The service does not use the Console route that returns players, bases, storage or vehicles. Static rows are copied field by field.
 - **Use a key without `players:read`.** Then the Console's realtime stream cannot send players, whatever this service is set to. **Be aware:** in the Console today, `maps:read` also covers `/api/map/players`, `/api/map/bases` and `/api/map/storage`, so a leaked key could read those routes. This service never calls them, but the key can. Until the Console splits the world-data routes (`/api/map/poi`, `/spice`, `/overlays`) into their own narrower action, keep the key file `0400`, owned by the service user, and rotate it if the host is ever suspect.
@@ -40,7 +40,7 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 | `KYNES_ASSETS_DIR` | none | folder filled by `sync-map-assets.sh`; without it the maps draw without art |
 | `KYNES_DD_LAYOUT` | none | the live Deep Desert layout, a whole number 0 to 11 (the game picks one per week; the Console API does not say which). Set, with `deep-desert-L<NN>.webp` in the assets folder (two digits: `deep-desert-L06.webp`), the Deep Desert draws that layout's picture and the page shows "Layout N" beside the map name. Unset, invalid, or picture missing: the flat Deep Desert picture, as before (a layout number that is set but whose picture is missing is still shown) |
 | `KYNES_PLACES_FILE` | none | optional JSON of extra fixed places from the operator's own game files; see "Fixed places from the game's files" below. A file that is not valid is refused whole and logged (`map.places.refused`) |
-| `KYNES_PUBLIC_KINDS` | `worm,storm,coriolis,npc,civilian` | live kinds shown |
+| `KYNES_PUBLIC_KINDS` | `worm,storm,coriolis` | live kinds shown |
 | `KYNES_PUBLIC_TYPES` | all fixed-place types | fixed-place types shown |
 | `KYNES_PUSH_HZ` | `2` | how often browsers get position updates (1 to 10) |
 | `KYNES_MAX_VIEWERS` / `_PER_IP` | `200` / `4` | open live streams |
@@ -53,7 +53,7 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 | `KYNES_BASE_PATH` | none | serve and embed the map under a path prefix of a larger site, such as `/kynes` (see "Running under a path prefix" below). Starts with `/`, does not end with one; letters, digits, `-` and `_` only. Anything else stops the service at start |
 | `KYNES_FRAME_SELF` | `0` | `1`: pages of the same origin may show the map in a frame. Anything other than 1/0 (yes/no, true/false) stops the service at start |
 | `KYNES_FEED_URL` / `KYNES_FEED_TOKEN_FILE` | none | optional second source, see below |
-| `KYNES_FEED_KINDS` | `field,ship,worm,storm-spawn` | which feed kinds are accepted |
+| `KYNES_FEED_KINDS` | `field,ship,worm,storm-spawn,roam` | which feed kinds are accepted |
 | `KYNES_PUBLIC_URL` / `KYNES_SESSION_SECRET_FILE` / `KYNES_OWNED_KEY_FILE` | none | optional Steam sign-in, all three together, see "Sign-in" below |
 | `KYNES_SESSION_HOURS` | `12` | how long a sign-in lasts (1 to 168) |
 | `KYNES_SESSIONS_NOT_BEFORE` | none | a date such as `2026-12-07T08:00:00Z`; sign-ins made before it are refused (signs everyone out without rotating the secret) |
@@ -249,7 +249,7 @@ The game ships twelve Deep Desert layouts (0 to 11). The flat Deep Desert pictur
 
 The Console's agent reads worms, storms and NPCs. It does not read **spice-field state** (the countdown to an eruption, how much is left) or **fallen ships**. A reader on the game host can supply them. The reader is a separate program (it needs the game's process memory, so it runs on the game host and is not part of this repository); this service only defines what it must send, and validates every field again on arrival. Give it a bearer token (`KYNES_FEED_TOKEN_FILE`) and point `KYNES_FEED_URL` at it; the same rules as for the Console link apply (plain http only on a private network, otherwise https, optionally pinned), and the reader should be firewalled so only the Kynes host can reach it.
 
-`GET /feed/v1/stream` with `Authorization: Bearer <token>`, as `text/event-stream`. Three event types. `snap` is a **full** state snapshot of the feed's fields and ships, every few seconds; `worm` is one worm breach changing state (below); `storm-spawn` is one request for a sandstorm (below). An event kind the service does not know is ignored:
+`GET /feed/v1/stream` with `Authorization: Bearer <token>`, as `text/event-stream`. Three event types. `snap` is a **full** state snapshot of the feed's fields and ships, every few seconds; `worm` is one worm breach changing state (below); `storm-spawn` is one request for a sandstorm (below); `roam` is one roaming worm (below). An event kind the service does not know is ignored:
 
 ```json
 { "t": 1796618507935,
@@ -312,6 +312,25 @@ data: {"map":"DeepDesert","at":1796618400}
 | `at` | unix **seconds** at which the game asked for the sandstorm |
 
 Nothing else: any other key rejects the whole event (`validateStormSpawn` in `src/map/web/js/stormSpawn.js`), and so does an `at` more than a minute ahead. Only the newest request of a map is kept; an older one is ignored. The log carries no schedule, so the window is the gap the game was seen to keep (3,300 to 3,900 seconds in five days of its log); the service sends the newest request to the page as `stormSpawn` (milliseconds, or `null`) in its snapshot. A feed that never sends the event shows no row, as before. Turn it off with `KYNES_FEED_KINDS` (leave `storm-spawn` out).
+
+### Roaming worms (event `roam`)
+
+A worm that walks the sand is shown **at the exact point the game reports, live**: no rounding, no delay. The details say only "Moving" or "Standing still". The page never shows why a worm acts, what it is after or where it is going.
+
+```
+event: roam
+data: {"id":"42","map":"DeepDesert","x":-310000,"y":215000,"at":1796618506,"moving":true}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | opaque string of 1 to 20 decimal digits; the same id for as long as the worm is read |
+| `map` | `HaggaBasin`, `DeepDesert` or `PolarCap`; anything else rejects the event |
+| `x`, `y` | integer world centimetres, within 10 million |
+| `at` | unix **seconds** of the reading |
+| `moving` | `true` or `false` (a boolean; anything else rejects the event) |
+
+Nothing else: any other key rejects the whole event (`validateRoam` in `src/map/web/js/roam.js`). The feed sends no removal: a worm not heard of for 60 seconds is dropped, and a reading older than 60 seconds or more than a minute ahead when it arrives is ignored. The newest reading of each id wins. At most 100 are held. One source per kind: where the Console's own stream already carries worms on a map, the feed's roaming worms for that map are not drawn (they would be drawn twice). Turn the kind off with `KYNES_FEED_KINDS` (leave `roam` out). A feed that never sends the event changes nothing.
 
 Rules the reader should follow: one snapshot per map set must contain every field and ship it knows (an absent id means gone); only the server's active dimension is reported; and a Hagga Basin snapshot merges every server process that serves that map. A feed with only breach events is connected as soon as the stream opens. If the stream drops, the map removes the feed's objects and says the feed is paused. It never shows frozen state as live.
 

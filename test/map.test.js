@@ -57,7 +57,7 @@ test("config: rejects credentials in the URL, a bad key file, unknown kinds, and
   assert.throws(() => loadMapConfig({ ...baseEnv(f), KYNES_PUBLIC_KINDS: "worm,bogus" }), /unknown value/);
   assert.throws(() => loadMapConfig({ ...baseEnv(f), KYNES_FEED_URL: "http://127.0.0.1:9" }), /FEED_TOKEN_FILE is required/);
   const c = loadMapConfig({ ...baseEnv(f), KYNES_FEED_URL: "http://127.0.0.1:9", KYNES_FEED_TOKEN_FILE: f.feed });
-  assert.deepEqual(c.feed.kinds, ["field", "ship", "worm", "storm-spawn"]);
+  assert.deepEqual(c.feed.kinds, ["field", "ship", "worm", "storm-spawn", "roam"]);
   assert.deepEqual(loadMapConfig({ ...baseEnv(f), KYNES_FEED_URL: "http://127.0.0.1:9", KYNES_FEED_TOKEN_FILE: f.feed, KYNES_FEED_KINDS: "field,ship" }).feed.kinds, ["field", "ship"], "breaches can be refused");
   assert.throws(() => loadMapConfig({ ...baseEnv(f), KYNES_FEED_URL: "http://127.0.0.1:9", KYNES_FEED_TOKEN_FILE: f.feed, KYNES_FEED_KINDS: "field,breach" }), /unknown value/);
 });
@@ -118,6 +118,25 @@ test("hub: players and vehicles never enter memory or reach a browser by default
   const last = sent.filter(([e]) => e === "snap").at(-1)[1];
   assert.deepEqual(last.objects.map((o) => o.k), ["worm"]);
   assert.ok(!JSON.stringify(sent).includes("Alice"));
+});
+
+test("hub: soldiers, infected and civilians (npc, civilian) never enter memory or reach a browser by default", () => {
+  assert.deepEqual([...DEFAULT_PUBLIC_KINDS], ["worm", "storm", "coriolis"]);
+  const f = files();
+  assert.deepEqual(loadMapConfig(baseEnv(f)).publicKinds, ["worm", "storm", "coriolis"]);
+  const { hub, sent } = hubWith();
+  hub.ingest(consoleSnap([
+    { i: 1, k: "worm", c: "SandwormArrakis", x: 100, y: 200, z: 0 },
+    { i: 2, k: "npc", c: "Soldier", x: 5, y: 5, z: 0 },
+    { i: 3, k: "civilian", c: "Civilian", x: 6, y: 6, z: 0 }
+  ]));
+  hub.tick();
+  assert.equal(hub.status().objects, 1);
+  const last = sent.filter(([e]) => e === "snap").at(-1)[1];
+  assert.deepEqual(last.objects.map((o) => o.k), ["worm"]);
+  assert.ok(!JSON.stringify(sent).includes("Soldier") && !JSON.stringify(sent).includes("Civilian"));
+  // An operator who names them still gets them: the setting, not the default, decides.
+  assert.deepEqual(loadMapConfig({ ...baseEnv(f), KYNES_PUBLIC_KINDS: "worm,npc" }).publicKinds, ["worm", "npc"]);
 });
 
 test("hub: other maps' objects, bad numbers and overflow are dropped", () => {

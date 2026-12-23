@@ -44,9 +44,10 @@ async function harness(t, { steamAnswer = "ns:http://specs.openid.net/auth/2.0\n
 }
 
 // One character of a cookie, changed to a different one. The character is the second to last, so the choice must look at THAT
-// character (the last one is not what is replaced): picking by the last character left the cookie unchanged about one run in 64.
+// character (not the last one, which is kept): looking at the last one left the cookie unchanged about one run in 64.
 function changeSecondToLast(cookie) {
-  return cookie.slice(0, -2) + (cookie.endsWith("A") ? "B" : "A") + cookie.slice(-1);
+  const replaced = cookie.at(-2);
+  return cookie.slice(0, -2) + (replaced === "A" ? "B" : "A") + cookie.slice(-1);
 }
 
 test("test helper: changing one character of a cookie always changes it, whatever the characters are", () => {

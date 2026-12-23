@@ -18,7 +18,7 @@ function hubWith() {
   const hub = createRealtimeHub({ client: {}, allowedKinds: DEFAULT_PUBLIC_KINDS, feedKinds: ["field", "ship"], now: () => NOW, timers: { setInterval: () => 0, clearInterval() {}, setTimeout() {}, clearTimeout() {} } });
   const sent = [];
   hub.subscribe({ map: "HaggaBasin", send: (event, payload) => sent.push([event, payload]) });
-  const objects = () => sent.filter(([e]) => e === "snap").at(-1)[1].objects;
+  const objects = () => { hub.tick(); return sent.filter(([e]) => e === "snap").at(-1)[1].objects; };
   return { hub, objects };
 }
 const field = (i, st, extra = {}) => ({ i, k: "field", map: "HaggaBasin", c: "large", x: 1000, y: 2000, z: 0, st, ...extra });
@@ -28,6 +28,7 @@ test("ships: only falling and landed are accepted; waiting is dropped at ingest 
   assert.deepEqual([...FEED_STATES.ship], ["falling", "landed"]);
   const { hub, objects } = hubWith();
   hub.ingestFeed({ objects: [ship("a", "falling"), ship("b", "landed"), ship("c", "waiting"), ship("d", "anything")] });
+  assert.equal(objects().filter((o) => o.k === "ship").length, 2);
   const states = objects().filter((o) => o.k === "ship").map((o) => o.st).sort();
   assert.deepEqual(states, ["falling", "landed"]);
 });
@@ -35,7 +36,7 @@ test("ships: only falling and landed are accepted; waiting is dropped at ingest 
 test("ships: no time is carried, whatever the feed sends (a landing time would be derived from who is near)", () => {
   const { hub, objects } = hubWith();
   hub.ingestFeed({ objects: [ship("a", "falling", { e: NOW + 5000 }), ship("b", "landed", { e: NOW + 90_000, f: 0.5 })] });
-  for (const o of objects().filter((x) => x.k === "ship")) assert.equal(o.e, undefined, `${o.st} has no e`);
+  for (const o of objects().filter((x) => x.k === "ship")) assert.equal(o.e, 0, `${o.st} has no time`);
 });
 
 test("fields: an erupted field never carries an end time; a bubbling field keeps the time the feed measured", () => {
@@ -43,7 +44,7 @@ test("fields: an erupted field never carries an end time; a bubbling field keeps
   hub.ingestFeed({ objects: [field("p", "pre", { e: NOW + 4 * MIN }), field("b", "bloom", { e: NOW + 3 * MIN, f: 0.62 })] });
   const byState = Object.fromEntries(objects().filter((o) => o.k === "field").map((o) => [o.st, o]));
   assert.equal(byState.pre.e, NOW + 4 * MIN);
-  assert.equal(byState.bloom.e, undefined, "no bloom end");
+  assert.equal(byState.bloom.e, 0, "no bloom end");
   assert.equal(byState.bloom.f, 0.62, "the yield left is a measurement and stays");
 });
 

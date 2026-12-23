@@ -1,0 +1,114 @@
+# Embedding contract
+
+This page is for a site that runs the Kynes map inside a larger page or site of its own: it serves the map under a path of its own (`KYNES_BASE_PATH`), shows it in a frame of the same origin (`KYNES_FRAME_SELF`), or builds a skin of its own for it. It says what you may depend on from one release to the next. Everything not listed here may change in any release, a patch release included.
+
+**The rule.** An item listed below changes **only in a minor release** (0.2.0, 0.3.0 and so on), **never in a patch release** (0.1.5). Every change to a listed item is named in that release's notes by a line that starts with **Embedding contract:**. The release check refuses a patch release whose notes have such a line, and refuses any release whose page lists fewer items than the page at the previous release while its notes name no change. `npm test` fails when a listed item is removed or renamed until this page is changed to match. A new item may be added in any release. Pin a release, read this page once for it, and a patch release will not break your page.
+
+The page itself allows styles and scripts only from its own address (`style-src 'self'`), so a skin is a style sheet that the map's own address serves. It cannot be reached from the page that frames the map: a frame is a separate document.
+
+## CSS custom properties
+
+The colours and fonts of a skin are variables. A skin may set them (on `.skin-survey`, `.skin-thumper` or the mode classes below) and may read them.
+
+- `--bg` - the page behind the map
+- `--card` - the translucent panel colour
+- `--card-2` - a second panel colour, for a card inside a panel
+- `--solid` - the opaque panel colour (the top bar, the dock)
+- `--solid-2` - a second opaque colour
+- `--ink` - the text colour
+- `--ink-2` - the quieter text colour (labels)
+- `--line` - borders and rules
+- `--accent` - the accent colour
+- `--accent-ink` - text on the accent colour
+- `--glow` - the soft accent shadow
+- `--shadow` - the panel shadow
+- `--chip` - the colour of small buttons and chips
+- `--font` - the text font
+- `--mono` - the font for numbers and coordinates
+
+The sizes of the layout are variables too. A skin may read them; setting them is allowed, and the panels follow.
+
+- `--bar-h` - the height of the top bar
+- `--dock-h` - the height of the bottom dock (`0px` on a wide window, where there is no dock; the dock is the phone's bottom bar)
+- `--gap` - the space between panels
+- `--radius` - the corner radius of a panel
+- `--tap` - the smallest size of a button (36 px, 44 px on a touch screen)
+- `--side-w` - the width of the side panel (the Atlas)
+
+## Parts of the page
+
+The ids below are in the page (`index.html`) and the classes in its style sheet, and a style sheet of yours may select them. The skin and the mode are classes on `body`.
+
+- `.skin-survey` - the Survey skin (a chart on parchment)
+- `.skin-thumper` - the Thumper skin (a radar)
+- `.lk-dark` - the dark mode of the Survey skin
+- `.lk-light` - the light mode of the Thumper skin
+- `#bar` - the top bar
+- `#dock` - the bottom dock of a phone, with the buttons that open the Atlas and the Prescience card (hidden on a wide window)
+- `#atlas` - the side panel
+- `#prescience` - the Prescience card, the first card of the Atlas
+- `#filters` - the filters card of the Atlas
+- `#dossier` - the details card of a selected place
+- `#rail` - the column on the right that holds the details card
+- `#look` - the Look panel
+- `#look-btn` - the button that opens the Look panel
+- `#tabs` - the map tabs (Hagga Basin, Deep Desert and so on)
+- `#q` - the search field
+- `#maptools` - the group of zoom buttons, in the lower right of the map
+- `#zoom-in` - the zoom in button
+- `#zoom-out` - the zoom out button
+- `#zoom-fit` - the button that fits the whole map
+- `#strip` - the status bar along the bottom of the map
+- `#cursor` - the cell of the status bar that shows the square and the position under the pointer
+- `#sector-read` - the cell that shows the grid square under the pointer and the places in it
+- `#zoom-read` - the cell that shows how large the map's picture is drawn, in percent
+- `#scale` - the scale bar with its length
+- `.sg-cur` - the cells of the status bar that are hidden on a phone (the position and the square)
+- `.panel` - a floating panel
+- `.btn` - a button
+- `.pill` - a small label
+- `.link` - a button that looks like a link, in the page's style
+- `.muted` - quiet text
+
+## Routes
+
+The page calls these, under the base path if one is set. They answer `GET` unless the line says otherwise.
+
+- `GET /api/map/config` - what the page needs to start: the maps and the settings it shows
+- `GET /api/map/data` - the places and live objects of one map
+- `GET /api/map/plants` - the plant spots of one map
+- `GET /api/map/history` - what a place was before
+- `GET /api/map/status` - what the service knows about its sources
+- `GET /api/map/me` - who is signed in
+- `GET /api/map/owned` - the signed-in player's own bases and vehicles
+- `GET /api/map/stream` - the live stream (server-sent events)
+- `GET /assets/:name` - a map picture (a file of the assets folder)
+- `GET /healthz` - the health check, for a proxy or a monitor
+- `GET /auth/steam/login` - starts the Steam sign-in, when it is switched on
+- `GET /auth/steam/return` - where Steam sends the visitor back
+- `POST /auth/logout` - signs the visitor out
+
+The shape of what a route answers is not part of this contract yet: a release may add a field to an answer, and the notes then say so. Only the route itself is listed.
+
+## Settings
+
+The settings a site that embeds the map sets. All of them are environment variables, described in [map.md](map.md) and listed in [.env.example](../.env.example).
+
+- `KYNES_BASE_PATH` - serve and embed the map under a path prefix of a larger site
+- `KYNES_FRAME_SELF` - let pages of the same origin show the map in a frame
+- `KYNES_HOME_URL` - the address of the "back to home" link
+- `KYNES_PUBLIC_URL` - the public address of the site (for the Steam sign-in)
+- `KYNES_HOST` - the address the service listens on
+- `KYNES_PORT` - the port the service listens on
+- `KYNES_CLIENT_IP_HEADER` - the header that carries the visitor's address behind a proxy
+- `KYNES_CLIENT_IP_HEADER_OVERWRITTEN` - says that a proxy overwrites that header
+
+## Not part of the contract
+
+Do not depend on these. They may change in any release.
+
+- `The order and the nesting of the elements` - a style sheet that selects `#dock > div` or the n-th child breaks without notice
+- `The controls and cells at the bottom of the map, except the ids above` - the classes of the zoom buttons and of the cells of the status bar have no listed name yet; only the ids above and `.sg-cur` are listed
+- `The classes that the page's scripts set` - states such as an open sheet, a hovered marker or a hidden panel
+- `The scripts and the style sheet's own file names under /js` - only the page itself loads them
+- `The answers of the routes` - their fields are not listed (see the note under Routes)

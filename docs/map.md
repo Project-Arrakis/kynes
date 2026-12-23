@@ -62,6 +62,8 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 
 ## Running under a path prefix
 
+A site that embeds the map under a prefix or in a frame, or puts its own style on it, finds the list of what stays the same from release to release in [embedding.md](embedding.md).
+
 By default the map is served at the root of its own host. `KYNES_BASE_PATH=/kynes` serves and embeds it under `https://example.org/kynes/` instead, behind a proxy that forwards only that path (and strips nothing: the service wants the prefix in the request).
 
 - **What moves.** The page, its scripts and style sheet, the icons and storm pictures, the map pictures (`/assets/...`), the API, the stream, `/healthz` and the sign-in routes are all under the prefix. **Everything outside it is a plain 404** with the usual security headers, `/healthz` included: point a health check or a restart script at `/kynes/healthz`. The address without its closing slash (`/kynes`) is sent to `/kynes/` (308, any query kept), because the page's references are rooted there.

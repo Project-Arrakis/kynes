@@ -40,7 +40,7 @@ export const DEFAULT_PUBLIC_KINDS = Object.freeze(["worm", "storm", "coriolis", 
 
 // What the optional second source (a reader on the game host,
 // see docs/map.md "Feed contract") may add. States are allow-listed too.
-export const FEED_KINDS = Object.freeze(["field", "ship", "worm", "storm-spawn"]);
+export const FEED_KINDS = Object.freeze(["field", "ship", "worm", "storm-spawn", "roam"]);
 export const FEED_STATES = Object.freeze({
   field: Object.freeze(["pre", "bloom", "post"]),
   ship: Object.freeze(["falling", "landed", "waiting"]),

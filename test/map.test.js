@@ -57,7 +57,7 @@ test("config: rejects credentials in the URL, a bad key file, unknown kinds, and
   assert.throws(() => loadMapConfig({ ...baseEnv(f), KYNES_PUBLIC_KINDS: "worm,bogus" }), /unknown value/);
   assert.throws(() => loadMapConfig({ ...baseEnv(f), KYNES_FEED_URL: "http://127.0.0.1:9" }), /FEED_TOKEN_FILE is required/);
   const c = loadMapConfig({ ...baseEnv(f), KYNES_FEED_URL: "http://127.0.0.1:9", KYNES_FEED_TOKEN_FILE: f.feed });
-  assert.deepEqual(c.feed.kinds, ["field", "ship", "worm", "storm-spawn"]);
+  assert.deepEqual(c.feed.kinds, ["field", "ship", "worm", "storm-spawn", "roam"]);
   assert.deepEqual(loadMapConfig({ ...baseEnv(f), KYNES_FEED_URL: "http://127.0.0.1:9", KYNES_FEED_TOKEN_FILE: f.feed, KYNES_FEED_KINDS: "field,ship" }).feed.kinds, ["field", "ship"], "breaches can be refused");
   assert.throws(() => loadMapConfig({ ...baseEnv(f), KYNES_FEED_URL: "http://127.0.0.1:9", KYNES_FEED_TOKEN_FILE: f.feed, KYNES_FEED_KINDS: "field,breach" }), /unknown value/);
 });

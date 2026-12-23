@@ -8,10 +8,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Map
 
+- **Roaming worms (#166).** When the feed reports a roaming worm (the new `roam` event), the map draws it with the worm mark and its trail at the exact point the game reports, with no delay, and the details say "Moving" or "Standing still". Nothing about why a worm acts or where it goes is ever shown. A worm not heard of for a minute leaves the map. Without the event nothing changes.
 - **The next sandstorm, in the Prescience card (#72).** When the feed reports a sandstorm spawn request (the new `storm-spawn` event, one request time per map), the card shows a "Sandstorm" row beside the Coriolis storm: "about 45 to 55 min", then "within 9 min", then "due now", counted from the newest request with the gap the game was seen to keep (about 55 to 65 minutes). It is said to be an estimate, never an exact time, and it is not shown while the feed is down or once it is long past. Without the event nothing changes.
 
 #### Service
 
+- **A new feed event, `roam` (#166).** `{"id","map","x","y","at","moving"}` and nothing else (any other key rejects the event). The newest reading of each worm is kept, at most 100; where the Console's own stream already carries worms on a map, the feed's roaming worms for that map are not drawn. A feed that does not send the event is not affected, and an old feed works with this version. `KYNES_FEED_KINDS` now also lists `roam` by default; leave it out to refuse it.
 - **A new feed event, `storm-spawn` (#72).** `{"map":"DeepDesert","at":<unix seconds>}` and nothing else (any other key rejects the event); the newest request of a map is kept and sent to the page as `stormSpawn` in its snapshot. `KYNES_FEED_KINDS` now lists `field,ship,worm,storm-spawn` by default; leave `storm-spawn` out to refuse it. A feed that does not send the event is not affected, and an old feed works with this version.
 
 ### Fixed

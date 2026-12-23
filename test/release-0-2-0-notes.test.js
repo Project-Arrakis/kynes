@@ -154,7 +154,7 @@ test("0.2.0 notes: wording that the review asked for", () => {
   assert.match(all, /760 px or narrower/);
   assert.doesNotMatch(read("docs/discord/0.2.0.md"), /from the same site/, "frame-ancestors 'self' means the same origin, the same address");
   assert.match(read("docs/discord/0.2.0.md"), /same address/);
-  const prefix = section.split("\n").find((l) => l.includes("`KYNES_BASE_PATH`"));
+  const prefix = section.split("\n").find((l) => l.startsWith("- A new optional setting, `KYNES_BASE_PATH`"));
   assert.doesNotMatch(prefix, /signed out once \(the cookie names and path change\)/);
   assert.match(prefix, /https/, "the cookie name changes only over https");
   assert.match(prefix, /plain http/, "over plain http the old cookie stays until it expires");

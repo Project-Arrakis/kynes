@@ -4,6 +4,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+## [0.3.0] - 2026-12-23
+
 ### Added
 
 #### Map
@@ -14,7 +16,6 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Service
 
-- **The feed's `ship` state `waiting` and the `e` of a `bloom` or a ship are no longer accepted (#169).** A snapshot object whose ship state is `waiting` is dropped like any unknown state, and `e` is kept only for a `pre` field. A feed that already sends only `falling` and `landed` for ships and a time only for bubbling fields changes nothing.
 - **A new feed event, `roam` (#166).** `{"id","map","x","y","at","moving"}` and nothing else (any other key rejects the event). The newest reading of each worm is kept, at most 100; where the Console's own stream already carries worms on a map, the feed's roaming worms for that map are not drawn. A feed that does not send the event is not affected, and an old feed works with this version. `KYNES_FEED_KINDS` now also lists `roam` by default; leave it out to refuse it.
 - **A new feed event, `storm-spawn` (#72).** `{"map":"DeepDesert","at":<unix seconds>}` and nothing else (any other key rejects the event); the newest request of a map is kept and sent to the page as `stormSpawn` in its snapshot. `KYNES_FEED_KINDS` now lists `field,ship,worm,storm-spawn` by default; leave `storm-spawn` out to refuse it. A feed that does not send the event is not affected, and an old feed works with this version.
 
@@ -33,6 +34,31 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 #### Tests
 
 - **The sign-in cookie test no longer fails now and then (#46).** The test that changes one character of a real cookie chose the new character by looking at the last character of the cookie, but replaced the one before it; about one run in 64 the new character equalled the old one, the cookie stayed unchanged and the check got 200 instead of 401. The new character now comes from the one replaced, and a test of the test pins the cases. No change to the service.
+
+### Removed
+
+#### Service
+
+- **The feed's `ship` state `waiting` and the `e` of a `bloom` or a ship are no longer accepted from the feed (#169).** A snapshot object whose ship state is `waiting` is dropped like any unknown state, and `e` is kept only for a `pre` field. A feed that already sends only `falling` and `landed` for ships and a time only for bubbling fields changes nothing.
+
+### Known issues
+
+- **The live data depends on the feed reader, and nothing here has run against a real one yet.** The new events (`storm-spawn`, `roam`) and the spice and ship states are proven against a stand-in feed only. Until the reader on the game host sends them, the map shows none of it and says nothing is missing.
+- **The next sandstorm is an estimate, and only on the Deep Desert for now.** The window counts the game's own gap (55 to 65 minutes) from the last spawn request the feed reported; the page says "about". A map with no report shows no row.
+- **The Deep Desert layout is still set by hand** (#20). After each Coriolis storm someone sets `KYNES_DD_LAYOUT`; until then the layout-specific places and picture are those of the old layout, or none.
+- **A spice field's eruption time is shown only when the feed measured it.** Without one the row says "soon"; the page never says when an erupted field ends, and never says when a ship will land or leave.
+- **The other known issues of 0.2.0 stand** (plants as plant spots, thinned resource markers, the Polar Sink's missing nodes, some Trial of Aql caves, storm sizes): see `docs/KNOWN-ISSUES.md`.
+
+### Pull requests in this release
+
+| PR | What |
+| --- | --- |
+| 161 | The sign-in cookie test no longer fails now and then (#46) |
+| 163 | The default public kinds are worm, storm and coriolis (#162) |
+| 165 | The first-visit card is not shown over an open sheet (#164) |
+| 167 | The next sandstorm, in the Prescience card, from the feed's `storm-spawn` event (#72) |
+| 168 | Roaming worms from the feed's `roam` event (#166) |
+| 170 | Spice fields and fallen ships: exact states only, ships in the Prescience card (#169) |
 
 ## [0.2.0] - 2026-12-22
 

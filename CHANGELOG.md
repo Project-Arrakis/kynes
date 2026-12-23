@@ -4,21 +4,26 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+## [0.3.0] - 2026-12-23
+
 ### Added
 
 #### Map
 
-- **Fallen ships and spice fields say only what is known (#169).** A ship is shown while it is falling or has landed, and the Prescience card has a row for each ("Ship falling", "Ship landed", with the place, no time). A third state the reader may know, a ship that has not fallen yet, is no longer accepted or described anywhere. An erupted field no longer shows an "Expires in" time, and the eruption time of a bubbling field is said as "about" a time. The sandbox feed no longer sends a waiting ship.
+- **Fallen ships in the Prescience card (#169).** A ship that is falling or has landed has a row ("Ship falling", "Ship landed") with its place and no time: the map never says when a ship will land or leave. The sandbox feed no longer sends a waiting ship.
 - **Roaming worms (#166).** When the feed reports a roaming worm (the new `roam` event), the map draws it with the worm mark and its trail at the exact point the game reports, with no delay, and the details say "Moving" or "Standing still". Nothing about why a worm acts or where it goes is ever shown. A worm not heard of for a minute leaves the map. Without the event nothing changes.
-- **The next sandstorm, in the Prescience card (#72).** When the feed reports a sandstorm spawn request (the new `storm-spawn` event, one request time per map), the card shows a "Sandstorm" row beside the Coriolis storm: "about 45 to 55 min", then "within 9 min", then "due now", counted from the newest request with the gap the game was seen to keep (about 55 to 65 minutes). It is said to be an estimate, never an exact time, and it is not shown while the feed is down or once it is long past. Without the event nothing changes.
+- **The next sandstorm, in the Prescience card (#72).** When the feed reports a sandstorm spawn request (the new `storm-spawn` event, one request time per map), the card shows a "Sandstorm" row beside the Coriolis storm, counted from the newest request with the gap the game was seen to keep (about 55 to 65 minutes). It reads "about 45 to 55 min" while the window is more than ten minutes wide, then "within 9 min", then "due now": only the first phase says "about", because only the first is an estimate of a window; the others count down to its end. It is never an exact time, and it is not shown while the feed is down or once it is long past. Without the event nothing changes.
 
 #### Service
 
-- **The feed's `ship` state `waiting` and the `e` of a `bloom` or a ship are no longer accepted (#169).** A snapshot object whose ship state is `waiting` is dropped like any unknown state, and `e` is kept only for a `pre` field. A feed that already sends only `falling` and `landed` for ships and a time only for bubbling fields changes nothing.
-- **A new feed event, `roam` (#166).** `{"id","map","x","y","at","moving"}` and nothing else (any other key rejects the event). The newest reading of each worm is kept, at most 100; where the Console's own stream already carries worms on a map, the feed's roaming worms for that map are not drawn. A feed that does not send the event is not affected, and an old feed works with this version. `KYNES_FEED_KINDS` now also lists `roam` by default; leave it out to refuse it.
-- **A new feed event, `storm-spawn` (#72).** `{"map":"DeepDesert","at":<unix seconds>}` and nothing else (any other key rejects the event); the newest request of a map is kept and sent to the page as `stormSpawn` in its snapshot. `KYNES_FEED_KINDS` now lists `field,ship,worm,storm-spawn` by default; leave `storm-spawn` out to refuse it. A feed that does not send the event is not affected, and an old feed works with this version.
+- **A new feed event, `roam` (#166).** `{"id","map","x","y","at","moving"}` and nothing else (any other key rejects the event). The newest reading of each worm is kept, at most 100; where the Console's own stream already carries worms on a map, the feed's roaming worms for that map are not drawn. To the page a roaming worm is an ordinary worm object: kind `worm`, id `r:<id>`, state `moving` or `still`, `e` the time of the reading. A feed that does not send the event is not affected, and an old feed works with this version. The default of `KYNES_FEED_KINDS` is `field,ship,worm,storm-spawn,roam`; leave `roam` out to refuse it.
+- **A new feed event, `storm-spawn` (#72).** `{"map":"DeepDesert","at":<unix seconds>}` and nothing else (any other key rejects the event); the newest request of a map is kept and sent to the page as `stormSpawn` in its snapshot. The default of `KYNES_FEED_KINDS` is `field,ship,worm,storm-spawn,roam`; leave `storm-spawn` out to refuse it. A feed that does not send the event is not affected, and an old feed works with this version.
 
 ### Changed
+
+#### Map
+
+- **A bubbling spice field's eruption time is said as "about" a time (#169).** When the feed has measured one, the details say "Erupts in about 4 min" and the field's ring counts toward it; without a measured time the row says "soon". The map never states an exact time it does not have.
 
 #### Service
 
@@ -33,6 +38,36 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 #### Tests
 
 - **The sign-in cookie test no longer fails now and then (#46).** The test that changes one character of a real cookie chose the new character by looking at the last character of the cookie, but replaced the one before it; about one run in 64 the new character equalled the old one, the cookie stayed unchanged and the check got 200 instead of 401. The new character now comes from the one replaced, and a test of the test pins the cases. No change to the service.
+
+### Removed
+
+#### Map
+
+- **The "Expires in" line of an erupted spice field is gone from the details (#169).** The map never knew when an erupted field ends: the end time the feed once carried for an erupted field is no longer used or shown.
+- **The ship state "Waiting for a traveller to come near" is gone from the details (#169).** A ship is shown only while it falls or after it has landed (see Service below for what the service accepts).
+
+#### Service
+
+- **The feed's `ship` state `waiting` and the `e` of a `bloom` or a ship are no longer accepted from the feed (#169).** A snapshot object whose ship state is `waiting` is dropped like any unknown state, and `e` is kept only for a `pre` field. A feed that already sends only `falling` and `landed` for ships and a time only for bubbling fields changes nothing.
+
+### Known issues
+
+- **Each live source shows only on a server whose feed has the matching source switched on.** The sandstorm window needs the feed's log source; roaming worms, spice fields about to erupt and fallen ships need its memory source. Where a source is off, the map shows no row or mark for it and says nothing is missing; the status of the map names the feed kinds it accepts.
+- **The next sandstorm is an estimate.** The window counts the game's own gap (55 to 65 minutes) from the last spawn request the feed reported for a map; the page says "about" for the first phase. A map the feed reports no request for shows no row.
+- **The Deep Desert layout is still set by hand** (#20). After each Coriolis storm someone sets `KYNES_DD_LAYOUT`; until then the layout-specific places and picture are those of the old layout, or none.
+- **A spice field's eruption time is shown only when the feed measured it.** Without one the row says "soon"; the page never says when an erupted field ends, and never says when a ship will land or leave.
+- **The other known issues of 0.2.0 stand** (plants as plant spots, thinned resource markers, the Polar Sink's missing nodes, some Trial of Aql caves, storm sizes): see `docs/KNOWN-ISSUES.md`.
+
+### Pull requests in this release
+
+| PR | What |
+| --- | --- |
+| 161 | The sign-in cookie test no longer fails now and then (#46) |
+| 163 | The default public kinds are worm, storm and coriolis (#162) |
+| 165 | The first-visit card is not shown over an open sheet (#164) |
+| 167 | The next sandstorm, in the Prescience card, from the feed's `storm-spawn` event (#72) |
+| 168 | Roaming worms from the feed's `roam` event (#166) |
+| 170 | Spice fields and fallen ships: exact states only, ships in the Prescience card (#169) |
 
 ## [0.2.0] - 2026-12-22
 

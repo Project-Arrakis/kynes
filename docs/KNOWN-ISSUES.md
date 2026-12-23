@@ -2,7 +2,7 @@
 
 What is wrong or unfinished in the map today, kept honest at every release. The release notes of each version carry a copy of this list as it stood on the day (its "Known issues" section); this file is the living one. If a problem is not here, it is not known: tell us on the issue tracker.
 
-As of 2026-12-22 (version 0.2.0).
+As of 2026-12-23 (version 0.3.0).
 
 ## Data
 
@@ -10,6 +10,13 @@ As of 2026-12-22 (version 0.2.0).
 - **Resource markers look sparse on the Hagga Basin and the Deep Desert** (#81). The feed reader's list is capped at 25,000 rows per map and plants go first, so a large share of the plants is not drawn. The page says how many ("Plants thinned: N not drawn" under Resources). Ore and scrap are kept whole when the list is complete.
 - **The Polar Sink is missing some resource nodes that are in the game** (#93). The status says where each map's list comes from (#112). Its live list is not in use, so the page shows the Console's own list for that map; Glacial Ice and Plant Fiber are the furthest short.
 - **Some Trial of Aql caves may still be filed as plain Sietches** (#70). The Trial of Aql has its own entry, but the caves and Sietch Ta'lab only move there once the optional fixed-places file is made again from the game export (see "Fixed places from the game's files" in `docs/map.md`).
+
+## Live data
+
+- **Each live source shows only on a server whose feed has the matching source switched on.** The sandstorm window needs the feed's log source; roaming worms, spice fields about to erupt and fallen ships need its memory source. Where a source is off, the map shows no row or mark for it and says nothing is missing; the status of the map names the feed kinds it accepts.
+- **The next sandstorm is an estimate.** The window counts the game's own gap (55 to 65 minutes) from the last spawn request the feed reported for a map; the page says "about" for the first phase. A map the feed reports no request for shows no row.
+- **The Deep Desert layout is still set by hand** (#20). After each Coriolis storm someone sets `KYNES_DD_LAYOUT`; until then the layout-specific places and picture are those of the old layout, or none.
+- **A spice field's eruption time is shown only when the feed measured it.** Without one the row says "soon"; the page never says when an erupted field ends, and never says when a ship will land or leave.
 
 ## Looks and storms
 

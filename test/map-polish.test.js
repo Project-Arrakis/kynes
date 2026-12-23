@@ -80,3 +80,13 @@ test("Prescience row with a place (159): only the button is the grid, never the 
   assert.deepEqual(bad, [], "no grid rule may match the list item of a row with a place (li or li.go)");
   assert.doesNotMatch(css, /\.presc-list li\.go \{[^}]*display:\s*grid/);
 });
+
+// The button of a row with a place takes its type from its list item (`font: inherit`), so the type size and the line height must sit on EVERY list item, not
+// only on the ones that are a grid: otherwise a row with a place is set larger than the Coriolis row beside it (the review of the first fix found it).
+test("Prescience rows (159): every list item sets the type size and line height, the row with a place and the row without alike", () => {
+  const body = /(?:^|\n)\.presc-list li \{([^}]*)\}/.exec(css);
+  assert.ok(body, "a rule for every `.presc-list li`");
+  assert.match(body[1], /font-size:\s*0\.8125rem/);
+  assert.match(body[1], /line-height:\s*1\.35/);
+  assert.match(css, /\.presc-list \.presc-go \{[^}]*font: inherit/, "the button takes its type from the list item");
+});

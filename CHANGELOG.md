@@ -4,11 +4,25 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+#### Map
+
+- **The next sandstorm, in the Prescience card (#72).** When the feed reports a sandstorm spawn request (the new `storm-spawn` event, one request time per map), the card shows a "Sandstorm" row beside the Coriolis storm: "about 45 to 55 min", then "within 9 min", then "due now", counted from the newest request with the gap the game was seen to keep (about 55 to 65 minutes). It is said to be an estimate, never an exact time, and it is not shown while the feed is down or once it is long past. Without the event nothing changes.
+
+#### Service
+
+- **A new feed event, `storm-spawn` (#72).** `{"map":"DeepDesert","at":<unix seconds>}` and nothing else (any other key rejects the event); the newest request of a map is kept and sent to the page as `stormSpawn` in its snapshot. `KYNES_FEED_KINDS` now lists `field,ship,worm,storm-spawn` by default; leave `storm-spawn` out to refuse it. A feed that does not send the event is not affected, and an old feed works with this version.
+
 ### Fixed
 
 #### Map
 
 - **The first-visit card no longer lands on top of an open sheet (#164).** On a small phone the "First time here?" card sits at the top of the screen. A visitor who opened the Atlas or Prescience sheet within the 1.8 seconds before the card appeared got it shown over the sheet. The card is now only shown when no sheet and not the help is open (a visitor who has done nothing still gets it once). A new file, `js/hint.js`, holds the rule; no id or class of the page changed.
+
+#### Tests
+
+- **The sign-in cookie test no longer fails now and then (#46).** The test that changes one character of a real cookie chose the new character by looking at the last character of the cookie, but replaced the one before it; about one run in 64 the new character equalled the old one, the cookie stayed unchanged and the check got 200 instead of 401. The new character now comes from the one replaced, and a test of the test pins the cases. No change to the service.
 
 ## [0.2.0] - 2026-12-22
 

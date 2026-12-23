@@ -41,6 +41,21 @@ RECTS = """(sel) => { const out = {}; for (const [k, s] of Object.entries(sel)) 
   if (e.hidden || cs.display === 'none' || cs.visibility === 'hidden' || r.width < 2 || r.height < 2) continue;
   out[k] = [r.left, r.top, r.right, r.bottom]; } return out; }"""
 
+# A row of the Prescience card that has a place is <li class="go"><button class="presc-go">four cells</button></li>; a row without a place is a plain
+# <li> holding the four cells (the shape panels.js builds). Both rows are put in the list for a moment, measured, and the list is put back as it was.
+# The name must keep a column wide enough to read and stay within a few lines (a row of the 0.2.0 candidate drew it one letter per line, issue 159).
+PRESC_ROWS = """() => {
+  const list = document.getElementById('presc-list'); if (!list) return null;
+  const keep = [...list.childNodes], wasHidden = list.hidden;
+  const cells = (name, place, left) => `<canvas class="ico" width="20" height="20"></canvas><span class="pname">${name}</span><span class="pplace">${place}</span><span class="pleft">${left}</span>`;
+  list.innerHTML = `<li class="go"><button type="button" class="presc-go">${cells('Spice field erupts', 'centre', '12 min')}</button></li><li>${cells('Coriolis storm', '', '3 h 17 min')}</li>`;
+  list.hidden = false;
+  const out = [...list.querySelectorAll('.pname')].map((e) => { const r = e.getBoundingClientRect(); const lh = parseFloat(getComputedStyle(e).lineHeight) || 16; return { text: e.textContent, width: r.width, lines: r.height / lh }; });
+  list.replaceChildren(...keep); list.hidden = wasHidden;
+  return out; }"""
+PRESC_NAME_MIN_PX = 60
+PRESC_NAME_MAX_LINES = 3.2
+
 
 def overlap(a, b):
     w = min(a[2], b[2]) - max(a[0], b[0]); h = min(a[3], b[3]) - max(a[1], b[1])
@@ -95,6 +110,9 @@ def main():
                     if not narrow and state != "atlas-shut":
                         if "presc" not in rects: bad.append("the Prescience card is missing (it is always there on a wide window)")
                         if "filters" in rects and rects["filters"][3] - rects["filters"][1] < MIN_FILTERS_PX: bad.append(f"the filters have only {round(rects['filters'][3] - rects['filters'][1])} px beside the Prescience card")
+                    if "presc" in rects:
+                        for row in pg.evaluate(PRESC_ROWS) or []:
+                            if row["width"] < PRESC_NAME_MIN_PX or row["lines"] > PRESC_NAME_MAX_LINES: bad.append(f"the Prescience row '{row['text']}' has its name {round(row['width'])} px wide and {round(row['lines'], 1)} lines tall")
                     over = pg.evaluate("(() => { const e = document.getElementById('strip'); const cs = getComputedStyle(e); if (cs.display === 'none') return null; return [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]; })()")
                     if over and (over[0] > 1 or over[1] > 1): bad.append(f"the status bar's cells do not fit in it (over by {over[0]} px across, {over[1]} px down)")
                     for a, b in NO_OVERLAP:

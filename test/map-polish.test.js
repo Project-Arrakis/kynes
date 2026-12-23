@@ -60,3 +60,23 @@ test("Prescience (71): the rows keep whole words and a clear time column", () =>
   assert.match(rule(".presc-list .pleft"), /text-align:\s*right/);
   assert.match(css, /\.presc-list \.pplace, \.presc-list \.pleft \{[^}]*white-space: nowrap/);
 });
+
+// #159: a Prescience row that has a place is <li class="go"><button class="presc-go">...</button></li>. When the list item is a four-column grid too,
+// the button is its only child and lands in the 20 px column, and the name is drawn one letter per line. The grid belongs to the button (a row without
+// a place is a plain <li> that holds the four cells itself); the list item of a row with a place is a plain block.
+test("Prescience row with a place (159): only the button is the grid, never the list item that holds it", () => {
+  const panels = text("src/map/web/js/panels.js");
+  assert.match(panels, /const go = h\("button", \{ type: "button", class: "presc-go"[^}]*\}, \.\.\.cells\)/, "the row with a place is one button holding the four cells");
+  assert.match(panels, /return h\("li", \{ class: "go", "data-key": row\.key \}, go\)/, "and the list item holds that one button");
+  assert.match(panels, /if \(row\.x === undefined\) return h\("li", \{ title: row\.title, "data-key": row\.key \}, \.\.\.cells\)/, "a row without a place is a plain list item holding the cells");
+  const gridSelectors = [];
+  for (const m of css.matchAll(/(?:^|\n)([^{}\n]*) \{([^}]*)\}/g)) {
+    if (!/\bdisplay:\s*grid\b/.test(m[2])) continue;
+    for (const s of m[1].split(",").map((x) => x.trim())) if (s.includes("presc-list")) gridSelectors.push(s);
+  }
+  assert.ok(gridSelectors.includes(".presc-list .presc-go"), `the button is a grid (found: ${gridSelectors.join(" | ")})`);
+  assert.ok(gridSelectors.some((s) => /\bli:not\(\.go\)$/.test(s)), "a plain row's list item is a grid");
+  const bad = gridSelectors.filter((s) => /\bli(\.go)?$/.test(s));
+  assert.deepEqual(bad, [], "no grid rule may match the list item of a row with a place (li or li.go)");
+  assert.doesNotMatch(css, /\.presc-list li\.go \{[^}]*display:\s*grid/);
+});

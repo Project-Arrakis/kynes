@@ -35,6 +35,7 @@ export function createFeedSource({ client, hub, now = Date.now, log = () => {}, 
           try {
             if (event === "snap") { hub.ingestFeed(JSON.parse(data)); backoff = BACKOFF_MIN_MS; }
             else if (event === "worm") hub.ingestBreach(JSON.parse(data));
+            else if (event === "storm-spawn") hub.ingestStormSpawn(JSON.parse(data));
             else if (event === "roam") hub.ingestRoam(JSON.parse(data));
           } catch { /* a bad frame is skipped, not fatal */ }
         }, () => { lastBytes = now(); });

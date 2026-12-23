@@ -1,6 +1,8 @@
 // prescience.js -- the rows of the Prescience card, "What is coming, and when" (pure: no page, no clock of its own). Rows only from what the page really knows:
-// the time of the next Coriolis storm (the Console's next cycle time) and a spice field that is bubbling (from the live objects feed, when that kind is on).
+// the time of the next Coriolis storm (the Console's next cycle time), the window of the next ordinary sandstorm (the feed's last spawn request plus the game's own gap, said as an estimate) and a spice field that is bubbling (from the live objects feed, when that kind is on).
 // Not here, on purpose: a field running out (its life is not settled), a ship landing (no time), ore returning (no timer), a worm (a breach is not forecast).
+import { stormWindow, stormWindowText } from "./stormSpawn.js";
+
 export const PRESC_MAX = 8;
 
 // "now", "under 1 min", "14 min", "3 h 5 min", "2 d 2 h"; "soon" when no time is known.
@@ -20,8 +22,11 @@ export function leftText(ms) {
 // stream is down (the list would be a frozen snapshot) or overdue by more than a minute; a field without a place.
 export const MAX_AHEAD_MS = 7 * 86400_000;
 export const GRACE_MS = 60_000;
-export function prescienceRows({ nextCycleAt, items = [], now, coriolis = true, connected = true }) {
+export function prescienceRows({ nextCycleAt, items = [], now, coriolis = true, connected = true, stormSpawnAt = null, feedLive = false }) {
   const rows = [];
+  // The next ordinary sandstorm: only from a spawn request the feed reported, only while the feed is live, and only while the claim still holds (stormWindow says nothing once it is long past).
+  const win = feedLive && stormSpawnAt !== null ? stormWindow(stormSpawnAt, now) : null;
+  if (win) rows.push({ key: "storm", kind: "storm", name: "Sandstorm", left: win.minMs, text: stormWindowText(win), title: "The next sandstorm on this map. An estimate: the game has asked for one about an hour after the last, so the window is counted from the last one." });
   const cycle = nextCycleAt ? Date.parse(nextCycleAt) : NaN;
   if (coriolis && Number.isFinite(cycle) && cycle - now > 0 && cycle - now <= MAX_AHEAD_MS) {
     rows.push({ key: "coriolis", kind: "coriolis", name: "Coriolis storm", left: cycle - now, title: "The next Coriolis storm." });
@@ -35,7 +40,7 @@ export function prescienceRows({ nextCycleAt, items = [], now, coriolis = true, 
       rows.push({ key: `spice-${item.uid ?? `${item.x},${item.y}`}`, kind: "spice", name: "Spice field erupts", left, x: item.x, y: item.y, title: "A spice field is bubbling. Press to take the map there." });
     }
   }
-  const order = { coriolis: 0, spice: 1 };
+  const order = { storm: 0, coriolis: 1, spice: 2 };
   return rows.sort((a, b) => (a.left === null) - (b.left === null) || (a.left ?? 0) - (b.left ?? 0) || order[a.kind] - order[b.kind] || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 

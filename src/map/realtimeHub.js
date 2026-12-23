@@ -12,6 +12,7 @@ import { MAPS, mapKeyForRealtime, mapKeyForFeed } from "./catalog.js";
 import { FEED_KINDS, FEED_STATES } from "./config.js";
 import { createHistory } from "./history.js";
 import { validateBreach, BREACH_STATES } from "./web/js/breach.js";
+import { validateStormSpawn, STORM_SKEW_MS } from "./web/js/stormSpawn.js";
 import { validateRoam, ROAM_MAX_AGE_MS } from "./web/js/roam.js";
 
 const STALE_AFTER_MS = 30_000;
@@ -65,6 +66,7 @@ export function createRealtimeHub({
   let feedReason = feedAllowed.size ? "starting" : "off";
   let feedAt = 0;
   let lastRejectLog = -Infinity;
+  const stormSpawns = new Map(); // map key -> ms of the newest sandstorm spawn request the feed reported (an estimate of the next one is the page's, see web/js/stormSpawn.js)
   const history = createHistory({ minutes: historyMinutes });
   const index = new Map(); // id -> object
   const viewers = new Set(); // { map, send }
@@ -127,7 +129,9 @@ export function createRealtimeHub({
       live: connected,
       feed: feedConnected,
       // The server's own clock, so a countdown is right on a browser whose clock is off.
-      serverT: now()
+      serverT: now(),
+      // When the game last asked for a sandstorm on this map (ms), or null: the page counts its window from it.
+      stormSpawn: stormSpawns.get(viewer.map) ?? null
     });
   }
 
@@ -330,6 +334,22 @@ export function createRealtimeHub({
     feedAt = t;
   }
 
+  // A feed `storm-spawn` event: {map, at} and nothing else (see web/js/stormSpawn.js). Only the newest request of a map is kept; the page makes the window from it.
+  function ingestStormSpawn(payload) {
+    if (!feedAllowed.has("storm-spawn")) return;
+    const s = validateStormSpawn(payload, Object.keys(MAPS));
+    const t = now();
+    if (!s || s.at * 1000 - t > STORM_SKEW_MS) {
+      if (t - lastRejectLog >= 60_000) { lastRejectLog = t; log("map.feed.rejected", { events: 1 }); }
+      return;
+    }
+    const ms = s.at * 1000;
+    if (ms <= (stormSpawns.get(s.map) ?? 0)) return;
+    stormSpawns.set(s.map, ms);
+    membership.add(s.map);
+    feedAt = t;
+  }
+
   // A feed `roam` event: one roaming worm at one reading. The payload is {id, map, x, y, at, moving} and nothing else (see web/js/roam.js). The worm is
   // drawn at the exact reported point, with no delay; the newest reading of each id wins; one not heard of for ROAM_MAX_AGE_MS is dropped (tick).
   function ingestRoam(payload) {
@@ -468,6 +488,7 @@ export function createRealtimeHub({
     ingestObjects,
     dropPolled,
     ingestBreach,
+    ingestStormSpawn,
     ingestRoam,
     setFeedConnected,
     setConnected,

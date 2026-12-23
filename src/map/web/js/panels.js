@@ -413,19 +413,19 @@ export function createPanels(app) {
 
   // ---- the Prescience card: what is coming, and when --------------------------------------------------------------------------
   // Always there (fixed height, the list scrolls inside it); "Nothing is coming." when there is no row; at most eight rows, soonest first; a row with a place takes the map there.
-  const PRESC_ICON = { coriolis: "live-storm", spice: "spice-live" };
+  const PRESC_ICON = { coriolis: "live-storm", storm: "live-storm", spice: "spice-live" };
   let prescSig = "";
   function refreshPrescience() {
-    const rows = prescienceRows({ nextCycleAt: s.nextCycleAt, items: [...s.live.values()], now: store.serverNow(), coriolis: mapKey() !== "PolarCap", connected: s.status.connected });
+    const rows = prescienceRows({ nextCycleAt: s.nextCycleAt, items: [...s.live.values()], now: store.serverNow(), coriolis: mapKey() !== "PolarCap", connected: s.status.connected, stormSpawnAt: s.stormSpawn, feedLive: s.feedLive });
     const { shown, more } = prescienceView(rows);
     // the text of each row changes only about once a minute: the DOM is rewritten only when it does
-    const sig = shown.map((r) => `${r.key}|${leftText(r.left)}`).join("\n") + `\n${more}`;
+    const sig = shown.map((r) => `${r.key}|${r.text ?? leftText(r.left)}`).join("\n") + `\n${more}`;
     if (sig === prescSig) return;
     const list = $("presc-list");
     const focusKey = list.contains(document.activeElement) ? document.activeElement.closest("li")?.dataset.key : null;
     list.replaceChildren(...shown.map((row) => {
       const place = row.x !== undefined ? whereShort(null, row.x, row.y) : "";
-      const cells = [icons().node(PRESC_ICON[row.kind], 20), h("span", { class: "pname" }, row.name), h("span", { class: "pplace" }, place), h("span", { class: "pleft" }, leftText(row.left))];
+      const cells = [icons().node(PRESC_ICON[row.kind], 20), h("span", { class: "pname" }, row.name), h("span", { class: "pplace" }, place), h("span", { class: "pleft" }, row.text ?? leftText(row.left))];
       if (row.x === undefined) return h("li", { title: row.title, "data-key": row.key }, ...cells);
       const go = h("button", { type: "button", class: "presc-go", title: row.title }, ...cells);
       go.addEventListener("click", () => app.flyTo(row.x, row.y, null, { zoomBoost: 4 }));

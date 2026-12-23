@@ -135,6 +135,12 @@ export function breachSnap(at = Date.now()) {
   });
   return out;
 }
+// The sandstorm spawn requests the feed's log reader would report (invented): one a hour on the Deep Desert, the newest being the last event.
+// Each is the payload of a `storm-spawn` event.
+export function stormSpawnEvents(at = Date.now()) {
+  const sec = Math.floor(at / 1000);
+  return [{ map: "DeepDesert", at: sec - ((sec + 1200) % 3600) }];
+}
 // Roaming worms the feed's memory reader would report (invented): a few worms that walk a slow circle, standing still for part of each lap.
 // Each is the payload of a `roam` event.
 const FEED_ROAMERS = [["DeepDesert", 100, 40000, 300000, 250000], ["DeepDesert", 101, -380000, 90000, 180000], ["HaggaBasin", 200, -60000, -40000, 90000]];
@@ -199,8 +205,8 @@ export const FAKE_OWNED = {
 };
 export const sha256Hex = (s) => createHash("sha256").update(String(s)).digest("hex");
 
-export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", ownedKey = "dak_11111111_fakeowned", host = "127.0.0.1", tickMs = 200, feed = feedSnap, breaches = breachSnap, roamers = roamEvents, consoleWorms = true, resources = (map) => resourceBody(map) } = {}) {
-  // `feed`, `breaches` and `roamers` stand in for the feed reader's snapshot, its open breaches and its roaming worms (`consoleWorms: false` takes the worms out of the Console's own stream, so the feed's are the only ones), so a test can stage exactly what the page should see.
+export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", ownedKey = "dak_11111111_fakeowned", host = "127.0.0.1", tickMs = 200, feed = feedSnap, breaches = breachSnap, stormSpawns = stormSpawnEvents, roamers = roamEvents, consoleWorms = true, resources = (map) => resourceBody(map) } = {}) {
+  // `feed`, `breaches`, `stormSpawns` and `roamers` stand in for the feed reader's snapshot, its open breaches, its sandstorm spawn requests and its roaming worms (`consoleWorms: false` takes the worms out of the Console's own stream, so the feed's are the only ones), so a test can stage exactly what the page should see.
   const world = makeWorld().filter((o) => consoleWorms || o.k !== "worm");
   const r = rng(7);
   const sources = Object.values(BOUNDS).map((b, index) => ({ map: b.realtime, partition: index + 1, ready: true, n: 0 }));
@@ -271,6 +277,11 @@ export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", owned
           if (told.get(b.id) === b.state) continue;
           told.set(b.id, b.state);
           res.write(`event: worm\ndata: ${JSON.stringify(b)}\n\n`);
+        }
+        for (const s of stormSpawns()) {
+          if (told.get(`s:${s.map}`) === s.at) continue;
+          told.set(`s:${s.map}`, s.at);
+          res.write(`event: storm-spawn\ndata: ${JSON.stringify(s)}\n\n`);
         }
       };
       send();

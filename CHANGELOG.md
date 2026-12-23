@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+#### Map
+
+- **The first-visit card no longer lands on top of an open sheet (#164).** On a small phone the "First time here?" card sits at the top of the screen. A visitor who opened the Atlas or Prescience sheet within the 1.8 seconds before the card appeared got it shown over the sheet. The card is now only shown when no sheet and not the help is open (a visitor who has done nothing still gets it once). A new file, `js/hint.js`, holds the rule; no id or class of the page changed.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

@@ -414,6 +414,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .tabs button { font-size: 0.8125rem; }
   .look-btn { padding: 0 9px; }
   .look-btn-now { display: none; }
+  .look-btn-label { letter-spacing: .02em; } /* the status pill keeps its room at 320 px with 150 % text (#195) */
 }
 
 @media (prefers-reduced-motion: reduce) {

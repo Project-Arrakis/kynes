@@ -35,7 +35,7 @@ const SESSION_ID = /^[A-Za-z0-9_-]{43}$/; // 32 random bytes, base64url
 // cookie, the claimed identity or the visitor's address).
 export const REFUSAL_REASONS = Object.freeze([
   "state", "shape", "mode", "endpoint", "identity", "unsigned-fields", "nonce", "nonce-table-full",
-  "store-full", "rate-limited", "steam-unreachable", "not-confirmed"
+  "not-before", "store-full", "rate-limited", "steam-unreachable", "not-confirmed"
 ]);
 
 export class AuthError extends Error {
@@ -137,13 +137,15 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
     if (s && typeof s.id === "string") sessions.delete(s.id);
   }
 
-  // A new session for this hash, or null when the store is full of live sessions.
+  // A new session for this hash. Refused (fail closed, nothing stored) before the operator's "not before" time, since
+  // session() would refuse it anyway and it would only hold a slot, and when the store is full of live sessions.
   function createSession(accountHash) {
+    if (now() < notBefore) throw new AuthError("not-before");
     sweepSessions();
     const mine = [];
     for (const [id, s] of sessions) if (s.h === accountHash) mine.push(id); // Map order: oldest first
     while (mine.length >= MAX_SESSIONS_PER_ACCOUNT) sessions.delete(mine.shift());
-    if (sessions.size >= maxSessions) return null;
+    if (sessions.size >= maxSessions) throw new AuthError("store-full");
     const id = randomBytes(32).toString("base64url");
     const t = now();
     sessions.set(id, { h: accountHash, c: randomBytes(16).toString("hex"), i: t, exp: t + ttlMs });
@@ -202,7 +204,9 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
 
     // Reserve the nonce before the Steam call, so two concurrent returns with the same nonce cannot both pass. The table is capped.
     if (usedNonces.size >= MAX_NONCES) throw new AuthError("nonce-table-full");
-    // No room for a session: say so before Steam is asked (checked again when the session is made).
+    // No session could be made (before the "not before" time, or no room): say so before Steam is asked (both are checked
+    // again when the session is made).
+    if (now() < notBefore) throw new AuthError("not-before");
     sweepSessions();
     if (sessions.size >= maxSessions) throw new AuthError("store-full");
     usedNonces.set(nonce, now() + 2 * NONCE_WINDOW_MS);
@@ -233,7 +237,6 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
     if (!text.split(/\r?\n/).includes("is_valid:true")) throw new AuthError("not-confirmed");
 
     const token = createSession(hashSteamId(claimed[1]));
-    if (!token) throw new AuthError("store-full");
     return { setCookie: [cookie(SESSION_COOKIE, token, Math.floor(ttlMs / 1000)), expire(STATE_COOKIE)] };
   }
 

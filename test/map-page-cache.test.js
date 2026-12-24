@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, writeFileSync, readFileSync, statSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
+import http from "node:http";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -23,6 +24,16 @@ async function service(t, { basePath = "" } = {}) {
   t.after(() => { server.closeAllConnections?.(); server.close(); });
   return `http://127.0.0.1:${server.address().port}`;
 }
+
+// A conditional request as a browser revalidating sends it. Not fetch: by the Fetch standard a request with If-None-Match or If-Modified-Since also gets
+// "Cache-Control: no-cache", which asks the server for a full answer and would hide whether a 304 is given.
+const rawGet = (origin, path, headers) => new Promise((resolve, reject) => {
+  http.get({ host: "127.0.0.1", port: new URL(origin).port, path, headers }, (res) => {
+    const chunks = [];
+    res.on("data", (c) => chunks.push(c));
+    res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+  }).on("error", reject);
+});
 
 const PAGE_FILES = [
   ["/", "index.html"],
@@ -47,17 +58,19 @@ test("page files: an unchanged file answers 304 with no body; another tag gets t
   const origin = await service(t);
   for (const [path, file] of PAGE_FILES) {
     const tag = tagOf(readFileSync(join(WEB, file)));
-    const same = await fetch(`${origin}${path}`, { headers: { "if-none-match": tag } });
+    const same = await rawGet(origin, path, { "if-none-match": tag });
     assert.equal(same.status, 304, `${path} unchanged`);
-    assert.equal((await same.arrayBuffer()).byteLength, 0);
-    assert.equal(same.headers.get("cache-control"), "no-cache");
-    const weak = await fetch(`${origin}${path}`, { headers: { "if-none-match": `W/${tag}` } });
+    assert.equal(same.body.length, 0);
+    assert.equal(same.headers["cache-control"], "no-cache");
+    assert.equal(same.headers.etag, tag);
+    const weak = await rawGet(origin, path, { "if-none-match": `W/${tag}` });
     assert.equal(weak.status, 304, `${path}: a proxy that weakened the tag still revalidates`);
-    const other = await fetch(`${origin}${path}`, { headers: { "if-none-match": '"an-older-release"' } });
+    const other = await rawGet(origin, path, { "if-none-match": '"an-older-release"' });
     assert.equal(other.status, 200, `${path}: an old tag gets the new file`);
+    assert.ok(other.body.equals(readFileSync(join(WEB, file))));
     // a date alone (no tag) must not keep an old copy: the page files have no Last-Modified to compare it with
-    assert.equal(other.headers.get("last-modified"), null, `${path} has no Last-Modified`);
-    const dated = await fetch(`${origin}${path}`, { headers: { "if-modified-since": new Date(Date.now() + 86_400_000).toUTCString() } });
+    assert.equal(other.headers["last-modified"], undefined, `${path} has no Last-Modified`);
+    const dated = await rawGet(origin, path, { "if-modified-since": new Date(Date.now() + 86_400_000).toUTCString() });
     assert.equal(dated.status, 200, `${path}: If-Modified-Since alone is not enough`);
   }
 });
@@ -71,9 +84,9 @@ test("prefix: the rewritten page is no-cache with the tag of the page as served,
     assert.equal(r.headers.get("cache-control"), "no-cache", path);
     assert.equal(r.headers.get("etag"), tagOf(Buffer.from(page)), `${path}: the tag is of the rewritten page, not the raw file`);
     assert.equal(await r.text(), page);
-    const same = await fetch(`${origin}${path}`, { headers: { "if-none-match": tagOf(Buffer.from(page)) } });
+    const same = await rawGet(origin, path, { "if-none-match": tagOf(Buffer.from(page)) });
     assert.equal(same.status, 304, path);
-    assert.equal((await same.arrayBuffer()).byteLength, 0);
+    assert.equal(same.body.length, 0);
   }
   const js = await fetch(`${origin}/map/js/main.js`);
   assert.equal(js.headers.get("cache-control"), "no-cache");
@@ -105,13 +118,15 @@ test("the API stays uncached: no-store and no tag on the page's own start route"
 test("pageTag: the tag follows the bytes, even when an update keeps the size and the modification time", () => {
   const dir = mkdtempSync(join(tmpdir(), "map-cache-tag-"));
   const f = join(dir, "main.js");
+  const T = 1_700_000_000; // whole seconds, so the restored time is exactly the old one on every file system
   writeFileSync(f, "export const a = 1;\n");
+  utimesSync(f, T, T);
   const first = pageTag(f, statSync(f));
   assert.equal(first, tagOf(Buffer.from("export const a = 1;\n")));
   assert.equal(pageTag(f, statSync(f)), first, "an unchanged file keeps its tag");
   const old = statSync(f);
   writeFileSync(f, "export const b = 2;\n"); // same length
-  utimesSync(f, old.atime, old.mtime); // and the old modification time, as a copy that keeps times would leave it
+  utimesSync(f, T, T); // and the old modification time, as a copy that keeps times would leave it
   const next = statSync(f);
   assert.equal(next.size, old.size);
   assert.equal(next.mtimeMs, old.mtimeMs);

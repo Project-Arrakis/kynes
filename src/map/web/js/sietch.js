@@ -39,6 +39,7 @@ function noticeFor(list) {
 }
 
 // When the copy a page is pinned to leaves the list (it stopped, or the map has one copy left): go back to the type key, with a notice; else null.
+// A copy still on the list but marked `running: false` (the default copy held while it is down, delta review N3) has not left it.
 export function afterStop(list, instance) {
   if (!Number.isInteger(instance) || (Array.isArray(list) && list.some((i) => i.partition === instance))) return null;
   return { partition: null, notice: noticeFor(Array.isArray(list) ? list : []) };
@@ -67,3 +68,35 @@ export const RESOURCES_NOT_PER_SIETCH = "Live resource state is not available pe
 // The operator's interim rule (2026-12-24): on a map with two or more copies, what the feed reports is shown on the default copy only, noted so.
 export const FROM_ONE_SIETCH = "Live spice fields, ship crashes and roaming worms: from one sietch, not named yet.";
 export const RESOURCES_FROM_ONE_SIETCH = "Live resource state: from one sietch, not named yet.";
+
+const nameOf = (list, pt) => list.find((i) => i.partition === pt)?.name || "";
+
+// The one-time line a page shows when the copy it shows is on the list but not running (the held default copy), or a map-type view's copy
+// is missing from a list that has copies; "" otherwise. An empty list (the stream is down, nothing known) is never "not running" (delta review N2).
+export function heldNotice(list, instance, shown) {
+  if (!Array.isArray(list) || list.length === 0) return "";
+  const cur = Number.isInteger(instance) ? instance : shown;
+  if (!Number.isInteger(cur)) return "";
+  const e = list.find((i) => i.partition === cur);
+  if (e ? e.running === false : instance === null || instance === undefined) return "This sietch is not running now. Its live layers are empty until it is back.";
+  return "";
+}
+
+// A map-type view whose shown copy changed (the held default gave way after its grace time, or the default came back): one line, so the world
+// never changes silently under the same link (review M3); "" when nothing changed or the view names its copy.
+export function defaultMovedNotice(list, instance, before, now) {
+  if (Number.isInteger(instance) || !Number.isInteger(before) || !Number.isInteger(now) || before === now || !Array.isArray(list)) return "";
+  const name = nameOf(list, now);
+  if (!name) return "";
+  const old = nameOf(list, before);
+  const gone = !old || list.find((i) => i.partition === before)?.running === false;
+  return gone ? `Now showing ${name}: ${old || "the sietch shown before"} is not running.` : `Now showing ${name} again.`;
+}
+
+// The lines under the Live layers and Resources groups (#213 and the operator's rule of 2026-12-24): on a map with two or more copies, the default
+// copy shows the feed's layers noted "from one sietch, not named yet"; another copy says they are not available per sietch. null: no line.
+export function feedNotes({ untaggedHere = true, multi = false, resourcesHere = null, feedLayers = false } = {}) {
+  const live = !feedLayers ? null : untaggedHere === false ? NOT_PER_SIETCH : multi === true ? FROM_ONE_SIETCH : null;
+  const resources = resourcesHere === "not-per-sietch" ? RESOURCES_NOT_PER_SIETCH : resourcesHere === "from-one-sietch" ? RESOURCES_FROM_ONE_SIETCH : null;
+  return { live, resources };
+}

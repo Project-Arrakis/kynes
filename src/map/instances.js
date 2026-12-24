@@ -32,6 +32,7 @@ export function createInstanceNames({ client, log = () => {}, timers = { setInte
   let warnedShape = false;
   let listed = false; // the last good answer had at least one row: the hub then trusts the list over a stream partition it does not have
 
+  let emptyOnce = false;
   async function refresh() {
     let body;
     try {
@@ -57,6 +58,10 @@ export function createInstanceNames({ client, log = () => {}, timers = { setInte
       list.push({ partition, name: usableName(row.name), alive: row.alive === true });
       next.set(type, list);
     }
+    // one empty answer after a list of copies is not believed at once (a Console that answers while it restarts): the last list is kept
+    // until a second empty answer in a row (delta review N5)
+    if (next.size === 0 && listed && !emptyOnce) { emptyOnce = true; failing = false; return true; }
+    emptyOnce = false;
     byMap = next;
     listed = next.size > 0;
     failing = false; warnedShape = false;

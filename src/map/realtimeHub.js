@@ -47,6 +47,9 @@ export function fallShare(p) {
 // What went wrong, in a word the page can explain. Never carries a URL or key.
 // A feed event with its optional instance tag `pt` (#213) taken off: the event's own validator stays exact about every other key, and a tag that is
 // not a partition makes the event untagged (shownOn), never refused. Returns [the event without pt, the raw tag].
+// A tag that is present but not a partition id ("37x", -1, 1.5) is malformed: such an object or event is dropped, never shown as untagged on the
+// default copy, because it may be another copy's (delta review N9). An absent or null tag is untagged.
+export const badPt = (raw) => raw !== undefined && raw !== null && partitionOf(raw) === null;
 function splitPt(payload) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload) || !Object.hasOwn(payload, "pt")) return [payload, undefined];
   const { pt, ...rest } = payload;
@@ -120,7 +123,10 @@ export function createRealtimeHub({
   // calls alive; in partition order, at most MAX_INSTANCES. Each is one world: an object tagged with a partition is shown on that
   // instance only. An object WITHOUT a tag (the feed's fields, ships, roaming worms and breaches until the feed sends `pt`) comes from
   // one instance nobody has named yet: see `untaggedOn`.
-  const seen = new Map(); // map type -> partitions seen running since the service started (the latch of review M1)
+  const seen = new Map(); // map type -> partitions seen running since the service started
+  // map type -> partitions seen running AT THE SAME TIME as another copy (the latch of review M1). Not the union over time: a one-copy map whose
+  // partition id changes (a wipe or a re-creation: 8, then 84) never ran two copies, and stays single (delta review N1).
+  const together = new Map();
   const notListed = new Set(); // "type|partition" logged once: a stream partition the Console's list does not have (review M4)
   const unknownPt = new Set(); // "type|partition" logged once: a feed tag that names no running copy (review L8)
   const defaultHold = new Map(); // map type -> { pt, at }: the default copy last told, and when it last ran (review M3)
@@ -135,7 +141,7 @@ export function createRealtimeHub({
       // With the list in use, a partition the list does not have is not a copy (the two id spaces are believed to agree; this guards it).
       if (listed && !listed.has(pt)) {
         const k = `${type}|${pt}`;
-        if (!notListed.has(k)) { notListed.add(k); log("map.instance.not_listed", { map: type, partition: pt, note: "a stream partition the Console's partition list does not have; not counted as a copy" }); }
+        if (notListed.size < 256 && !notListed.has(k)) { notListed.add(k); log("map.instance.not_listed", { map: type, partition: pt, note: "a stream partition the Console's partition list does not have; not counted as a copy" }); }
         return;
       }
       set.add(pt);
@@ -144,23 +150,24 @@ export function createRealtimeHub({
     for (const pt of polledSources.get(type) || []) fromStream(pt);
     for (const r of listRows(type)) if (r.alive && validPartition(r.partition)) set.add(r.partition);
     const list = [...set].sort((a, b) => a - b).slice(0, MAX_INSTANCES);
-    if (list.length) {
-      const had = seen.get(type) || new Set();
-      for (const pt of list) had.add(pt);
-      while (had.size > MAX_INSTANCES * 4) had.delete(had.values().next().value);
-      seen.set(type, had);
-    }
+    if (list.length) remember(seen, type, list);
+    if (list.length >= 2) remember(together, type, list);
     return list;
   }
-  // Does the map have two or more copies? Not the count of this instant (review M1): with the Console's list, the copies it lists that are alive
-  // or were seen running (a restarting or stopped copy is still a copy); without the list, two or more seen since the service started (latched
-  // until a restart). A list of one copy makes the map single again.
-  function multi(type) {
-    const now_ = running(type);
-    if (now_.length >= 2) return true;
-    const had = seen.get(type) || new Set();
-    if (listInUse()) return listRows(type).filter((r) => r.alive || had.has(r.partition)).length >= 2;
-    return had.size >= 2;
+  function remember(m, type, list) {
+    const had = m.get(type) || new Set();
+    for (const pt of list) { had.delete(pt); had.add(pt); }
+    while (had.size > MAX_INSTANCES * 4) had.delete(had.values().next().value);
+    m.set(type, had);
+  }
+  // Does the map have two or more copies? Not the count of this instant (review M1): two or more running now, or, latched, two that have run at
+  // the same time. With the Console's list, the listed copies that are alive or ran beside another (a restarting copy is still a copy); a list of
+  // one copy makes the map single again. Without the list, latched until a restart (a copy removed for good is not seen to go).
+  function multi(type, list = running(type)) {
+    if (list.length >= 2) return true;
+    const both = together.get(type) || new Set();
+    if (listInUse()) return listRows(type).filter((r) => r.alive || both.has(r.partition)).length >= 2;
+    return both.size >= 2;
   }
   function defaultPartition(type) {
     const list = running(type);
@@ -168,16 +175,23 @@ export function createRealtimeHub({
     const pick = list.includes(wanted) ? wanted : list[0] ?? null;
     const t = now();
     const hold = defaultHold.get(type);
-    if (hold && list.includes(hold.pt)) hold.at = t;
-    // the previous default is briefly down: keep it (its view shows nothing live) rather than show another world under the same link
-    if (hold && hold.pt !== pick && !list.includes(hold.pt) && t - hold.at < defaultGraceMs) return hold.pt;
-    if (pick !== null && (!hold || hold.pt !== pick)) defaultHold.set(type, { pt: pick, at: t });
+    if (hold && list.includes(hold.pt)) { hold.at = t; hold.multi = multi(type, list); }
+    // the previous default of a map with two or more copies is briefly down: keep it (its view shows nothing live) rather than show another
+    // copy's world under the same link (review M3). A one-copy map is never held (delta review N1, N2): a new partition id is the same world
+    // renumbered, and a stream that is down knows no copy at all (the view then is the whole map, as before).
+    if (hold && hold.multi && hold.pt !== pick && !list.includes(hold.pt) && t - hold.at < defaultGraceMs) return hold.pt;
+    if (pick !== null && (!hold || hold.pt !== pick)) defaultHold.set(type, { pt: pick, at: t, multi: multi(type, list) });
     return pick;
+  }
+  // The default copy held while it is down (above), or null.
+  function heldDefault(type) {
+    const pt = defaultPartition(type);
+    return pt !== null && !running(type).includes(pt) ? pt : null;
   }
   // A partition a visitor may ask for: running now, or one the Console still lists (a stopped instance: its link keeps working and shows nothing live).
   function knows(type, pt) {
     if (!Object.hasOwn(MAPS, type) || !validPartition(pt)) return false;
-    return running(type).includes(pt) || listRows(type).some((r) => r.partition === pt);
+    return running(type).includes(pt) || listRows(type).some((r) => r.partition === pt) || heldDefault(type) === pt;
   }
   function instances(type) {
     const list = running(type);
@@ -187,10 +201,15 @@ export function createRealtimeHub({
     // copy stops; without the list, by its place among the running ones
     const order = (rows.length ? rows.map((r) => r.partition) : list).slice().sort((a, b) => a - b);
     const def = defaultPartition(type);
-    const out = list.map((pt) => {
+    // the held default (down, for up to the grace time) stays on the list, marked `running: false`, so the copies that do run stay reachable from
+    // the picker and from their links while the type key shows the held one (delta review N3)
+    const shown = def !== null && !list.includes(def) ? [...list, def].sort((a, b) => a - b) : list;
+    const out = shown.map((pt) => {
       const name = named.get(pt) || null;
       const n = order.indexOf(pt);
-      return { key: instanceKey(type, pt), partition: pt, name: name || `${shortLabel(type)} ${(n >= 0 ? n : list.indexOf(pt)) + 1}`, named: Boolean(name), default: pt === def };
+      const e = { key: instanceKey(type, pt), partition: pt, name: name || `${shortLabel(type)} ${(n >= 0 ? n : shown.indexOf(pt)) + 1}`, named: Boolean(name), default: pt === def };
+      if (!list.includes(pt)) e.running = false;
+      return e;
     });
     // names are unique on the picker: a repeat (two copies with one label, or a label equal to another copy's number) gets its place added
     const used = new Map();
@@ -215,13 +234,19 @@ export function createRealtimeHub({
   }
   // Is an object shown on instance `pt` of its map? `untagged`: what untaggedOn says for this view.
   const shownOn = (o, pt, untagged) => (o.pt === undefined ? untagged : pt === null || o.pt === pt);
-  // A feed tag that names no running copy of its map: logged once (the object is then shown on no copy that runs).
-  function checkPt(type, pt) {
+  // A feed tag that names no running copy of its map: logged once (the object is then shown on no copy that runs). `frame`: the running copies
+  // worked out once for one feed message (delta review N8).
+  function checkPt(type, pt, frame) {
     if (pt === null) return;
-    const list = running(type);
+    let list = frame?.get(type);
+    if (!list) { list = running(type); frame?.set(type, list); }
     if (!list.length || list.includes(pt)) return;
     const k = `${type}|${pt}`;
     if (unknownPt.size < 256 && !unknownPt.has(k)) { unknownPt.add(k); log("map.feed.pt_unknown", { map: type, partition: pt }); }
+  }
+  let warnedMalformed = false;
+  function malformedPt() {
+    if (!warnedMalformed) { warnedMalformed = true; log("map.feed.pt_malformed", { note: "a feed object or event whose sietch tag is not a partition id was dropped" }); }
   }
   function objectsOf(mapKey, pt = null) {
     const untagged = untaggedOn(mapKey, pt);
@@ -381,6 +406,7 @@ export function createRealtimeHub({
   // Everything is re-validated here; the feed is trusted to be ours, not to be tidy.
   function ingestFeed(payload) {
     const next = new Map();
+    const frame = new Map(); // the running copies per map, worked out once for this message (delta review N8)
     for (const o of Array.isArray(payload?.objects) ? payload.objects : []) {
       if (!o || !feedAllowed.has(o.k) || !FEED_STATES[o.k].includes(o.st)) continue;
       const m = mapKeyForFeed(o.map);
@@ -403,8 +429,9 @@ export function createRealtimeHub({
       if (fp !== null) obj.fp = fp;
       // The feed's instance tag `pt` (optional, additive): an object that carries one is shown on that instance only. Its id carries it too,
       // because a field's id is its place and the same field exists in every copy of the map (the wire keeps the feed's id: a view shows one instance).
+      if (badPt(o.pt)) { malformedPt(); continue; }
       const pt = partitionOf(o.pt);
-      if (pt !== null) { obj.pt = pt; checkPt(m, pt); }
+      if (pt !== null) { obj.pt = pt; checkPt(m, pt, frame); }
       next.set(pt === null ? obj.i : `f:${pt}:${o.i}`, obj);
     }
     for (const [id, o] of next) {
@@ -515,6 +542,7 @@ export function createRealtimeHub({
     }
     const ageMs = t - b.at * 1000;
     if (ageMs > BREACH_MAX_AGE_MS || ageMs < -BREACH_MAX_SKEW_MS) return;
+    if (badPt(rawPt)) return malformedPt();
     const pt = partitionOf(rawPt); // the feed's instance tag, when it sends one (#213)
     checkPt(BREACH_MAP, pt);
     const key = pt === null ? `w:${b.id}` : `w:${pt}:${b.id}`;
@@ -543,6 +571,7 @@ export function createRealtimeHub({
       return;
     }
     const ms = s.at * 1000;
+    if (badPt(rawPt)) return malformedPt();
     const pt = partitionOf(rawPt); // the feed's instance tag, when it sends one (#213): kept per instance
     checkPt(s.map, pt);
     const slot = pt === null ? s.map : instanceKey(s.map, pt);
@@ -569,6 +598,7 @@ export function createRealtimeHub({
     }
     // One source per kind: where the Console's own stream carries worms, the feed's are not drawn twice.
     for (const o of index.values()) if (o.k === "worm" && !o.r && !o.p && o.m === r.map) return;
+    if (badPt(rawPt)) return malformedPt();
     const pt = partitionOf(rawPt); // the feed's instance tag, when it sends one (#213)
     checkPt(r.map, pt);
     const key = pt === null ? `r:${r.id}` : `r:${pt}:${r.id}`;

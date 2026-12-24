@@ -140,7 +140,7 @@ function isServable(path, root) {
   }
 }
 
-export function createMapApp({ config, hub, store, auth = null, owned = null, now = Date.now, log = (event, fields) => logWarn(event, fields) }) {
+export function createMapApp({ config, hub, store, auth = null, owned = null, now = Date.now, log = (event, fields) => logWarn(event, fields), dataCacheSlots }) {
   const secHeaders = securityHeaders(Boolean(config.frameSelf)); // the policy for this service: frame-ancestors 'self' only with KYNES_FRAME_SELF=1 (#119)
   // Everything is registered on `app`, a router. Without a path prefix (KYNES_BASE_PATH) it is mounted at the root, exactly as before. With one it is
   // mounted at the prefix and only there: the router sees paths without the prefix, so no route, limit or check below knows the prefix exists, and a
@@ -306,26 +306,28 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
 
   // The answer for a map can be a few megabytes (the live resource list), so it is written out once per change, not once
   // per request: the JSON text and its gzip form are kept per map, keyed by the entity tag and the stale flag.
-  const DATA_CACHE_SLOTS = 24;
+  // three maps x (8 copies + the type key) x (full, area) = 54 legitimate slots, and room for a second answer of a copy while its rule changes
+  const DATA_CACHE_SLOTS = dataCacheSlots ?? 64;
   const dataCache = new Map(); // map type | instance | untagged (| area) -> { sig, json, gz (a promise, made on first ask) }
   function encoded(want, data, area) {
     const key = want.type;
     const sig = `${data.etag}|${data.stale}`;
-    const slot = `${key}|${want.partition}|${want.untagged}|${want.multi}${area ? "|area" : ""}`;
+    const slot = `${key}|${want.partition}|${want.untagged}|${data.resourcesHere || ""}${area ? "|area" : ""}`;
     let c = dataCache.get(slot);
+    if (c && c.sig === sig) { dataCache.delete(slot); dataCache.set(slot, c); } // kept by use: the slot asked for longest ago goes first (delta review N6)
     if (!c || c.sig !== sig) {
       const answer = { map: key, rows: data.rows, seed: data.seed, nextCycleAt: data.nextCycleAt, stale: data.stale, resources: data.resources || null, resourcesOmitted: data.omitted || 0 };
       // #213, additive: the instance these rows are of, and, on an instance the feed's live resource list is not of, why it is not used
       if (want.partition !== null) answer.instance = want.partition;
+      // "not-per-sietch", or "from-one-sietch" (the feed's untagged live list on the default copy of a map with two or more): the store decides,
+      // and the word is in the entity tag (delta review N4)
       if (data.resourcesHere) answer.resourcesHere = data.resourcesHere;
-      // the feed's live resource list on the default copy of a map with two or more: from one sietch the feed does not name yet (the page notes it)
-      else if (want.multi && want.untagged && data.resources) answer.resourcesHere = "from-one-sietch";
       if (area) answer.plantsByArea = data.plantsByArea; // { count, tag } when the plants are asked for by area, null when they are in the rows
       const json = Buffer.from(JSON.stringify(answer));
       c = { sig, json, gz: null };
       dataCache.delete(slot);
       dataCache.set(slot, c);
-      // bounded (review L2): an answer can be megabytes, and the copies of a map come and go; the slot written longest ago goes first
+      // bounded (review L2): an answer can be megabytes, and the copies of a map come and go
       while (dataCache.size > DATA_CACHE_SLOTS) dataCache.delete(dataCache.keys().next().value);
     }
     return c;
@@ -337,7 +339,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     try {
       // ?plants=area: the plants are left out of the rows and asked for by area (/plants); any other value is the full answer the page has always had
       const area = req.query.plants === "area";
-      const data = await store.get(want.type, { ...(area ? { plants: "area" } : {}), partition: want.partition, untagged: want.untagged });
+      const data = await store.get(want.type, { ...(area ? { plants: "area" } : {}), partition: want.partition, untagged: want.untagged, multi: want.multi });
       // The two encodings are different representations of the same data, so each has its own entity tag.
       const wantGzip = acceptsGzip(req.headers["accept-encoding"]);
       const etag = wantGzip ? data.etag.replace(/"$/, '-gz"') : data.etag;
@@ -572,6 +574,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     res.setHeader("cache-control", "no-store");
     res.status(404).type("text/plain").send("Not found");
   });
+  outer.locals.kynesDataCache = () => [...dataCache.keys()]; // the data cache's slots, oldest use first (for tests; never served)
   return outer;
 }
 

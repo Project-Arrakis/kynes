@@ -62,6 +62,10 @@ export function sanitizeRow(row, publicTypes) {
 export const PER_INSTANCE_TYPES = new Set(["spice_active", "flour_sand"]);
 // Is a row shown on instance `partition` (null: no instance known, the whole map as before)? `untagged`: rows of one instance whose instance is
 // not known are shown, which is right only while the map has at most one instance running.
+// The feed resource list's tag: null when it has none; a tag that is present but not a partition id is -1, which names no copy, so the list is
+// used on none (delta review N9: never shown as untagged on the default copy, it may be another copy's).
+const copyTag = (raw) => (raw === undefined || raw === null ? null : partitionOf(raw) ?? -1);
+
 export function rowOnInstance(row, partition, untagged) {
   if (!PER_INSTANCE_TYPES.has(row.type)) return true;
   if (row.pt === undefined) return untagged;
@@ -332,7 +336,7 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     }
     // What is shared by every view of this map; the views of one instance are made from it on demand (viewFor) and kept until the next rebuild.
     e.parts = {
-      plants: parts ? parts.plants : null, mode, omitted, copy, copyPt: copy ? partitionOf(copy.pt) : null,
+      plants: parts ? parts.plants : null, mode, omitted, copy, copyPt: copy ? copyTag(copy.pt) : null,
       spice: e.spice?.rows || [], seed: e.spice?.seed || null, nextCycleAt: e.spice?.nextCycleAt || null
     };
     e.views = new Map();
@@ -343,10 +347,13 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
   // one instance running, so data whose instance is not known is shown. The feed's resource list is ONE game process's: it is used where its tag `pt`
   // names this instance, or, untagged, only while the map has one instance; elsewhere the Console's own places are shown, without a live state, and
   // the answer says why (resourcesHere).
-  function viewFor(e, partition, untagged) {
+  // `multi`: the map has two or more copies, so an untagged list shown here (the default copy) is "from one sietch, not named yet"; part of
+  // the answer and so of its entity tag (delta review N4: a 304 never keeps a note that no longer holds, or hides one that does).
+  function viewFor(e, partition, untagged, multi = false) {
     const P = e.parts;
     const feedOn = Boolean(P.copy) && (P.copyPt === null ? untagged : partition === null || P.copyPt === partition);
-    const vk = `${partition}|${untagged}|${feedOn}`;
+    const oneSietch = feedOn && P.copyPt === null && multi;
+    const vk = `${partition}|${untagged}|${feedOn}|${oneSietch}`;
     const hit = e.views.get(vk);
     if (hit) return hit;
     const plants = feedOn ? P.plants : null;
@@ -362,7 +369,7 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     }
     const mode = feedOn ? P.mode : null;
     const omitted = feedOn ? P.omitted : 0;
-    const resourcesHere = P.copy && !feedOn ? "not-per-sietch" : null;
+    const resourcesHere = P.copy && !feedOn ? "not-per-sietch" : oneSietch ? "from-one-sietch" : null;
     const rest = { spice: spiceRows, seed: P.seed, nextCycleAt: P.nextCycleAt, resources: mode, omitted, resourcesHere };
     const tagOf = (extra) => `"${createHash("sha1").update(baseHash).update(plants ? plants.tag : "").update(JSON.stringify(rest)).update(extra).digest("hex").slice(0, 16)}"`;
     const rows = baseRows.concat(plantRows, spiceRows);
@@ -419,7 +426,7 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     // { rows, seed, nextCycleAt, etag, stale }; with { plants: "area" } and a live list of plants the plants are left out of the rows and
     // `plantsByArea` ({ count, tag }) says how many there are: they are asked for by area (plants(key)). Without a live list the rows hold the Console's plants.
     // `partition` and `untagged`: which instance of the map is asked for (#213, see viewFor); without them, the whole map as before.
-    async get(key, { plants: mode, partition = null, untagged = true } = {}) {
+    async get(key, { plants: mode, partition = null, untagged = true, multi = false } = {}) {
       const e = entryFor(key);
       const fresh = e.poi && e.spice && now() - e.poi.at < POI_TTL_MS && now() - e.spice.at < SPICE_TTL_MS && !resources?.due(key);
       // A feed copy that has gone stale or past its grace (or was replaced) changes what is shown even when nothing new was fetched.
@@ -432,7 +439,7 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
       }
       if (!e.view) throw new Error("no data");
       const stale = !(e.poi && e.spice && now() - e.spice.at < SPICE_TTL_MS * 4);
-      const view = viewFor(e, partition, untagged);
+      const view = viewFor(e, partition, untagged, multi);
       const v = mode === "area" ? view.area : view.full;
       const out = { rows: v.rows, etag: v.etag, ...(mode === "area" ? { plantsByArea: v.plantsByArea } : { plantsByArea: null }), seed: view.seed, nextCycleAt: view.nextCycleAt, resources: view.resources, omitted: view.omitted, stale };
       if (view.resourcesHere) out.resourcesHere = view.resourcesHere;

@@ -9,6 +9,7 @@ import { bubbleAbout } from "./bubbling.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { shareOf } from "./shipLook.js";
+import { iconFile } from "./icons.js";
 import { allKinds, buildTree, carryIntoOnly, hideAll, liveCountText, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
@@ -198,7 +199,8 @@ export function createPanels(app) {
     const label = h("label", { class: `sub${empty ? " empty" : ""}`, title: row.tip ? `${row.tip} ${title}` : (liveTip ?? (row.title || title)) },
       kindIcon(row.key),
       h("span", { class: "name" }, row.label),
-      h("span", { class: "n", title }, count),
+      // a count of several parts (the Ships row: "2 landed · 1 falling · 1 waiting") wraps under itself rather than squeezing the name
+      h("span", { class: `n${live && count.includes(" · ") ? " parts" : ""}`, title }, count),
       cb);
     label.addEventListener("pointerenter", () => { if (view.layers.hover) { view.hoverKind = row.key; app.invalidate(); } });
     label.addEventListener("pointerleave", () => { if (view.hoverKind) { view.hoverKind = null; app.invalidate(); } });
@@ -261,10 +263,16 @@ export function createPanels(app) {
       const open = view.open.has(g.key);
       const count = shownText(g.v, g.n, g.key === "resource" ? "none yet" : "none");
       const thinned = g.key === "resource" ? plantsThinnedText(s.resourcesOmitted) : ""; // the plant layer is thinned on purpose: said in words, visibly (issue 81)
-      const head = h("div", { class: "head" }, g.rows.length > 1 ? chev(g.key, g.label) : h("span", { class: "chev-none" }), h("span", { class: "dot", style: null }), h("span", { class: "name", title: g.label }, g.label), h("span", { class: "n", title: shownTitle(g.v, g.n, g.emptyWords) + (g.sp ? `. ${spentText(g.n, g.sp)}` : "") + (thinned ? `. ${thinned}` : "") }, count), groupSwitch(keys, g.label));
-      head.querySelector(".dot").style.setProperty("--dot", g.color);
+      // a group of one kind is drawn flat: it wears that kind's picture when it has one, and the catch-all Other says which kind it is
+      // (#207: the Polar Sink's Heat Sources read "Other" by a grey dot)
+      const only = g.rows.length === 1 ? g.rows[0] : null;
+      const mark = only && iconFile(only.key) ? kindIcon(only.key) : h("span", { class: "dot", style: null });
+      const name = only && g.key === "other" ? only.label : g.label;
+      const head = h("div", { class: "head" }, g.rows.length > 1 ? chev(g.key, g.label) : h("span", { class: "chev-none" }), mark, h("span", { class: "name", title: name }, name), h("span", { class: "n", title: shownTitle(g.v, g.n, g.emptyWords) + (g.sp ? `. ${spentText(g.n, g.sp)}` : "") + (thinned ? `. ${thinned}` : "") }, count), groupSwitch(keys, name));
+      const dot = head.querySelector(".dot");
+      if (dot) dot.style.setProperty("--dot", g.color);
       overCategory(head, keys);
-      if (g.key === "enemy" || g.key === "hazard") head.querySelector(".dot").dataset.hostile = "1";
+      if (dot && (g.key === "enemy" || g.key === "hazard")) dot.dataset.hostile = "1";
       const grp = h("div", { class: "grp" }, head);
       if (thinned) grp.append(h("p", { class: "grp-note" }, thinned));
       if (open && g.rows.length > 1) grp.append(h("div", { class: "items" }, g.rows.map((r) => kindRow(r, { emptyWords: g.emptyWords, color: g.color }))));

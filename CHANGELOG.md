@@ -9,7 +9,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 #### Map
 
 - **A fallen ship looks as it does on the reference map, and the Ships row says what the ships are doing (#207).** A live fallen ship now wears the game's own small-shipwreck marker glyph on the look's disc (it wore the Shipwrecks place picture), in the Prescience card too. A falling ship has a ring with a down arrow: the ring fills with the feed's fall progress when the feed sends one and is a turning sweep when it does not (a plain ring under reduced motion); a ship that has come down and not landed yet has a dashed ring; a landed ship is the picture alone. The Fallen ship row reads "2 landed · 1 falling" (and "· 1 waiting" when there are some), "none right now" when there is none, and says the same in its tooltip. Prescience lists a waiting ship as "Ship waiting to land".
-- **The Polar Sink's Heat Sources have the game's picture (#207).** They were a plain grey dot; they now wear the heat-source marker the game's own map uses, on the map, in group tooltips and in the filter row.
+- **The Polar Sink's Heat Sources have the game's picture (#207).** They were a plain grey dot; they now wear the heat-source marker the game's own map uses, on the map and in the filter list. A filter group that holds a single kind now wears that kind's picture in place of the group's dot, and the catch-all Other group names its one kind, so the Polar Sink lists "Heat Source" rather than "Other".
 
 #### Service
 

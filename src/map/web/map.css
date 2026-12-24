@@ -166,7 +166,8 @@ canvas.ico { border-radius: 0; } /* a picture of the registry, painted for the s
 .layers .sub.empty .name { color: var(--ink-2); } /* a zero-count row is quieter by colour and by its picture, never by text that falls under 4.5:1 */
 .layers .sub.empty .ico { color: var(--ink-2); opacity: .7; }
 .layers .sub .name, .items > label .name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.25; } /* a row name wraps rather than being cut: the monospace Thumper is wider than the serif Survey, and every look reads the row in full (the Spice rows) */
-.layers .sub .ico { width: 20px; height: 20px; }
+.layers .sub .ico, .layers .head > canvas.ico { width: 20px; height: 20px; } /* a group of one kind wears that kind's picture in its head, at the row size (#207) */
+.layers .sub .n.parts { white-space: normal; text-align: right; max-width: 55%; line-height: 1.2; } /* a live count of several parts ("2 landed · 1 falling · 1 waiting") wraps under itself and leaves the row name room (#207) */
 .layers .sub.empty .n { font-style: italic; white-space: normal; text-align: right; max-width: 55%; line-height: 1.2; }
 .items > label.disabled { opacity: .72; cursor: default; }
 .sub-note { display: block; font-size: 0.75rem; color: var(--ink-2); font-weight: 400; }

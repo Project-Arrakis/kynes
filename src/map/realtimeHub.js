@@ -36,6 +36,13 @@ const POLLED_MISSES = 3; // a source that answers 'not ready' keeps its last sto
 export const STORM_YAW_OFFSET_DEG = 0;
 
 const round = (n) => Math.round(n);
+// The feed's fall progress of a falling ship (contract field `p`): a JSON number strictly between 0 and 1, kept to two decimals; a value so
+// near an end that it would round to 0 or 1 is kept at 0.01 or 0.99, so it stays strictly inside. Anything else (absent, a string,
+// exactly 0 or 1, out of range, not finite) is no progress, and the ship is still shown (#207).
+export function fallShare(p) {
+  if (typeof p !== "number" || !Number.isFinite(p) || p <= 0 || p >= 1) return null;
+  return Math.min(0.99, Math.max(0.01, Math.round(p * 100) / 100));
+}
 
 // What went wrong, in a word the page can explain. Never carries a URL or key.
 export function reasonFor(error) {
@@ -89,8 +96,10 @@ export function createRealtimeHub({
     return out;
   }
 
+  // A falling ship's fall progress travels as `p` on the wire (the feed contract's name); inside the index it is `fp`, because `p` there
+  // flags the polled source's objects. An object without one carries no `p` key at all, so the wire is what it was before (#207).
   const compact = (o) => (o.st
-    ? { i: o.i, k: o.k, c: o.c, x: o.x, y: o.y, z: o.z, st: o.st, e: o.e, f: o.f }
+    ? (o.fp !== undefined ? { i: o.i, k: o.k, c: o.c, x: o.x, y: o.y, z: o.z, st: o.st, e: o.e, f: o.f, p: o.fp } : { i: o.i, k: o.k, c: o.c, x: o.x, y: o.y, z: o.z, st: o.st, e: o.e, f: o.f })
     : typeof o.h === "number" ? { i: o.i, k: o.k, c: o.c, x: o.x, y: o.y, z: o.z, h: o.h } : { i: o.i, k: o.k, c: o.c, x: o.x, y: o.y, z: o.z });
 
   // The three sources own different objects: a Console stream snapshot replaces only its
@@ -219,16 +228,20 @@ export function createRealtimeHub({
       if (next.size >= maxObjects) break;
       const e = Number(o.e);
       const f = Number(o.f);
-      next.set(`f:${o.i}`, {
+      const obj = {
         i: `f:${o.i}`, k: o.k, c, m, x: round(x), y: round(y), z: round(Number(o.z) || 0), st: o.st,
         // Only a bubbling field has a time (the feed's measured eruption); an erupted field and a ship carry none: an end or a landing time would be a guess, and for a ship one derived from who is near.
         e: o.st === "pre" && Number.isFinite(e) && e > 0 ? round(e) : 0,
         f: Number.isFinite(f) ? Math.round(Math.min(1, Math.max(0, f)) * 1000) / 1000 : -1
-      });
+      };
+      // A falling ship's fall progress `p` (#207): a number strictly between 0 and 1, kept to two decimals; on any other object, or out of range, there is none.
+      const fp = o.k === "ship" && o.st === "falling" ? fallShare(o.p) : null;
+      if (fp !== null) obj.fp = fp;
+      next.set(obj.i, obj);
     }
     for (const [id, o] of next) {
       const old = index.get(id);
-      if (!old || old.m !== o.m || old.st !== o.st || old.e !== o.e || old.f !== o.f || old.x !== o.x || old.y !== o.y) membership.add(o.m);
+      if (!old || old.m !== o.m || old.st !== o.st || old.e !== o.e || old.f !== o.f || old.fp !== o.fp || old.x !== o.x || old.y !== o.y) membership.add(o.m);
     }
     for (const [id, o] of index) if (o.st && o.k !== "breach" && !o.r && !next.has(id)) membership.add(o.m);
     const t = now();

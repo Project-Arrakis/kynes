@@ -28,7 +28,7 @@ export class ExportError extends Error {}
 // Console's "Sietch" row within 90 uu of one of them, so the place is not doubled (see staticStore.js).
 const trialStep = (row) => (Number.isInteger(row.trial) && row.trial >= 1 && row.trial <= 8 ? row.trial : undefined);
 const trialLabel = (row, what) => (trialStep(row) ? `Trial of Aql ${trialStep(row)}: ${what}` : `Trial of Aql: ${what}`);
-const SUBTYPES = Object.freeze({
+export const SUBTYPES = Object.freeze({
   Cave: { type: "poi" },
   Ecolab: { type: "poi" },
   Shipwreck: { type: "poi" },

@@ -8,7 +8,9 @@ import { fieldAlert } from "./alerts.js";
 import { bubbleAbout } from "./bubbling.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
-import { allKinds, buildTree, carryIntoOnly, hideAll, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
+import { shareOf } from "./shipLook.js";
+import { iconFile } from "./icons.js";
+import { allKinds, buildTree, carryIntoOnly, hideAll, liveCountText, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
 import { roamWords } from "./roam.js";
@@ -189,12 +191,16 @@ export function createPanels(app) {
     const cb = h("input", { type: "checkbox", class: "tsw", checked: !view.off.has(row.key), onchange: (e) => { if (e.target.checked) view.off.delete(row.key); else view.off.add(row.key); changed(); } });
     const empty = row.n === 0;
     const sp = live ? 0 : row.sp || 0;
-    const count = (live ? String(row.n) : shownText(row.v, row.n, emptyWords)) + (sp ? ` · ${sp} spent` : "");
-    const title = (live ? (row.n ? shownTitle(row.v, row.n) : "None reported right now") : shownTitle(row.v, row.n, emptyWords)) + (sp ? `. ${spentText(row.n, sp)}; spent nodes are back in about 40 to 50 minutes` : "");
-    const label = h("label", { class: `sub${empty ? " empty" : ""}`, title: row.tip ? `${row.tip} ${title}` : (row.title || title) },
+    const liveWords = live ? liveCountText(row) : null; // a live row: its count (the Ships row says landed · falling · waiting, filters.js)
+    const count = (live ? liveWords.count : shownText(row.v, row.n, emptyWords)) + (sp ? ` · ${sp} spent` : "");
+    const title = (live ? liveWords.title : shownTitle(row.v, row.n, emptyWords)) + (sp ? `. ${spentText(row.n, sp)}; spent nodes are back in about 40 to 50 minutes` : "");
+    // a live row's tooltip is its description and then what the server reports now (the Ships row: landed, falling, waiting)
+    const liveTip = live ? (row.title ? `${row.title}. ${liveWords.title}` : liveWords.title) : null;
+    const label = h("label", { class: `sub${empty ? " empty" : ""}`, title: row.tip ? `${row.tip} ${title}` : (liveTip ?? (row.title || title)) },
       kindIcon(row.key),
       h("span", { class: "name" }, row.label),
-      h("span", { class: "n", title }, count),
+      // a count of several parts (the Ships row: "2 landed · 1 falling · 1 waiting") wraps under itself rather than squeezing the name
+      h("span", { class: `n${live && count.includes(" · ") ? " parts" : ""}`, title }, count),
       cb);
     label.addEventListener("pointerenter", () => { if (view.layers.hover) { view.hoverKind = row.key; app.invalidate(); } });
     label.addEventListener("pointerleave", () => { if (view.hoverKind) { view.hoverKind = null; app.invalidate(); } });
@@ -219,7 +225,7 @@ export function createPanels(app) {
       tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off, mapKey: mapKey() });
       app.filtersChanged();
     }
-    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted]);
+    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted]);
     if (!force && sig === treeSig) { refreshFcount(); return; }
     treeSig = sig;
     // the headers are rebuilt below and the old ones never get a pointerleave: drop any highlight left over from them
@@ -257,10 +263,16 @@ export function createPanels(app) {
       const open = view.open.has(g.key);
       const count = shownText(g.v, g.n, g.key === "resource" ? "none yet" : "none");
       const thinned = g.key === "resource" ? plantsThinnedText(s.resourcesOmitted) : ""; // the plant layer is thinned on purpose: said in words, visibly (issue 81)
-      const head = h("div", { class: "head" }, g.rows.length > 1 ? chev(g.key, g.label) : h("span", { class: "chev-none" }), h("span", { class: "dot", style: null }), h("span", { class: "name", title: g.label }, g.label), h("span", { class: "n", title: shownTitle(g.v, g.n, g.emptyWords) + (g.sp ? `. ${spentText(g.n, g.sp)}` : "") + (thinned ? `. ${thinned}` : "") }, count), groupSwitch(keys, g.label));
-      head.querySelector(".dot").style.setProperty("--dot", g.color);
+      // a group of one kind is drawn flat: it wears that kind's picture when it has one, and the catch-all Other says which kind it is
+      // (#207: the Polar Sink's Heat Sources read "Other" by a grey dot)
+      const only = g.rows.length === 1 ? g.rows[0] : null;
+      const mark = only && iconFile(only.key) ? kindIcon(only.key) : h("span", { class: "dot", style: null });
+      const name = only && g.key === "other" ? only.label : g.label;
+      const head = h("div", { class: "head" }, g.rows.length > 1 ? chev(g.key, g.label) : h("span", { class: "chev-none" }), mark, h("span", { class: "name", title: name }, name), h("span", { class: "n", title: shownTitle(g.v, g.n, g.emptyWords) + (g.sp ? `. ${spentText(g.n, g.sp)}` : "") + (thinned ? `. ${thinned}` : "") }, count), groupSwitch(keys, name));
+      const dot = head.querySelector(".dot");
+      if (dot) dot.style.setProperty("--dot", g.color);
       overCategory(head, keys);
-      if (g.key === "enemy" || g.key === "hazard") head.querySelector(".dot").dataset.hostile = "1";
+      if (dot && (g.key === "enemy" || g.key === "hazard")) dot.dataset.hostile = "1";
       const grp = h("div", { class: "grp" }, head);
       if (thinned) grp.append(h("p", { class: "grp-note" }, thinned));
       if (open && g.rows.length > 1) grp.append(h("div", { class: "items" }, g.rows.map((r) => kindRow(r, { emptyWords: g.emptyWords, color: g.color }))));
@@ -370,8 +382,9 @@ export function createPanels(app) {
       }
       if (item.cat === "field" || item.cat === "ship") {
         const left = item.e ? item.e - store.serverNow() : null;
-        const phase = { pre: "Bubbling: about to erupt", bloom: "Erupted: harvestable", post: "Settled", falling: "Falling from the sky", landed: "Landed: loot is open" }[item.st] || item.st;
+        const phase = { pre: "Bubbling: about to erupt", bloom: "Erupted: harvestable", post: "Settled", falling: "Falling from the sky", waiting: "Waiting to land", landed: "Landed: loot is open" }[item.st] || item.st;
         dd.push(h("dt", {}, "State"), h("dd", {}, phase));
+        if (item.cat === "ship" && item.st === "falling" && shareOf(item.p) !== null) dd.push(h("dt", {}, "Fall"), h("dd", {}, `${Math.round(item.p * 100)}% of the way down`)); // a share of the fall from the feed, never a time
         if (item.st === "pre") dd.push(h("dt", {}, "Erupts in"), h("dd", {}, bubbleAbout(left)));
         if (item.cat === "field" && item.st === "bloom" && item.f >= 0) dd.push(h("dt", {}, "Yield left"), h("dd", {}, `${Math.round(item.f * 100)}%`));
       }

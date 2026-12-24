@@ -20,6 +20,7 @@ import { sectorLines, sectorNames } from "./gridLabels.js";
 import { breachLook, breachLabel } from "./breach.js";
 import { bubbleLabelShown, bubbleShort } from "./bubbling.js";
 import { drawBreach } from "./breachDraw.js";
+import { SHIP_PX, shipLook } from "./shipLook.js";
 import { fadeTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
 import { chartNotice } from "./notice.js";
 import { MAP_TREATMENT } from "./look.js";
@@ -818,8 +819,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         r = size / 2;
       } else {
         const pic = paint.bitmap(item.kk, paintOf());
-        // a spice field by its size class (a flour sand field has its own), the rest at 22 px
-        const size = item.cat === "field" ? fieldPx(item.sub, z) : 22;
+        // a spice field by its size class (a flour sand field has its own), a fallen ship at SHIP_PX, the rest at 22 px
+        const size = item.cat === "field" ? fieldPx(item.sub, z) : item.cat === "ship" ? SHIP_PX : 22;
         if (pic) { ctx.drawImage(pic, sx - size / 2, sy - size / 2, size, size); r = size / 2; }
         else {
           ctx.fillStyle = item.sub === "infected" ? "#8fd14f" : CATEGORIES[item.cat].color;
@@ -875,24 +876,31 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     return rad;
   }
 
-  // A fallen ship in the feed: a streak while it falls, a ring when it has landed.
+  // A fallen ship in the feed, round its picture (shipLook.js): falling, a track ring that fills with the feed's fall progress (an
+  // indeterminate sweep without one) and a down arrow; waiting, a dashed ring; landed, nothing. Returns the radius the marker takes up.
   function shipMarks(item, sx, sy, S, perf, reduced) {
+    const look = shipLook(item.st, { p: item.p, reduced, perf, skin: view.skin, accent: S.accent });
+    const half = SHIP_PX / 2;
+    if (!look.ring) return half;
+    const r = half + 5;
+    const was = ctx.globalAlpha;
     ctx.save();
-    ctx.strokeStyle = CATEGORIES.ship.color; ctx.lineWidth = 2;
-    if (item.st === "falling") {
-      const p = reduced ? 0.5 : (perf / 900) % 1;
-      const g = ctx.createLinearGradient(sx - 60, sy - 90, sx, sy);
-      g.addColorStop(0, "rgba(255,200,120,0)"); g.addColorStop(1, "rgba(255,200,120,.95)");
-      ctx.strokeStyle = g; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sx - 60, sy - 90); ctx.lineTo(sx, sy); ctx.stroke();
-      ctx.strokeStyle = CATEGORIES.ship.color; ctx.globalAlpha = 1 - p; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(sx, sy, 8 + p * 26, 0, TAU); ctx.stroke();
-    } else if (item.st === "landed") {
-      ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.arc(sx, sy, 13, 0, TAU); ctx.stroke();
+    if (look.dashed) {
+      ctx.globalAlpha = was * look.alpha;
+      ctx.strokeStyle = look.colour; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, TAU); ctx.stroke();
+      ctx.setLineDash([]);
     } else {
-      ctx.globalAlpha = 0.5; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.arc(sx, sy, 13, 0, TAU); ctx.stroke();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = look.track; ctx.beginPath(); ctx.arc(sx, sy, r, 0, TAU); ctx.stroke();
+      if (look.arc) { ctx.strokeStyle = look.colour; ctx.beginPath(); ctx.arc(sx, sy, r, look.arc.start, look.arc.end); ctx.stroke(); }
+    }
+    if (look.arrow) {
+      ctx.fillStyle = look.colour;
+      ctx.beginPath(); ctx.moveTo(sx - 6, sy + r + 4); ctx.lineTo(sx + 6, sy + r + 4); ctx.lineTo(sx, sy + r + 12); ctx.closePath(); ctx.fill();
     }
     ctx.restore();
-    return 13;
+    return r;
   }
 
   // Seismic rings: the ground carries a worm's passing outward.

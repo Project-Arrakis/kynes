@@ -29,7 +29,7 @@ export const GROUPS = Object.freeze([
 export const LIVE_LAYERS = Object.freeze([
   { key: "creatures", label: "Creatures", rows: [{ key: "live-worm", label: "Sandworms", title: "The sandworms the server reports now" }] },
   { key: "weather", label: "Weather", rows: [{ key: "live-storm", label: "Sandstorms", title: "The Coriolis and sandstorms the server reports now" }] },
-  { key: "ships", label: "Ships", rows: [{ key: "live-ship", label: "Fallen ship", title: "The fallen ships the server reports now, falling or landed" }] }
+  { key: "ships", label: "Ships", rows: [{ key: "live-ship", label: "Fallen ship", title: "The fallen ships the server reports now: falling, come down and waiting to land, or landed" }] }
 ]);
 
 // Rows that are listed even when nothing of them is on the map, so a group does not look broken when it is empty.

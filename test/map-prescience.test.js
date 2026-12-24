@@ -62,7 +62,7 @@ test("rows: while the stream is down no spice row is shown (a frozen snapshot is
 
 test("rows: a spice field that is bubbling gives a row with its place; a field in any other state, ore and worms give none (a falling or landed ship has its own row: test/map-spice-ship-states.test.js)", () => {
   const field = (st, extra = {}) => ({ cat: "field", st, uid: `f-${st}`, x: 100, y: 200, ...extra });
-  const rows = prescienceRows({ nextCycleAt: null, now: NOW, items: [field("pre", { e: NOW + 4 * 60_000 }), field("bloom", { e: NOW + 60_000 }), field("post"), { cat: "ship", st: "waiting", x: 1, y: 2, e: NOW + 5000 }, { cat: "resource", spent: true, x: 1, y: 2 }, { cat: "breach", x: 1, y: 2 }] });
+  const rows = prescienceRows({ nextCycleAt: null, now: NOW, items: [field("pre", { e: NOW + 4 * 60_000 }), field("bloom", { e: NOW + 60_000 }), field("post"), { cat: "ship", st: "hovering", x: 1, y: 2, e: NOW + 5000 }, { cat: "resource", spent: true, x: 1, y: 2 }, { cat: "breach", x: 1, y: 2 }] });
   assert.equal(rows.length, 1);
   assert.equal(rows[0].kind, "spice");
   assert.equal(rows[0].name, "Spice field erupts");

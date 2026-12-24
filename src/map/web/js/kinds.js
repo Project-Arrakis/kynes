@@ -109,11 +109,12 @@ export function staticKind(cat, sub, title) {
 }
 
 // Live items: one kind for all worms (and their breaches), one for all storms, the spice fields that are about to blow.
-export function liveKind(cat) {
+// A live field is told by its class `cls` (the feed's `c`): flour sand wears the flour sand picture (the key of the Flour sand row), every other class the spice field one.
+export function liveKind(cat, cls = "") {
   switch (cat) {
     case "worm": case "breach": return "live-worm";
     case "storm": case "coriolis": return "live-storm";
-    case "field": return "spice-live";
+    case "field": return cls === "flour" ? "res-flour" : "spice-live";
     case "ship": return "live-ship";
     default: return null;
   }

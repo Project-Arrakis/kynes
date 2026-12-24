@@ -24,16 +24,53 @@ const media = (head) => { const at = css.indexOf(head); assert.ok(at >= 0, head)
 test("markup: the zoom card holds the three buttons with names a screen reader reads; the readout box and the old group are gone", () => {
   const card = /<div class="maptools" id="maptools"[^>]*>([\s\S]*?)\n<\/div>\n/.exec(html);
   assert.ok(card, "the zoom card");
-  for (const [id, name] of [["zoom-in", "Zoom in"], ["zoom-out", "Zoom out"], ["zoom-fit", "Fit the whole map"]]) assert.match(card[1], new RegExp(`id="${id}"[^>]*aria-label="${name}"`), id);
+  for (const [id, name] of [["zoom-in", "Zoom in"], ["zoom-out", "Zoom out"], ["zoom-fit", "Fit the whole map"]]) assert.ok(card[1].includes(`id="${id}"`) && card[1].includes(`aria-label="${name}"`), id);
   assert.doesNotMatch(html, /id="readout"|class="hud"|id="hud"|class="zoomctl"/);
-  assert.match(html, /<div class="maptools" id="maptools" role="group" aria-label="Map view">/);
   assert.doesNotMatch(html, /scale-card/, "one scale bar, in the status bar (the reference has no second one)");
 });
 
-test("markup: the status bar is a labelled group with Cursor, Sector, the zoom percent and the scale, in that order; no Region, no Coriolis; no live region on the pointer values", () => {
+// #154: the names agree. The group is named by what it does, and each button's hover text is its spoken name and then its key, so the two never say different things.
+test("names (#154): the zoom card is the group 'Zoom', and each button's hover text is its name and its key", () => {
+  assert.ok(html.includes('<div class="maptools" id="maptools" role="group" aria-label="Zoom">'), "the group is named by what it does");
+  assert.ok(!html.includes('aria-label="Map view"'), "the old name is gone");
+  const card = /<div class="maptools" id="maptools"[^>]*>([\s\S]*?)\n<\/div>\n/.exec(html)[1];
+  const buttons = card.split("\n").filter((l) => l.includes("<button"));
+  assert.equal(buttons.length, 3, "three buttons");
+  for (const [id, key] of [["zoom-in", "+"], ["zoom-out", "-"], ["zoom-fit", "0"]]) {
+    const line = buttons.find((l) => l.includes(`id="${id}"`));
+    assert.ok(line, id);
+    const label = /aria-label="([^"]*)"/.exec(line)[1];
+    const title = /title="([^"]*)"/.exec(line)[1];
+    assert.equal(title, `${label} (${key})`, `${id}: the hover text is the name and the key`);
+  }
+  const keys = /<div><dt><kbd>0<\/kbd><\/dt><dd>([^<]*)<\/dd><\/div>/.exec(html);
+  assert.ok(keys, "the help lists the 0 key");
+  assert.equal(keys[1], "Fit the whole map", "the help says what the Fit button says");
+});
+
+test("names (#154): the status bar is a plain element with its text: it holds no control, so it is no group and has no name of its own", () => {
+  const open = /<div class="strip" id="strip"[^>]*>/.exec(html)[0];
+  assert.equal(open, '<div class="strip" id="strip">');
+});
+
+test("guard (#154): the bar check drives the page in a browser: the names, the Cursor cell on and off the map with and without a grid, the zoom card and the contrast in each look", () => {
+  const py = read("scripts/map-bar-check.py");
+  assert.ok(py.includes("sys.exit(3)"), "no playwright: not run, never a pass");
+  assert.ok(py.includes('get_by_role("group", name="Zoom", exact=True)') && py.includes('get_by_role("button", name=name, exact=True)'), "the names are read as a screen reader gets them");
+  assert.ok(py.includes('("zoom-in", "Zoom in", "+"), ("zoom-out", "Zoom out", "-"), ("zoom-fit", "Fit the whole map", "0")'));
+  assert.ok(py.includes('strip.get_attribute("role") is None'), "the status bar is no group");
+  assert.ok(py.includes('maps.get("DeepDesert")') && py.includes('maps.get("HaggaBasin")'), "a map with a grid and one without");
+  assert.ok(py.includes("off the map both cells are a dash") && py.includes("the pointer that leaves the map gives a dash in both cells"), "the pointer off the map and off the canvas");
+  assert.ok(py.includes("lie inside the map's bounds") && py.includes("the Sector cell names the same square"));
+  assert.ok(py.includes('pg.click("#zoom-in")') && py.includes('pg.click("#zoom-out")') && py.includes('pg.click("#zoom-fit")'), "the zoom card is pressed, not read");
+  assert.ok(py.includes("Fit brings back the fitted view"));
+  assert.ok(py.includes('LOOKS = [("survey", "light"), ("survey", "dark"), ("thumper", "dark"), ("thumper", "light")]'), "each of the four looks");
+  assert.ok(py.includes("MIN_CONTRAST = 4.5"), "normal text under WCAG 1.4.3");
+});
+
+test("markup: the status bar holds Cursor, Sector, the zoom percent and the scale, in that order; no Region, no Coriolis; no live region on the pointer values", () => {
   const strip = /<div class="strip" id="strip"([^>]*)>([\s\S]*?)\n<\/div>\n/.exec(html);
   assert.ok(strip, "the status bar");
-  assert.match(strip[1], /role="group" aria-label="[^"]+"/);
   const body = strip[2];
   const order = ["id=\"cursor\"", "id=\"sector-read\"", "id=\"zoom-read\"", "id=\"scale\""].map((k) => body.indexOf(k));
   assert.ok(order.every((n) => n >= 0) && order[0] < order[1] && order[1] < order[2] && order[2] < order[3], "Cursor, Sector, the zoom percent, then the scale");

@@ -346,7 +346,7 @@ export function createRealtimeHub({
       byMap.set(key, list);
     });
     sourcesByMap = byMap;
-    for (const type of Object.keys(MAPS)) running(type); // the copies seen running are remembered as they arrive (review M1)
+    for (const type of Object.keys(MAPS)) defaultPartition(type); // the copies seen running, and the default copy, are remembered as they arrive (review M1, M3)
     for (const key of byMap.keys()) membership.add(key);
   }
 
@@ -476,7 +476,7 @@ export function createRealtimeHub({
       polled.set(type, [...(polled.get(type) || []), pt]);
     }
     polledSources = polled;
-    for (const type of Object.keys(MAPS)) running(type);
+    for (const type of Object.keys(MAPS)) defaultPartition(type);
     polledConnected = true;
     return true;
   }

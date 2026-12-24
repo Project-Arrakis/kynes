@@ -142,7 +142,8 @@ test("sietch hub: a feed object that carries its sietch (pt) is drawn on that si
   const hub = hubOf();
   hub.ingest(twoHagga());
   hub.ingestFeed({ objects: [{ i: "field:1,1", k: "field", c: "large", map: "HaggaBasin", x: 5, y: 5, st: "pre", e: 0, f: 0.5, pt: 37 }, { i: "field:2,2", k: "field", c: "large", map: "HaggaBasin", x: 6, y: 6, st: "pre", e: 0, f: 0.5, pt: "37x" }] });
-  assert.equal(viewer(hub, "HaggaBasin", 1).snap().objects.filter((o) => o.k === "field").length, 0);
+  // sietch 1 (the default) shows only the object whose tag is not a partition (it counts as untagged), sietch 37 only its own
+  assert.deepEqual(viewer(hub, "HaggaBasin", 1).snap().objects.filter((o) => o.k === "field").map((o) => o.i), ["f:field:2,2"]);
   assert.deepEqual(viewer(hub, "HaggaBasin", 37).snap().objects.filter((o) => o.k === "field").map((o) => o.i), ["f:field:1,1"]);
 });
 

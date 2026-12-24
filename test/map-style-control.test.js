@@ -57,3 +57,19 @@ test("the button is at least the tap size, both lines are at least 12px, and the
   assert.match(css.slice(css.indexOf("@media (max-width: 380px)")), /\.look-btn-now \{[^}]*display: none/, "the narrowest phones keep the label only, so the status pill keeps its room");
   assert.match(css, /\.look-btn \{[^}]*grid-area: 1 \/ 3/, "the phone bar cell is unchanged");
 });
+
+test("on a phone 380px wide or less the button's label is set tighter so the status pill keeps its room, and the button keeps its tap size and its label (#195)", () => {
+  const css = web("map.css");
+  const at = css.indexOf("@media (max-width: 380px)");
+  assert.ok(at >= 0, "the narrow-phone rules are there");
+  const block = css.slice(at, css.indexOf("\n}", at) + 2);
+  const track = /\.look-btn-label \{[^}]*letter-spacing: (-?[\d.]+)em/.exec(block);
+  assert.ok(track, "the label's letter-spacing is set for the narrowest phones (the 320 px bar left the status pill 3 px short with 150 percent text)");
+  assert.ok(Number(track[1]) <= 0.02, `tracking ${track[1]}em is at most 0.02em (the label is 0.06em wide of tracking otherwise)`);
+  assert.doesNotMatch(block, /\.look-btn-label \{[^}]*display: none/, "the label stays: it is what names the control");
+  const pad = /\.look-btn \{[^}]*padding: 0 (\d+)px/.exec(block);
+  assert.ok(pad && Number(pad[1]) >= 8, "the side padding is not cut further than the tap-size rule allows (at least 8px a side)");
+  const phone = css.slice(css.indexOf("@media (max-width: 900px), (max-width: 56.25em) {"), at);
+  assert.match(/\.look-btn \{[^}]*min-height: (\d+)px/.exec(phone)?.[0] ?? "", /min-height: (4[4-9]|[5-9]\d)px/, "on a phone the button is at least 44px tall");
+  assert.doesNotMatch(block, /\.look-btn \{[^}]*min-height/, "the narrow rules never lower the height");
+});

@@ -36,12 +36,12 @@ const POLLED_MISSES = 3; // a source that answers 'not ready' keeps its last sto
 export const STORM_YAW_OFFSET_DEG = 0;
 
 const round = (n) => Math.round(n);
-// The feed's fall progress of a falling ship (contract field `p`): a JSON number strictly between 0 and 1, two decimals. Anything else
-// (absent, a string, 0, 1, out of range, a value that rounds to 0 or 1) is no progress, and the ship is still shown (#207).
+// The feed's fall progress of a falling ship (contract field `p`): a JSON number strictly between 0 and 1, kept to two decimals; a value so
+// near an end that it would round to 0 or 1 is kept at 0.01 or 0.99, so it stays strictly inside. Anything else (absent, a string,
+// exactly 0 or 1, out of range, not finite) is no progress, and the ship is still shown (#207).
 export function fallShare(p) {
   if (typeof p !== "number" || !Number.isFinite(p) || p <= 0 || p >= 1) return null;
-  const r = Math.round(p * 100) / 100;
-  return r > 0 && r < 1 ? r : null;
+  return Math.min(0.99, Math.max(0.01, Math.round(p * 100) / 100));
 }
 
 // What went wrong, in a word the page can explain. Never carries a URL or key.

@@ -278,7 +278,7 @@ The Console's agent reads worms, storms and NPCs. It does not read **spice-field
 | `c` | field: `small`, `medium`, `large`, `flour`. ship: a lower-case slug |
 | `x`, `y`, `z` | world centimetres, the same space as the Console's rows |
 | `st` | field: `pre` (the ground bubbles), `bloom` (erupted, harvestable), `post` (settled; not drawn). ship: `falling`, `landed`, `waiting` (its fall has run and it has not landed; the reader sends it only with its own switch on, and it says that no character has come near since the fall); any other state is dropped |
-| `p` | optional, ship only: a falling ship's fall progress, a number strictly between 0 and 1 (two decimals are kept). A share of the fall, never a time: the page fills the ship's ring with it. On any other object, or out of range, it is dropped and the object stays |
+| `p` | optional, ship only: a falling ship's fall progress, a number strictly between 0 and 1, kept to two decimals (a value that would round to 0 or 1 is kept as 0.01 or 0.99). A share of the fall, never a time: the page fills the ship's ring with it. On any other object, or out of range, it is dropped and the object stays |
 | `e` | optional epoch milliseconds: when a `pre` field erupts, as the reader measured it (the page says "about"). Ignored for a `bloom` field and for a ship: an end or landing time would be a guess, and for a ship one drawn from who is near |
 | `f` | optional 0 to 1: the share of a `bloom`'s yield still unharvested |
 

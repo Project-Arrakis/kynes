@@ -4,6 +4,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+## [0.3.1] - 2026-12-24
+
 ### Added
 
 #### Map
@@ -15,6 +17,28 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 #### Map
 
 - **A live flour sand field is drawn with the flour sand picture (#173).** Every live field wore the spice field picture, so a field of class `flour` looked like spice although its title, its size (26 px) and its filter row (Flour sand, under Resources) were already its own. It now takes the flour sand picture; small, medium and large fields, and any class the page does not know, keep the spice field picture, and the rings, badges and the eruption drawing are unchanged. Page only: nothing in the feed or the service changes.
+
+### Known issues
+
+- **Plants are plant spots, and plants standing now are not known** (#81). The feed reader lists every place the game put a plant; whether a plant is on a place now (or was picked and has not grown back) is not in the memory it reads, so the map cannot tell. Plant counts are counts of plant spots, not of plants. For ore and scrap the map does tell live from farmed.
+- **Resource markers look sparse on the Hagga Basin and the Deep Desert** (#81). The feed reader's list is capped at 25,000 rows per map and plants go first, so a large share of the plants is not drawn. The page says how many ("Plants thinned: N not drawn" under Resources). Ore and scrap are kept whole when the list is complete.
+- **The Polar Sink is missing some resource nodes that are in the game** (#93). The status says where each map's list comes from (#112). Its live list is not in use, so the page shows the Console's own list for that map; Glacial Ice and Plant Fiber are the furthest short.
+- **Some Trial of Aql caves may still be filed as plain Sietches** (#70). The Trial of Aql has its own entry, but the caves and Sietch Ta'lab only move there once the optional fixed-places file is made again from the game export (see "Fixed places from the game's files" in `docs/map.md`).
+- **Each live source shows only on a server whose feed has the matching source switched on.** The sandstorm window needs the feed's log source; roaming worms, spice fields about to erupt and fallen ships need its memory source. Where a source is off, the map shows no row or mark for it and says nothing is missing; the status of the map names the feed kinds it accepts.
+- **The next sandstorm is an estimate.** The window counts the game's own gap (55 to 65 minutes) from the last spawn request the feed reported for a map; the page says "about" for the first phase. A map the feed reports no request for shows no row.
+- **The Deep Desert layout is still set by hand** (#20). After each Coriolis storm someone sets `KYNES_DD_LAYOUT`; until then the layout-specific places and picture are those of the old layout, or none.
+- **A spice field's eruption time is shown only when the feed measured it.** Without one the row says "soon" and the page shows no countdown or time left for the field; the page never says when an erupted field ends.
+- **A fallen ship has a state in words and nothing more.** The feed sends no landing time and no waiting state, so the page shows a ship as "falling" or "landed" and never says when it will land or leave.
+- **Storm zone sizes are calibrated values, not our own measurements** (#110). The Deep Desert's are fitted to recorded storm crossings, the Hagga Basin's are scaled from them, and none has been cross-checked by Kynes. No storm size has been recorded for the Polar Sink, which uses the Hagga Basin's factors (an estimate); the page says nothing about it on the map or the card.
+- **A storm cloud made for each new look is not done.** On the dark Survey and the light Thumper the storm cloud is the Survey cloud in its own dust colour. Storms and blizzards have not been checked on a live storm together with the two newer looks.
+- **The Trial of Aql and the exploration objective share one picture** (#24).
+
+### Pull requests in this release
+
+| PR | What |
+| --- | --- |
+| 177 | A live flour sand field is drawn with the flour sand picture (#173) |
+| 182 | A live fallen ship has its own picture, a Fallen ship filter row and its state in words (#174) |
 
 ## [0.3.0] - 2026-12-23
 

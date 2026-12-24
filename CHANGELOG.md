@@ -9,6 +9,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 #### Map
 
 - **On a phone the first-visit card no longer covers the Alerts strip, and a portrait phone at a large text size keeps the full-width strip (#199).** The "First time here?" card lay over the strip at the top of a phone and caught a press on it until "Got it" was pressed; it now sits under the strip, in one column with it (a wide window is unchanged: the strip at the left, the card at the right). The short-window rule, which pulls the strip in to clear the zoom card on a phone held wide, also matched a 320 px portrait phone at 150 percent text and squeezed the strip to a narrow block of four lines; it now applies only to a window held wide. Page only: nothing in the feed or the service changes.
+- **On a phone with a notch held wide, the status bar and the zoom card keep clear of the notch (#155).** The page uses the whole screen, but the status bar (with the scale) and the zoom card used no safe-area inset at the sides, so the scale or a zoom button could sit under the notch. Both now keep the insets the phone reports (the status bar's background still runs to the edges), and the Alerts strip held wide stops short of the zoom card where it now is. A screen without a notch reports no inset and looks as before. The layout check runs the phone sizes held wide again with a simulated notch. Page only: nothing in the feed or the service changes.
 
 ## [0.3.2] - 2026-12-24
 

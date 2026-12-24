@@ -39,6 +39,7 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 | `KYNES_HOST` / `KYNES_PORT` | `127.0.0.1` / `3102` | where it listens |
 | `KYNES_ASSETS_DIR` | none | folder filled by `sync-map-assets.sh`; without it the maps draw without art |
 | `KYNES_DD_LAYOUT` | none | the live Deep Desert layout, a whole number 0 to 11 (the game picks one per week; the Console API does not say which). Set, with `deep-desert-L<NN>.webp` in the assets folder (two digits: `deep-desert-L06.webp`), the Deep Desert draws that layout's picture and the page shows "Layout N" beside the map name. Unset, invalid, or picture missing: the flat Deep Desert picture, as before (a layout number that is set but whose picture is missing is still shown) |
+| `KYNES_DEFAULT_INSTANCE` | none | the sietch an older link or a map-type link opens, per map: `<map>-<partition id>`, comma separated, one per map (`HaggaBasin-37`). Used only while that sietch runs; otherwise, and unset, the lowest running partition. A bad entry is left out and logged (`map.default_instance_ignored`); the service still starts. See "One map per running sietch" |
 | `KYNES_PLACES_FILE` | none | optional JSON of extra fixed places from the operator's own game files; see "Fixed places from the game's files" below. A file that is not valid is refused whole and logged (`map.places.refused`) |
 | `KYNES_PUBLIC_KINDS` | `worm,storm,coriolis` | live kinds shown |
 | `KYNES_PUBLIC_TYPES` | all fixed-place types | fixed-place types shown |
@@ -138,6 +139,8 @@ KYNES_FEED_URL=http://127.0.0.1:18088 KYNES_FEED_TOKEN_FILE=/tmp/key \
 KYNES_ASSETS_DIR=./map-assets npm run map
 ```
 
+With `-- --two-sietches` the fake Console runs a second Hagga Basin sietch (partition 37, its own worms and spice fields) and answers the partition list with the names Sietch Tabr and Sietch Jacurutu, so the sietch button shows on the Hagga Basin.
+
 The fake Console moves worms, storms and NPCs, cycles spice fields through bubbling, erupted and settled, drops ships, and stages three invented breaches on a 120 s cycle (breaching, has breached, gone). It also sends players and vehicles on purpose, to show the service discards them.
 
 ## How the page lays itself out
@@ -183,6 +186,28 @@ A cell holds one marker per kind (so one picture per kind per area, with its tot
 **Keyboard and screen reader.** The chart is one canvas. The keyboard model in one line: Tab leaves the map like any control; Enter on the map steps through the markers in view, Tab and Shift+Tab step, Enter zooms or opens, Escape leaves (to the search box). Stepping goes through the markers in view, nearest the centre first and at most 60; Tab past either end also leaves the map. A ring marks the marker the keyboard is on, and a hidden live region says what it is ("3 of 41: 38 x Azurite, around sector E4. Press Enter to zoom in."). Enter zooms to a group or opens a place. The same region describes the view after a pan or zoom has stopped ("In view: 412 places of 9 kinds. Most: Copper 90, ...") and when the map takes focus from the keyboard, but not after a mouse or touch press; it also says what the pointer is on. The search box and the filter rows stay the other way in: they list places nearest first and are plain controls.
 
 **Cost.** Measured on a shared test-server core (niced, so a slow one): rebuilding the groups and their layout for 30,000 places takes 24 ms at the 90 px step and 70 to 100 ms at the finer steps, once per zoom step, never per frame (`test/map-icons.test.js` prints the numbers and fails above 0.8 s). A frame with 25,000 rows costs about 1 ms of script at the overview zoom and about 6 ms when 700 single places are drawn (script only: the browser's own drawing comes on top, and a phone is several times slower than the server core). The groups of up to eight zoom steps are kept, enough for the whole zoom range, so zooming back and forth across a step builds nothing again (the one in use is the last to be dropped), a few megabytes for a 25,000-row map.
+
+## One map per running sietch
+
+A self-hosted server can run more than one copy of a map: two Hagga Basin sietches, several Deep Desert instances. Each copy is its own world, with its own worms, sandstorms, spice fields and resources. Kynes shows **one running copy at a time**, never two drawn on one map.
+
+- **Which copies run.** The Console's realtime stream names a partition for each of its sources; a copy runs while the stream or the objects route reports its partition, or the Console's partition list (`GET /api/map/partitions`, `maps:read`) calls it alive. At most 8 per map are listed.
+- **Names.** The page names a copy by the sietch name the Console reports (the `name` of its partition-list row), so a Hagga Basin copy reads "Sietch Tabr". A row with no real name (the Console then sends the raw map name such as `Survival_1`, or `Partition N`) is numbered by order instead: "Hagga Basin 2". Names are cleaned (control and direction characters out, at most 48 characters). The partition list's marker count is never copied. A Console without the partition list (404) still works: the copies are numbered.
+- **The default copy.** A link that names the map only (`#map=HaggaBasin`, every older link, and the pinned portal page) opens the map's default copy: the one `KYNES_DEFAULT_INSTANCE` names while it runs, else the lowest running partition.
+- **Links.** The page link names the copy only where the map runs two or more: `#map=HaggaBasin-37`. A link to a copy that is not running opens the default copy with a notice ("That sietch is not running now. Showing ..."). A copy the Console still lists but that is stopped opens, with nothing live on it.
+- **The picker.** When a map runs two or more copies, a sietch button stands beside the map buttons (its own row on a phone); it opens the list of the copies by name, and exactly one is shown. Switching keeps the view and the filters. A map with one copy shows no button and looks as before.
+- **API.** `/api/map/config` lists `instances` per map: `{ key, partition, name, named, default }`. `/api/map/stream`, `/history`, `/data` and `/plants` take `map=<type>` (the default copy) or `map=<type>-<partition>`; an unknown or stopped-and-unlisted copy is a 400 that does not echo the value. Each stream snapshot carries, additively, `instance` (the partition shown), `instances` (the list) and `untaggedHere` (see below); `sources` lists that copy's sources only. `/data` answers `instance` and, when the feed's resource list is not used, `resourcesHere: "not-per-sietch"`. No player data is in any of these.
+
+Where each kind of live object comes from, and so whether it is per copy today:
+
+| What | Source | Per copy today |
+|---|---|---|
+| Worms, sandstorms, Coriolis storms, NPCs | the Console's realtime stream and objects route (each object's source has a partition) | yes |
+| Spice fields blooming now, flour sand | the Console's `/api/map/spice` (`spice_active`, `flour_sand` rows carry `partition_id`) | yes |
+| Static spice places, points of interest, markers | the Console's database rows for the map type | shared by every copy of the map (the same fixed places) |
+| Spice field state from the feed, fallen ships, roaming worms, worm breaches, sandstorm spawn requests, the feed's resource list | the feed (it reads one game server process per map) | only once the feed tags them (below) |
+
+**Objects without a copy (interim).** The feed reads one game server process per map and does not yet say which copy it read. Its objects are therefore shown only while their map runs one copy. On a map with two or more copies they are shown on none of them, never on the wrong one: the snapshot says `untaggedHere: false`, the Live layers group says "not available per sietch yet", and on the Resources group the Console's own places are shown without live state. When the feed adds its optional instance tag `pt` (a partition id) to an object, event or resource answer, Kynes shows it on that copy only; no further Kynes change is needed.
 
 ## Fixed places from the game's files
 

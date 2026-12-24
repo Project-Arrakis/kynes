@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+#### Map
+
+- **One map per running sietch, named by the Console (#213).** A server that runs two Hagga Basin sietches had both drawn on one map (eighteen worms where each sietch has nine). The map now shows one running copy of a map at a time, by the sietch name the Console reports ("Sietch Tabr"), with a sietch button beside the map buttons when a map runs two or more. Older links (`#map=HaggaBasin`) and the pinned portal page open the default copy: `KYNES_DEFAULT_INSTANCE` (new, optional) or the lowest running partition. Counts, Prescience, trails and blooming spice fields are per copy. The feed's objects carry no sietch yet, so on a map with two or more they are shown on none and the page says so (see `docs/KNOWN-ISSUES.md`); the feed's optional tag `pt` is used when it comes. `/api/map/config` and the stream snapshot gain `instances`, `instance` and `untaggedHere` (additive); the service reads the Console's partition list (`maps:read`). No schema or stored data changes; one service restart.
+
 ## [0.3.4] - 2026-12-24
 
 ### Added

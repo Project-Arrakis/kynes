@@ -51,3 +51,7 @@ export function sietchLabel(cfg, type, partition) {
 export function defaultPartition(cfg, type) {
   return defaultOf(instancesOf(cfg, type))?.partition ?? null;
 }
+
+// The words the panel shows on a map with two or more running sietches while the feed does not tag its objects (#213).
+export const NOT_PER_SIETCH = "Live spice fields, ship crashes and roaming worms are not available per sietch yet: the feed does not yet say which sietch they are in.";
+export const RESOURCES_NOT_PER_SIETCH = "Live resource state is not available per sietch yet: the places are shown, without which nodes are spent.";

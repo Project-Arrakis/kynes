@@ -53,6 +53,7 @@ The ids below are in the page (`index.html`) and the classes in its style sheet,
 - `#look` - the Look panel
 - `#look-btn` - the button that opens the Look panel
 - `#tabs` - the map tabs (Hagga Basin, Deep Desert and so on)
+- `#sietch` - the sietch button and its list beside the map tabs, shown only when a map runs two or more copies (#213)
 - `#q` - the search field
 - `#maptools` - the group of zoom buttons, in the lower right of the map
 - `#zoom-in` - the zoom in button
@@ -75,7 +76,7 @@ The ids below are in the page (`index.html`) and the classes in its style sheet,
 The page calls these, under the base path if one is set. They answer `GET` unless the line says otherwise.
 
 - `GET /api/map/config` - what the page needs to start: the maps and the settings it shows
-- `GET /api/map/data` - the places and live objects of one map
+- `GET /api/map/data` - the places and live objects of one map; these routes take `map=<map>` (its default sietch) or `map=<map>-<partition>` (one running sietch, see "One map per running sietch" in docs/map.md). A page link `#map=HaggaBasin` keeps working
 - `GET /api/map/plants` - the plant spots of one map
 - `GET /api/map/history` - what a place was before
 - `GET /api/map/status` - what the service knows about its sources

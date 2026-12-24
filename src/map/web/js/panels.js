@@ -15,6 +15,7 @@ import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
 import { roamWords } from "./roam.js";
 import { plantsThinnedText } from "./resources.js";
+import { NOT_PER_SIETCH, RESOURCES_NOT_PER_SIETCH } from "./sietch.js";
 
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -187,12 +188,10 @@ export function createPanels(app) {
     return cb;
   }
 
-  // #213: on a map with two or more running sietches, what the feed reports (live spice fields, fallen ships, roaming worms) carries no sietch yet,
+  // #213: on a map with two or more running sietches, what the feed reports (live spice fields, ship crashes, roaming worms) carries no sietch yet,
   // so it is shown on none of them; the rows say so instead of "none right now".
   const FEED_LAYER_KINDS = ["field", "ship", "roam"];
   const notPerSietch = () => s.untaggedHere === false && (s.config?.kinds || []).some((k) => FEED_LAYER_KINDS.includes(k));
-  const NOT_PER_SIETCH = "Live spice fields, fallen ships and roaming worms are not available per sietch yet: the feed does not yet say which sietch they are in.";
-  const RESOURCES_NOT_PER_SIETCH = "Live resource state is not available per sietch yet: the places are shown, without which nodes are spent.";
 
   function kindRow(row, { emptyWords, color, live }) {
     const cb = h("input", { type: "checkbox", class: "tsw", checked: !view.off.has(row.key), onchange: (e) => { if (e.target.checked) view.off.delete(row.key); else view.off.add(row.key); changed(); } });
@@ -270,7 +269,7 @@ export function createPanels(app) {
       const keys = g.rows.filter((r) => !r.option).map((r) => r.key); // an option box (Inactive fields) is not switched by its group's switch
       const open = view.open.has(g.key);
       const count = shownText(g.v, g.n, g.key === "resource" ? "none yet" : "none");
-      const thinned = g.key === "resource" ? (s.resourcesHere === "not-per-sietch" ? RESOURCES_NOT_PER_SIETCH : plantsThinnedText(s.resourcesOmitted)) : ""; // the plant layer is thinned on purpose: said in words, visibly (issue 81); #213: or the live state is not per sietch yet
+      const thinned = g.key === "resource" ? plantsThinnedText(s.resourcesOmitted) : ""; // the plant layer is thinned on purpose: said in words, visibly (issue 81)
       // a group of one kind is drawn flat: it wears that kind's picture when it has one, and the catch-all Other says which kind it is
       // (#207: the Polar Sink's Heat Sources read "Other" by a grey dot)
       const only = g.rows.length === 1 ? g.rows[0] : null;
@@ -283,6 +282,7 @@ export function createPanels(app) {
       if (dot && (g.key === "enemy" || g.key === "hazard")) dot.dataset.hostile = "1";
       const grp = h("div", { class: "grp" }, head);
       if (thinned) grp.append(h("p", { class: "grp-note" }, thinned));
+      if (g.key === "resource" && s.resourcesHere === "not-per-sietch") grp.append(h("p", { class: "grp-note" }, RESOURCES_NOT_PER_SIETCH)); // #213
       if (open && g.rows.length > 1) grp.append(h("div", { class: "items" }, g.rows.map((r) => kindRow(r, { emptyWords: g.emptyWords, color: g.color }))));
       body.push(grp);
     }

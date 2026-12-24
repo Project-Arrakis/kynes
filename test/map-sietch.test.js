@@ -557,7 +557,7 @@ test("sietch delta N3: while the default copy is held, the other copy stays on t
   let t = 1_000_000;
   const hub = hubOf({ now: () => t, defaultGraceMs: 600_000 });
   hub.ingest(twoHagga());
-  hub.ingest({ event: "snap", data: JSON.stringify({ sources: [{ map: "Survival_1", partition: 37, ready: true }], objects: worms(1, 200) }) });
+  hub.ingest({ event: "snap", data: JSON.stringify({ sources: [{ map: "Survival_1", partition: 37, ready: true }], objects: worms(0, 200) }) });
   t += 60_000;
   const list = hub.instances("HaggaBasin");
   assert.deepEqual(list.map((i) => [i.partition, i.default, i.running]), [[1, true, false], [37, false, undefined]]);

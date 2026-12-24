@@ -554,6 +554,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     res.status(status).type("text/plain").send(status === 400 ? "Bad request" : "Server error");
   });
 
+  outer.locals.kynesDataCache = () => [...dataCache.keys()]; // the data cache's slots, oldest use first (for tests; never served)
   if (!base) {
     outer.use(app);
     return outer;
@@ -574,7 +575,6 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     res.setHeader("cache-control", "no-store");
     res.status(404).type("text/plain").send("Not found");
   });
-  outer.locals.kynesDataCache = () => [...dataCache.keys()]; // the data cache's slots, oldest use first (for tests; never served)
   return outer;
 }
 

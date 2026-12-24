@@ -33,6 +33,7 @@ class El {
   setAttribute(k, v) { this.attrs[k] = String(v); if (k.startsWith("data-")) this.dataset[k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = String(v); }
   getAttribute(k) { return Object.hasOwn(this.attrs, k) ? this.attrs[k] : null; }
   get title() { return this.attrs.title ?? ""; }
+  set title(v) { this.attrs.title = String(v); }
   addEventListener(n, f) { (this.listeners[n] ||= []).push(f); }
   removeEventListener() {}
   append(...ks) { for (const k of ks) { const n = typeof k === "string" ? new Text(k) : k; n.parent = this; this.kids.push(n); } }

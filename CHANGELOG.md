@@ -20,8 +20,13 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
+#### Service
+
+- **Sign-in: the session cookie no longer carries the account hash (#184).** The cookie was signed but not encrypted, and it held the hash of the player's Steam id, although the documentation said the hash never reaches the browser. It now holds only an opaque random session id and its signature; the hash, the CSRF token and the expiry stay in the service's memory, bounded (10,000 sessions, five per account) and forgotten on a restart. **Upgrade:** where sign-in is switched on, everyone signed in is signed out once by the update, and from now on by every restart. Where it is off (the default) nothing changes. Sign-out, the CSRF check, `KYNES_SESSIONS_NOT_BEFORE` and the rate limits behave as before. A new end-to-end test runs the whole sign-in over real TLS with a cookie jar that honours Secure, HttpOnly, Path, Max-Age, SameSite and the cookie prefixes.
+
 #### Map
 
+- **A failed poll of your own places clears their marks (#184).** When the service could not fetch a signed-in player's bases and vehicles, the page kept drawing the marks of the last good poll. It now clears them until the next poll succeeds; the player stays signed in.
 - **A live flour sand field is drawn with the flour sand picture (#173).** Every live field wore the spice field picture, so a field of class `flour` looked like spice although its title, its size (26 px) and its filter row (Flour sand, under Resources) were already its own. It now takes the flour sand picture; small, medium and large fields, and any class the page does not know, keep the spice field picture, and the rings, badges and the eruption drawing are unchanged. Page only: nothing in the feed or the service changes.
 
 ### Known issues

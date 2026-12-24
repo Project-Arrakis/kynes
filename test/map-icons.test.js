@@ -12,6 +12,7 @@ import { CELL_CAP, CLUSTER_STEPS, FIELD_PX, LEVELS, MAX_MARKERS, buildClusters, 
 import { describeMark, markIconKind, nextStopIndex, stepText, summaryText } from "../src/map/web/js/describe.js";
 import { createIconPainter } from "../src/map/web/js/iconPaint.js";
 import { POI, RESOURCE_SUBS } from "../scripts/map-fake-console.js";
+import { SUBTYPES as PLACE_SUBTYPES } from "../scripts/places-from-export.js";
 import { OPT_DEFAULTS, decodeFilters, defaultState, encodeFilters } from "../src/map/web/js/filters.js";
 import { SKINS, createRenderer } from "../src/map/web/js/render.js";
 import { createCamera } from "../src/map/web/js/camera.js";
@@ -41,7 +42,7 @@ const KNOWN_ROWS = [
   ["flour_sand", "FlourSand"], ["spice", "Large"], ["spice_active", "Large"],
   ["poi", "Cave"], ["poi", "Sietch"], ["poi", "Ecolab"], ["poi", "BuriedEcolab"], ["poi", "Shipwreck"], ["poi", "Dungeon"], ["poi", "TradingPost"], ["poi", "TaxiService"], ["poi", "Taxi"],
   ["poi", "OvermapLanding"], ["poi", "AqlTrialAltar"], ["poi", "AqlTrialEntrance"], ["poi", "AqlSietchDoor"], ["poi", "ExplorationPointOfInterest"], ["poi", "PentashieldKey"], ["poi", "SecretDoor"],
-  ["poi", "SurveyPoint"], ["poi", "Intel"], ["poi", "SomethingFromAFutureUpdate"], ["poi", "HeatSource"],
+  ["poi", "SurveyPoint"], ["poi", "Intel"], ["poi", "HeatSource"],
   ["trainer", "TrainerBeneGesserit"], ["trainer", "TrainerMentat"], ["trainer", "TrainerPlanetologist"], ["trainer", "TrainerSwordmaster"], ["trainer", "TrainerTrooper"],
   ...HOUSES.map((h) => ["house_representative", `HouseRepresentative${h}`]),
   ["fortress", "AtreidesFortress"], ["fortress", "HarkonnenFortress"], ["enemy", "EnemyCamp"], ["enemy", "EnemyOutpost"], ["enemy", "EnemyLaborOutpost"],
@@ -51,7 +52,9 @@ const LIVE_ROWS = LIVE_LAYERS.flatMap((l) => l.rows.map((r) => r.key));
 const CANON = Object.values(CANONICAL).flatMap((rows) => rows.map(([key]) => key));
 // What the fake Console and its fake resource feed emit: the nearest thing to recorded names (they mirror the real feeds' types).
 const FEED_ROWS = [...Object.entries(POI).flatMap(([type, subs]) => subs.map((s) => [type, s])), ...Object.entries(RESOURCE_SUBS).flatMap(([type, subs]) => subs.map((s) => [type, s]))];
-const EMITTED = new Set([...KNOWN_ROWS.map(([t, s]) => stat(t, s).kk), ...FEED_ROWS.map(([t, s]) => stat(t, s).kk), ...CANON, ...LIVE_ROWS,
+// What the places file can carry: every subtype the converter of the game-data export lets through (scripts/places-from-export.js), as the page sees it.
+const PLACE_ROWS = [...Object.entries(PLACE_SUBTYPES).map(([sub, spec]) => [spec.type, spec.to || sub]), ["poi", "BuriedEcolab"]];
+const EMITTED = new Set([...KNOWN_ROWS.map(([t, s]) => stat(t, s).kk), ...FEED_ROWS.map(([t, s]) => stat(t, s).kk), ...PLACE_ROWS.map(([t, s]) => stat(t, s).kk), ...CANON, ...LIVE_ROWS,
   ...["worm", "breach", "storm", "coriolis", "field", "ship"].map((k) => classifyLive({ i: "x:1", k, c: "large", x: 0, y: 0, z: 0 }).kk)]);
 
 test("icons: every kind of the filter panel and every kind the row mapper can emit has an icon, or is plain on purpose", () => {
@@ -59,8 +62,15 @@ test("icons: every kind of the filter panel and every kind the row mapper can em
   for (const kk of LIVE_ROWS) assert.ok(hasIcon(kk), `${kk} is a live row and has no icon`);
   for (const kk of EMITTED) {
     if (hasIcon(kk)) continue;
-    assert.ok(Object.hasOwn(PLAIN_KINDS, kk) || kk.startsWith("other-"), `${kk} has no icon and is not listed as plain (PLAIN_KINDS) in icons.js`);
+    assert.ok(Object.hasOwn(PLAIN_KINDS, kk), `${kk} has no icon and is not listed as plain (PLAIN_KINDS) in icons.js (an "other-" kind too: that is how the Heat Source lost its picture, #207)`);
   }
+});
+
+test("icons: every (type, subtype) the page knows, the fake feeds send or the places file carries has a picture or a stated reason: no kind falls to a grey dot unnoticed (#207)", () => {
+  const silent = [...KNOWN_ROWS, ...FEED_ROWS, ...PLACE_ROWS].map(([t, s]) => [t, s, stat(t, s).kk]).filter(([, , kk]) => !hasIcon(kk) && !Object.hasOwn(PLAIN_KINDS, kk));
+  assert.deepEqual(silent, [], `kinds with neither a picture nor a reason: ${silent.map((r) => r.join(" -> ")).join(", ")}`);
+  // a subtype from a future update is the one kind that may be a dot without a reason, and it is told apart by its group colour
+  assert.equal(hasIcon(stat("poi", "SomethingFromAFutureUpdate").kk), false);
 });
 
 test("icons: the kinds without an icon say so explicitly, and fall back to a dot in the colour of their group", () => {
@@ -108,7 +118,7 @@ test("icons: a subtype the feed spells differently still finds its kind and its 
   // every (type, subtype) the fake Console and the fake resource feed can send has a picture, or is plain on purpose
   for (const [type, sub] of FEED_ROWS) {
     const kk = stat(type, sub).kk;
-    assert.ok(hasIcon(kk) || Object.hasOwn(PLAIN_KINDS, kk) || kk.startsWith("other-"), `${type}/${sub} -> ${kk} has neither a picture nor a plain-on-purpose entry`);
+    assert.ok(hasIcon(kk) || Object.hasOwn(PLAIN_KINDS, kk), `${type}/${sub} -> ${kk} has neither a picture nor a plain-on-purpose entry`);
   }
   // an enemy base the page has no name for wears the enemy-camp picture and is still a danger; an unknown place is a plain dot
   assert.equal(iconFile("enemy-somenewcamp"), iconFile("enemy-enemycamp"));

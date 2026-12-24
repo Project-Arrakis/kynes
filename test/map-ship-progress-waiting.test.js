@@ -42,7 +42,10 @@ test("ingest: p is kept on a falling ship only, strictly between 0 and 1, rounde
   const got = byId(ships());
   assert.equal(got["f:f1"].p, 0.42);
   assert.equal(got["f:f2"].p, 0.12);
-  for (const id of ["f3", "f4", "f5", "fa", "fb", "f6", "f7", "f8", "f9", "l1", "w1"]) assert.equal(Object.hasOwn(got[`f:${id}`], "p"), false, `${id} carries no p (a value that rounds to 0 or 1 is none)`);
+  // inside the range but so near an end that two decimals would make it 0 or 1: kept at the nearest share strictly inside (the contract: strictly between 0 and 1)
+  assert.equal(got["f:fa"].p, 0.01);
+  assert.equal(got["f:fb"].p, 0.99);
+  for (const id of ["f3", "f4", "f5", "f6", "f7", "f8", "f9", "l1", "w1"]) assert.equal(Object.hasOwn(got[`f:${id}`], "p"), false, `${id} carries no p (exactly 0 or 1, out of range, not a number)`);
   assert.equal(Object.keys(got).length, 13, "a bad p never drops the ship itself");
 });
 
@@ -136,24 +139,6 @@ test("store: a ship's p is kept from a snapshot and cleared when the next one ha
   assert.equal(store.s.live.get("f:ship:a").p, 0.4);
   snap([{ i: "f:ship:a", k: "ship", c: "smallshipwreck", x: 1, y: 2, z: 0, st: "landed", e: 0, f: -1 }]);
   assert.equal(Object.hasOwn(store.s.live.get("f:ship:a"), "p"), false, "a landed ship keeps no old progress");
-});
-
-test("the Ships row's own tooltip carries the counts, and its static title names all three states", async () => {
-  const { readFileSync } = await import("node:fs");
-  const panels = readFileSync(new URL("../src/map/web/js/panels.js", import.meta.url), "utf8");
-  assert.match(panels, /row\.title \? `\$\{row\.title\}\. \$\{liveWords\.title\}`/, "a live row's label tooltip is its description and then its counts");
-  const { LIVE_LAYERS } = await import("../src/map/web/js/kinds.js");
-  const row = LIVE_LAYERS.find((l) => l.key === "ships").rows[0];
-  assert.match(row.title, /falling/); assert.match(row.title, /waiting/); assert.match(row.title, /landed/);
-});
-
-test("the Ships row's long count wraps under itself and leaves the row name room (seen in a browser: one letter a line)", async () => {
-  const { readFileSync } = await import("node:fs");
-  const panels = readFileSync(new URL("../src/map/web/js/panels.js", import.meta.url), "utf8");
-  const css = readFileSync(new URL("../src/map/web/map.css", import.meta.url), "utf8");
-  assert.match(panels, /class: `n\$\{.*parts.*\}`/s, "a count of several parts is marked");
-  assert.match(css, /\.layers \.sub \.n\.parts \{[^}]*white-space: normal[^}]*max-width: 55%/);
-  assert.match(css, /\.layers \.sub \.n\.parts \{[^}]*text-align: right/);
 });
 
 test("words: the hover says waiting for a waiting ship", () => {

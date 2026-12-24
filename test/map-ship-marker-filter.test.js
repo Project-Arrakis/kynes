@@ -36,11 +36,10 @@ test("picture: a live ship wears the game's small-shipwreck glyph, not the Shipw
   assert.equal(Object.values(ICON_BY_KIND).filter((f) => f === "smallshipwreck.png").length, 1, "only the live ship uses it");
 });
 
-test("picture: the Prescience card's ship rows wear the same picture as the map", () => {
+test("picture: the Prescience card lists a row for each falling and landed ship (its picture: test/map-panel-dom.test.js)", () => {
   const rows = prescienceRows({ nextCycleAt: null, now: 0, items: [ship("falling", 1, { x: 1, y: 2, uid: "a" }), ship("landed", 2, { x: 3, y: 4, uid: "b" })] });
   assert.equal(rows.filter((r) => r.kind === "ship").length, 2);
-  // panels.js maps the kind "ship" to the live-ship picture (PRESC_ICON); its file is the one above
-  assert.match(readFileSync(new URL("../src/map/web/js/panels.js", import.meta.url), "utf8"), /ship:\s*"live-ship"/);
+  // the card itself, built by panels.js, wears the live-ship picture on these rows: test/map-panel-dom.test.js
 });
 
 test("look: falling has a ring and the down arrow; landed has the picture alone; a state the feed does not send has no ring", () => {

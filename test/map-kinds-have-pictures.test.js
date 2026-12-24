@@ -60,10 +60,3 @@ test("the plain kinds of the Polar Sink keep their stated reason (no picture is 
   }
 });
 
-test("filter panel: a group of one kind wears that kind's picture, and the catch-all Other names its kind (the Polar Sink's Heat Sources showed a grey dot and the word Other)", async () => {
-  const { readFileSync } = await import("node:fs");
-  const panels = readFileSync(new URL("../src/map/web/js/panels.js", import.meta.url), "utf8");
-  assert.match(panels, /const only = g\.rows\.length === 1 \? g\.rows\[0\] : null;/);
-  assert.match(panels, /only && iconFile\(only\.key\) \? kindIcon\(only\.key\) : h\("span", \{ class: "dot"/);
-  assert.match(panels, /only && g\.key === "other" \? only\.label : g\.label/);
-});

@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, writeFileSync, readFileSync, statSync, utimesSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, statSync, utimesSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import http from "node:http";
 import { join, dirname } from "node:path";
@@ -100,10 +100,30 @@ test("pictures keep their cache: icons and storm sheets five minutes, the map pi
     assert.equal(r.status, 200, path);
     assert.equal(r.headers.get("cache-control"), "public, max-age=300", path);
     assert.ok(r.headers.get("etag"), `${path} still has a tag`);
+    assert.equal(r.headers.get("last-modified"), null, `${path}: no Last-Modified on any file of the page folder, pictures included (the tag is the validator)`);
   }
   const map = await fetch(`${origin}/assets/hagga-basin.png`);
   assert.equal(map.status, 200);
   assert.equal(map.headers.get("cache-control"), "public, max-age=86400");
+});
+
+test("a refused or missing static file is never cacheable: no-store and no tag on every 404 (review M1)", async (t) => {
+  const origin = await service(t);
+  const cases = [
+    ["/icons/Hazard_Quicksand.png", { "if-match": '"x"' }, "a picture whose If-Match fails"],
+    ["/storm/stormroll.webp", { "if-unmodified-since": new Date().toUTCString() }, "a picture whose If-Unmodified-Since fails"],
+    ["/js/main.js", { "if-unmodified-since": new Date().toUTCString() }, "a script whose If-Unmodified-Since fails"],
+    ["/js/main.js", { "if-match": '"x"' }, "a script whose If-Match fails"],
+    ["/js/nope.js", {}, "a script that does not exist"],
+    ["/icons/nope.png", {}, "a picture that does not exist"]
+  ];
+  for (const [path, headers, what] of cases) {
+    const r = await rawGet(origin, path, headers);
+    assert.ok(r.status >= 400, `${what}: ${r.status}`);
+    assert.equal(r.headers["cache-control"], "no-store", `${what}: no-store`);
+    assert.equal(r.headers.etag, undefined, `${what}: no tag`);
+    assert.equal(r.headers["last-modified"], undefined, `${what}: no date`);
+  }
 });
 
 test("the API stays uncached: no-store and no tag on the page's own start route", async (t) => {
@@ -115,7 +135,7 @@ test("the API stays uncached: no-store and no tag on the page's own start route"
   assert.equal((await fetch(`${origin}/healthz`)).headers.get("cache-control"), "no-store");
 });
 
-test("pageTag: the tag follows the bytes, even when an update keeps the size and the modification time", () => {
+test("pageTag: the tag follows the bytes, even when an update keeps the size and the modification time", async () => {
   const dir = mkdtempSync(join(tmpdir(), "map-cache-tag-"));
   const f = join(dir, "main.js");
   const T = 1_700_000_000; // whole seconds, so the restored time is exactly the old one on every file system
@@ -125,18 +145,31 @@ test("pageTag: the tag follows the bytes, even when an update keeps the size and
   assert.equal(first, tagOf(Buffer.from("export const a = 1;\n")));
   assert.equal(pageTag(f, statSync(f)), first, "an unchanged file keeps its tag");
   const old = statSync(f);
-  writeFileSync(f, "export const b = 2;\n"); // same length
-  utimesSync(f, T, T); // and the old modification time, as a copy that keeps times would leave it
-  const next = statSync(f);
+  // The only part of the key that can tell this rewrite apart is the change time (same inode, same size, same mtime). On an older kernel it comes from a coarse
+  // clock (one value per tick), so wait until it has moved: what is tested is the code's use of it, not the kernel's clock (review M2).
+  let next = old;
+  for (let i = 0; i < 100 && next.ctimeMs === old.ctimeMs; i++) {
+    await new Promise((r) => setTimeout(r, 5));
+    writeFileSync(f, "export const b = 2;\n"); // same length
+    utimesSync(f, T, T); // and the old modification time, as a copy that keeps times would leave it
+    next = statSync(f);
+  }
+  assert.notEqual(next.ctimeMs, old.ctimeMs, "the change time moved");
   assert.equal(next.size, old.size);
   assert.equal(next.mtimeMs, old.mtimeMs);
+  assert.equal(next.ino, old.ino);
   assert.equal(pageTag(f, next), tagOf(Buffer.from("export const b = 2;\n")), "the new bytes get a new tag");
 });
 
-test("pageTag: a file that cannot be read gives no tag, and never throws", () => {
+test("pageTag: a file that cannot be read gives no tag, never throws, and forgets its old tag", () => {
   const dir = mkdtempSync(join(tmpdir(), "map-cache-gone-"));
   const f = join(dir, "gone.js");
   writeFileSync(f, "x");
   const st = statSync(f);
   assert.equal(pageTag(join(dir, "missing.js"), st), null);
+  assert.equal(pageTag(f, st), tagOf(Buffer.from("x")));
+  rmSync(f);
+  assert.equal(pageTag(f, { ...st, ctimeMs: st.ctimeMs + 1 }), null, "a changed stat of a file that is gone: no tag");
+  writeFileSync(f, "y");
+  assert.equal(pageTag(f, statSync(f)), tagOf(Buffer.from("y")), "the file made again gets the tag of its new bytes");
 });

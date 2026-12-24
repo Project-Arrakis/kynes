@@ -14,7 +14,7 @@ import { describeMark, markIconKind } from "./describe.js";
 import { createStepper } from "./stepper.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
-import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme } from "./look.js";
+import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
@@ -114,6 +114,7 @@ const scheduleHash = () => { clearTimeout(hashTimer); hashTimer = setTimeout(() 
 function applyLook() {
   const look = resolveLook({ theme: view.skin, mode: view.mode, systemDark: DARK.matches });
   view.paint = look.paint;
+  $("look-now").textContent = styleName(look.paint); // the button says which style is in use
   document.body.classList.toggle("skin-survey", view.skin === "survey");
   document.body.classList.toggle("skin-thumper", view.skin === "thumper");
   document.body.classList.toggle("lk-dark", look.paint === "survey-dark");

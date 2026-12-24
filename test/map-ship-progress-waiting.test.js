@@ -36,14 +36,14 @@ test("ingest: p is kept on a falling ship only, strictly between 0 and 1, rounde
   const { hub, ships } = hubWith();
   hub.ingestFeed({ objects: [
     ship("f1", "falling", { p: 0.42 }), ship("f2", "falling", { p: 0.123456 }), ship("f3", "falling"),
-    ship("f4", "falling", { p: 0 }), ship("f5", "falling", { p: 1 }), ship("f6", "falling", { p: -0.2 }), ship("f7", "falling", { p: 1.5 }), ship("f8", "falling", { p: "0.5" }), ship("f9", "falling", { p: Number.NaN }),
+    ship("f4", "falling", { p: 0 }), ship("f5", "falling", { p: 1 }), ship("fa", "falling", { p: 0.004 }), ship("fb", "falling", { p: 0.996 }), ship("f6", "falling", { p: -0.2 }), ship("f7", "falling", { p: 1.5 }), ship("f8", "falling", { p: "0.5" }), ship("f9", "falling", { p: Number.NaN }),
     ship("l1", "landed", { p: 0.5 }), ship("w1", "waiting", { p: 0.5 })
   ] });
   const got = byId(ships());
   assert.equal(got["f:f1"].p, 0.42);
   assert.equal(got["f:f2"].p, 0.12);
-  for (const id of ["f3", "f4", "f5", "f6", "f7", "f8", "f9", "l1", "w1"]) assert.equal(Object.hasOwn(got[`f:${id}`], "p"), false, `${id} carries no p`);
-  assert.equal(Object.keys(got).length, 11, "a bad p never drops the ship itself");
+  for (const id of ["f3", "f4", "f5", "fa", "fb", "f6", "f7", "f8", "f9", "l1", "w1"]) assert.equal(Object.hasOwn(got[`f:${id}`], "p"), false, `${id} carries no p (a value that rounds to 0 or 1 is none)`);
+  assert.equal(Object.keys(got).length, 13, "a bad p never drops the ship itself");
 });
 
 test("ingest: a feed without p and without waiting gives exactly what it gave before (no p key on the wire, f and e unchanged)", () => {
@@ -118,6 +118,31 @@ test("the fake feed: only with --ship-extras does it send p and a waiting ship, 
     assert.ok(ships.some((o) => o.st === "waiting") && ships.some((o) => o.st === "landed") && ships.some((o) => o.st === "falling" && o.p === undefined));
     for (const o of ships) if (o.p !== undefined) { assert.equal(o.st, "falling"); assert.ok(o.p > 0 && o.p < 1, String(o.p)); }
   }
+});
+
+test("store: a ship's p is kept from a snapshot and cleared when the next one has none (falling to landed)", async () => {
+  const { createStore } = await import("../src/map/web/js/store.js");
+  const listeners = new Map();
+  class FakeEventSource { addEventListener(name, fn) { listeners.set(name, fn); } close() {} }
+  const everything = { maps: [{ key: "HaggaBasin", label: "Hagga Basin", bounds: { minX: -1270000, maxX: 1168400, minY: -1270000, maxY: 1168400 } }], pushHz: 2, historyMinutes: 60, rows: [], frames: [], events: [] };
+  const store = createStore({ fetchImpl: async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => everything }), EventSourceImpl: FakeEventSource, now: () => NOW });
+  await store.loadConfig();
+  await store.openMap("HaggaBasin");
+  clearInterval(store.s.poll); clearInterval(store.s.framer);
+  const snap = (objects) => listeners.get("snap")({ data: JSON.stringify({ t: NOW, serverT: NOW, objects, sources: [], live: true, feed: true }) });
+  snap([{ i: "f:ship:a", k: "ship", c: "smallshipwreck", x: 1, y: 2, z: 0, st: "falling", e: 0, f: -1, p: 0.4 }]);
+  assert.equal(store.s.live.get("f:ship:a").p, 0.4);
+  snap([{ i: "f:ship:a", k: "ship", c: "smallshipwreck", x: 1, y: 2, z: 0, st: "landed", e: 0, f: -1 }]);
+  assert.equal(Object.hasOwn(store.s.live.get("f:ship:a"), "p"), false, "a landed ship keeps no old progress");
+});
+
+test("the Ships row's own tooltip carries the counts, and its static title names all three states", async () => {
+  const { readFileSync } = await import("node:fs");
+  const panels = readFileSync(new URL("../src/map/web/js/panels.js", import.meta.url), "utf8");
+  assert.match(panels, /row\.title \? `\$\{row\.title\}\. \$\{liveWords\.title\}`/, "a live row's label tooltip is its description and then its counts");
+  const { LIVE_LAYERS } = await import("../src/map/web/js/kinds.js");
+  const row = LIVE_LAYERS.find((l) => l.key === "ships").rows[0];
+  assert.match(row.title, /falling/); assert.match(row.title, /waiting/); assert.match(row.title, /landed/);
 });
 
 test("words: the hover says waiting for a waiting ship", () => {

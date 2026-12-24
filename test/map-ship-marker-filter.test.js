@@ -1,7 +1,7 @@
 // A live fallen ship as the reference map draws it (kynes#207): the game's small-shipwreck glyph on its disc, a ring round a ship
-// that is falling (the feed carries no crash progress, so the ring never fills: an indeterminate sweep, still under reduced motion),
-// nothing round a landed one; and a Ships row that says how many have landed and how many are falling, switches the markers and
-// travels in the page link.
+// that is falling (filled by the feed's fall progress `p` when it sends one, test/map-ship-progress-waiting.test.js; an indeterminate
+// sweep without one, and no sweep under reduced motion), nothing round a landed one; and a Ships row that says how many have landed
+// and how many are falling, switches the markers and travels in the page link.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -133,7 +133,12 @@ test("chart: a ship is drawn at its exact place, its picture SHIP_PX wide; the S
   assert.equal(squareDraws(off.calls).length, 0, "nothing drawn");
 });
 
-test("chart: a falling ship draws its ring and arrow; a landed one draws neither; a progress value in the feed changes nothing", () => {
+test("chart: with p the ring's arc ends at the share of the fall (half a turn for p = 0.5)", () => {
+  const arcs = chart([at("falling", 1, 0, 0, { p: 0.5 })]).calls.filter((c) => c[0] === "arc");
+  assert.ok(arcs.some((c) => Math.abs(c[4] - -Math.PI / 2) < 1e-9 && Math.abs(c[5] - Math.PI / 2) < 1e-9), "an arc from the top to the bottom");
+});
+
+test("chart: a falling ship draws its ring and arrow; a landed one draws neither; the field's yield value f is not read for a ship", () => {
   const arcs = (calls) => calls.filter((c) => c[0] === "arc");
   const landed = chart([at("landed", 1, 0, 0)]);
   const falling = chart([at("falling", 1, 0, 0)]);
@@ -141,7 +146,7 @@ test("chart: a falling ship draws its ring and arrow; a landed one draws neither
   assert.ok(falling.calls.some((c) => c[0] === "set" && c[1] === "fillStyle" && c[2] === FALL_COLOUR), "the arrow is orange");
   assert.ok(!landed.calls.some((c) => c[0] === "set" && c[2] === FALL_COLOUR), "a landed ship has no orange");
   const withF = chart([at("falling", 1, 0, 0, { f: 0.5 })]);
-  sameCalls(withF.calls, falling.calls, "the feed's f is not read for a ship: no invented progress");
+  sameCalls(withF.calls, falling.calls, "the feed's f (a field's yield) is not read for a ship: no invented progress");
   // reduced motion: two frames apart in time look the same
   sameCalls(chart([at("falling", 1, 0, 0)], { reduced: true, perf: 0 }).calls, chart([at("falling", 1, 0, 0)], { reduced: true, perf: 5000 }).calls, "reduced motion");
 });

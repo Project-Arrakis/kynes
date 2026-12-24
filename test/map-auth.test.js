@@ -22,7 +22,7 @@ const ALICE = "76561190000000001";
 const BOB = "76561190000000002";
 
 // Everything on a throwaway port: the fake Console, a stand-in for Steam, and the map service.
-async function harness(t, { steamAnswer = "ns:http://specs.openid.net/auth/2.0\nis_valid:true\n", ownedClientKey = OWNED_KEY, signIn = true, ttlMs, notBefore, maxSessions } = {}) {
+async function harness(t, { steamAnswer = "ns:http://specs.openid.net/auth/2.0\nis_valid:true\n", ownedClientKey = OWNED_KEY, signIn = true, ttlMs, notBefore, maxSessions, log } = {}) {
   const fake = await startFakeConsole({ port: 0, tickMs: 50 });
   const client = createConsoleClient({ baseUrl: fake.url, apiKey: PUBLIC_KEY });
   const hub = createRealtimeHub({ client, allowedKinds: ["worm"], feedKinds: [], pushHz: 2 });
@@ -43,7 +43,7 @@ async function harness(t, { steamAnswer = "ns:http://specs.openid.net/auth/2.0\n
     : null;
   const owned = signIn ? createOwnedSource({ client: createConsoleClient({ baseUrl: fake.url, apiKey: ownedClientKey }), cacheMs: 0 }) : null;
   const config = { publicKinds: ["worm"], feed: null, publicTypes: ["ore"], pushHz: 2, stormRadiusUu: 1, wormRingUu: 1, homeUrl: "", assetsDir: "", maxViewers: 5, maxViewersPerIp: 5, clientIpHeader: "x-test-ip" };
-  server.on("request", createMapApp({ config, hub, store, auth, owned }));
+  server.on("request", createMapApp({ config, hub, store, auth, owned, log }));
   t.after(async () => { hub.stop(); server.closeAllConnections?.(); server.close(); await fake.close(); });
   return { fake, base, steam, auth };
 }
@@ -492,4 +492,54 @@ test("session store: the CSRF token is not the session id, and neither is derive
   const me = await (await fetch(`${h.base}/api/map/me`, { headers: { cookie: one.cookie } })).json();
   assert.match(me.csrf, /^[0-9a-f]{32}$/);
   assert.ok(!id(one.cookie).includes(me.csrf) && !sha256Hex(ALICE).includes(me.csrf));
+});
+
+// ---- follow-ups from the independent review of the session-store change ---------------------------------------------
+// One attempt from a given address: login, then the return with Steam's fields (changed by `overrides`), with the login cookie
+// unless `cookie` is given. Returns the answer and every cookie value the browser was handed, for the leak checks.
+async function attempt(h, ip, steamId, { overrides = {}, cookie } = {}) {
+  const login = await begin(h.base, ip);
+  const res = await fetch(`${h.base}/auth/steam/return?${steamQuery(h.base, login.state, steamId, overrides)}`, { redirect: "manual", headers: { "x-test-ip": ip, cookie: cookie ?? login.cookie } });
+  const values = [...login.setCookie, ...res.headers.getSetCookie()].map((c) => c.split(";")[0].split("=").slice(1).join("=")).filter(Boolean);
+  return { res, location: res.headers.get("location"), cookie: pair(res.headers.getSetCookie()), values };
+}
+
+test("sign-in refusals: each refusal leaves one log line with a fixed reason code and nothing about the visitor", async (t) => {
+  const logs = [];
+  const h = await harness(t, { maxSessions: 1, log: (event, fields) => logs.push({ event, fields }) });
+  const seen = [];
+  const go = async (...a) => { const r = await attempt(h, ...a); seen.push(...r.values); return r; };
+  assert.equal((await go("10.4.0.1", ALICE, { cookie: "" })).location, "/?signin=failed");
+  assert.equal((await go("10.4.0.2", ALICE, { overrides: { "openid.response_nonce": "2020-01-01T00:00:00Zabc" } })).location, "/?signin=failed");
+  h.steam.answer = "is_valid:false\n";
+  assert.equal((await go("10.4.0.3", ALICE)).location, "/?signin=failed");
+  h.steam.answer = "is_valid:true\n";
+  h.steam.down = true;
+  assert.equal((await go("10.4.0.4", ALICE)).location, "/?signin=failed");
+  h.steam.down = false;
+  const before = logs.length;
+  assert.equal((await go("10.4.0.5", ALICE)).location, "/?signin=ok");
+  assert.equal(logs.length, before, "a sign-in that works logs nothing");
+  assert.equal((await go("10.4.0.6", BOB)).location, "/?signin=failed", "the store (of one) is full");
+
+  const refusals = logs.filter((l) => l.event === "map.signin_refused");
+  assert.equal(refusals.length, logs.length, "the only lines are the refusals");
+  assert.deepEqual(refusals.map((l) => l.fields.reason), ["state", "nonce", "not-confirmed", "steam-unreachable", "store-full"]);
+  for (const l of refusals) assert.deepEqual(Object.keys(l.fields), ["reason"], "the reason and nothing else");
+  const text = JSON.stringify(logs);
+  assert.ok(seen.length >= 6, "the test collected the cookie values it must not find");
+  for (const secret of [ALICE, BOB, sha256Hex(ALICE), sha256Hex(BOB), "steamcommunity.com/openid/id", "10.4.0.", SECRET, ...seen]) {
+    assert.ok(!text.includes(secret), `the log holds ${secret.slice(0, 12)}`);
+  }
+});
+
+test("sign-in refusals: the shared Steam budget running out is logged as rate-limited", async (t) => {
+  const logs = [];
+  const h = await harness(t, { steamAnswer: "is_valid:false\n", log: (event, fields) => logs.push({ event, fields }) });
+  // 60 calls to Steam a minute from every visitor together; each address here makes five attempts (ten requests, under its own limit of 20).
+  for (let i = 0; i < 61; i += 1) await attempt(h, `10.5.${Math.floor(i / 5)}.1`, ALICE);
+  assert.equal(h.steam.asked.length, 60);
+  const reasons = logs.filter((l) => l.event === "map.signin_refused").map((l) => l.fields.reason);
+  assert.equal(reasons.filter((r) => r === "not-confirmed").length, 60);
+  assert.equal(reasons.at(-1), "rate-limited");
 });

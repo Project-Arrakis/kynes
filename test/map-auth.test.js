@@ -554,3 +554,28 @@ test("a not-before time in the future refuses the sign-in itself: no session is 
   assert.equal(h.steam.asked.length, 0, "the shared Steam budget is not spent on it");
   assert.deepEqual(logs.map((l) => [l.event, l.fields.reason]), [["map.signin_refused", "not-before"]]);
 });
+
+test("session store: two accounts racing for the last place: exactly one is signed in, the other is refused as store-full", async (t) => {
+  const logs = [];
+  const h = await harness(t, { maxSessions: 1, log: (event, fields) => logs.push({ event, fields }) });
+  const [a, b] = await Promise.all([attempt(h, "10.7.0.1", ALICE), attempt(h, "10.7.0.2", BOB)]);
+  assert.deepEqual([a.location, b.location].sort(), ["/?signin=failed", "/?signin=ok"]);
+  assert.equal(h.auth.activeSessions(), 1);
+  assert.deepEqual(logs.map((l) => l.fields.reason), ["store-full"]);
+  const winner = a.location === "/?signin=ok" ? a : b;
+  assert.equal((await fetch(`${h.base}/api/map/owned`, { headers: { cookie: winner.cookie } })).status, 200);
+});
+
+test("session store: what the code does for an account that holds five sessions when the store is full: its new sign-in is refused and its five stay", async (t) => {
+  // Pinned behaviour: the full-store check runs before Steam is asked, so the account's oldest session is not ended to make room.
+  const logs = [];
+  const h = await harness(t, { maxSessions: 5, log: (event, fields) => logs.push({ event, fields }) });
+  const five = [];
+  for (let i = 0; i < 5; i += 1) five.push(await attempt(h, `10.8.${i}.1`, ALICE));
+  assert.ok(five.every((s) => s.location === "/?signin=ok"));
+  const sixth = await attempt(h, "10.8.9.1", ALICE);
+  assert.equal(sixth.location, "/?signin=failed");
+  assert.deepEqual(logs.map((l) => l.fields.reason), ["store-full"]);
+  assert.equal(h.auth.activeSessions(), 5);
+  for (const s of five) assert.equal((await fetch(`${h.base}/api/map/owned`, { headers: { cookie: s.cookie } })).status, 200, "none of the five was ended");
+});

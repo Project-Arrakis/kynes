@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+#### Map
+
+- **A bubbling spice field's time is said in the reference map's words, and shows at every zoom (#176).** The mark counted "4:35" and only when zoomed in past 1.4 times the fitted view; the dossier said "about 00:04:35" or "any moment". The mark, the dossier's "Erupts in" and the Prescience card now say "4 min" ("about 4 min" in the dossier), "now" in the last 10 seconds and "soon" when there is no time, and the mark shows it at every zoom. Minutes are rounded up with 5 seconds of slack, so the start of the 302-second phase reads 5 min. The page still shows a time only when the feed sends one. Not taken over: the reference map's "under 5 min", which the feed has no state for. Page only: nothing in the feed or the service changes.
+
 ## [0.3.1] - 2026-12-24
 
 ### Added

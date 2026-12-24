@@ -1,11 +1,13 @@
 // auth.js -- "Sign in with Steam" for the public map, done by this service itself.
 //
-// What it keeps: a signed, HttpOnly cookie holding the SHA-256 of the player's
+// What it keeps: the browser holds one HttpOnly cookie with an opaque random
+// session id and its HMAC signature, nothing else. The SHA-256 of the player's
 // SteamID64 (never the id itself, never a profile name), a random CSRF token and
-// an expiry. The 17-digit id exists in memory only between Steam's answer and the
-// hash. The browser can never choose the hash: the cookie is HMAC-signed with a
-// secret only this process knows, and a forged or altered cookie is simply "not
-// signed in".
+// the expiry are held in this process's memory, keyed by that id, so the hash
+// never reaches the browser (#184). The 17-digit id exists in memory only between
+// Steam's answer and the hash. The store is bounded (MAX_SESSIONS in all, five per
+// account) and forgets everything on a restart: a restart signs everyone out. A
+// forged, altered, unknown, expired or signed-out cookie is simply "not signed in".
 //
 // OpenID 2.0 against Steam: we redirect the visitor to Steam, Steam redirects back
 // with signed fields, and we ask Steam to confirm them (check_authentication).
@@ -25,7 +27,9 @@ const STATE_TTL_MS = 10 * 60_000;
 const NONCE_WINDOW_MS = 5 * 60_000;
 const MAX_NONCES = 10_000; // reserved nonces held at once
 const MAX_STEAM_CALLS_PER_MIN = 60; // calls to Steam, from every visitor together
-const MAX_REVOKED = 10_000; // signed-out sessions remembered until they would have expired anyway
+const MAX_SESSIONS = 10_000; // live sessions held at once; when full (after expired ones are swept) a new sign-in is refused
+const MAX_SESSIONS_PER_ACCOUNT = 5; // a sixth sign-in of one account ends that account's oldest session, nobody else's
+const SESSION_ID = /^[A-Za-z0-9_-]{43}$/; // 32 random bytes, base64url
 
 export class AuthError extends Error {
   constructor(reason) {
@@ -52,7 +56,7 @@ export function parseCookies(header) {
   return out;
 }
 
-export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefore = 0, now = Date.now, fetchImpl = globalThis.fetch, steamEndpoint = STEAM_ENDPOINT, basePath = "" }) {
+export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefore = 0, now = Date.now, fetchImpl = globalThis.fetch, steamEndpoint = STEAM_ENDPOINT, basePath = "", maxSessions = MAX_SESSIONS }) {
   const origin = new URL(publicUrl).origin;
   const secure = origin.startsWith("https:");
   // Under a path prefix (KYNES_BASE_PATH) the cookies are held at that path and nowhere wider. A __Host- cookie must have Path=/, so with a prefix the
@@ -63,7 +67,9 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
   const STATE_COOKIE = `${prefix}kynes_state`;
   const usedNonces = new Map(); // nonce -> expiry
   const steamCalls = []; // times of recent calls to Steam
-  const revoked = new Map(); // session id -> its expiry: a signed-out session stays dead even if its cookie was copied
+  // session id -> { h: account hash, c: CSRF token, i: made at, exp }. Memory only: never written out, never logged.
+  // Signing out deletes the entry, so a copied cookie is dead at once and for good.
+  const sessions = new Map();
 
   function mac(purpose, body) {
     return b64(createHmac("sha256", secret).update(`${purpose}.${body}`).digest());
@@ -93,22 +99,48 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
   }
   const expire = (name) => cookie(name, "", 0);
 
+  // The cookie value: "<id>.<signature>". The signature (its own purpose, so no other signed value of this service, nor a
+  // cookie of the old format, can stand in for it) is checked before the store is looked at.
+  function sessionId(token) {
+    if (typeof token !== "string" || token.length > 200) return null;
+    const dot = token.indexOf(".");
+    if (dot < 1) return null;
+    const id = token.slice(0, dot);
+    if (!SESSION_ID.test(id) || !safeEqual(token.slice(dot + 1), mac("session-id", id))) return null;
+    return id;
+  }
+
+  function sweepSessions() {
+    const t = now();
+    for (const [id, s] of sessions) if (s.exp <= t) sessions.delete(id);
+  }
+
   function session(req) {
-    const payload = verify("session", parseCookies(req.headers.cookie)[SESSION_COOKIE]);
-    if (!payload || !/^[0-9a-f]{64}$/.test(payload.h || "") || typeof payload.c !== "string") return null;
-    // Sessions made before the operator's "not before" time are refused (a way to sign everyone out without rotating the secret).
-    if (!Number.isFinite(payload.i) || payload.i < notBefore) return null;
-    if (revoked.has(payload.c)) return null;
-    return { accountHash: payload.h, csrf: payload.c, exp: payload.exp };
+    const id = sessionId(parseCookies(req.headers.cookie)[SESSION_COOKIE]);
+    const s = id ? sessions.get(id) : undefined;
+    if (!s) return null;
+    if (s.exp <= now()) { sessions.delete(id); return null; } // expired: gone for good, even if the clock is later seen earlier
+    // Sessions made before the operator's "not before" time are refused.
+    if (s.i < notBefore) return null;
+    return { id, accountHash: s.h, csrf: s.c, exp: s.exp };
   }
 
   // Sign this session out for good on the server side, not only in the browser.
   function revoke(s) {
-    if (!s) return;
+    if (s && typeof s.id === "string") sessions.delete(s.id);
+  }
+
+  // A new session for this hash, or null when the store is full of live sessions.
+  function createSession(accountHash) {
+    sweepSessions();
+    const mine = [];
+    for (const [id, s] of sessions) if (s.h === accountHash) mine.push(id); // Map order: oldest first
+    while (mine.length >= MAX_SESSIONS_PER_ACCOUNT) sessions.delete(mine.shift());
+    if (sessions.size >= maxSessions) return null;
+    const id = randomBytes(32).toString("base64url");
     const t = now();
-    for (const [id, exp] of revoked) if (exp <= t) revoked.delete(id);
-    if (revoked.size >= MAX_REVOKED) revoked.delete(revoked.keys().next().value);
-    revoked.set(s.csrf, s.exp);
+    sessions.set(id, { h: accountHash, c: randomBytes(16).toString("hex"), i: t, exp: t + ttlMs });
+    return `${id}.${mac("session-id", id)}`;
   }
 
   function beginLogin() {
@@ -163,6 +195,9 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
 
     // Reserve the nonce before the Steam call, so two concurrent returns with the same nonce cannot both pass. The table is capped.
     if (usedNonces.size >= MAX_NONCES) throw new AuthError("busy");
+    // No room for a session: say so before Steam is asked (checked again when the session is made).
+    sweepSessions();
+    if (sessions.size >= maxSessions) throw new AuthError("busy");
     usedNonces.set(nonce, now() + 2 * NONCE_WINDOW_MS);
     // A global ceiling on calls to Steam, whoever asks: this service must not get its own address throttled there.
     const t = now();
@@ -190,8 +225,8 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
     }
     if (!text.split(/\r?\n/).includes("is_valid:true")) throw new AuthError("not confirmed");
 
-    const exp = now() + ttlMs;
-    const token = sign("session", { h: hashSteamId(claimed[1]), c: randomBytes(16).toString("hex"), i: now(), exp });
+    const token = createSession(hashSteamId(claimed[1]));
+    if (!token) throw new AuthError("busy");
     return { setCookie: [cookie(SESSION_COOKIE, token, Math.floor(ttlMs / 1000)), expire(STATE_COOKIE)] };
   }
 
@@ -202,6 +237,7 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
 
   return {
     origin, session, beginLogin, finishLogin, allowsLogout, revoke,
+    activeSessions: () => { sweepSessions(); return sessions.size; },
     clearCookies: () => [expire(SESSION_COOKIE), expire(STATE_COOKIE)],
     clearState: () => [expire(STATE_COOKIE)]
   };

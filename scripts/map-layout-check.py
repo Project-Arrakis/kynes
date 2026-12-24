@@ -10,7 +10,7 @@ the Python `playwright` package with a Chromium. It is NOT part of `npm test` (t
 The text sizes are real: Chromium is started with a larger default font size, so rem sizes and the page's em breakpoints both follow it, as a visitor's browser setting does.
 
 What is checked, in every state: the Atlas (side panel), the map controls (the zoom card, and on a wide window the status bar under the map), the right-hand panel, the Prescience, the top bar and the dock do not overlap one another; the Look panel does not
-overlap the Prescience; nothing is outside the window. The first-run hint is a transient note and is not checked. A size whose top bar and dock alone fill the window
+overlap the Prescience; the top bar's items (the Map style button, the status pill, Help, the tabs) lie in one row inside the bar, overlap one another and the Alerts strip not, and none is squeezed or wraps; the Alerts strip (shown for the check, with its longest sentence) overlaps none of them, except that an open Look popup, and on a narrow window an open sheet or dossier, lie over it by design; nothing is outside the window. The first-run hint is a transient note and is not checked. A size whose top bar and dock alone fill the window
 (a phone held wide at a 200 % text size) is listed as SKIP, never as a pass.
 
 Exit code: 0 all pass, 1 an overlap, 3 the check could not run (no playwright): that is "not run", not a pass.
@@ -27,13 +27,30 @@ SIZES = [
     ("desktop-2560x1440", 2560, 1440), ("desktop-1920x1080", 1920, 1080), ("desktop-1440x900", 1440, 900), ("desktop-1366x768", 1366, 768),
     ("desktop-1280x720", 1280, 720), ("desktop-1024x768", 1024, 768), ("desktop-1000x600", 1000, 600), ("narrow-920x700", 920, 700),
     ("tablet-768x1024", 768, 1024), ("tablet-1024x768", 1024, 768),
-    ("phone-390x844", 390, 844), ("phone-360x640", 360, 640),
+    ("phone-412x915", 412, 915), ("phone-390x844", 390, 844), ("phone-360x640", 360, 640), ("phone-320x568", 320, 568),
     ("phone-landscape-844x390", 844, 390), ("phone-landscape-667x375", 667, 375), ("phone-landscape-640x360", 640, 360),
 ]
 TEXT_PX = [16, 20, 24]  # the browser's default font size: 100 %, 125 %, 150 %
 STATES = [("default", []), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"]), ("dossier-open", ["dossier"]), ("atlas-sheet-open", ["atlas"])]
-PANELS = {"tools": "#maptools", "strip": "#strip", "rail": ".dossier:not([hidden])", "presc": "#prescience", "atlas": "#atlas", "filters": "#filters", "look": ".look", "bar": "#bar", "dock": "#dock"}
-NO_OVERLAP = [("tools", "presc"), ("tools", "atlas"), ("tools", "bar"), ("tools", "dock"), ("tools", "strip"), ("tools", "rail"), ("strip", "atlas"), ("strip", "dock"), ("presc", "bar"), ("presc", "dock"), ("atlas", "dock"), ("look", "presc"), ("strip", "presc"), ("strip", "rail"), ("strip", "look")]
+PANELS = {"tools": "#maptools", "strip": "#strip", "rail": ".dossier:not([hidden])", "presc": "#prescience", "atlas": "#atlas", "filters": "#filters", "look": ".look", "bar": "#bar", "dock": "#dock", "alerts": "#alerts",
+          "home": "#home", "brand": ".brand", "tabs": "#tabs", "auth": "#auth", "pill": "#status", "lookbtn": "#look-btn", "help": "#help-btn"}
+NO_OVERLAP = [("tools", "presc"), ("tools", "atlas"), ("tools", "bar"), ("tools", "dock"), ("tools", "strip"), ("tools", "rail"), ("strip", "atlas"), ("strip", "dock"), ("presc", "bar"), ("presc", "dock"), ("atlas", "dock"), ("look", "presc"), ("strip", "presc"), ("strip", "rail"), ("strip", "look"), ("alerts", "tools"), ("alerts", "strip"), ("alerts", "atlas"), ("alerts", "presc"), ("alerts", "rail"), ("alerts", "look"), ("alerts", "bar"), ("alerts", "dock"), ("alerts", "lookbtn")]
+# The Alerts strip (#175) is hidden unless a field in the feed has a time, so a state would pass or fail by the clock of the fake feed. Every state is measured with the strip showing its longest
+# sentence (the field is at most 5 min away, the square two characters), so what is checked is the strip's room, never luck. Only a strip that is hidden is shown; the page's own words are left alone.
+SHOW_ALERT = """() => { const box = document.getElementById('alerts'); if (!box) return false;
+  if (box.hidden) { box.hidden = false; const ico = document.getElementById('alert-ico'); if (ico && !ico.firstChild) { const c = document.createElement('canvas'); c.className = 'ico'; c.width = 20; c.height = 20; ico.append(c); }
+    document.getElementById('alert-text').textContent = 'Spice field in H4 erupts in 5 min'; }
+  return true; }"""
+# The top bar (#126, the two-line Map style button): its items sit in one row inside the bar, overlap nothing, and none is squeezed below the width its own text needs or wraps.
+BAR_ITEMS = ["home", "brand", "tabs", "auth", "pill", "lookbtn", "help"]
+BAR_FIT = """() => { const out = []; const q = (x) => document.querySelector(x); const bar = q('#bar');
+  if (bar && bar.scrollWidth > bar.clientWidth + 1) out.push('the top bar is wider than the window (' + (bar.scrollWidth - bar.clientWidth) + ' px over)');
+  for (const [name, x] of [['status pill', '#status'], ['Map style button', '#look-btn']]) { const e = q(x); if (!e || getComputedStyle(e).display === 'none') continue;
+    if (e.scrollWidth > e.clientWidth + 1) out.push(name + ' is squeezed: its text needs ' + e.scrollWidth + ' px and it has ' + e.clientWidth); }
+  const b = q('#look-btn'); if (b && getComputedStyle(b).display !== 'none') for (const c of b.querySelectorAll('span')) { const cs = getComputedStyle(c); if (cs.display === 'none') continue;
+    const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2; const h = c.getBoundingClientRect().height;
+    if (h > lh * 1.6) out.push('the Map style button text "' + c.textContent + '" wraps to ' + Math.round(h / lh) + ' lines'); }
+  return out; }"""
 MIN_FILTERS_PX = 120  # a wide window: the filters keep at least this much height beside the Prescience card
 
 RECTS = """(sel) => { const out = {}; for (const [k, s] of Object.entries(sel)) { const e = document.querySelector(s); if (!e) continue;
@@ -95,6 +112,7 @@ def main():
                     narrow = pg.evaluate("matchMedia('(max-width: 900px), (max-width: 56.25em)').matches")
                     open_state(pg, narrow, acts)
                     pg.mouse.move(w * 0.6, h * 0.5); pg.wait_for_timeout(150)  # the pointer over the map fills the Cursor and the Sector cells: the bar is measured with its longest text
+                    if not pg.evaluate(SHOW_ALERT): print(f"FAIL text {text}px {name} {state}: the Alerts strip is not in the page"); fails += 1
                     rects = pg.evaluate(RECTS, PANELS)
                     label = f"text {text}px {name} {state}"
                     runs += 1
@@ -120,7 +138,19 @@ def main():
                     for a, b in NO_OVERLAP:
                         if a in rects and b in rects:
                             o = overlap(rects[a], rects[b])
+                            # The Alerts strip lies under an open Look popup and under an open sheet or dossier on a narrow window (they are above it, by design: z-index). It must never lie under, or over, anything else.
+                            if o and a == "alerts" and (b == "look" or (narrow and b in ("rail", "presc", "atlas"))): continue
                             if o: bad.append(f"{a} over {b} by {o[0]}x{o[1]}")
+                    for msg in pg.evaluate(BAR_FIT) or []: bad.append("bar: " + msg)
+                    items = [k for k in BAR_ITEMS if k in rects]
+                    if "bar" in rects:
+                        for k in items:
+                            r_, b_ = rects[k], rects["bar"]
+                            if r_[1] < b_[1] - 1 or r_[3] > b_[3] + 1: bad.append(f"bar: {k} leaves the top bar (its row is {round(b_[1])} to {round(b_[3])}, the item {round(r_[1])} to {round(r_[3])})")
+                    for i_, a in enumerate(items):
+                        for b in items[i_ + 1:]:
+                            o = overlap(rects[a], rects[b])
+                            if o: bad.append(f"bar: {a} over {b} by {o[0]}x{o[1]}")
                     for k, r in rects.items():
                         if k == "filters": continue
                         if r[0] < -1 or r[1] < -1 or r[2] > w + 1 or r[3] > h + 1: bad.append(f"{k} leaves the window")

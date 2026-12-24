@@ -25,6 +25,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **An update no longer leaves a cached page that does not start (#153).** The page, its style sheet and its scripts were kept for five minutes under fixed names, so right after an update a browser (or a proxy) could run the old page with a new script, or the reverse, and the page stopped at load. They now answer `Cache-Control: no-cache` with an `ETag` made from their bytes and no `Last-Modified`: the browser asks again on every load and gets a `304` while a file is unchanged. Pictures keep their cache (no file of the page folder carries `Last-Modified` now); the API stays `no-store`; a `404` or an error is `no-store` with no tag. Copies cached under the old headers are kept for up to five minutes once, after the update to this release. Under a path prefix the page is made at start, so stop the service before the checkout and start it after. A proxy or edge cache in front must not cache the page files for a fixed time (see "How the page files are cached" in `docs/map.md` and "Caching" in `docs/embedding.md`). Every page load now costs one small request per page file, which counts against the static budget (`KYNES_STATIC_RATE`).
 
+### Added
+
+#### Map
+
+- **An Alerts strip names the soonest spice field about to erupt (#175).** A small button over the map, "Spice field in H4 erupts in 3 min" (the square on the Deep Desert only) or "Spice field in H4 erupting now", as in the reference map; pressing it takes the map to the field. It is made from the Prescience card's rows, so it shows only while the feed sends a time for a bubbling field and is absent otherwise, never a guess. **The feed sends no such time yet, so on a live server the strip does not show until it does** (the fake Console shows it). Only the field alert: the worm, storm-over-you and giant worm alerts of the reference map are about one player or are not in the feed. Page only: nothing in the feed or the service changes.
+
 ## [0.3.1] - 2026-12-24
 
 ### Added

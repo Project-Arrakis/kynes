@@ -226,6 +226,14 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .dossier li button:hover { color: var(--accent); }
 .dossier .note { font-size: 0.8125rem; color: var(--ink-2); margin: 6px 0 0; }
 
+/* ---- Alerts: the soonest spice field about to erupt, over the map, under the panels (#175) ---- */
+.alerts { position: fixed; z-index: 3; top: calc(var(--bar-h) + var(--gap)); left: calc(var(--side-w) + var(--gap) + 34px); width: max-content; max-width: min(30rem, calc(100vw - 2 * var(--side-w) - 4 * var(--gap) - 34px)); }
+.alert { display: flex; align-items: center; gap: 10px; min-height: var(--tap); padding: 4px 16px 4px 10px; border: 1px solid var(--accent); border-radius: 999px; background: var(--solid-2); color: var(--ink); font: inherit; font-size: 0.8125rem; line-height: 1.3; text-align: left; box-shadow: var(--shadow); cursor: pointer; }
+.alert:hover { border-color: var(--ink); }
+.alert-ico { display: inline-flex; flex: none; }
+.alert-ico .ico { width: 20px; height: 20px; }
+.alert-text { min-width: 0; overflow-wrap: anywhere; }
+
 /* ---- Prescience: what is coming, and when ---- */
 .presc-list { list-style: none; margin: 0; padding: 0; }
 .presc-list li:not(.go), .presc-list .presc-go { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 5px 2px; }
@@ -383,6 +391,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   /* A slim card, not a quarter of the screen: one short block of text and the two buttons side by side. */
   .tabs .tab-layout { display: block; margin-left: 0; line-height: 1.1; } /* the layout name is a small second line under the map name, on purpose */
   .hint { left: 8px; right: 8px; width: auto; top: calc(var(--bar-h) + 8px); padding: 8px 12px; }
+  .alerts { left: var(--gap); right: var(--gap); width: auto; max-width: none; top: calc(var(--bar-h) + var(--gap)); }
   .hint p { margin: 0 0 6px; font-size: 0.8125rem; line-height: 1.35; }
   .hint-actions .btn { min-height: 44px; flex: 1; }
   .toast { bottom: calc(var(--dock-h) + var(--strip-h) + 16px); }
@@ -398,6 +407,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 }
 @media (max-width: 900px) and (max-height: 26em), (max-width: 56.25em) and (max-height: 26em) {
   .maptools { gap: 4px; padding: 4px; }
+  .alerts { right: calc(var(--gap) + 170px); } /* the zoom card reaches up to the strip's row here: the strip stops short of it (#175) */
 }
 
 @media (max-width: 380px) {

@@ -53,7 +53,7 @@ The ids below are in the page (`index.html`) and the classes in its style sheet,
 - `#look` - the Look panel
 - `#look-btn` - the button that opens the Look panel
 - `#tabs` - the map tabs (Hagga Basin, Deep Desert and so on)
-- `#sietch` - the sietch button and its list beside the map tabs, shown only when a map runs two or more copies (#213)
+- `#sietch` - the sietch button and its list beside the map tabs, shown only when a map runs two or more copies
 - `#q` - the search field
 - `#maptools` - the group of zoom buttons, in the lower right of the map
 - `#zoom-in` - the zoom in button

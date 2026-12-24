@@ -75,7 +75,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       s.noStatic = false;
       if (r.notModified) return;
       s.etag = r.etag;
-      s.resourcesHere = r.body.resourcesHere === "not-per-sietch" ? "not-per-sietch" : null;
+      s.resourcesHere = ["not-per-sietch", "from-one-sietch"].includes(r.body.resourcesHere) ? r.body.resourcesHere : null;
       setStatic(r.body.rows, r.body);
     } catch {
       if (gen !== s.gen) return;
@@ -92,6 +92,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     // #213 (additive: an older server sends none of these): the instance shown, the map's running instances, and the untagged rule
     s.shown = Number.isInteger(p.instance) ? p.instance : null;
     s.untaggedHere = p.untaggedHere !== false;
+    s.multi = p.multi === true;
     if (Array.isArray(p.instances)) {
       const sig = JSON.stringify(p.instances);
       if (sig !== s.instancesSig) { s.instancesSig = sig; s.instances = p.instances; emit("instances", s); }
@@ -225,7 +226,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     const gen = s.gen;
     s.es?.close();
     clearInterval(s.poll); clearInterval(s.framer);
-    Object.assign(s, { mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, scrub: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, stormSpawn: null });
+    Object.assign(s, { mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, scrub: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, stormSpawn: null });
     emit("map", s);
     connect(gen);
     await Promise.allSettled([

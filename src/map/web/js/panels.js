@@ -15,7 +15,7 @@ import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
 import { roamWords } from "./roam.js";
 import { plantsThinnedText } from "./resources.js";
-import { NOT_PER_SIETCH, RESOURCES_NOT_PER_SIETCH } from "./sietch.js";
+import { FROM_ONE_SIETCH, NOT_PER_SIETCH, RESOURCES_FROM_ONE_SIETCH, RESOURCES_NOT_PER_SIETCH } from "./sietch.js";
 
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -191,7 +191,10 @@ export function createPanels(app) {
   // #213: on a map with two or more running sietches, what the feed reports (live spice fields, ship crashes, roaming worms) carries no sietch yet,
   // so it is shown on none of them; the rows say so instead of "none right now".
   const FEED_LAYER_KINDS = ["field", "ship", "roam"];
-  const notPerSietch = () => s.untaggedHere === false && (s.config?.kinds || []).some((k) => FEED_LAYER_KINDS.includes(k));
+  const feedLayers = () => (s.config?.kinds || []).some((k) => FEED_LAYER_KINDS.includes(k));
+  const notPerSietch = () => s.untaggedHere === false && feedLayers();
+  // the default copy of a map with two or more shows them, noted: from one sietch, not named yet (the operator's interim rule)
+  const fromOneSietch = () => s.untaggedHere !== false && s.multi === true && feedLayers();
 
   function kindRow(row, { emptyWords, color, live }) {
     const cb = h("input", { type: "checkbox", class: "tsw", checked: !view.off.has(row.key), onchange: (e) => { if (e.target.checked) view.off.delete(row.key); else view.off.add(row.key); changed(); } });
@@ -231,7 +234,7 @@ export function createPanels(app) {
       tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off, mapKey: mapKey() });
       app.filtersChanged();
     }
-    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, notPerSietch(), s.resourcesHere]);
+    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, notPerSietch(), fromOneSietch(), s.resourcesHere]);
     if (!force && sig === treeSig) { refreshFcount(); return; }
     treeSig = sig;
     // the headers are rebuilt below and the old ones never get a pointerleave: drop any highlight left over from them
@@ -262,6 +265,7 @@ export function createPanels(app) {
       liveGrp.append(items);
     }
     if (notPerSietch()) liveGrp.append(h("p", { class: "grp-note" }, NOT_PER_SIETCH));
+    else if (fromOneSietch()) liveGrp.append(h("p", { class: "grp-note" }, FROM_ONE_SIETCH));
     body.push(liveGrp);
 
     // The category tree.
@@ -283,6 +287,7 @@ export function createPanels(app) {
       const grp = h("div", { class: "grp" }, head);
       if (thinned) grp.append(h("p", { class: "grp-note" }, thinned));
       if (g.key === "resource" && s.resourcesHere === "not-per-sietch") grp.append(h("p", { class: "grp-note" }, RESOURCES_NOT_PER_SIETCH)); // #213
+      if (g.key === "resource" && s.resourcesHere === "from-one-sietch") grp.append(h("p", { class: "grp-note" }, RESOURCES_FROM_ONE_SIETCH));
       if (open && g.rows.length > 1) grp.append(h("div", { class: "items" }, g.rows.map((r) => kindRow(r, { emptyWords: g.emptyWords, color: g.color }))));
       body.push(grp);
     }

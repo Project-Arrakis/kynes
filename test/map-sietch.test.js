@@ -116,15 +116,18 @@ test("sietch hub: a lost link clears every sietch, and the history is kept per s
   assert.equal(viewer(hub, "HaggaBasin", 37).snap().objects.length, 0);
 });
 
-test("sietch hub: feed objects without a sietch tag are not drawn on any sietch while a map has two (they come from one unnamed sietch)", () => {
+test("sietch hub: feed objects without a sietch tag are drawn on the default sietch only while a map has two (from one sietch, not named yet)", () => {
   const hub = hubOf();
   hub.ingest(twoHagga());
   hub.ingestFeed({ objects: [{ i: "field:1,1", k: "field", c: "large", map: "HaggaBasin", x: 5, y: 5, st: "pre", e: 0, f: 0.5 }] });
-  for (const pt of [1, 37]) {
-    const s = viewer(hub, "HaggaBasin", pt).snap();
-    assert.equal(s.objects.filter((o) => o.k === "field").length, 0, `sietch ${pt}`);
-    assert.equal(s.untaggedHere, false);
-  }
+  const def = viewer(hub, "HaggaBasin", 1).snap();
+  assert.equal(def.objects.filter((o) => o.k === "field").length, 1, "the default sietch shows them");
+  assert.equal(def.untaggedHere, true);
+  assert.equal(def.multi, true, "and the page notes they are from one sietch, not named yet");
+  assert.equal(viewer(hub, "HaggaBasin").snap().objects.filter((o) => o.k === "field").length, 1, "a map-type view is the default sietch");
+  const other = viewer(hub, "HaggaBasin", 37).snap();
+  assert.equal(other.objects.filter((o) => o.k === "field").length, 0, "never on another sietch");
+  assert.equal(other.untaggedHere, false);
   // a map with one running sietch shows them, as before
   const single = hubOf();
   single.ingest({ event: "snap", data: JSON.stringify({ sources: [{ map: "Survival_1", partition: 1, ready: true }], objects: worms(0, 100) }) });
@@ -132,6 +135,7 @@ test("sietch hub: feed objects without a sietch tag are not drawn on any sietch 
   const s = viewer(single, "HaggaBasin", 1).snap();
   assert.equal(s.objects.filter((o) => o.k === "field").length, 1);
   assert.equal(s.untaggedHere, true);
+  assert.equal(s.multi, false);
 });
 
 test("sietch hub: a feed object that carries its sietch (pt) is drawn on that sietch only, ready for the feed's tag", () => {
@@ -142,14 +146,14 @@ test("sietch hub: a feed object that carries its sietch (pt) is drawn on that si
   assert.deepEqual(viewer(hub, "HaggaBasin", 37).snap().objects.filter((o) => o.k === "field").map((o) => o.i), ["f:field:1,1"]);
 });
 
-test("sietch hub: a storm-spawn request without a sietch is not told while a map has two; one with its sietch is told there only", () => {
+test("sietch hub: a storm-spawn request without a sietch is told on the default sietch only while a map has two; one with its sietch is told there only", () => {
   const t = 2_000_000_000_000;
   const hub = hubOf({ now: () => t });
   hub.ingest(twoHagga());
   hub.ingestStormSpawn({ map: "HaggaBasin", at: t / 1000 - 60 });
-  assert.equal(viewer(hub, "HaggaBasin", 1).snap().stormSpawn, null);
+  assert.equal(viewer(hub, "HaggaBasin", 1).snap().stormSpawn, t - 60_000);
+  assert.equal(viewer(hub, "HaggaBasin", 37).snap().stormSpawn, null);
   hub.ingestStormSpawn({ map: "HaggaBasin", at: t / 1000 - 30, pt: 37 });
-  assert.equal(viewer(hub, "HaggaBasin", 1).snap().stormSpawn, null);
   assert.equal(viewer(hub, "HaggaBasin", 37).snap().stormSpawn, t - 30_000);
 });
 
@@ -364,33 +368,37 @@ test("sietch review M1: once a map has run two copies, untagged feed objects sta
   const hub = hubOf();
   hub.ingest(twoHagga());
   hub.ingestFeed({ objects: [field()] });
-  hub.ingest(oneHagga(1)); // sietch 37 restarts: the stream shows one
-  assert.equal(fieldsOf(viewer(hub, "HaggaBasin", 1).snap()), 0);
-  assert.equal(viewer(hub, "HaggaBasin", 1).snap().untaggedHere, false);
+  hub.ingest({ event: "snap", data: JSON.stringify({ sources: [{ map: "Survival_1", partition: 37, ready: true }], objects: [] }) }); // sietch 1 (the default) restarts: the stream shows one
+  assert.equal(fieldsOf(viewer(hub, "HaggaBasin", 37).snap()), 0, "the other sietch does not get them for a moment");
+  assert.equal(viewer(hub, "HaggaBasin", 37).snap().untaggedHere, false);
+  assert.equal(viewer(hub, "HaggaBasin", 37).snap().multi, true);
   hub.setConnected(false, "network"); // the stream is down and there is no partition list: nothing is known to be single
   hub.ingestFeed({ objects: [field()] });
-  for (const pt of [1, 37]) assert.equal(viewer(hub, "HaggaBasin", pt).snap().untaggedHere, false, `sietch ${pt}`);
+  assert.equal(viewer(hub, "HaggaBasin", 37).snap().untaggedHere, false);
+  assert.equal(viewer(hub, "HaggaBasin", 37).snap().multi, true);
   // with the Console's list: two rows (alive or not, alive unknown) keep the map multi; a list of one makes it single again
   let rows = [{ partition: 1, name: null, alive: false }, { partition: 37, name: null, alive: false }];
   const listed = hubOf({ names: { rows: (type) => (type === "HaggaBasin" ? rows : []), listed: () => true } });
   listed.ingest(twoHagga());
   listed.ingestFeed({ objects: [field()] });
   listed.ingest(oneHagga(1));
-  assert.equal(viewer(listed, "HaggaBasin", 1).snap().untaggedHere, false);
+  assert.equal(viewer(listed, "HaggaBasin", 1).snap().multi, true);
+  assert.equal(viewer(listed, "HaggaBasin", 37).snap().untaggedHere, false);
   rows = [{ partition: 1, name: null, alive: true }];
   assert.equal(viewer(listed, "HaggaBasin", 1).snap().untaggedHere, true);
   assert.equal(fieldsOf(viewer(listed, "HaggaBasin", 1).snap()), 1);
+  assert.equal(viewer(listed, "HaggaBasin", 1).snap().multi, false);
 });
 
-test("sietch review M1: the rule for untagged objects on a map with two copies is one switch: none (today) or the default copy", () => {
-  assert.equal(hubModule.UNTAGGED_ON_MULTI, "none");
-  const hub = hubOf({ untaggedOnMulti: "default" });
+test("sietch review M1: the rule for untagged objects on a map with two copies is one switch: the default copy (the operator's choice) or none", () => {
+  assert.equal(hubModule.UNTAGGED_ON_MULTI, "default");
+  const hub = hubOf({ untaggedOnMulti: "none" });
   hub.ingest(twoHagga());
   hub.ingestFeed({ objects: [field()] });
-  assert.equal(fieldsOf(viewer(hub, "HaggaBasin", 1).snap()), 1);
-  assert.equal(viewer(hub, "HaggaBasin", 1).snap().untaggedHere, true);
-  assert.equal(fieldsOf(viewer(hub, "HaggaBasin", 37).snap()), 0);
-  assert.equal(viewer(hub, "HaggaBasin", 37).snap().untaggedHere, false);
+  for (const pt of [1, 37]) {
+    assert.equal(fieldsOf(viewer(hub, "HaggaBasin", pt).snap()), 0, `sietch ${pt}`);
+    assert.equal(viewer(hub, "HaggaBasin", pt).snap().untaggedHere, false);
+  }
 });
 
 test("sietch review M2: a view of a copy that is not running gets no untagged objects; the page says so and goes to the default copy", () => {
@@ -486,4 +494,14 @@ test("sietch review L8: a feed tag that names no running copy is logged once", (
   hub.ingestFeed({ objects: [field({ pt: 99 })] });
   assert.equal(logged.filter((e) => e === "map.feed.pt_unknown").length, 1);
   assert.equal(fieldsOf(viewer(hub, "HaggaBasin", 1).snap()), 0);
+});
+
+test("sietch rule (operator, 2026-12-24): the page notes the default copy's feed layers as from one sietch, not named yet; the other copies as not available per sietch", async () => {
+  assert.match(sietchPage.FROM_ONE_SIETCH, /from one sietch, not named yet/);
+  assert.match(sietchPage.RESOURCES_FROM_ONE_SIETCH, /from one sietch, not named yet/);
+  assert.match(sietchPage.NOT_PER_SIETCH, /not available per sietch yet/);
+  const fs = await import("node:fs");
+  const panels = fs.readFileSync(new URL("../src/map/web/js/panels.js", import.meta.url), "utf8");
+  assert.match(panels, /fromOneSietch\(\)\) liveGrp\.append\(h\("p", \{ class: "grp-note" \}, FROM_ONE_SIETCH\)\)/, "a visible line under Live layers, not a blocking notice");
+  assert.match(panels, /s\.resourcesHere === "from-one-sietch"\) grp\.append\(h\("p", \{ class: "grp-note" \}, RESOURCES_FROM_ONE_SIETCH\)\)/);
 });

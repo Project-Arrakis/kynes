@@ -64,3 +64,6 @@ export function defaultPartition(cfg, type) {
 // The words the panel shows on a map with two or more running sietches while the feed does not tag its objects (#213).
 export const NOT_PER_SIETCH = "Live spice fields, ship crashes and roaming worms are not available per sietch yet: the feed does not yet say which sietch they are in.";
 export const RESOURCES_NOT_PER_SIETCH = "Live resource state is not available per sietch yet: the places are shown, without which nodes are spent.";
+// The operator's interim rule (2026-12-24): on a map with two or more copies, what the feed reports is shown on the default copy only, noted so.
+export const FROM_ONE_SIETCH = "Live spice fields, ship crashes and roaming worms: from one sietch, not named yet.";
+export const RESOURCES_FROM_ONE_SIETCH = "Live resource state: from one sietch, not named yet.";

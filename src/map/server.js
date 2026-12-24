@@ -281,7 +281,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     const partition = k.partition ?? hub.defaultPartition?.(k.type) ?? null;
     // the hub's one rule for data that names no copy (review M1, M2): the same answer as the stream's `untaggedHere`
     const untagged = hub.untaggedOn ? hub.untaggedOn(k.type, partition) : hub.singleInstance ? hub.singleInstance(k.type) : true;
-    return { type: k.type, partition, requested: k.partition, untagged };
+    return { type: k.type, partition, requested: k.partition, untagged, multi: hub.singleInstance ? !hub.singleInstance(k.type) : false };
   }
 
   api.get("/config", (_req, res) => {
@@ -311,13 +311,15 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
   function encoded(want, data, area) {
     const key = want.type;
     const sig = `${data.etag}|${data.stale}`;
-    const slot = `${key}|${want.partition}|${want.untagged}${area ? "|area" : ""}`;
+    const slot = `${key}|${want.partition}|${want.untagged}|${want.multi}${area ? "|area" : ""}`;
     let c = dataCache.get(slot);
     if (!c || c.sig !== sig) {
       const answer = { map: key, rows: data.rows, seed: data.seed, nextCycleAt: data.nextCycleAt, stale: data.stale, resources: data.resources || null, resourcesOmitted: data.omitted || 0 };
       // #213, additive: the instance these rows are of, and, on an instance the feed's live resource list is not of, why it is not used
       if (want.partition !== null) answer.instance = want.partition;
       if (data.resourcesHere) answer.resourcesHere = data.resourcesHere;
+      // the feed's live resource list on the default copy of a map with two or more: from one sietch the feed does not name yet (the page notes it)
+      else if (want.multi && want.untagged && data.resources) answer.resourcesHere = "from-one-sietch";
       if (area) answer.plantsByArea = data.plantsByArea; // { count, tag } when the plants are asked for by area, null when they are in the rows
       const json = Buffer.from(JSON.stringify(answer));
       c = { sig, json, gz: null };

@@ -63,9 +63,10 @@ export function reasonFor(error) {
 }
 
 // What a map with two or more copies does with an object that names no copy (the feed's, until it sends `pt`), in one place (#213 review M1):
-// "none" shows it on no copy (today's rule: never on the wrong world); "default" would show it on the map's default copy only. The operator
-// decides which; changing this constant (or the hub option) is all it takes, the page reads `untaggedHere` from each snapshot.
-export const UNTAGGED_ON_MULTI = "none";
+// "default" (the operator's decision, 2026-12-24) shows it on the map's default copy only, where the page notes "from one sietch, not named
+// yet"; "none" would show it on no copy. Changing this constant (or the hub option) is all it takes: the page reads `untaggedHere` and
+// `multi` from each snapshot.
+export const UNTAGGED_ON_MULTI = "default";
 // How long a map-type view keeps its default copy while that copy is down, rather than switching to another world (review M3).
 export const DEFAULT_GRACE_MS = 10 * 60_000;
 
@@ -284,7 +285,9 @@ export function createRealtimeHub({
       // available per sietch yet.
       instance: pt,
       instances: instances(viewer.map),
-      untaggedHere: untagged
+      untaggedHere: untagged,
+      // the map has two or more copies (latched, see multi): with untaggedHere the page notes that those objects are from one sietch, not named yet
+      multi: multi(viewer.map)
     });
   }
 

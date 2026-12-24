@@ -1,0 +1,127 @@
+// The page's own files are revalidated (#153): index.html, the style sheet and every script answer `Cache-Control: no-cache` with an entity tag made from
+// their bytes, and an unchanged file answers 304. So after an update a browser or a proxy never runs an old page with new scripts (or the reverse).
+// Pictures keep their cache; the API stays uncached.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdtempSync, writeFileSync, readFileSync, statSync, utimesSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { createMapApp, pageTag, renderIndex } from "../src/map/server.js";
+
+const WEB = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "map", "web");
+const tagOf = (buf) => `"${createHash("sha256").update(buf).digest("hex").slice(0, 32)}"`;
+
+async function service(t, { basePath = "" } = {}) {
+  const assetsDir = mkdtempSync(join(tmpdir(), "map-cache-assets-"));
+  writeFileSync(join(assetsDir, "hagga-basin.png"), "png-bytes");
+  const config = { publicKinds: ["worm"], feed: null, publicTypes: ["ore"], pushHz: 2, stormRadiusUu: 1, wormRingUu: 1, homeUrl: "", assetsDir, maxViewers: 4, maxViewersPerIp: 4, clientIpHeader: "", basePath };
+  const app = createMapApp({ config, hub: {}, store: {} });
+  const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
+  t.after(() => { server.closeAllConnections?.(); server.close(); });
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+const PAGE_FILES = [
+  ["/", "index.html"],
+  ["/index.html", "index.html"],
+  ["/map.css", "map.css"],
+  ["/js/main.js", "js/main.js"],
+  ["/js/store.js", "js/store.js"]
+];
+
+test("page files: no-cache and a strong entity tag made from the file's bytes", async (t) => {
+  const origin = await service(t);
+  for (const [path, file] of PAGE_FILES) {
+    const r = await fetch(`${origin}${path}`);
+    assert.equal(r.status, 200, path);
+    assert.equal(r.headers.get("cache-control"), "no-cache", `${path} is asked again every time`);
+    assert.equal(r.headers.get("etag"), tagOf(readFileSync(join(WEB, file))), `${path} carries the tag of its own bytes`);
+    assert.ok(Buffer.from(await r.arrayBuffer()).equals(readFileSync(join(WEB, file))), `${path} is the file`);
+  }
+});
+
+test("page files: an unchanged file answers 304 with no body; another tag gets the file", async (t) => {
+  const origin = await service(t);
+  for (const [path, file] of PAGE_FILES) {
+    const tag = tagOf(readFileSync(join(WEB, file)));
+    const same = await fetch(`${origin}${path}`, { headers: { "if-none-match": tag } });
+    assert.equal(same.status, 304, `${path} unchanged`);
+    assert.equal((await same.arrayBuffer()).byteLength, 0);
+    assert.equal(same.headers.get("cache-control"), "no-cache");
+    const weak = await fetch(`${origin}${path}`, { headers: { "if-none-match": `W/${tag}` } });
+    assert.equal(weak.status, 304, `${path}: a proxy that weakened the tag still revalidates`);
+    const other = await fetch(`${origin}${path}`, { headers: { "if-none-match": '"an-older-release"' } });
+    assert.equal(other.status, 200, `${path}: an old tag gets the new file`);
+    // a date alone (no tag) must not keep an old copy: the page files have no Last-Modified to compare it with
+    assert.equal(other.headers.get("last-modified"), null, `${path} has no Last-Modified`);
+    const dated = await fetch(`${origin}${path}`, { headers: { "if-modified-since": new Date(Date.now() + 86_400_000).toUTCString() } });
+    assert.equal(dated.status, 200, `${path}: If-Modified-Since alone is not enough`);
+  }
+});
+
+test("prefix: the rewritten page is no-cache with the tag of the page as served, and answers 304", async (t) => {
+  const origin = await service(t, { basePath: "/map" });
+  const page = renderIndex(readFileSync(join(WEB, "index.html"), "utf8"), "/map");
+  for (const path of ["/map/", "/map/index.html"]) {
+    const r = await fetch(`${origin}${path}`);
+    assert.equal(r.status, 200, path);
+    assert.equal(r.headers.get("cache-control"), "no-cache", path);
+    assert.equal(r.headers.get("etag"), tagOf(Buffer.from(page)), `${path}: the tag is of the rewritten page, not the raw file`);
+    assert.equal(await r.text(), page);
+    const same = await fetch(`${origin}${path}`, { headers: { "if-none-match": tagOf(Buffer.from(page)) } });
+    assert.equal(same.status, 304, path);
+    assert.equal((await same.arrayBuffer()).byteLength, 0);
+  }
+  const js = await fetch(`${origin}/map/js/main.js`);
+  assert.equal(js.headers.get("cache-control"), "no-cache");
+  assert.equal(js.headers.get("etag"), tagOf(readFileSync(join(WEB, "js", "main.js"))));
+});
+
+test("pictures keep their cache: icons and storm sheets five minutes, the map pictures a day", async (t) => {
+  const origin = await service(t);
+  for (const path of ["/icons/Hazard_Quicksand.png", "/storm/stormroll.webp"]) {
+    const r = await fetch(`${origin}${path}`);
+    assert.equal(r.status, 200, path);
+    assert.equal(r.headers.get("cache-control"), "public, max-age=300", path);
+    assert.ok(r.headers.get("etag"), `${path} still has a tag`);
+  }
+  const map = await fetch(`${origin}/assets/hagga-basin.png`);
+  assert.equal(map.status, 200);
+  assert.equal(map.headers.get("cache-control"), "public, max-age=86400");
+});
+
+test("the API stays uncached: no-store and no tag on the page's own start route", async (t) => {
+  const origin = await service(t);
+  const r = await fetch(`${origin}/api/map/config`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  assert.equal(r.headers.get("etag"), null);
+  assert.equal((await fetch(`${origin}/healthz`)).headers.get("cache-control"), "no-store");
+});
+
+test("pageTag: the tag follows the bytes, even when an update keeps the size and the modification time", () => {
+  const dir = mkdtempSync(join(tmpdir(), "map-cache-tag-"));
+  const f = join(dir, "main.js");
+  writeFileSync(f, "export const a = 1;\n");
+  const first = pageTag(f, statSync(f));
+  assert.equal(first, tagOf(Buffer.from("export const a = 1;\n")));
+  assert.equal(pageTag(f, statSync(f)), first, "an unchanged file keeps its tag");
+  const old = statSync(f);
+  writeFileSync(f, "export const b = 2;\n"); // same length
+  utimesSync(f, old.atime, old.mtime); // and the old modification time, as a copy that keeps times would leave it
+  const next = statSync(f);
+  assert.equal(next.size, old.size);
+  assert.equal(next.mtimeMs, old.mtimeMs);
+  assert.equal(pageTag(f, next), tagOf(Buffer.from("export const b = 2;\n")), "the new bytes get a new tag");
+});
+
+test("pageTag: a file that cannot be read gives no tag, and never throws", () => {
+  const dir = mkdtempSync(join(tmpdir(), "map-cache-gone-"));
+  const f = join(dir, "gone.js");
+  writeFileSync(f, "x");
+  const st = statSync(f);
+  assert.equal(pageTag(join(dir, "missing.js"), st), null);
+});

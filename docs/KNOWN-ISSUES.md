@@ -2,7 +2,7 @@
 
 What is wrong or unfinished in the map today, kept honest at every release. The release notes of each version carry a copy of this list as it stood on the day (its "Known issues" section); this file is the living one. If a problem is not here, it is not known: tell us on the issue tracker.
 
-As of 2026-12-24 (version 0.3.3).
+As of 2026-12-24 (version 0.3.4).
 
 ## Data
 
@@ -18,6 +18,7 @@ As of 2026-12-24 (version 0.3.3).
 - **The Deep Desert layout is still set by hand** (#20). After each Coriolis storm someone sets `KYNES_DD_LAYOUT`; until then the layout-specific places and picture are those of the old layout, or none.
 - **A spice field's eruption time is shown only when the feed measured it.** Without one the row says "soon" and the page shows no countdown or time left for the field; the Alerts strip (the soonest field about to erupt) does not show either; the page never says when an erupted field ends.
 - **A fallen ship has a state and nothing more.** The feed sends no landing time, so the page shows a ship as "falling", "waiting" (to land) or "landed", with the fall's progress when the feed sends it, and never says when it will land or leave.
+- **One bad object in a feed snapshot can drop the whole snapshot, and a snapshot without an object list clears the feed's marks** (#210). On a service that accepts a roaming worm, a storm spawn or a roam from the feed, one such object in a snapshot stops the service reading that snapshot (only fields and ships have a list of states), so the fields and ships in it are not shown until a snapshot without such an object comes; a snapshot with no object list is read as "nothing on the map" and removes every feed field and ship.
 
 ## Looks and storms
 

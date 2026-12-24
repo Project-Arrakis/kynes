@@ -4,16 +4,51 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
-### Changed
+## [0.3.4] - 2026-12-24
+
+### Added
 
 #### Map
 
-- **A fallen ship looks as it does on the reference map, and the Ships row says what the ships are doing (#207).** A live fallen ship now wears the game's own small-shipwreck marker glyph on the look's disc (it wore the Shipwrecks place picture), in the Prescience card too. A falling ship has a ring with a down arrow: the ring fills with the feed's fall progress when the feed sends one and is a turning sweep when it does not (a plain ring under reduced motion); a ship that has come down and not landed yet has a dashed ring; a landed ship is the picture alone. The Fallen ship row reads "2 landed · 1 falling" (and "· 1 waiting" when there are some), "none right now" when there is none, and says the same in its tooltip. Prescience lists a waiting ship as "Ship waiting to land".
-- **The Polar Sink's Heat Sources have the game's picture (#207).** They were a plain grey dot; they now wear the heat-source marker the game's own map uses, on the map and in the filter list. A filter group that holds a single kind now wears that kind's picture in place of the group's dot, and the catch-all Other group names its one kind, so the Polar Sink lists "Heat Source" rather than "Other".
+- **A fallen ship looks as it does on the reference map, and the Ships row says what the ships are doing (#207).** A live fallen ship now wears the game's own small-shipwreck marker glyph on the look's disc (it wore the Shipwrecks place picture), in the Prescience card too. A falling ship has a ring with a down arrow: the ring fills with the feed's fall progress when the feed sends one and is a turning sweep when it does not (a plain ring under reduced motion); a ship that has come down and not landed yet has a dashed ring; a landed ship is the picture alone. The Fallen ship row reads "2 landed · 1 falling" (and "· 1 waiting" when there are some), "none right now" when there is none, and says the same in its tooltip; the row is listed on every map, also when there is no ship. Prescience lists a waiting ship as "Ship waiting to land".
 
 #### Service
 
 - **The feed's ship state `waiting` and a falling ship's fall progress `p` are accepted (#207).** Both are optional parts of the feed contract that the feed sends only when its own switches for them are on; a feed without them works as before, and a `p` that is not a number strictly between 0 and 1 is dropped without dropping the ship. `waiting` says that no character has come near the ship since its fall (the feed contract notes this); both are accepted on the operator's request to have every live dynamic on for now, and a switch for them is #208. A falling ship's progress sends the map a fresh snapshot at each step of two decimals, which is up to about a hundred more map snapshots per fall. No configuration, schema or stored data changes.
+
+### Fixed
+
+#### Map
+
+- **The Polar Sink's Heat Sources have the game's picture (#207).** They were a plain grey dot; they now wear the heat-source marker the game's own map uses, on the map and in the filter list. A filter group that holds a single kind now wears that kind's picture in place of the group's dot, and the catch-all Other group names its one kind, so the Polar Sink lists "Heat Source" rather than "Other". A test now covers every kind of place the page knows, the fake feeds send, the places converter lets through and the Polar Sink holds: each must have a picture or a listed reason for a plain dot (the old test let every kind of the Other group go without one, which is how the Heat Source was missed). Page only: nothing in the feed or the service changes.
+
+### Known issues
+
+- **Plants are plant spots, and plants standing now are not known** (#81). The feed reader lists every place the game put a plant; whether a plant is on a place now (or was picked and has not grown back) is not in the memory it reads, so the map cannot tell. Plant counts are counts of plant spots, not of plants. For ore and scrap the map does tell live from farmed.
+- **Resource markers look sparse on the Hagga Basin and the Deep Desert** (#81). The feed reader's list is capped at 25,000 rows per map and plants go first, so a large share of the plants is not drawn. The page says how many ("Plants thinned: N not drawn" under Resources). Ore and scrap are kept whole when the list is complete.
+- **The Polar Sink is missing some resource nodes that are in the game** (#93). The status says where each map's list comes from (#112). Its live list is not in use, so the page shows the Console's own list for that map; Glacial Ice and Plant Fiber are the furthest short.
+- **Some Trial of Aql caves may still be filed as plain Sietches** (#70). The Trial of Aql has its own entry, but the caves and Sietch Ta'lab only move there once the optional fixed-places file is made again from the game export (see "Fixed places from the game's files" in `docs/map.md`).
+- **Each live source shows only on a server whose feed has the matching source switched on.** The sandstorm window needs the feed's log source; roaming worms, spice fields about to erupt and fallen ships need its memory source. Where a source is off, the map shows no row or mark for it and says nothing is missing; the status of the map names the feed kinds it accepts.
+- **The next sandstorm is an estimate.** The window counts the game's own gap (55 to 65 minutes) from the last spawn request the feed reported for a map; the page says "about" for the first phase. A map the feed reports no request for shows no row.
+- **The Deep Desert layout is still set by hand** (#20). After each Coriolis storm someone sets `KYNES_DD_LAYOUT`; until then the layout-specific places and picture are those of the old layout, or none.
+- **A spice field's eruption time is shown only when the feed measured it.** Without one the row says "soon" and the page shows no countdown or time left for the field; the Alerts strip (the soonest field about to erupt) does not show either; the page never says when an erupted field ends.
+- **A fallen ship has a state and nothing more.** The feed sends no landing time, so the page shows a ship as "falling", "waiting" (to land) or "landed", with the fall's progress when the feed sends it, and never says when it will land or leave.
+- **One bad object in a feed snapshot can drop the whole snapshot, and a snapshot without an object list clears the feed's marks** (#210). On a service that accepts a roaming worm, a storm spawn or a roam from the feed, one such object in a snapshot stops the service reading that snapshot (only fields and ships have a list of states), so the fields and ships in it are not shown until a snapshot without such an object comes; a snapshot with no object list is read as "nothing on the map" and removes every feed field and ship.
+- **Storm zone sizes are calibrated values, not our own measurements** (#110). The Deep Desert's are fitted to recorded storm crossings, the Hagga Basin's are scaled from them, and none has been cross-checked by Kynes. No storm size has been recorded for the Polar Sink, which uses the Hagga Basin's factors (an estimate); the page says nothing about it on the map or the card.
+- **A storm cloud made for each new look is not done.** On the dark Survey and the light Thumper the storm cloud is the Survey cloud in its own dust colour. Storms and blizzards have not been checked on a live storm together with the two newer looks.
+- **The Trial of Aql and the exploration objective share one picture** (#24).
+- **On a 320 px phone at 150 percent text, the first-visit card hides the zoom card while the Alerts strip shows** (#201). The card now sits under the strip, and under a strip of two lines it covers the zoom card until "Got it" is pressed or the map is dragged or tapped. First visit only: the card goes away on the first drag or tap. The layout check does not compare the card with the zoom card.
+- **On a phone with a notch held wide, the top bar, the Alerts strip, the first-visit card and the open sheets still use no side safe-area inset** (#204). The status bar and the zoom card keep clear of the notch; a notch at the left edge can still cover the edge of the others. At 640 by 360 with a notch and 150 percent text, the first-visit card has to be scrolled to show its buttons.
+- **Sign-in is still off on the public map, so no player sees their own places there** (#179). The sign-in code and its tests are in the service, but switching it on for players needs the player-map work first, including a keyed hash of the player's id shared with the Console. Where an operator does switch it on, the update to 0.3.2 signs everyone out once and every restart signs everyone out.
+- **The page has not been tried on a real phone or in a browser other than Chromium.** Narrow windows are checked in a headless Chromium at sizes down to 320 px wide and at 100, 125 and 150 percent text size, and phones held wide with a simulated notch; touch, a real notch, a phone's own fonts, Safari, Firefox and a screen reader have not been tried. The names a screen reader would read are checked from Chromium's accessibility tree only.
+- **The layout check and the bottom bar check are not part of CI** (#204). `scripts/map-layout-check.py` and `scripts/map-bar-check.py` are run by hand before a release; a change that breaks a window size or the bottom bar is not caught by the automatic checks.
+
+### Pull requests in this release
+
+| PR | What |
+| --- | --- |
+| 209 | Live fallen ships: the game's small-shipwreck picture, the fall ring with the feed's progress, the waiting state, the Ships row counts; the Polar Sink Heat Source picture (#207) |
+| 212 | Release 0.3.4: version, changelog section, Discord text, known issues (#211) |
 
 ## [0.3.3] - 2026-12-24
 

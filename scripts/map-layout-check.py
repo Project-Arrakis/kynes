@@ -10,7 +10,7 @@ the Python `playwright` package with a Chromium. It is NOT part of `npm test` (t
 The text sizes are real: Chromium is started with a larger default font size, so rem sizes and the page's em breakpoints both follow it, as a visitor's browser setting does.
 
 What is checked, in every state: the Atlas (side panel), the map controls (the zoom card, and on a wide window the status bar under the map), the right-hand panel, the Prescience, the top bar and the dock do not overlap one another; the Look panel does not
-overlap the Prescience; the top bar's items (the Map style button, the status pill, Help, the tabs) lie in one row inside the bar, overlap one another and the Alerts strip not, and none is squeezed or wraps; the Alerts strip (shown for the check, with its longest sentence) overlaps none of them, except that an open Look popup, and on a narrow window an open sheet or dossier, lie over it by design; nothing is outside the window. The first-run hint is a transient note and is not checked. A size whose top bar and dock alone fill the window
+overlap the Prescience; the top bar's items (the Map style button, the status pill, Help, the tabs) lie in one row inside the bar, overlap one another and the Alerts strip not, and none is squeezed or wraps; the Alerts strip (shown for the check, with its longest sentence) overlaps none of them, except that an open Look popup, and on a narrow window an open sheet or dossier, lie over it by design; on a portrait window narrower than 900 px the strip spans the window between its gaps (the short-window rule is for a phone held wide, #199); nothing is outside the window. The first-run card is a transient note: it is checked only against the Alerts strip (they must not overlap), and in the state hint-shown the strip is pressed while the card is shown and must get the press (#199). A size whose top bar and dock alone fill the window
 (a phone held wide at a 200 % text size) is listed as SKIP, never as a pass.
 
 Exit code: 0 all pass, 1 an overlap, 3 the check could not run (no playwright): that is "not run", not a pass.
@@ -31,16 +31,20 @@ SIZES = [
     ("phone-landscape-844x390", 844, 390), ("phone-landscape-667x375", 667, 375), ("phone-landscape-640x360", 640, 360),
 ]
 TEXT_PX = [16, 20, 24]  # the browser's default font size: 100 %, 125 %, 150 %
-STATES = [("default", []), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"]), ("dossier-open", ["dossier"]), ("atlas-sheet-open", ["atlas"])]
+STATES = [("default", []), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"]), ("dossier-open", ["dossier"]), ("atlas-sheet-open", ["atlas"]), ("hint-shown", ["hint"])]
 PANELS = {"tools": "#maptools", "strip": "#strip", "rail": ".dossier:not([hidden])", "presc": "#prescience", "atlas": "#atlas", "filters": "#filters", "look": ".look", "bar": "#bar", "dock": "#dock", "alerts": "#alerts",
-          "home": "#home", "brand": ".brand", "tabs": "#tabs", "auth": "#auth", "pill": "#status", "lookbtn": "#look-btn", "help": "#help-btn"}
-NO_OVERLAP = [("tools", "presc"), ("tools", "atlas"), ("tools", "bar"), ("tools", "dock"), ("tools", "strip"), ("tools", "rail"), ("strip", "atlas"), ("strip", "dock"), ("presc", "bar"), ("presc", "dock"), ("atlas", "dock"), ("look", "presc"), ("strip", "presc"), ("strip", "rail"), ("strip", "look"), ("alerts", "tools"), ("alerts", "strip"), ("alerts", "atlas"), ("alerts", "presc"), ("alerts", "rail"), ("alerts", "look"), ("alerts", "bar"), ("alerts", "dock"), ("alerts", "lookbtn")]
+          "home": "#home", "brand": ".brand", "tabs": "#tabs", "auth": "#auth", "pill": "#status", "lookbtn": "#look-btn", "help": "#help-btn", "hint": "#hint"}
+NO_OVERLAP = [("tools", "presc"), ("tools", "atlas"), ("tools", "bar"), ("tools", "dock"), ("tools", "strip"), ("tools", "rail"), ("strip", "atlas"), ("strip", "dock"), ("presc", "bar"), ("presc", "dock"), ("atlas", "dock"), ("look", "presc"), ("strip", "presc"), ("strip", "rail"), ("strip", "look"), ("alerts", "tools"), ("alerts", "strip"), ("alerts", "atlas"), ("alerts", "presc"), ("alerts", "rail"), ("alerts", "look"), ("alerts", "bar"), ("alerts", "dock"), ("alerts", "lookbtn"), ("alerts", "hint")]
 # The Alerts strip (#175) is hidden unless a field in the feed has a time, so a state would pass or fail by the clock of the fake feed. Every state is measured with the strip showing its longest
 # sentence (the field is at most 5 min away, the square two characters), so what is checked is the strip's room, never luck. Only a strip that is hidden is shown; the page's own words are left alone.
 SHOW_ALERT = """() => { const box = document.getElementById('alerts'); if (!box) return false;
   if (box.hidden) { box.hidden = false; const ico = document.getElementById('alert-ico'); if (ico && !ico.firstChild) { const c = document.createElement('canvas'); c.className = 'ico'; c.width = 20; c.height = 20; ico.append(c); }
     document.getElementById('alert-text').textContent = 'Spice field in H4 erupts in 5 min'; }
   return true; }"""
+# A press on the strip while the first-run card is shown (#199): a real click by Playwright (it refuses when another element would take the press), then the strip
+# must have had it. The strip shown for the check has no field behind it, so the press moves nothing.
+PRESS_ARM = """() => { const b = document.getElementById('alert-go'); if (!b) return false; window.__pressed = 0; b.addEventListener('click', () => { window.__pressed += 1; }); return true; }"""
+PRESS_ALERT = "() => window.__pressed || 0"
 # The top bar (#126, the two-line Map style button): its items sit in one row inside the bar, overlap nothing, and none is squeezed below the width its own text needs or wraps.
 BAR_ITEMS = ["home", "brand", "tabs", "auth", "pill", "lookbtn", "help"]
 BAR_FIT = """() => { const out = []; const q = (x) => document.querySelector(x); const bar = q('#bar');
@@ -90,6 +94,8 @@ def open_state(pg, narrow, acts):
             pg.evaluate("const d = document.getElementById('dossier'); d.hidden = false; const f = document.createElement('div'); f.style.height = '2000px'; d.appendChild(f); if (matchMedia('(max-width: 900px), (max-width: 56.25em)').matches) document.body.classList.add('sheet-dossier')")
         elif act == "atlas":
             if narrow: pg.evaluate("document.querySelector('[data-sheet=atlas]')?.click()")
+        elif act == "hint":
+            pg.evaluate("document.getElementById('hint').hidden = false")
         elif act == "atlas-shut":
             pg.evaluate("document.getElementById('atlas-tab')?.click()")
     pg.wait_for_timeout(500)
@@ -141,6 +147,18 @@ def main():
                             # The Alerts strip lies under an open Look popup and under an open sheet or dossier on a narrow window (they are above it, by design: z-index). It must never lie under, or over, anything else.
                             if o and a == "alerts" and (b == "look" or (narrow and b in ("rail", "presc", "atlas"))): continue
                             if o: bad.append(f"{a} over {b} by {o[0]}x{o[1]}")
+                    if "alerts" in rects and narrow and h >= w:
+                        a_ = rects["alerts"]; gap = pg.evaluate("parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap')) || 8")
+                        if a_[2] - a_[0] < w - 2 * gap - 2: bad.append(f"the Alerts strip is squeezed on a portrait window ({round(a_[2] - a_[0])} px wide of {round(w - 2 * gap)})")
+                    if "hint" in acts:
+                        if "hint" not in rects: bad.append("the first-run card is not shown in the state hint-shown")
+                        elif pg.evaluate(PRESS_ARM):
+                            try:
+                                pg.click("#alert-go", timeout=2000)
+                            except Exception as e:
+                                bad.append("the Alerts strip cannot be pressed while the first-run card is shown: " + (next((l.strip() for l in str(e).splitlines() if "intercepts pointer events" in l), None) or str(e).splitlines()[0]))
+                            else:
+                                if pg.evaluate(PRESS_ALERT) != 1: bad.append("a press on the Alerts strip did not reach it while the first-run card is shown")
                     for msg in pg.evaluate(BAR_FIT) or []: bad.append("bar: " + msg)
                     items = [k for k in BAR_ITEMS if k in rects]
                     if "bar" in rects:

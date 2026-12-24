@@ -24,3 +24,61 @@ test("#184 owned layer: clearing empties the marks, resets the count on the sign
   assert.match(clear, /dirty = true;/);
   assert.doesNotMatch(clear, /setSignedOut|clearInterval|csrf/, "a failed poll does not sign the visitor out or stop the polling");
 });
+
+// Behaviour, not source text: the page's own sign-in functions (the slice of main.js from `let csrf` to initSignIn), run in a
+// sandbox with a stand-in for the DOM and a fetch whose answers the test releases by hand.
+import vm from "node:vm";
+
+function pageSignIn() {
+  const start = main.indexOf('let csrf = "";');
+  const end = main.indexOf("async function initSignIn()");
+  assert.ok(start > 0 && end > start, "the sign-in block of main.js is found");
+  const els = { signin: { hidden: true, textContent: "Sign in with Steam" }, signout: { hidden: false, textContent: "Sign out" } };
+  const pending = [];
+  const context = vm.createContext({
+    $: (id) => els[id],
+    at: (path) => path,
+    fetch: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
+    clearInterval: () => {},
+    view: { mine: [] }
+  });
+  const api = vm.runInContext(`let dirty = false;\n${main.slice(start, end)}\n({ loadMine, setSignedOut })`, context);
+  return { api, els, pending, view: context.view };
+}
+const answer = (points, json = async () => ({ points })) => ({ status: 200, ok: true, json });
+const MARK = { id: "b1", kind: "base", name: "Home", map: "HaggaBasin", x: 1, y: 2, z: 0 };
+
+test("#184 owned layer (behaviour): a poll that answers while signed in draws the marks (control for the tests below)", async () => {
+  const p = pageSignIn();
+  const poll = p.api.loadMine();
+  p.pending[0].resolve(answer([MARK]));
+  await poll;
+  assert.equal(p.view.mine.length, 1);
+  assert.equal(p.els.signout.textContent, "Sign out · 1 place");
+});
+
+test("#184 owned layer (behaviour): an answer that arrives after sign-out is ignored, so no private mark comes back", async () => {
+  const p = pageSignIn();
+  const poll = p.api.loadMine();
+  assert.equal(p.pending.length, 1, "the poll is in flight");
+  p.api.setSignedOut();
+  p.pending[0].resolve(answer([MARK]));
+  await poll;
+  assert.deepEqual([...p.view.mine], [], "no marks after sign-out");
+  assert.equal(p.els.signout.textContent, "Sign out", "no count on the (hidden) sign-out button");
+  assert.equal(p.els.signout.hidden, true);
+  assert.equal(p.els.signin.hidden, false);
+});
+
+test("#184 owned layer (behaviour): a body that is read after sign-out is ignored too", async () => {
+  const p = pageSignIn();
+  let release;
+  const body = new Promise((resolve) => { release = resolve; });
+  const poll = p.api.loadMine();
+  p.pending[0].resolve(answer(null, () => body));
+  await new Promise((r) => setImmediate(r)); // the answer is in; its body is being read
+  p.api.setSignedOut();
+  release({ points: [MARK] });
+  await poll;
+  assert.deepEqual([...p.view.mine], []);
+});

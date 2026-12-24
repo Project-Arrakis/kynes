@@ -392,9 +392,10 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 
   /* A slim card, not a quarter of the screen: one short block of text and the two buttons side by side. */
   .tabs .tab-layout { display: block; margin-left: 0; line-height: 1.1; } /* the layout name is a small second line under the map name, on purpose */
-  /* the strip and the card are one column under the top bar, the card under the strip, so the card never lies over the strip (#199); the map between them can still be pressed */
-  .map-notes { position: fixed; z-index: 3; top: calc(var(--bar-h) + var(--gap)); left: var(--gap); right: var(--gap); display: flex; flex-direction: column; gap: var(--gap); pointer-events: none; }
-  .map-notes > .alerts, .map-notes > .hint { position: static; pointer-events: auto; }
+  /* the strip and the card are one column under the top bar, the card under the strip, so the card never lies over the strip (#199); the map between them can still be pressed.
+     The holder is absolute with no z-index (the page does not scroll), so it makes no layer of its own: the strip stays under the sheets (3) and the card over the zoom card (7). */
+  .map-notes { position: absolute; top: calc(var(--bar-h) + var(--gap)); left: var(--gap); right: var(--gap); display: flex; flex-direction: column; gap: var(--gap); pointer-events: none; }
+  .map-notes > .alerts, .map-notes > .hint { position: relative; pointer-events: auto; }
   .hint { width: auto; padding: 8px 12px; }
   .alerts { width: auto; max-width: none; }
   .hint p { margin: 0 0 6px; font-size: 0.8125rem; line-height: 1.35; }

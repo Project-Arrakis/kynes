@@ -193,7 +193,9 @@ export function createPanels(app) {
     const liveWords = live ? liveCountText(row) : null; // a live row: its count (the Ships row says landed · falling · waiting, filters.js)
     const count = (live ? liveWords.count : shownText(row.v, row.n, emptyWords)) + (sp ? ` · ${sp} spent` : "");
     const title = (live ? liveWords.title : shownTitle(row.v, row.n, emptyWords)) + (sp ? `. ${spentText(row.n, sp)}; spent nodes are back in about 40 to 50 minutes` : "");
-    const label = h("label", { class: `sub${empty ? " empty" : ""}`, title: row.tip ? `${row.tip} ${title}` : (row.title || title) },
+    // a live row's tooltip is its description and then what the server reports now (the Ships row: landed, falling, waiting)
+    const liveTip = live ? (row.title ? `${row.title}. ${liveWords.title}` : liveWords.title) : null;
+    const label = h("label", { class: `sub${empty ? " empty" : ""}`, title: row.tip ? `${row.tip} ${title}` : (liveTip ?? (row.title || title)) },
       kindIcon(row.key),
       h("span", { class: "name" }, row.label),
       h("span", { class: "n", title }, count),

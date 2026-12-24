@@ -13,7 +13,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Service
 
-- **The feed's ship state `waiting` and a falling ship's fall progress `p` are accepted (#207).** Both are optional parts of the feed contract that the feed sends only when its own switches for them are on; a feed without them works as before, and a `p` that is not a number strictly between 0 and 1 is dropped without dropping the ship. `waiting` says that no character has come near the ship since its fall (the feed contract notes this); the operator turned both on. No configuration, schema or stored data changes.
+- **The feed's ship state `waiting` and a falling ship's fall progress `p` are accepted (#207).** Both are optional parts of the feed contract that the feed sends only when its own switches for them are on; a feed without them works as before, and a `p` that is not a number strictly between 0 and 1 is dropped without dropping the ship. `waiting` says that no character has come near the ship since its fall (the feed contract notes this); both are accepted on the operator's request to have every live dynamic on for now, and a switch for them is #208. A falling ship's progress sends the map a fresh snapshot at each step of two decimals, which is up to about a hundred more map snapshots per fall. No configuration, schema or stored data changes.
 
 ## [0.3.3] - 2026-12-24
 

@@ -361,8 +361,8 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     return res.json(s ? { enabled: true, signedIn: true, csrf: s.csrf } : { enabled: true, signedIn: false });
   });
 
-  // The signed-in player's own bases and vehicles. The hash comes only from the
-  // signed cookie, never from the request.
+  // The signed-in player's own bases and vehicles. The cookie holds only an opaque session id; the hash is looked up
+  // in the service's own session store by that id, never taken from the request.
   api.get("/owned", async (req, res) => {
     noStore(res);
     const s = auth && owned ? auth.session(req) : null;

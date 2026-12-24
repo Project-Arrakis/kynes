@@ -543,3 +543,14 @@ test("sign-in refusals: the shared Steam budget running out is logged as rate-li
   assert.equal(reasons.filter((r) => r === "not-confirmed").length, 60);
   assert.equal(reasons.at(-1), "rate-limited");
 });
+
+test("a not-before time in the future refuses the sign-in itself: no session is held, no cookie is set, Steam is not asked", async (t) => {
+  const logs = [];
+  const h = await harness(t, { notBefore: Date.now() + 3_600_000, log: (event, fields) => logs.push({ event, fields }) });
+  const r = await attempt(h, "10.6.0.1", ALICE);
+  assert.equal(r.location, "/?signin=failed");
+  assert.ok(!r.res.headers.getSetCookie().some((c) => /kynes_session=[^;]+\./.test(c)), "no session cookie");
+  assert.equal(h.auth.activeSessions(), 0, "no slot is held by a session that could never be used");
+  assert.equal(h.steam.asked.length, 0, "the shared Steam budget is not spent on it");
+  assert.deepEqual(logs.map((l) => [l.event, l.fields.reason]), [["map.signin_refused", "not-before"]]);
+});

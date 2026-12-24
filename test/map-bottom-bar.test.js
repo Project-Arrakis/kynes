@@ -116,7 +116,7 @@ test("look: the status bar is one slim row under the map, beside the Atlas, as t
   assert.match(r, /left: calc\(var\(--side-w\) \+ var\(--gap\)\); right: 0/, "under the map, not under the Atlas");
   assert.match(r, /height: var\(--strip-h\)/);
   assert.match(r, /gap: 2px 16px/);
-  assert.match(r, /padding: 4px 12px/);
+  assert.ok(r.includes("padding: 4px calc(12px + env(safe-area-inset-right, 0px)) 4px calc(12px + env(safe-area-inset-left, 0px))"), "12 px at each end, plus the safe area of a phone with a notch held wide (#155)");
   assert.match(r, /border-top: 1px solid var\(--line\)/);
   assert.match(r, /font-size: 0\.75rem/);
   assert.match(css, /--strip-h: 1\.75rem/);
@@ -140,7 +140,7 @@ test("look: the status bar is one slim row under the map, beside the Atlas, as t
 test("look: the zoom card is the reference's (32 px buttons, 5 px 6 px, 10 px from the right and from the bar, 'Fit' in plain case) and never moves when a panel opens", () => {
   const r = rule(".maptools");
   assert.match(r, /position: fixed/);
-  assert.match(r, /right: 10px/);
+  assert.ok(r.includes("right: calc(10px + env(safe-area-inset-right, 0px))"), "10 px from the right, plus the safe area (#155)");
   assert.match(r, /bottom: calc\(var\(--dock-h\) \+ var\(--strip-h\) \+ 10px\)/);
   assert.match(r, /gap: 6px; padding: 5px 6px/);
   assert.match(rule(".maptools button"), /min-width: var\(--tool\); height: var\(--tool\)/);
@@ -166,7 +166,7 @@ test("phone: the bar stays (the zoom percent and the scale), the Cursor and the 
   assert.match(small, /\.strip \{ left: 0; \}/);
   assert.doesNotMatch(small, /flex-wrap/, "between 761 and 900 px the four cells share one row (a wrapped bar overflowed its height at large text)");
   assert.match(media("@media (max-width: 760px)"), /\.strip \{ flex-wrap: wrap; \}/);
-  assert.match(small, /\.maptools \{ right: 8px; bottom: calc\(var\(--dock-h\) \+ var\(--strip-h\) \+ 8px\)/);
+  assert.ok(small.includes(".maptools { right: calc(8px + env(safe-area-inset-right, 0px)); bottom: calc(var(--dock-h) + var(--strip-h) + 8px)"), "8 px from the right on a phone, plus the safe area (#155)");
   assert.match(main, /querySelectorAll\("\.scale-bar"\)/, "the scale bar is drawn");
 });
 

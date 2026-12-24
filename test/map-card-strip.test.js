@@ -49,7 +49,7 @@ test("#199 short window: the rule is for a window held wide only, so a portrait 
   assert.equal(branches.length, 2);
   for (const b of branches) assert.match(b, /^\(max-width: (900px|56\.25em)\) and \(max-height: 26em\) and \(orientation: landscape\)$/, b);
   const body = css.slice(css.indexOf(q[0]) + q[0].length, css.indexOf("\n}\n", css.indexOf(q[0])));
-  assert.match(body, /\.map-notes \{ right: calc\(var\(--gap\) \+ 170px\); \}/, "the column, strip and card both, stops short of the zoom card");
+  assert.match(body, /\.map-notes \{ right: calc\(var\(--gap\) \+ 170px \+ env\(safe-area-inset-right, 0px\)\);[^}]*\}/, "the column, strip and card both, stops short of the zoom card");
 });
 
 test("#199 layout check: it measures the card against the strip, presses the strip with the card shown, and checks the strip's width on a portrait phone", () => {

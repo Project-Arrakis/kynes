@@ -1,4 +1,4 @@
-// Spice fields and fallen ships (#169): exact states only. A ship is shown while it falls or has landed, never as "waiting"; an erupted field never
+// Spice fields and fallen ships (#169): exact states only. A ship is shown while it falls, waits to land (#207) or has landed; an erupted field never
 // carries an end time; a bubbling field's time is said to be an estimate; falling and landed ships have a row in the Prescience card, with no time.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -24,13 +24,13 @@ function hubWith() {
 const field = (i, st, extra = {}) => ({ i, k: "field", map: "HaggaBasin", c: "large", x: 1000, y: 2000, z: 0, st, ...extra });
 const ship = (i, st, extra = {}) => ({ i, k: "ship", map: "HaggaBasin", c: "smallshipwreck", x: 3000, y: 4000, z: 0, st, ...extra });
 
-test("ships: only falling and landed are accepted; waiting is dropped at ingest and never reaches a browser", () => {
-  assert.deepEqual([...FEED_STATES.ship], ["falling", "landed"]);
+test("ships: falling, landed and waiting are accepted (waiting since #207, the operator's word); any other state is dropped at ingest", () => {
+  assert.deepEqual([...FEED_STATES.ship], ["falling", "landed", "waiting"]);
   const { hub, objects } = hubWith();
   hub.ingestFeed({ objects: [ship("a", "falling"), ship("b", "landed"), ship("c", "waiting"), ship("d", "anything")] });
-  assert.equal(objects().filter((o) => o.k === "ship").length, 2);
+  assert.equal(objects().filter((o) => o.k === "ship").length, 3);
   const states = objects().filter((o) => o.k === "ship").map((o) => o.st).sort();
-  assert.deepEqual(states, ["falling", "landed"]);
+  assert.deepEqual(states, ["falling", "landed", "waiting"]);
 });
 
 test("ships: no time is carried, whatever the feed sends (a landing time would be derived from who is near)", () => {
@@ -59,7 +59,7 @@ test("prescience rows: a falling or landed ship has a row with its place and wor
   const items = [
     { cat: "ship", st: "falling", uid: "s1", x: 10, y: 20 },
     { cat: "ship", st: "landed", uid: "s2", x: 30, y: 40 },
-    { cat: "ship", st: "waiting", uid: "s3", x: 50, y: 60 },
+    { cat: "ship", st: "hovering", uid: "s3", x: 50, y: 60 },
     { cat: "ship", st: "landed", uid: "s4" }
   ];
   const rows = prescienceRows({ nextCycleAt: null, now: NOW, items });

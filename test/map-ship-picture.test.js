@@ -1,5 +1,5 @@
 // A live fallen ship has its own picture, its own filter row and its state in words (kynes#174).
-// The feed sends a ship as `falling` or `landed` only; this change adds no time, no progress and no waiting ship.
+// The feed sends a ship as `falling` or `landed`, and as `waiting` with a fall progress `p` when its reader has them on (#207); never a time.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -21,7 +21,7 @@ test("picture: a live ship, falling or landed, in any class, takes the ship pict
     for (const st of ["falling", "landed"]) {
       const it = ship(st, c);
       assert.equal(it.kk, SHIP_KEY, `${c}, ${st}`);
-      assert.equal(iconFile(it.kk), "shipwreck.webp", `${c}, ${st}`);
+      assert.equal(iconFile(it.kk), "smallshipwreck.png", `${c}, ${st}`);
     }
   }
   assert.equal(hasIcon(SHIP_KEY), true);
@@ -62,7 +62,8 @@ test("words: the hover says falling or landed; an unknown state says nothing ext
   assert.equal(describeMark({ item: ship("falling") }, "around sector E4").detail, "Fallen ships · falling");
   assert.equal(describeMark({ item: ship("landed") }, "around sector E4").detail, "Fallen ships · landed");
   assert.match(describeMark({ item: ship("landed") }, "x").spoken, /Fallen ship, Fallen ships · landed/);
-  assert.equal(describeMark({ item: ship("waiting") }, "x").detail, "Fallen ships", "a state the feed does not send is not written");
+  assert.equal(describeMark({ item: ship("waiting") }, "x").detail, "Fallen ships · waiting", "the feed's third state is written too (#207)");
+  assert.equal(describeMark({ item: ship("hovering") }, "x").detail, "Fallen ships", "a state the feed does not send is not written");
   assert.equal(describeMark({ item: ship(undefined) }, "x").detail, "Fallen ships");
 });
 

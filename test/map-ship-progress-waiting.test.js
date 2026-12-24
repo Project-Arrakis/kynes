@@ -147,6 +147,15 @@ test("the Ships row's own tooltip carries the counts, and its static title names
   assert.match(row.title, /falling/); assert.match(row.title, /waiting/); assert.match(row.title, /landed/);
 });
 
+test("the Ships row's long count wraps under itself and leaves the row name room (seen in a browser: one letter a line)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const panels = readFileSync(new URL("../src/map/web/js/panels.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/map/web/map.css", import.meta.url), "utf8");
+  assert.match(panels, /class: `n\$\{.*parts.*\}`/s, "a count of several parts is marked");
+  assert.match(css, /\.layers \.sub \.n\.parts \{[^}]*white-space: normal[^}]*max-width: 55%/);
+  assert.match(css, /\.layers \.sub \.n\.parts \{[^}]*text-align: right/);
+});
+
 test("words: the hover says waiting for a waiting ship", () => {
   assert.equal(describeMark({ item: item("waiting", 1) }, "x").detail, "Fallen ships · waiting");
   assert.equal(describeMark({ item: item("hovering", 1) }, "x").detail, "Fallen ships");

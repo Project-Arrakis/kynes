@@ -13,6 +13,12 @@ export const NATIVE_DARK = Object.freeze({ survey: false, thumper: true });
 // The browser's address-bar colour for each paint.
 export const THEME_COLOR = Object.freeze({ survey: "#cdb685", "survey-dark": "#1d1610", thumper: "#03100c", "thumper-light": "#e1efe8" });
 
+// The style in plain words, for the bar button: the theme, then how bright it is. An unknown paint reads as the page's default look.
+export const styleName = (paint) => {
+  const p = PAINT_KEYS.includes(paint) ? paint : "survey";
+  return `${p.startsWith("survey") ? "Survey" : "Thumper"}, ${p === "survey" || p === "thumper-light" ? "light" : "dark"}`;
+};
+
 export const paintKey = (theme, dark) => {
   if (theme === "survey") return dark ? "survey-dark" : "survey";
   return dark ? "thumper" : "thumper-light";

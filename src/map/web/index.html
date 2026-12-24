@@ -22,13 +22,13 @@
       <button type="button" class="btn" id="signout" hidden></button>
     </span>
     <span class="pill" id="status" role="status" aria-live="polite">Connecting</span>
-    <button type="button" class="look-btn" id="look-btn" aria-expanded="false" aria-controls="look" title="How the map looks: mode and theme">Look</button>
+    <button type="button" class="look-btn" id="look-btn" aria-expanded="false" aria-controls="look" title="Map style: choose the theme (Survey or Thumper) and the mode (light, dark or auto)"><span class="look-btn-label">Map style</span><span class="look-btn-now" id="look-now"></span></button>
     <button type="button" class="icon-btn" id="help-btn" aria-label="Help and shortcuts" title="Help">?</button>
   </div>
 </header>
 
-<div class="look" id="look" role="group" aria-label="Appearance" hidden>
-  <div class="look-head"><span class="look-title">Appearance</span><button type="button" class="sheet-close" id="look-close" aria-label="Close the appearance choices">&times;</button></div>
+<div class="look" id="look" role="group" aria-label="Map style" hidden>
+  <div class="look-head"><span class="look-title">Map style</span><button type="button" class="sheet-close" id="look-close" aria-label="Close the map style choices">&times;</button></div>
   <div class="look-row">
     <span class="look-label" id="look-mode-label">Mode</span>
     <div class="look-opts" role="group" aria-labelledby="look-mode-label">

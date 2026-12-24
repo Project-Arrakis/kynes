@@ -66,7 +66,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .skin-survey .pill.live { color: #7a3f08; }
 .pill.live::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--accent); animation: beat 1.6s infinite; }
 @keyframes beat { 50% { opacity: .25; } }
-.look-btn { border: 1px solid var(--line); border-radius: 999px; background: var(--chip); padding: 5px 14px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: .06em; }
+.look-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-height: var(--tap); border: 1px solid var(--line); border-radius: 22px; background: var(--chip); padding: 2px 14px; font-size: 0.75rem; line-height: 1.15; }
+.look-btn-label { text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.look-btn-now { font-size: 0.75rem; opacity: .85; white-space: nowrap; }
 .look-btn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 /* The Look sheet: a title, then a row for the mode and a row for the theme. Both rows put their choices in the same column. */
 .look { position: fixed; z-index: 8; top: calc(var(--bar-h) + var(--gap)); right: var(--gap); width: min(340px, calc(100vw - 2 * var(--gap))); padding: 8px 14px 12px; background: var(--solid-2);
@@ -411,6 +413,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 @media (max-width: 380px) {
   .tabs button { font-size: 0.8125rem; }
   .look-btn { padding: 0 9px; }
+  .look-btn-now { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

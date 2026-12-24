@@ -42,10 +42,12 @@ test("zoom card: its right edge keeps the right inset, on a wide window and on a
   for (const r of all) assert.doesNotMatch(r, /right: \d+px;/, "no bare pixel right edge left");
 });
 
-test("held wide, the Alerts strip and the first-visit card stop short of the zoom card where the card now is: the right inset is in the stop", () => {
+test("held wide, the Alerts strip stops short of the zoom card where the card now is (the right inset is in its stop); the first-visit card keeps its width", () => {
   const wide = css.slice(css.indexOf("(max-height: 26em) and (orientation: landscape)"));
-  const notes = /\.map-notes \{([^}]*)\}/.exec(wide)[1];
-  assert.ok(notes.includes(`right: calc(var(--gap) + 170px + ${SAFE_R});`), notes);
+  const block = wide.slice(0, wide.indexOf("\n}\n"));
+  assert.ok(block.includes(".map-notes { right: calc(var(--gap) + 170px); }"), "the column's stop is as before");
+  assert.ok(block.includes(`.map-notes > .alerts { margin-right: ${SAFE_R}; }`), "the strip keeps the right inset as well");
+  assert.ok(!block.includes(".map-notes > .hint {"), "the card is not narrowed: at 150 percent text on a 640 by 360 phone a narrower card is taller than the window (the layout check found it)");
 });
 
 test("guard: the layout check runs the phone sizes held wide with a notch, reads the insets back and fails a card or cell under them", () => {

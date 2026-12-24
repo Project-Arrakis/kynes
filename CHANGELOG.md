@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+#### Map
+
+- **A live flour sand field is drawn with the flour sand picture (#173).** Every live field wore the spice field picture, so a field of class `flour` looked like spice although its title, its size (26 px) and its filter row (Flour sand, under Resources) were already its own. It now takes the flour sand picture; small, medium and large fields, and any class the page does not know, keep the spice field picture, and the rings, badges and the eruption drawing are unchanged. Page only: nothing in the feed or the service changes.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

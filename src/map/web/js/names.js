@@ -216,7 +216,7 @@ export function classifyLive(o, mapKey = null) {
   const info = CATEGORIES[cat];
   return {
     uid: `l:${o.i}`,
-    kk: liveKind(cat),
+    kk: liveKind(cat, o.c),
     sz: cat === "field" ? (o.c === "flour" ? "res-flour" : spiceSizeKey(key(o.c))) : "", // a live field is switched by its size row (flour sand by its Resources row)
     live: true,
     cat,

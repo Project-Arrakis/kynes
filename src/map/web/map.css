@@ -415,8 +415,9 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 /* Held wide only: a portrait phone at a large text size is as short in em, but its zoom card is far below the strip (#199). */
 @media (max-width: 900px) and (max-height: 26em) and (orientation: landscape), (max-width: 56.25em) and (max-height: 26em) and (orientation: landscape) {
   .maptools { gap: 4px; padding: 4px; }
-  .map-notes { right: calc(var(--gap) + 170px); } /* the zoom card reaches up to the strip's row here: the strip and the card stop short of it (#175) */
-  .map-notes > .alerts { margin-right: env(safe-area-inset-right, 0px); } /* and the strip by the safe area too, where the zoom card now is (#155); the first-visit card keeps its width, so at a large text size it still fits the window */
+  .map-notes { right: calc(var(--gap) + 170px + env(safe-area-inset-right, 0px)); max-height: calc(100% - var(--bar-h) - 2 * var(--gap)); } /* the zoom card reaches up to the strip's row here: the strip and the card stop short of it (#175), where the safe area puts it (#155) */
+  .map-notes > .alerts { flex: none; }
+  .map-notes > .hint { min-height: 0; overflow-y: auto; } /* narrowed by a notch at a large text size, the first-visit card scrolls rather than run out of the window (#155) */
 }
 
 @media (max-width: 380px) {

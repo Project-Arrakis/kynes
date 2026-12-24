@@ -42,12 +42,14 @@ test("zoom card: its right edge keeps the right inset, on a wide window and on a
   for (const r of all) assert.doesNotMatch(r, /right: \d+px;/, "no bare pixel right edge left");
 });
 
-test("held wide, the Alerts strip stops short of the zoom card where the card now is (the right inset is in its stop); the first-visit card keeps its width", () => {
+test("held wide, the Alerts strip and the first-visit card stop short of the zoom card where the card now is (the right inset is in the stop), and the card stays in the window", () => {
   const wide = css.slice(css.indexOf("(max-height: 26em) and (orientation: landscape)"));
   const block = wide.slice(0, wide.indexOf("\n}\n"));
-  assert.ok(block.includes(".map-notes { right: calc(var(--gap) + 170px); }"), "the column's stop is as before");
-  assert.ok(block.includes(`.map-notes > .alerts { margin-right: ${SAFE_R}; }`), "the strip keeps the right inset as well");
-  assert.ok(!block.includes(".map-notes > .hint {"), "the card is not narrowed: at 150 percent text on a 640 by 360 phone a narrower card is taller than the window (the layout check found it)");
+  const notes = /\.map-notes \{([^}]*)\}/.exec(block)[1];
+  assert.ok(notes.includes(`right: calc(var(--gap) + 170px + ${SAFE_R});`), "the column stops short of the zoom card where the safe area puts it, so the card never covers a zoom button");
+  assert.ok(notes.includes("max-height: calc(100% - var(--bar-h) - 2 * var(--gap));"), "the column ends inside the window");
+  assert.ok(block.includes(".map-notes > .alerts { flex: none; }"), "the strip keeps its height");
+  assert.ok(block.includes(".map-notes > .hint { min-height: 0; overflow-y: auto; }"), "the card scrolls when the narrower column makes it taller than the room (a 640 by 360 phone at 150 percent text, found by the layout check)");
 });
 
 test("guard: the layout check runs the phone sizes held wide with a notch, reads the insets back and fails a card or cell under them", () => {

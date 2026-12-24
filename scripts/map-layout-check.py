@@ -12,6 +12,8 @@ The text sizes are real: Chromium is started with a larger default font size, so
 What is checked, in every state: the Atlas (side panel), the map controls (the zoom card, and on a wide window the status bar under the map), the right-hand panel, the Prescience, the top bar and the dock do not overlap one another; the Look panel does not
 overlap the Prescience; the top bar's items (the Map style button, the status pill, Help, the tabs) lie in one row inside the bar, overlap one another and the Alerts strip not, and none is squeezed or wraps; the Alerts strip (shown for the check, with its longest sentence) overlaps none of them, except that an open Look popup, and on a narrow window an open sheet or dossier, lie over it by design; on a portrait window narrower than 900 px the strip spans the window between its gaps (the short-window rule is for a phone held wide, #199); nothing is outside the window. The first-run card is a transient note: it is checked only against the Alerts strip (they must not overlap), and in the state hint-shown the strip is pressed while the card is shown and must get the press (#199). A size whose top bar and dock alone fill the window
 (a phone held wide at a 200 % text size) is listed as SKIP, never as a pass.
+The three phone sizes held wide are run a second time as a phone with a notch (#155): the browser is told the safe-area insets such a phone reports (47 px at each side, 21 px
+below), the page must get them through env(), and the zoom card and every status bar cell shown must lie inside them; a browser that cannot simulate them is "not run", counted as a failure.
 
 Exit code: 0 all pass, 1 an overlap, 3 the check could not run (no playwright): that is "not run", not a pass.
 """
@@ -29,7 +31,18 @@ SIZES = [
     ("tablet-768x1024", 768, 1024), ("tablet-1024x768", 1024, 768),
     ("phone-412x915", 412, 915), ("phone-390x844", 390, 844), ("phone-360x640", 360, 640), ("phone-320x568", 320, 568),
     ("phone-landscape-844x390", 844, 390), ("phone-landscape-667x375", 667, 375), ("phone-landscape-640x360", 640, 360),
+    # A phone with a notch held wide (#155): the browser is told the safe-area insets such a phone reports (both sides, as it does held either way, and the home bar below).
+    ("phone-landscape-844x390-notch", 844, 390, "notch"), ("phone-landscape-667x375-notch", 667, 375, "notch"), ("phone-landscape-640x360-notch", 640, 360, "notch"),
 ]
+SAFE_AREA = {"notch": {"top": 0, "left": 47, "right": 47, "bottom": 21}}
+# Read back what the page gets from env(): a simulated inset that does not reach the page is "not run", never a pass.
+READ_INSETS = """() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+  document.body.append(d); const cs = getComputedStyle(d); const out = { top: parseFloat(cs.paddingTop), right: parseFloat(cs.paddingRight), bottom: parseFloat(cs.paddingBottom), left: parseFloat(cs.paddingLeft) }; d.remove(); return out; }"""
+# What must lie inside the safe area across (#155): the zoom card, and each cell of the status bar that is shown (the bar's background may run under the notch; its text may not).
+SAFE_ITEMS = """() => { const out = []; const vis = (e) => { const cs = getComputedStyle(e); const r = e.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 1 && r.height > 1; };
+  const t = document.getElementById('maptools'); if (t && vis(t)) { const r = t.getBoundingClientRect(); out.push(['the zoom card', r.left, r.right]); }
+  for (const c of document.querySelectorAll('#strip .sg')) if (vis(c)) { const r = c.getBoundingClientRect(); out.push(['the status bar cell "' + c.textContent.trim().slice(0, 24) + '"', r.left, r.right]); }
+  return out; }"""
 TEXT_PX = [16, 20, 24]  # the browser's default font size: 100 %, 125 %, 150 %
 STATES = [("default", []), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"]), ("dossier-open", ["dossier"]), ("atlas-sheet-open", ["atlas"]), ("hint-shown", ["hint"])]
 PANELS = {"tools": "#maptools", "strip": "#strip", "rail": ".dossier:not([hidden])", "presc": "#prescience", "atlas": "#atlas", "filters": "#filters", "look": ".look", "bar": "#bar", "dock": "#dock", "alerts": "#alerts",
@@ -111,16 +124,23 @@ def main():
     with sync_playwright() as p:
         for text in TEXT_PX:
             br = p.chromium.launch(args=["--no-sandbox", f"--blink-settings=defaultFontSize={text}"])
-            for name, w, h in SIZES:
+            for name, w, h, *safe in SIZES:
+                inset = SAFE_AREA[safe[0]] if safe else None
                 for state, acts in STATES:
                     pg = br.new_page(viewport={"width": w, "height": h})
+                    label = f"text {text}px {name} {state}"
+                    if inset:
+                        try:
+                            pg.context.new_cdp_session(pg).send("Emulation.setSafeAreaInsetsOverride", {"insets": inset})
+                        except Exception as e:
+                            runs += 1; fails += 1; print(f"NOT RUN {label}: this browser cannot simulate a safe area ({str(e).splitlines()[0]}); counted as a failure, not a pass")
+                            pg.close(); continue
                     pg.goto(base + "#map=DeepDesert"); pg.wait_for_timeout(1500)
                     narrow = pg.evaluate("matchMedia('(max-width: 900px), (max-width: 56.25em)').matches")
                     open_state(pg, narrow, acts)
                     pg.mouse.move(w * 0.6, h * 0.5); pg.wait_for_timeout(150)  # the pointer over the map fills the Cursor and the Sector cells: the bar is measured with its longest text
                     if not pg.evaluate(SHOW_ALERT): print(f"FAIL text {text}px {name} {state}: the Alerts strip is not in the page"); fails += 1
                     rects = pg.evaluate(RECTS, PANELS)
-                    label = f"text {text}px {name} {state}"
                     runs += 1
                     chrome = (rects["bar"][3] - rects["bar"][1] if "bar" in rects else 0) + (rects["dock"][3] - rects["dock"][1] if "dock" in rects else 0) + (rects["strip"][3] - rects["strip"][1] if "strip" in rects else 0)
                     if chrome > h - 60:
@@ -159,6 +179,12 @@ def main():
                                 bad.append("the Alerts strip cannot be pressed while the first-run card is shown: " + (next((l.strip() for l in str(e).splitlines() if "intercepts pointer events" in l), None) or str(e).splitlines()[0]))
                             else:
                                 if pg.evaluate(PRESS_ALERT) != 1: bad.append("a press on the Alerts strip did not reach it while the first-run card is shown")
+                    if inset:
+                        got = pg.evaluate(READ_INSETS)
+                        if any(abs(got[k] - inset[k]) > 0.5 for k in inset): bad.append(f"the simulated safe area did not reach the page (env() gave {got}, the check set {inset})")
+                        for what, l_, r_ in pg.evaluate(SAFE_ITEMS):
+                            if l_ < inset["left"] - 1: bad.append(f"{what} lies under the notch at the left ({round(inset['left'] - l_)} px into the {inset['left']} px inset)")
+                            if r_ > w - inset["right"] + 1: bad.append(f"{what} lies under the notch at the right ({round(r_ - (w - inset['right']))} px into the {inset['right']} px inset)")
                     for msg in pg.evaluate(BAR_FIT) or []: bad.append("bar: " + msg)
                     items = [k for k in BAR_ITEMS if k in rects]
                     if "bar" in rects:

@@ -2,7 +2,7 @@
 
 What is wrong or unfinished in the map today, kept honest at every release. The release notes of each version carry a copy of this list as it stood on the day (its "Known issues" section); this file is the living one. If a problem is not here, it is not known: tell us on the issue tracker.
 
-As of 2026-12-24 (version 0.3.1).
+As of 2026-12-24 (version 0.3.2).
 
 ## Data
 
@@ -24,3 +24,9 @@ As of 2026-12-24 (version 0.3.1).
 - **Storm zone sizes are calibrated values, not our own measurements** (#110). The Deep Desert's are fitted to recorded storm crossings, the Hagga Basin's are scaled from them, and none has been cross-checked by Kynes. No storm size has been recorded for the Polar Sink, which uses the Hagga Basin's factors (an estimate); the page says nothing about it on the map or the card.
 - **A storm cloud made for each new look is not done.** On the dark Survey and the light Thumper the storm cloud is the Survey cloud in its own dust colour. Storms and blizzards have not been checked on a live storm together with the two newer looks.
 - **The Trial of Aql and the exploration objective share one picture** (#24).
+
+## Sign-in and checks
+
+- **Sign-in is still off on the public map, so no player sees their own places there** (#179). The sign-in code and its tests are in the service, but switching it on for players needs the player-map work first, including a keyed hash of the player's id shared with the Console. Where an operator does switch it on, the update to 0.3.2 signs everyone out once and every restart signs everyone out.
+- **The page has not been tried on a real phone.** Narrow windows are checked in a desktop browser at sizes down to 320 px wide and at 100, 125 and 150 percent text size; touch, a phone's own fonts and a screen reader have not been tried.
+- **The layout check is not part of CI.** `scripts/map-layout-check.py` is run by hand before a release; a change that breaks a window size is not caught by the automatic checks.

@@ -522,19 +522,32 @@ function resize() {
 // ---- sign-in: the player's own bases and vehicles (private; only when the server offers it) ------
 let csrf = "";
 let mineTimer = null;
+// Counts sign-outs: a poll that was asked before the latest one drops its answer, so no private mark comes back after it.
+let mineGeneration = 0;
+// A failed poll draws nothing rather than the marks of the last good one: a mark on the map must be one the server just
+// sent (#184). The visitor stays signed in and the next tick tries again.
+function clearMine() {
+  view.mine = [];
+  $("signout").textContent = "Sign out";
+  dirty = true;
+}
 async function loadMine() {
+  const generation = mineGeneration;
   try {
     const r = await fetch(at("/api/map/owned"), { cache: "no-store", credentials: "same-origin" });
+    if (generation !== mineGeneration) return; // signed out while this poll was out
     if (r.status === 401) { setSignedOut(); return; }
-    if (!r.ok) return;
+    if (!r.ok) { clearMine(); return; }
     const body = await r.json();
+    if (generation !== mineGeneration) return;
     view.mine = Array.isArray(body.points) ? body.points : [];
     const n = view.mine.length;
     $("signout").textContent = n ? `Sign out · ${n} place${n === 1 ? "" : "s"}` : "Sign out";
     dirty = true;
-  } catch { /* try again on the next tick */ }
+  } catch { clearMine(); }
 }
 function setSignedOut() {
+  mineGeneration += 1;
   view.mine = []; csrf = ""; clearInterval(mineTimer); mineTimer = null;
   $("signin").hidden = false; $("signout").hidden = true; dirty = true;
 }

@@ -23,7 +23,7 @@ Kynes serves a public page and holds a read-only Console key. Its design rules, 
 - **Actor routes are never called.** The service does not request the Console routes that return players, bases, storage or vehicles; fixed-place rows are copied field by field.
 - **Read-only.** It only issues `GET` requests to the Console and the optional feed. It accepts `GET` and `HEAD` from visitors, plus one `POST` (sign-out) that needs a CSRF token and the site's own `Origin`.
 - **Keys stay private.** Key files are read at start (optionally decrypted with `age`), held in memory, sent only to the configured Console or feed address (never along a redirect), and redacted from logs and errors.
-- **Sign-in is optional.** The Steam id is hashed at once and dropped; the session is one signed `HttpOnly`, `SameSite=Lax` cookie; a signed-in visitor sees only their own places.
+- **Sign-in is optional.** The Steam id is hashed at once and dropped; the session is one `HttpOnly`, `SameSite=Lax` cookie holding only an opaque random id, and the hash stays in the service's memory (a restart signs everyone out); a signed-in visitor sees only their own places.
 - **Strict page policy.** No inline script or style (CSP), per-address and global stream limits.
 
 Known limit: in the Console today, a `maps:read` key can also read the Console's player, base and storage map routes, which Kynes never calls. Keep the key file private and rotate the key if the host may be compromised.

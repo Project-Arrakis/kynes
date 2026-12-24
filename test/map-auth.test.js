@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import { createHmac } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,24 +22,28 @@ const ALICE = "76561190000000001";
 const BOB = "76561190000000002";
 
 // Everything on a throwaway port: the fake Console, a stand-in for Steam, and the map service.
-async function harness(t, { steamAnswer = "ns:http://specs.openid.net/auth/2.0\nis_valid:true\n", ownedClientKey = OWNED_KEY, signIn = true, ttlMs, notBefore } = {}) {
+async function harness(t, { steamAnswer = "ns:http://specs.openid.net/auth/2.0\nis_valid:true\n", ownedClientKey = OWNED_KEY, signIn = true, ttlMs, notBefore, maxSessions, log } = {}) {
   const fake = await startFakeConsole({ port: 0, tickMs: 50 });
   const client = createConsoleClient({ baseUrl: fake.url, apiKey: PUBLIC_KEY });
   const hub = createRealtimeHub({ client, allowedKinds: ["worm"], feedKinds: [], pushHz: 2 });
   const store = createStaticStore({ client, publicTypes: new Set(["ore"]) });
-  const steam = { asked: [], answer: steamAnswer };
+  const steam = { asked: [], answer: steamAnswer, down: false };
   const server = http.createServer();
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   const auth = signIn
     ? createAuth({
-      publicUrl: base, secret: SECRET, ttlMs, notBefore,
-      fetchImpl: async (url, init) => { steam.asked.push({ url: String(url), body: String(init.body) }); return new Response(steam.answer, { status: 200 }); }
+      publicUrl: base, secret: SECRET, ttlMs, notBefore, maxSessions,
+      fetchImpl: async (url, init) => {
+        steam.asked.push({ url: String(url), body: String(init.body) });
+        if (steam.down) throw new TypeError("fetch failed");
+        return new Response(steam.answer, { status: 200 });
+      }
     })
     : null;
   const owned = signIn ? createOwnedSource({ client: createConsoleClient({ baseUrl: fake.url, apiKey: ownedClientKey }), cacheMs: 0 }) : null;
   const config = { publicKinds: ["worm"], feed: null, publicTypes: ["ore"], pushHz: 2, stormRadiusUu: 1, wormRingUu: 1, homeUrl: "", assetsDir: "", maxViewers: 5, maxViewersPerIp: 5, clientIpHeader: "x-test-ip" };
-  server.on("request", createMapApp({ config, hub, store, auth, owned }));
+  server.on("request", createMapApp({ config, hub, store, auth, owned, log }));
   t.after(async () => { hub.stop(); server.closeAllConnections?.(); server.close(); await fake.close(); });
   return { fake, base, steam, auth };
 }
@@ -126,11 +131,14 @@ test("sign-in: a Steam-confirmed login sets one signed HttpOnly cookie and nothi
   assert.match(set, /HttpOnly/);
   assert.match(set, /SameSite=Lax/);
   assert.match(login.setCookie[0], /HttpOnly/);
-  // The cookie never carries the id, in any encoding the page could read.
-  assert.ok(!set.includes(ALICE));
-  const payload = Buffer.from(set.split("=")[1].split(".")[0], "base64url").toString();
-  assert.ok(!payload.includes(ALICE));
-  assert.ok(payload.includes(sha256Hex(ALICE)));
+  // The cookie carries neither the id nor the hash, in any encoding (#184): it is an opaque random session id and its
+  // signature; the hash stays on the server.
+  const value = set.split(";")[0].slice("kynes_session=".length);
+  assert.match(value, /^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/, "a random id and its signature, nothing else");
+  for (const piece of [value, ...value.split(".")]) {
+    const decoded = Buffer.from(piece, "base64url").toString("latin1");
+    for (const secret of [ALICE, sha256Hex(ALICE)]) assert.ok(!piece.includes(secret) && !decoded.includes(secret), "the cookie holds no id or hash");
+  }
   // Steam was asked to confirm, with check_authentication, at its own address.
   assert.equal(h.steam.asked.length, 1);
   assert.equal(h.steam.asked[0].url, STEAM_ENDPOINT);
@@ -302,7 +310,7 @@ test("keys: no response carries a Console key or the session secret, and the pub
   }
   seen.push(JSON.stringify([...res.headers]));
   for (const text of seen) {
-    for (const secret of [PUBLIC_KEY, OWNED_KEY, SECRET, ALICE]) assert.ok(!text.includes(secret), `leaked ${secret.slice(0, 8)}`);
+    for (const secret of [PUBLIC_KEY, OWNED_KEY, SECRET, ALICE, sha256Hex(ALICE)]) assert.ok(!text.includes(secret), `leaked ${secret.slice(0, 8)}`);
   }
   // Private answers are never cached or shared.
   const r = await fetch(`${h.base}/api/map/owned`, { headers: { cookie } });
@@ -377,4 +385,197 @@ test("rate limits: an IPv6 visitor is keyed by its /64, IPv4 and mapped addresse
   assert.equal(ipKey("::ffff:203.0.113.9"), "::ffff:203.0.113.9");
   assert.notEqual(ipKey("::ffff:203.0.113.9"), ipKey("::ffff:198.51.100.7"));
   assert.equal(ipKey("unknown"), "unknown");
+});
+
+// ---- the session lives on the server (#184) -------------------------------------------------------------------------------
+// The cookie holds an opaque random id; the hash, the CSRF token and the expiry are held in this process's memory.
+
+test("session store: a restart forgets every session, even with the same secret", async (t) => {
+  const h = await harness(t);
+  const { cookie } = await signIn(h, ALICE);
+  assert.equal((await fetch(`${h.base}/api/map/owned`, { headers: { cookie } })).status, 200);
+  const restarted = createAuth({ publicUrl: h.base, secret: SECRET });
+  assert.equal(restarted.session({ headers: { cookie } }), null);
+});
+
+test("session store: a cookie in the old format (hash in a signed payload), signed with the right secret, is refused (upgrade signs everyone out once)", async (t) => {
+  const h = await harness(t);
+  const body = Buffer.from(JSON.stringify({ h: sha256Hex(ALICE), c: "a".repeat(32), i: Date.now(), exp: Date.now() + 3_600_000 })).toString("base64url");
+  const mac = createHmac("sha256", SECRET).update(`session.${body}`).digest("base64url");
+  const r = await fetch(`${h.base}/api/map/owned`, { headers: { cookie: `kynes_session=${body}.${mac}` } });
+  assert.equal(r.status, 401);
+  assert.equal(h.auth.session({ headers: { cookie: `kynes_session=${body}.${mac}` } }), null);
+});
+
+test("session store: a well-formed id that was never issued, or one signed with another secret, is refused", async (t) => {
+  const h = await harness(t);
+  const { cookie } = await signIn(h, ALICE);
+  const [id] = cookie.slice("kynes_session=".length).split(".");
+  const unknown = "A".repeat(43);
+  for (const [label, value] of [
+    ["unknown id, right signature", `${unknown}.${createHmac("sha256", SECRET).update(`session-id.${unknown}`).digest("base64url")}`],
+    ["real id, signature from another secret", `${id}.${createHmac("sha256", "o".repeat(48)).update(`session-id.${id}`).digest("base64url")}`],
+    ["real id, no signature", id],
+    ["real id, empty signature", `${id}.`],
+    ["too long", `${"A".repeat(2000)}.${"A".repeat(43)}`]
+  ]) {
+    assert.equal((await fetch(`${h.base}/api/map/owned`, { headers: { cookie: `kynes_session=${value}` } })).status, 401, label);
+  }
+});
+
+test("session store: sign-out removes the session from the server, and the count says so", async (t) => {
+  const h = await harness(t);
+  const a = await signIn(h, ALICE);
+  await signIn(h, BOB);
+  assert.equal(h.auth.activeSessions(), 2);
+  const me = await (await fetch(`${h.base}/api/map/me`, { headers: { cookie: a.cookie } })).json();
+  const out = await fetch(`${h.base}/auth/logout`, { method: "POST", headers: { cookie: a.cookie, origin: h.base, "x-kynes-csrf": me.csrf } });
+  assert.equal(out.status, 200);
+  assert.equal(h.auth.activeSessions(), 1);
+  assert.equal((await fetch(`${h.base}/api/map/owned`, { headers: { cookie: a.cookie } })).status, 401, "the copied cookie is dead");
+});
+
+test("session store (failure injection): the provider unreachable, or refusing, leaves no session behind and the reply can be tried again", async (t) => {
+  const h = await harness(t);
+  const login = await begin(h.base);
+  const q = steamQuery(h.base, login.state, ALICE);
+  h.steam.down = true;
+  const failed = await fetch(`${h.base}/auth/steam/return?${q}`, { redirect: "manual", headers: { cookie: login.cookie } });
+  assert.equal(failed.headers.get("location"), "/?signin=failed");
+  assert.ok(!failed.headers.getSetCookie().some((c) => /kynes_session=[^;]+\./.test(c)), "no session cookie");
+  assert.equal(h.auth.activeSessions(), 0, "nothing was stored");
+  // Rollback: the nonce was released, so the same reply works once the provider is back.
+  h.steam.down = false;
+  const retry = await fetch(`${h.base}/auth/steam/return?${q}`, { redirect: "manual", headers: { cookie: login.cookie } });
+  assert.equal(retry.headers.get("location"), "/?signin=ok");
+  assert.equal(h.auth.activeSessions(), 1);
+
+  const refusing = await harness(t, { steamAnswer: "is_valid:false\n" });
+  const l2 = await begin(refusing.base);
+  await fetch(`${refusing.base}/auth/steam/return?${steamQuery(refusing.base, l2.state, ALICE)}`, { redirect: "manual", headers: { cookie: l2.cookie } });
+  assert.equal(refusing.auth.activeSessions(), 0);
+});
+
+test("session store: it is bounded: a full store refuses a new sign-in and keeps the live sessions; expired ones make room", async (t) => {
+  const h = await harness(t, { maxSessions: 2, ttlMs: 1500 });
+  const a = await signIn(h, ALICE);
+  const b = await signIn(h, BOB);
+  const full = await signIn(h, "76561190000000003");
+  assert.equal(full.res.headers.get("location"), "/?signin=failed", "no room: the sign-in is refused");
+  assert.ok(!full.res.headers.getSetCookie().some((c) => /kynes_session=[^;]+\./.test(c)));
+  assert.equal(h.auth.activeSessions(), 2);
+  for (const c of [a.cookie, b.cookie]) assert.equal((await fetch(`${h.base}/api/map/owned`, { headers: { cookie: c } })).status, 200, "nobody was pushed out");
+  await new Promise((r) => setTimeout(r, 1600));
+  const later = await signIn(h, "76561190000000003");
+  assert.equal(later.res.headers.get("location"), "/?signin=ok", "expired sessions were swept and made room");
+  assert.equal(h.auth.activeSessions(), 1);
+});
+
+test("session store: one account holds at most five sessions; a sixth sign-in ends that account's oldest, nobody else's", async (t) => {
+  const h = await harness(t);
+  const bob = await signIn(h, BOB);
+  const alice = [];
+  for (let i = 0; i < 6; i += 1) alice.push(await signIn(h, ALICE));
+  const status = async (c) => (await fetch(`${h.base}/api/map/owned`, { headers: { cookie: c } })).status;
+  assert.equal(await status(alice[0].cookie), 401, "the oldest of the six is gone");
+  for (const s of alice.slice(1)) assert.equal(await status(s.cookie), 200);
+  assert.equal(await status(bob.cookie), 200);
+  assert.equal(h.auth.activeSessions(), 6);
+});
+
+test("session store: the CSRF token is not the session id, and neither is derived from the hash", async (t) => {
+  const h = await harness(t);
+  const one = await signIn(h, ALICE);
+  const two = await signIn(h, ALICE);
+  const id = (c) => c.slice("kynes_session=".length).split(".")[0];
+  assert.notEqual(id(one.cookie), id(two.cookie), "every sign-in gets a new id");
+  const me = await (await fetch(`${h.base}/api/map/me`, { headers: { cookie: one.cookie } })).json();
+  assert.match(me.csrf, /^[0-9a-f]{32}$/);
+  assert.ok(!id(one.cookie).includes(me.csrf) && !sha256Hex(ALICE).includes(me.csrf));
+});
+
+// ---- follow-ups from the independent review of the session-store change ---------------------------------------------
+// One attempt from a given address: login, then the return with Steam's fields (changed by `overrides`), with the login cookie
+// unless `cookie` is given. Returns the answer and every cookie value the browser was handed, for the leak checks.
+async function attempt(h, ip, steamId, { overrides = {}, cookie } = {}) {
+  const login = await begin(h.base, ip);
+  const res = await fetch(`${h.base}/auth/steam/return?${steamQuery(h.base, login.state, steamId, overrides)}`, { redirect: "manual", headers: { "x-test-ip": ip, cookie: cookie ?? login.cookie } });
+  const values = [...login.setCookie, ...res.headers.getSetCookie()].map((c) => c.split(";")[0].split("=").slice(1).join("=")).filter(Boolean);
+  return { res, location: res.headers.get("location"), cookie: pair(res.headers.getSetCookie()), values };
+}
+
+test("sign-in refusals: each refusal leaves one log line with a fixed reason code and nothing about the visitor", async (t) => {
+  const logs = [];
+  const h = await harness(t, { maxSessions: 1, log: (event, fields) => logs.push({ event, fields }) });
+  const seen = [];
+  const go = async (...a) => { const r = await attempt(h, ...a); seen.push(...r.values); return r; };
+  assert.equal((await go("10.4.0.1", ALICE, { cookie: "" })).location, "/?signin=failed");
+  assert.equal((await go("10.4.0.2", ALICE, { overrides: { "openid.response_nonce": "2020-01-01T00:00:00Zabc" } })).location, "/?signin=failed");
+  h.steam.answer = "is_valid:false\n";
+  assert.equal((await go("10.4.0.3", ALICE)).location, "/?signin=failed");
+  h.steam.answer = "is_valid:true\n";
+  h.steam.down = true;
+  assert.equal((await go("10.4.0.4", ALICE)).location, "/?signin=failed");
+  h.steam.down = false;
+  const before = logs.length;
+  assert.equal((await go("10.4.0.5", ALICE)).location, "/?signin=ok");
+  assert.equal(logs.length, before, "a sign-in that works logs nothing");
+  assert.equal((await go("10.4.0.6", BOB)).location, "/?signin=failed", "the store (of one) is full");
+
+  const refusals = logs.filter((l) => l.event === "map.signin_refused");
+  assert.equal(refusals.length, logs.length, "the only lines are the refusals");
+  assert.deepEqual(refusals.map((l) => l.fields.reason), ["state", "nonce", "not-confirmed", "steam-unreachable", "store-full"]);
+  for (const l of refusals) assert.deepEqual(Object.keys(l.fields), ["reason"], "the reason and nothing else");
+  const text = JSON.stringify(logs);
+  assert.ok(seen.length >= 6, "the test collected the cookie values it must not find");
+  for (const secret of [ALICE, BOB, sha256Hex(ALICE), sha256Hex(BOB), "steamcommunity.com/openid/id", "10.4.0.", SECRET, ...seen]) {
+    assert.ok(!text.includes(secret), `the log holds ${secret.slice(0, 12)}`);
+  }
+});
+
+test("sign-in refusals: the shared Steam budget running out is logged as rate-limited", async (t) => {
+  const logs = [];
+  const h = await harness(t, { steamAnswer: "is_valid:false\n", log: (event, fields) => logs.push({ event, fields }) });
+  // 60 calls to Steam a minute from every visitor together; each address here makes five attempts (ten requests, under its own limit of 20).
+  for (let i = 0; i < 61; i += 1) await attempt(h, `10.5.${Math.floor(i / 5)}.1`, ALICE);
+  assert.equal(h.steam.asked.length, 60);
+  const reasons = logs.filter((l) => l.event === "map.signin_refused").map((l) => l.fields.reason);
+  assert.equal(reasons.filter((r) => r === "not-confirmed").length, 60);
+  assert.equal(reasons.at(-1), "rate-limited");
+});
+
+test("a not-before time in the future refuses the sign-in itself: no session is held, no cookie is set, Steam is not asked", async (t) => {
+  const logs = [];
+  const h = await harness(t, { notBefore: Date.now() + 3_600_000, log: (event, fields) => logs.push({ event, fields }) });
+  const r = await attempt(h, "10.6.0.1", ALICE);
+  assert.equal(r.location, "/?signin=failed");
+  assert.ok(!r.res.headers.getSetCookie().some((c) => /kynes_session=[^;]+\./.test(c)), "no session cookie");
+  assert.equal(h.auth.activeSessions(), 0, "no slot is held by a session that could never be used");
+  assert.equal(h.steam.asked.length, 0, "the shared Steam budget is not spent on it");
+  assert.deepEqual(logs.map((l) => [l.event, l.fields.reason]), [["map.signin_refused", "not-before"]]);
+});
+
+test("session store: two accounts racing for the last place: exactly one is signed in, the other is refused as store-full", async (t) => {
+  const logs = [];
+  const h = await harness(t, { maxSessions: 1, log: (event, fields) => logs.push({ event, fields }) });
+  const [a, b] = await Promise.all([attempt(h, "10.7.0.1", ALICE), attempt(h, "10.7.0.2", BOB)]);
+  assert.deepEqual([a.location, b.location].sort(), ["/?signin=failed", "/?signin=ok"]);
+  assert.equal(h.auth.activeSessions(), 1);
+  assert.deepEqual(logs.map((l) => l.fields.reason), ["store-full"]);
+  const winner = a.location === "/?signin=ok" ? a : b;
+  assert.equal((await fetch(`${h.base}/api/map/owned`, { headers: { cookie: winner.cookie } })).status, 200);
+});
+
+test("session store: what the code does for an account that holds five sessions when the store is full: its new sign-in is refused and its five stay", async (t) => {
+  // Pinned behaviour: the full-store check runs before Steam is asked, so the account's oldest session is not ended to make room.
+  const logs = [];
+  const h = await harness(t, { maxSessions: 5, log: (event, fields) => logs.push({ event, fields }) });
+  const five = [];
+  for (let i = 0; i < 5; i += 1) five.push(await attempt(h, `10.8.${i}.1`, ALICE));
+  assert.ok(five.every((s) => s.location === "/?signin=ok"));
+  const sixth = await attempt(h, "10.8.9.1", ALICE);
+  assert.equal(sixth.location, "/?signin=failed");
+  assert.deepEqual(logs.map((l) => l.fields.reason), ["store-full"]);
+  assert.equal(h.auth.activeSessions(), 5);
+  for (const s of five) assert.equal((await fetch(`${h.base}/api/map/owned`, { headers: { cookie: s.cookie } })).status, 200, "none of the five was ended");
 });

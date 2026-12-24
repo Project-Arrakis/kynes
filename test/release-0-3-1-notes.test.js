@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { namesPrivateTool } from "../scripts/release-check.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(join(root, p), "utf8").replace(/\r\n/g, "\n");
@@ -60,8 +61,9 @@ test("0.3.1 pull requests: the table has a real row for 177 and 182 and no row f
   assert.match(rows[1], /\(#174\)/);
 });
 
-test("0.3.1 notes: no private tool is named (the check of the release script fails on those names too)", () => {
-  assert.doesNotMatch(section + read("docs/discord/0.3.1.md"), /mentat|tabr|trainer-map|r740|dune-dev|dune-prod/i);
+test("0.3.1 notes: no private tool is named in the notes or the Discord text (the same words the release check refuses)", () => {
+  assert.equal(namesPrivateTool(section), false);
+  assert.equal(namesPrivateTool(read("docs/discord/0.3.1.md")), false);
 });
 
 test("0.3.1 Discord text: plain, 20 to 1,500 characters, names both changes in player words and says the live items show only where the feed has them switched on", () => {

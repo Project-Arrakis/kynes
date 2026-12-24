@@ -46,7 +46,7 @@ const clock = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${
 
 const DESTINATIONS = new Set(Object.entries(CATEGORIES).filter(([, c]) => c.landmark && !c.live).map(([k]) => k));
 const RESULT_CAP = 40;
-const DEFAULT_OPEN = ["live", "creatures", "weather", "spice"];
+const DEFAULT_OPEN = ["live", "creatures", "weather", "ships", "spice"];
 
 export function createPanels(app) {
   const { store, view, cam } = app;

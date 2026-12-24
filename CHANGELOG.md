@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+#### Map
+
+- **A live fallen ship has its own picture, its own filter row and its state in words (#174).** A ship from the feed (`falling` or `landed`, of any class) was a plain dot that could not be switched off alone. It now wears the shipwreck picture, there is a "Fallen ship" row under a new Ships layer in the filters (on to start, with a live count, reached by Show all and Hide all and carried by the page link like the other live rows), and the hover and the screen reader line say "falling" or "landed". The streak and the ring are unchanged. No landing time, no progress ring and no waiting ship: the feed sends none of them. Page only: nothing in the feed or the service changes.
+
 ### Fixed
 
 #### Map

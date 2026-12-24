@@ -11,7 +11,7 @@ import { BETA_HIDDEN, CANONICAL, canonicalFor, DEFAULT_OFF, EMPTY_WORDS, GROUPS,
 
 export const OPT_DEFAULTS = Object.freeze({ grid: true, trails: true, rings: true, labels: false, iceShelf: true, picture: true, hover: false, stormArea: true, lightning: false, counts: false });
 export const OPT_KEYS = Object.freeze(Object.keys(OPT_DEFAULTS));
-export const GROUP_KEYS = Object.freeze([...GROUPS.map((g) => g.key), "live", "creatures", "weather", "display", "sets"]);
+export const GROUP_KEYS = Object.freeze([...GROUPS.map((g) => g.key), "live", "creatures", "weather", "ships", "display", "sets"]);
 
 const MAX_KINDS = 200;
 const alpha = (a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" });
@@ -56,6 +56,7 @@ export function buildTree({ items = [], live = [], off = new Set(), mapKey = nul
   for (const o of live) {
     if (o.cat === "worm") liveRows.get("live-worm").n += 1;
     else if (o.cat === "storm" || o.cat === "coriolis") liveRows.get("live-storm").n += 1;
+    else if (o.cat === "ship") liveRows.get("live-ship").n += 1;
     else if (o.cat === "field" && o.st !== "post") {
       const r = o.sz === "res-flour" ? addRow("resource", "res-flour", resourceName("flour"), null) : addRow("spice", o.sz || "spice-large", SIZE_LABEL[o.sz] || SIZE_LABEL["spice-large"], null);
       r.n += 1;

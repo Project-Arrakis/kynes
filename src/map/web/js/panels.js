@@ -5,6 +5,7 @@ import { CATEGORIES, SPENT_WORDS, positionWords, shownName } from "./names.js";
 import { STORM_AREA_TIP, stormExtentNote, stormSizeNote } from "./stormZones.js";
 import { leftText, prescienceRows, prescienceView } from "./prescience.js";
 import { fieldAlert } from "./alerts.js";
+import { bubbleAbout } from "./bubbling.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { allKinds, buildTree, carryIntoOnly, hideAll, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
@@ -371,7 +372,7 @@ export function createPanels(app) {
         const left = item.e ? item.e - store.serverNow() : null;
         const phase = { pre: "Bubbling: about to erupt", bloom: "Erupted: harvestable", post: "Settled", falling: "Falling from the sky", landed: "Landed: loot is open" }[item.st] || item.st;
         dd.push(h("dt", {}, "State"), h("dd", {}, phase));
-        if (item.st === "pre") dd.push(h("dt", {}, "Erupts in"), h("dd", {}, left !== null ? (left > 0 ? `about ${clock(left)}` : "any moment") : "soon"));
+        if (item.st === "pre") dd.push(h("dt", {}, "Erupts in"), h("dd", {}, bubbleAbout(left)));
         if (item.cat === "field" && item.st === "bloom" && item.f >= 0) dd.push(h("dt", {}, "Yield left"), h("dd", {}, `${Math.round(item.f * 100)}%`));
       }
       if (item.cat === "worm" && roamWords(item.st)) dd.push(h("dt", {}, "Movement"), h("dd", {}, roamWords(item.st)));

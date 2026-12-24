@@ -83,6 +83,6 @@ test("prescience rows: ships never push the timed rows out, and a timed row come
 test("the page: no waiting words, no 'Expires in', an eruption time is an estimate, the card has an icon for a ship row", () => {
   assert.doesNotMatch(panels, /Waiting for a traveller/);
   assert.doesNotMatch(panels, /Expires in/);
-  assert.match(panels, /"Erupts in"[^\n]*about /);
+  assert.match(panels, /"Erupts in"[^\n]*bubbleAbout\(left\)/, "an eruption time is an estimate: the words are in bubbling.js, \"about N min\" (test/map-bubbling-words.test.js)");
   assert.match(panels, /PRESC_ICON = \{[^}]*ship:/);
 });

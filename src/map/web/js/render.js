@@ -18,6 +18,7 @@ import { itemShown } from "./filters.js";
 import { SECTOR_GRID } from "./place.js";
 import { sectorLines, sectorNames } from "./gridLabels.js";
 import { breachLook, breachLabel } from "./breach.js";
+import { bubbleLabelShown, bubbleShort } from "./bubbling.js";
 import { drawBreach } from "./breachDraw.js";
 import { fadeTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
 import { chartNotice } from "./notice.js";
@@ -858,11 +859,11 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       for (const p of rings) { ctx.globalAlpha = (1 - p) * 0.7; ctx.beginPath(); ctx.arc(sx, sy, rad - 6 + p * 22, 0, TAU); ctx.stroke(); }
       ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.arc(sx, sy, rad, 0, TAU); ctx.stroke();
       ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(sx, sy, rad, -Math.PI / 2, -Math.PI / 2 + frac * TAU); ctx.stroke();
-      if (left !== null && cam.zoom / cam.fitZoom > 1.4) {
-        const m = Math.floor(left / 60000); const sec = String(Math.floor((left % 60000) / 1000)).padStart(2, "0");
+      if (bubbleLabelShown(left, cam.zoom / cam.fitZoom)) { // the time to the eruption, at every zoom, in the reference map's words (#176)
+        const words = bubbleShort(left);
         ctx.font = "700 12px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "top";
-        ctx.lineWidth = 3; ctx.strokeStyle = S.labelHalo; ctx.strokeText(`${m}:${sec}`, sx, sy + 18);
-        ctx.fillStyle = S.label; ctx.fillText(`${m}:${sec}`, sx, sy + 18);
+        ctx.lineWidth = 3; ctx.strokeStyle = S.labelHalo; ctx.strokeText(words, sx, sy + 18);
+        ctx.fillStyle = S.label; ctx.fillText(words, sx, sy + 18);
       }
     } else if (item.st === "bloom") {
       if (item.f >= 0) {

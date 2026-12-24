@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 
 import { fieldAlert } from "../src/map/web/js/alerts.js";
 import { prescienceRows } from "../src/map/web/js/prescience.js";
+import { bubbleShort } from "../src/map/web/js/bubbling.js";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const html = read("src/map/web/index.html");
@@ -60,6 +61,20 @@ test("alert: from the Prescience rows, a field with a time from the feed gives o
   assert.equal(alert([field({ e: NOW + 4 * MIN })], false), null, "a frozen snapshot is not a forecast");
   assert.equal(alert([field({ st: "bloom", e: NOW + 4 * MIN })]), null, "an erupted field is not about to erupt");
   assert.equal(alert([field({ uid: "f2", e: NOW + 9 * MIN }), field({ e: NOW + 2 * MIN })]).key, "spice-f1", "the soonest of two");
+});
+
+test("alert: the time is said in the words of the mark and the card (bubbling.js), at every distance, so the strip reads the same as the mark", () => {
+  for (const ms of [0, 9_000, 10_000, 10_001, 30_000, 5 * MIN, 5 * MIN - 4_000, 3 * MIN, 90 * MIN]) {
+    const word = bubbleShort(ms);
+    const want = word === "now" ? "Spice field in H4 erupting now" : `Spice field in H4 erupts in ${word}`;
+    assert.equal(fieldAlert([spice("a", ms)], () => "H4").text, want, `${ms} ms`);
+    const field = { cat: "field", st: "pre", uid: "f1", x: 1, y: 2, e: NOW + ms };
+    const row = prescienceRows({ nextCycleAt: null, now: NOW, items: [field], connected: true })[0];
+    assert.equal(row.text, word, "the card's row carries the same word");
+    assert.equal(fieldAlert([row], () => "H4").text, want, "and so does the strip made from it");
+  }
+  assert.equal(fieldAlert([spice("a", 3 * MIN)], () => "H4").text, "Spice field in H4 erupts in 3 min");
+  assert.equal(fieldAlert([spice("a", 5 * MIN - 3_000)]).text, "Spice field erupts in 5 min", "the start of the 302 s phase reads 5 min");
 });
 
 test("markup: a labelled Alerts region, hidden to start, with one button that has an icon slot, the sentence, and screen reader text; no inline script or style", () => {

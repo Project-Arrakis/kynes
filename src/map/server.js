@@ -279,7 +279,9 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     if (!k) return null;
     if (k.partition !== null && !hub.knows?.(k.type, k.partition)) return null;
     const partition = k.partition ?? hub.defaultPartition?.(k.type) ?? null;
-    return { type: k.type, partition, requested: k.partition, untagged: hub.singleInstance ? hub.singleInstance(k.type) : true };
+    // the hub's one rule for data that names no copy (review M1, M2): the same answer as the stream's `untaggedHere`
+    const untagged = hub.untaggedOn ? hub.untaggedOn(k.type, partition) : hub.singleInstance ? hub.singleInstance(k.type) : true;
+    return { type: k.type, partition, requested: k.partition, untagged };
   }
 
   api.get("/config", (_req, res) => {
@@ -304,6 +306,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
 
   // The answer for a map can be a few megabytes (the live resource list), so it is written out once per change, not once
   // per request: the JSON text and its gzip form are kept per map, keyed by the entity tag and the stale flag.
+  const DATA_CACHE_SLOTS = 24;
   const dataCache = new Map(); // map type | instance | untagged (| area) -> { sig, json, gz (a promise, made on first ask) }
   function encoded(want, data, area) {
     const key = want.type;
@@ -318,7 +321,10 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
       if (area) answer.plantsByArea = data.plantsByArea; // { count, tag } when the plants are asked for by area, null when they are in the rows
       const json = Buffer.from(JSON.stringify(answer));
       c = { sig, json, gz: null };
+      dataCache.delete(slot);
       dataCache.set(slot, c);
+      // bounded (review L2): an answer can be megabytes, and the copies of a map come and go; the slot written longest ago goes first
+      while (dataCache.size > DATA_CACHE_SLOTS) dataCache.delete(dataCache.keys().next().value);
     }
     return c;
   }

@@ -19,20 +19,29 @@ export function splitMapKey(raw) {
 
 const defaultOf = (list) => list.find((i) => i.default) || list[0] || null;
 
-// Where a page opened with `#map=<raw>` starts: { type, partition, notice }. A type (every older link) opens the map's default instance; an
-// instance that runs opens it; one that does not opens the default and says so. A server that lists no instances: the map type, as before.
+// Where a page opened with `#map=<raw>` starts: { type, partition, notice }. The page names a partition to the server only when the link names a
+// copy that runs AND the map has two or more copies; otherwise it asks by the type key exactly (the server's default copy), so a one-copy map's
+// addresses are what they always were and a renumbered partition cannot break an open page (review H1). A copy that does not run opens the
+// default with a notice.
 export function resolveStart(cfg, raw) {
   const maps = Array.isArray(cfg?.maps) ? cfg.maps : [];
   const k = splitMapKey(raw);
   const type = k && maps.some((m) => m.key === k.type) ? k.type : maps[0]?.key;
   const list = instancesOf(cfg, type);
+  if (!k || k.type !== type || k.partition === null || list.length === 0) return { type, partition: null, notice: "" };
+  if (list.some((i) => i.partition === k.partition)) return { type, partition: list.length >= 2 ? k.partition : null, notice: "" };
+  return { type, partition: null, notice: noticeFor(list) };
+}
+
+function noticeFor(list) {
   const def = defaultOf(list);
-  if (!def) return { type, partition: null, notice: "" };
-  if (k && k.type === type && k.partition !== null) {
-    if (list.some((i) => i.partition === k.partition)) return { type, partition: k.partition, notice: "" };
-    return { type, partition: def.partition, notice: `That sietch is not running now. Showing ${def.name}.` };
-  }
-  return { type, partition: def.partition, notice: "" };
+  return def ? `That sietch is not running now. Showing ${def.name}.` : "That sietch is not running now.";
+}
+
+// When the copy a page is pinned to leaves the list (it stopped, or the map has one copy left): go back to the type key, with a notice; else null.
+export function afterStop(list, instance) {
+  if (!Number.isInteger(instance) || (Array.isArray(list) && list.some((i) => i.partition === instance))) return null;
+  return { partition: null, notice: noticeFor(Array.isArray(list) ? list : []) };
 }
 
 // The map key for the page link: the instance only where the map has a choice of two or more, so a map with one instance keeps a link that a

@@ -78,7 +78,8 @@ function spiceRows(map, t, twoSietches = false) {
     if (phase % 7 === 0) rows.push({ id: `field-${i}`, type: "spice_active", name: `Active ${size} Spice`, subtype: size, map, ...p, z: null, confidence: "decoded", partition_id: PARTITION_OF[map] ?? 1 });
     // The second Hagga Basin sietch is its own copy of the map: its fields bloom on their own rhythm (`--two-sietches`, #213).
     if (twoSietches && map === "HaggaBasin" && (phase + 3) % 7 === 0) rows.push({ id: `field-${i}`, type: "spice_active", name: `Active ${size} Spice`, subtype: size, map, ...p, z: null, confidence: "decoded", partition_id: SECOND_HAGGA });
-    if (phase % 11 === 0) rows.push({ id: `flour-${i}`, type: "flour_sand", name: "Flour Sand", map, ...p, z: null, confidence: "decoded" });
+    // with a partition list (the Console's shape, #213 review L6) the flour sand carries its partition as the blooming fields do
+    if (phase % 11 === 0) rows.push({ id: `flour-${i}`, type: "flour_sand", name: "Flour Sand", map, ...p, z: null, confidence: "decoded", ...(twoSietches ? { partition_id: PARTITION_OF[map] ?? 1 } : {}) });
   }
   return rows;
 }
@@ -236,7 +237,7 @@ export const sha256Hex = (s) => createHash("sha256").update(String(s)).digest("h
 // `twoSietches` (#213; `--two-sietches`): the server runs a second Hagga Basin sietch (partition 37) with worms of its own, and the Console answers
 // its partition list (/api/map/partitions) with a name for each Hagga Basin sietch and the placeholders the real Console sends for the others.
 // Without it there is one sietch a map and no partition list (an older Console: 404), as before.
-export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", ownedKey = "dak_11111111_fakeowned", host = "127.0.0.1", tickMs = 200, feed = feedSnap, breaches = breachSnap, stormSpawns = stormSpawnEvents, roamers = roamEvents, consoleWorms = true, resources = (map) => resourceBody(map), extraPoi = () => [], twoSietches = false } = {}) {
+export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", ownedKey = "dak_11111111_fakeowned", host = "127.0.0.1", tickMs = 200, feed = feedSnap, breaches = breachSnap, stormSpawns = stormSpawnEvents, roamers = roamEvents, consoleWorms = true, resources = (map) => resourceBody(map), extraPoi = () => [], twoSietches = false, partitionList = false } = {}) {
   // `feed`, `breaches`, `stormSpawns` and `roamers` stand in for the feed reader's snapshot, its open breaches, its sandstorm spawn requests and its roaming worms (`consoleWorms: false` takes the worms out of the Console's own stream, so the feed's are the only ones), so a test can stage exactly what the page should see.
   const world = makeWorld().filter((o) => consoleWorms || o.k !== "worm");
   const r = rng(7);
@@ -283,6 +284,15 @@ export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", owned
       res.writeHead(200, { "content-type": "application/json" });
       const t = Date.now();
       return res.end(JSON.stringify({ capabilities: {}, currentSeed: "demo-seed-1", nextCycleAt: new Date(t + 3 * 3600_000 + 17 * 60_000).toISOString(), rows: BOUNDS[map] ? spiceRows(map, t, twoSietches) : [] }));
+    }
+    if (url.pathname === "/api/map/partitions" && partitionList && !twoSietches) {
+      // one copy per map with the Console's list (`--partition-list`): no choice on the page, every live layer kept
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ rows: [
+        { map: "DeepDesert", partition_id: 2, name: "DeepDesert_1", marker_count: 12, alive: true, ready: true },
+        { map: "HaggaBasin", partition_id: 1, name: "Sietch Tabr", marker_count: 40, alive: true, ready: true },
+        { map: "PolarCap_1", partition_id: 3, name: "Partition 3", marker_count: 2, alive: true, ready: true }
+      ] }));
     }
     if (url.pathname === "/api/map/partitions" && twoSietches) {
       // The real Console's shape (duneDb.js liveMapPartitions): the label, else the raw map name, else "Partition <id>"; a marker count the map must never show.
@@ -372,6 +382,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // --polar-heat: the Polar Sink also lists a few Heat Sources (polarHeatRows)
   // --ship-extras: the feed also sends a falling ship's progress and a waiting ship (feedSnapShipExtras)
   // --two-sietches: a second Hagga Basin sietch and the Console's partition list with names (#213)
-  const fake = await startFakeConsole({ twoSietches: process.argv.includes("--two-sietches"), extraPoi: process.argv.includes("--polar-heat") ? polarHeatRows : () => [], feed: process.argv.includes("--ship-extras") ? feedSnapShipExtras : feedSnap, consoleWorms: !process.argv.includes("--no-console-worms"), port: Number(arg("port", 8088)), key: arg("key", "dak_00000000_fake"), resources: (map) => resourceBody(map, count) });
+  const fake = await startFakeConsole({ twoSietches: process.argv.includes("--two-sietches"), partitionList: process.argv.includes("--partition-list"), extraPoi: process.argv.includes("--polar-heat") ? polarHeatRows : () => [], feed: process.argv.includes("--ship-extras") ? feedSnapShipExtras : feedSnap, consoleWorms: !process.argv.includes("--no-console-worms"), port: Number(arg("port", 8088)), key: arg("key", "dak_00000000_fake"), resources: (map) => resourceBody(map, count) });
   console.log(`fake console on ${fake.url}  (key ${fake.key}, owned key ${fake.ownedKey})`);
 }

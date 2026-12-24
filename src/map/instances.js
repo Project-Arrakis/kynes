@@ -16,18 +16,21 @@ const MAX_ROWS_PER_MAP = 32;
 const MAX_NAME = 48;
 const PLACEHOLDER = /^(partition\s+\d+|survival_\d+|deepdesert_\d+|polarcap_\d+|haggabasin|deepdesert|polarcap)$/i;
 
-// A name a visitor may be shown, or null: control characters removed, spaces folded, at most 48 characters, never a placeholder.
+// A name a visitor may be shown, or null: control characters removed, spaces folded, at most 48 characters (code points), never a placeholder.
 export function usableName(value) {
   if (typeof value !== "string") return null;
   // eslint-disable-next-line no-control-regex
-  const s = value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim().slice(0, MAX_NAME).trim();
-  return s && !PLACEHOLDER.test(s) ? s : null;
+  const s = value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim();
+  const cut = Array.from(s).slice(0, MAX_NAME).join("").trim(); // whole characters (code points), never half of a pair
+  return cut && !PLACEHOLDER.test(cut) ? cut : null;
 }
 
 export function createInstanceNames({ client, log = () => {}, timers = { setInterval, clearInterval }, intervalMs = POLL_MS }) {
   let byMap = new Map(); // map type -> [{ partition, name, alive }]
   let timer = null;
   let failing = false;
+  let warnedShape = false;
+  let listed = false; // the last good answer had at least one row: the hub then trusts the list over a stream partition it does not have
 
   async function refresh() {
     let body;
@@ -39,7 +42,10 @@ export function createInstanceNames({ client, log = () => {}, timers = { setInte
       return false;
     }
     const rows = Array.isArray(body?.rows) ? body.rows : Array.isArray(body) ? body : null;
-    if (!rows) { failing = true; return false; }
+    if (!rows) {
+      if (!warnedShape) log("map.partitions.unexpected", { note: "the answer has no rows list; the last list is kept" });
+      warnedShape = true; failing = true; return false;
+    }
     const next = new Map();
     for (const row of rows) {
       if (!row || typeof row !== "object") continue;
@@ -52,13 +58,15 @@ export function createInstanceNames({ client, log = () => {}, timers = { setInte
       next.set(type, list);
     }
     byMap = next;
-    failing = false;
+    listed = next.size > 0;
+    failing = false; warnedShape = false;
     return true;
   }
 
   return {
     refresh,
     rows: (type) => (byMap.get(type) || []).map((r) => ({ ...r })),
+    listed: () => listed,
     start() { if (timer) return; void refresh(); timer = timers.setInterval(() => { void refresh(); }, intervalMs); },
     stop() { if (timer) timers.clearInterval(timer); timer = null; }
   };

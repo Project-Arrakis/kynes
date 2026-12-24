@@ -62,6 +62,13 @@ export function reasonFor(error) {
   return "network";
 }
 
+// What a map with two or more copies does with an object that names no copy (the feed's, until it sends `pt`), in one place (#213 review M1):
+// "none" shows it on no copy (today's rule: never on the wrong world); "default" would show it on the map's default copy only. The operator
+// decides which; changing this constant (or the hub option) is all it takes, the page reads `untaggedHere` from each snapshot.
+export const UNTAGGED_ON_MULTI = "none";
+// How long a map-type view keeps its default copy while that copy is down, rather than switching to another world (review M3).
+export const DEFAULT_GRACE_MS = 10 * 60_000;
+
 export function createRealtimeHub({
   client,
   allowedKinds,
@@ -75,7 +82,9 @@ export function createRealtimeHub({
   // Running instances (sietches, #213): the operator's default per map type ({ HaggaBasin: 37 }) and the Console's partition list
   // (instances.js: { rows(type) -> [{ partition, name, alive }] }), for the names and for instances the stream does not see yet.
   defaultInstances = {},
-  names = null
+  names = null,
+  untaggedOnMulti = UNTAGGED_ON_MULTI,
+  defaultGraceMs = DEFAULT_GRACE_MS
 }) {
   const allowed = new Set(allowedKinds);
   const feedAllowed = new Set(feedKinds.filter((k) => FEED_KINDS.includes(k)));
@@ -109,41 +118,114 @@ export function createRealtimeHub({
   // The running instances of a map type: the partitions the Console's stream or objects route reports now, and those its partition list
   // calls alive; in partition order, at most MAX_INSTANCES. Each is one world: an object tagged with a partition is shown on that
   // instance only. An object WITHOUT a tag (the feed's fields, ships, roaming worms and breaches until the feed sends `pt`) comes from
-  // one instance nobody has named yet, so it is shown only while its map has at most one instance running: never on the wrong one.
+  // one instance nobody has named yet: see `untaggedOn`.
+  const seen = new Map(); // map type -> partitions seen running since the service started (the latch of review M1)
+  const notListed = new Set(); // "type|partition" logged once: a stream partition the Console's list does not have (review M4)
+  const unknownPt = new Set(); // "type|partition" logged once: a feed tag that names no running copy (review L8)
+  const defaultHold = new Map(); // map type -> { pt, at }: the default copy last told, and when it last ran (review M3)
+  const listRows = (type) => names?.rows(type) || [];
+  // The Console's list is in use when its last good answer had rows (an older Console answers 404: then the stream is believed).
+  const listInUse = () => (typeof names?.listed === "function" ? names.listed() : Boolean(names));
   function running(type) {
+    const listed = listInUse() ? new Set(listRows(type).map((r) => r.partition)) : null;
     const set = new Set();
-    for (const s of sourcesByMap.get(type) || []) if (validPartition(s.partition)) set.add(s.partition);
-    for (const pt of polledSources.get(type) || []) set.add(pt);
-    for (const r of names?.rows(type) || []) if (r.alive && validPartition(r.partition)) set.add(r.partition);
-    return [...set].sort((a, b) => a - b).slice(0, MAX_INSTANCES);
+    const fromStream = (pt) => {
+      if (!validPartition(pt)) return;
+      // With the list in use, a partition the list does not have is not a copy (the two id spaces are believed to agree; this guards it).
+      if (listed && !listed.has(pt)) {
+        const k = `${type}|${pt}`;
+        if (!notListed.has(k)) { notListed.add(k); log("map.instance.not_listed", { map: type, partition: pt, note: "a stream partition the Console's partition list does not have; not counted as a copy" }); }
+        return;
+      }
+      set.add(pt);
+    };
+    for (const s of sourcesByMap.get(type) || []) fromStream(s.partition);
+    for (const pt of polledSources.get(type) || []) fromStream(pt);
+    for (const r of listRows(type)) if (r.alive && validPartition(r.partition)) set.add(r.partition);
+    const list = [...set].sort((a, b) => a - b).slice(0, MAX_INSTANCES);
+    if (list.length) {
+      const had = seen.get(type) || new Set();
+      for (const pt of list) had.add(pt);
+      while (had.size > MAX_INSTANCES * 4) had.delete(had.values().next().value);
+      seen.set(type, had);
+    }
+    return list;
+  }
+  // Does the map have two or more copies? Not the count of this instant (review M1): with the Console's list, the copies it lists that are alive
+  // or were seen running (a restarting or stopped copy is still a copy); without the list, two or more seen since the service started (latched
+  // until a restart). A list of one copy makes the map single again.
+  function multi(type) {
+    const now_ = running(type);
+    if (now_.length >= 2) return true;
+    const had = seen.get(type) || new Set();
+    if (listInUse()) return listRows(type).filter((r) => r.alive || had.has(r.partition)).length >= 2;
+    return had.size >= 2;
   }
   function defaultPartition(type) {
     const list = running(type);
     const wanted = defaultInstances?.[type];
-    return list.includes(wanted) ? wanted : list[0] ?? null;
+    const pick = list.includes(wanted) ? wanted : list[0] ?? null;
+    const t = now();
+    const hold = defaultHold.get(type);
+    if (hold && list.includes(hold.pt)) hold.at = t;
+    // the previous default is briefly down: keep it (its view shows nothing live) rather than show another world under the same link
+    if (hold && hold.pt !== pick && !list.includes(hold.pt) && t - hold.at < defaultGraceMs) return hold.pt;
+    if (pick !== null && (!hold || hold.pt !== pick)) defaultHold.set(type, { pt: pick, at: t });
+    return pick;
   }
   // A partition a visitor may ask for: running now, or one the Console still lists (a stopped instance: its link keeps working and shows nothing live).
   function knows(type, pt) {
     if (!Object.hasOwn(MAPS, type) || !validPartition(pt)) return false;
-    return running(type).includes(pt) || (names?.rows(type) || []).some((r) => r.partition === pt);
+    return running(type).includes(pt) || listRows(type).some((r) => r.partition === pt);
   }
   function instances(type) {
     const list = running(type);
-    const named = new Map((names?.rows(type) || []).map((r) => [r.partition, r.name]));
+    const rows = listRows(type);
+    const named = new Map(rows.map((r) => [r.partition, r.name]));
+    // a copy without a name is numbered by its place in the Console's list (partition order), so a number does not shift when another
+    // copy stops; without the list, by its place among the running ones
+    const order = (rows.length ? rows.map((r) => r.partition) : list).slice().sort((a, b) => a - b);
     const def = defaultPartition(type);
-    return list.map((pt, n) => {
+    const out = list.map((pt) => {
       const name = named.get(pt) || null;
-      return { key: instanceKey(type, pt), partition: pt, name: name || `${shortLabel(type)} ${n + 1}`, named: Boolean(name), default: pt === def };
+      const n = order.indexOf(pt);
+      return { key: instanceKey(type, pt), partition: pt, name: name || `${shortLabel(type)} ${(n >= 0 ? n : list.indexOf(pt)) + 1}`, named: Boolean(name), default: pt === def };
     });
+    // names are unique on the picker: a repeat (two copies with one label, or a label equal to another copy's number) gets its place added
+    const used = new Map();
+    for (const e of out) used.set(e.name, (used.get(e.name) || 0) + 1);
+    const taken = new Set();
+    out.forEach((e, n) => {
+      if (used.get(e.name) > 1 || taken.has(e.name)) { let k = n + 1; while (taken.has(`${e.name} (${k})`) || used.has(`${e.name} (${k})`)) k += 1; e.name = `${e.name} (${k})`; }
+      taken.add(e.name);
+    });
+    return out;
   }
   // The instance a viewer sees: the one it asked for, else the map's default (null while no instance is known: then it sees the whole map, as before).
   const viewPt = (v) => v.pt ?? defaultPartition(v.map);
-  // Is an object shown on instance `pt` of its map? `single`: the map has at most one instance running (untagged objects are then shown).
-  const shownOn = (o, pt, single) => (o.pt === undefined ? single : pt === null || o.pt === pt);
+  // Are the objects that name no copy shown on copy `pt` of `type`? Never on a copy that is not running (review M2). On a map with one copy,
+  // yes; on a map with two or more, the one switch UNTAGGED_ON_MULTI decides.
+  function untaggedOn(type, pt) {
+    const list = running(type);
+    if (pt !== null && list.length && !list.includes(pt)) return false;
+    if (pt !== null && !list.length && (seen.get(type)?.size || 0) > 0 && !(seen.get(type).has(pt))) return false;
+    if (!multi(type)) return true;
+    return untaggedOnMulti === "default" && pt !== null && pt === defaultPartition(type);
+  }
+  // Is an object shown on instance `pt` of its map? `untagged`: what untaggedOn says for this view.
+  const shownOn = (o, pt, untagged) => (o.pt === undefined ? untagged : pt === null || o.pt === pt);
+  // A feed tag that names no running copy of its map: logged once (the object is then shown on no copy that runs).
+  function checkPt(type, pt) {
+    if (pt === null) return;
+    const list = running(type);
+    if (!list.length || list.includes(pt)) return;
+    const k = `${type}|${pt}`;
+    if (unknownPt.size < 256 && !unknownPt.has(k)) { unknownPt.add(k); log("map.feed.pt_unknown", { map: type, partition: pt }); }
+  }
   function objectsOf(mapKey, pt = null) {
-    const single = running(mapKey).length <= 1;
+    const untagged = untaggedOn(mapKey, pt);
     const out = [];
-    for (const o of index.values()) if (o.m === mapKey && shownOn(o, pt, single)) out.push(o);
+    for (const o of index.values()) if (o.m === mapKey && shownOn(o, pt, untagged)) out.push(o);
     return out;
   }
 
@@ -183,7 +265,7 @@ export function createRealtimeHub({
 
   function sendSnap(viewer) {
     const pt = viewPt(viewer);
-    const single = running(viewer.map).length <= 1;
+    const untagged = untaggedOn(viewer.map, pt);
     const sources = sourcesByMap.get(viewer.map) || [];
     viewer.send("snap", {
       t: now(),
@@ -196,13 +278,13 @@ export function createRealtimeHub({
       serverT: now(),
       // When the game last asked for a sandstorm on this instance (ms), or null: the page counts its window from it. A request that names no
       // instance is told only while the map has one running (see shownOn).
-      stormSpawn: (pt !== null ? stormSpawns.get(instanceKey(viewer.map, pt)) : undefined) ?? (single ? stormSpawns.get(viewer.map) : undefined) ?? null,
+      stormSpawn: (pt !== null ? stormSpawns.get(instanceKey(viewer.map, pt)) : undefined) ?? (untagged ? stormSpawns.get(viewer.map) : undefined) ?? null,
       // #213, additive: the instance shown (its partition, or null), the map's running instances with their names, and whether the
       // objects that carry no instance (the feed's, until it tags them) are shown here; when not, the page says those layers are not
       // available per sietch yet.
       instance: pt,
       instances: instances(viewer.map),
-      untaggedHere: single
+      untaggedHere: untagged
     });
   }
 
@@ -318,7 +400,7 @@ export function createRealtimeHub({
       // The feed's instance tag `pt` (optional, additive): an object that carries one is shown on that instance only. Its id carries it too,
       // because a field's id is its place and the same field exists in every copy of the map (the wire keeps the feed's id: a view shows one instance).
       const pt = partitionOf(o.pt);
-      if (pt !== null) obj.pt = pt;
+      if (pt !== null) { obj.pt = pt; checkPt(m, pt); }
       next.set(pt === null ? obj.i : `f:${pt}:${o.i}`, obj);
     }
     for (const [id, o] of next) {
@@ -429,6 +511,7 @@ export function createRealtimeHub({
     const ageMs = t - b.at * 1000;
     if (ageMs > BREACH_MAX_AGE_MS || ageMs < -BREACH_MAX_SKEW_MS) return;
     const pt = partitionOf(rawPt); // the feed's instance tag, when it sends one (#213)
+    checkPt(BREACH_MAP, pt);
     const key = pt === null ? `w:${b.id}` : `w:${pt}:${b.id}`;
     const old = index.get(key);
     const rank = (st) => BREACH_STATES.indexOf(st);
@@ -456,9 +539,13 @@ export function createRealtimeHub({
     }
     const ms = s.at * 1000;
     const pt = partitionOf(rawPt); // the feed's instance tag, when it sends one (#213): kept per instance
+    checkPt(s.map, pt);
     const slot = pt === null ? s.map : instanceKey(s.map, pt);
     if (ms <= (stormSpawns.get(slot) ?? 0)) return;
     stormSpawns.set(slot, ms);
+    // at most a few slots per map (review L8): the oldest request of the map goes first
+    const mine = [...stormSpawns].filter(([k]) => k === s.map || k.startsWith(`${s.map}-`));
+    if (mine.length > MAX_INSTANCES + 1) stormSpawns.delete(mine.sort((x, y) => x[1] - y[1])[0][0]);
     membership.add(s.map);
     feedAt = t;
   }
@@ -478,6 +565,7 @@ export function createRealtimeHub({
     // One source per kind: where the Console's own stream carries worms, the feed's are not drawn twice.
     for (const o of index.values()) if (o.k === "worm" && !o.r && !o.p && o.m === r.map) return;
     const pt = partitionOf(rawPt); // the feed's instance tag, when it sends one (#213)
+    checkPt(r.map, pt);
     const key = pt === null ? `r:${r.id}` : `r:${pt}:${r.id}`;
     const old = index.get(key);
     const st = r.moving ? "moving" : "still";
@@ -544,11 +632,11 @@ export function createRealtimeHub({
       list.push(o);
       deltas.set(o.m, list);
     }
-    const single = new Map(Object.keys(MAPS).map((k) => [k, running(k).length <= 1]));
     for (const v of viewers) {
       if (membership.has(v.map)) { sendSnap(v); continue; }
       const pt = viewPt(v);
-      const d = (deltas.get(v.map) || []).filter((o) => shownOn(o, pt, single.get(v.map))).map((o) => [o.i, o.x, o.y, o.z]);
+      const untagged = untaggedOn(v.map, pt);
+      const d = (deltas.get(v.map) || []).filter((o) => shownOn(o, pt, untagged)).map((o) => [o.i, o.x, o.y, o.z]);
       if (d.length) v.send("pos", { t, d });
     }
     dirty.clear();
@@ -642,6 +730,7 @@ export function createRealtimeHub({
     instances,
     defaultPartition,
     knows,
-    singleInstance: (type) => running(type).length <= 1
+    singleInstance: (type) => !multi(type),
+    untaggedOn
   };
 }

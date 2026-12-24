@@ -15,7 +15,7 @@ import { createStepper } from "./stepper.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
-import { instancesOf, linkMapKey, resolveStart } from "./sietch.js";
+import { afterStop, instancesOf, linkMapKey, resolveStart } from "./sietch.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
@@ -95,7 +95,7 @@ function writeHash() {
   const p = new URLSearchParams();
   if (!store.s.mapKey) return;
   // the sietch is named in the link only where the map has two or more running (#213); an older link (a map type) still opens the default one
-  p.set("map", linkMapKey({ instances: { [store.s.mapKey]: sietchList() } }, store.s.mapKey, store.s.instance ?? store.s.shown));
+  p.set("map", linkMapKey({ instances: { [store.s.mapKey]: sietchList() } }, store.s.mapKey, store.s.instance)); // a copy only when one was picked: a map-type link stays the type (review H1)
   p.set("x", Math.round(cam.cx)); p.set("y", Math.round(cam.cy)); p.set("z", (cam.zoom / cam.fitZoom).toFixed(2));
   if (view.selectedUid && !view.selectedUid.startsWith("l:")) p.set("sel", view.selectedUid);
   if (view.skin !== "survey") p.set("skin", view.skin);
@@ -164,6 +164,14 @@ function setSietchOpen(open) {
 }
 function refreshSietch() {
   const list = sietchList();
+  // A copy the page is pinned to that left the list (it stopped, or one copy is left): say so, whatever the list's length, and go back to the
+  // type key, the server's default copy (review M2). Only on the server's own list (a snapshot's), not the config's at start.
+  const gone = store.s.instances ? afterStop(list, store.s.instance) : null;
+  if (gone) { app.toast(gone.notice); void switchMap(store.s.mapKey, { keepView: true, partition: null }); return; }
+  // A map-type view whose default copy is briefly down shows nothing live (the server holds it, review M3): said once.
+  if (store.s.instances && store.s.instance === null && store.s.shown !== null && !list.some((i) => i.partition === store.s.shown) && !warnedStopped) {
+    warnedStopped = true; app.toast("This sietch is not running now. Its live layers are empty until it is back.");
+  }
   const box = $("sietch");
   box.hidden = list.length < 2;
   if (box.hidden) { setSietchOpen(false); return; }
@@ -174,7 +182,6 @@ function refreshSietch() {
   sietchBtn.setAttribute("aria-label", `Sietch: ${name}, ${store.s.mapDef?.label || ""}. Change`);
   sietchMenu.replaceChildren(...list.map((i) => h("button", { type: "button", class: "sietch-opt", "aria-current": i.partition === cur ? "true" : "false", onclick: () => pickSietch(i.partition) },
     h("span", { "aria-hidden": "true" }, i.partition === cur ? "\u25cf" : "\u25cb"), h("span", { class: "name" }, i.name))));
-  if (cur !== null && !here && !warnedStopped) { warnedStopped = true; app.toast("This sietch is not running now. Its live layers are empty."); }
 }
 async function pickSietch(partition) {
   setSietchOpen(false); sietchBtn.focus();

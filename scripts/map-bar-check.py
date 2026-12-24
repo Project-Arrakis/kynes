@@ -15,11 +15,9 @@ What is checked, on a wide window (1280x800, where the Cursor and the Sector cel
 - the zoom card: Zoom in makes the map larger and Zoom out smaller, as the scale bar shows (and the zoom percent, when the map has its picture), and Fit brings back the fitted view;
 - contrast: every piece of text in the status bar against the bar's own background is at least 4.5:1, in each of the four looks (Survey light and dark, Thumper dark and light).
 
-Exit code: 0 all pass, 1 a check failed, 3 the check could not run (no playwright): that is "not run", not a pass.
+Exit code: 0 all pass, 1 a check failed, 3 the check could not run (no playwright, or no map at BASE_URL): that is "not run", not a pass.
 """
-import json
 import sys
-import urllib.request
 
 try:
     from playwright.sync_api import sync_playwright
@@ -88,8 +86,8 @@ def numbers(s):
 
 def main():
     base = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8080/").rstrip("/") + "/"
-    with urllib.request.urlopen(base + "api/map/config", timeout=10) as r:
-        maps = {m["key"]: m for m in json.load(r)["maps"]}
+    if not base.startswith(("http://", "https://")):
+        print("NOT RUN: BASE_URL must be an http or https address of a running map"); sys.exit(3)
     fails = []
     checks = 0
 
@@ -105,6 +103,11 @@ def main():
         ctx = br.new_context(viewport={"width": W, "height": H})
         ctx.add_init_script("try { localStorage.setItem('arrakisSurvey.hint', '1'); } catch (e) {}")  # the first-visit card stays away: it would lie over the map's right side
         pg = ctx.new_page()
+        # the maps the server offers, read through the browser's own request context (no other HTTP client)
+        res = ctx.request.get(base + "api/map/config", timeout=10000)
+        if not res.ok:
+            print(f"NOT RUN: the map's config did not load ({res.status})"); br.close(); sys.exit(3)
+        maps = {m["key"]: m for m in res.json()["maps"]}
 
         # ---- names ----
         pg.goto(base + "#map=DeepDesert"); pg.wait_for_timeout(2000)

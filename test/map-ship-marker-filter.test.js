@@ -105,6 +105,8 @@ function chart(items, { off = new Set(), reduced = true, perf = 0 } = {}) {
   const view = { skin: "survey", reduced, layers: { counts: false, labels: false, grid: false, picture: false, trails: false, rings: false, stormArea: false, iceShelf: false }, off, tokens: [], hoverKind: null, hoverUid: null, selectedUid: null, mine: [], origin: null, focus: null };
   const renderer = createRenderer({ canvas, cam, store, view, onNeedFrame() {} });
   renderer.resize(1200, 900, 1, { l: 0, t: 0, r: 0, b: 0 });
+  // the icon painter is shared by every chart and paints a picture once: a first frame warms it, so the frame compared is the chart's own drawing
+  renderer.draw(perf, 0);
   calls.length = 0;
   renderer.draw(perf, 0);
   return { renderer, cam, calls };

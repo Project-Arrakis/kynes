@@ -9,7 +9,8 @@ const html = read("src/map/web/index.html");
 const css = read("src/map/web/map.css");
 const check = read("scripts/map-layout-check.py");
 const phoneBlock = css.slice(css.indexOf("@media (max-width: 900px), (max-width: 56.25em) {"));
-const rule = (block, sel) => { const m = block.match(new RegExp(`(?:^|\\n)\\s*${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`)); return m ? m[1] : null; };
+// The body of the first one-line rule in `block` whose selector is exactly `sel` (plain string search: the rules here are one line each).
+const rule = (block, sel) => { const line = block.split("\n").find((l) => l.trimStart().startsWith(`${sel} {`)); return line ? line.slice(line.indexOf("{") + 1, line.lastIndexOf("}")) : null; };
 
 test("#199 markup: the Alerts strip and the first-visit card share one holder, the strip first, so a phone stacks the card under the strip", () => {
   const holder = html.match(/<div class="map-notes" id="map-notes">([\s\S]*?)\n<\/div>\n/);

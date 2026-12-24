@@ -20,7 +20,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Map
 
-- **A failed poll of your own places clears their marks (#184).** When the service could not fetch a signed-in player's bases and vehicles, the page kept drawing the marks of the last good poll. It now clears them until the next poll succeeds; the player stays signed in.
+- **A failed poll of your own places clears their marks (#184).** When the service could not fetch a signed-in player's bases and vehicles, the page kept drawing the marks of the last good poll. It now clears them until the next poll succeeds; the player stays signed in. A poll that was still out when the player signed out is now ignored, so its marks no longer come back until a reload.
 
 ## [0.3.1] - 2026-12-24
 

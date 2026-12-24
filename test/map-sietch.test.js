@@ -164,7 +164,7 @@ test("sietch hub: the list of sietches carries the Console's sietch names, numbe
   ]);
   for (const entry of hub.instances("HaggaBasin")) assert.deepEqual(Object.keys(entry).sort(), ["default", "key", "name", "named", "partition"]); // nothing else, never a marker count
   // the Console lists a stopped sietch too: it is known (an open link keeps working) but not running, so it is not in the list
-  const stopped = hubOf({ names: { rows: () => [{ partition: 5, name: "Old", alive: false }] } });
+  const stopped = hubOf({ names: { rows: (type) => (type === "HaggaBasin" ? [{ partition: 1, name: null, alive: true }, { partition: 5, name: "Old", alive: false }, { partition: 37, name: null, alive: true }] : []), listed: () => true } });
   stopped.ingest(twoHagga());
   assert.deepEqual(stopped.instances("HaggaBasin").map((i) => i.partition), [1, 37]);
   assert.equal(stopped.knows("HaggaBasin", 5), true);

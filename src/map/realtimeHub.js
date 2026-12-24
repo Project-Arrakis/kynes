@@ -343,6 +343,7 @@ export function createRealtimeHub({
       byMap.set(key, list);
     });
     sourcesByMap = byMap;
+    for (const type of Object.keys(MAPS)) running(type); // the copies seen running are remembered as they arrive (review M1)
     for (const key of byMap.keys()) membership.add(key);
   }
 
@@ -464,14 +465,15 @@ export function createRealtimeHub({
       membership.add(o.m); index.delete(id); dirty.delete(id);
     }
     for (const [id, o] of next) index.set(id, o);
-    const seen = new Map();
+    const polled = new Map();
     for (const src of sources) {
       const type = mapKeyForRealtime(src?.map);
       const pt = partitionOf(src?.partition);
       if (!type || pt === null || src.ready === false) continue;
-      seen.set(type, [...(seen.get(type) || []), pt]);
+      polled.set(type, [...(polled.get(type) || []), pt]);
     }
-    polledSources = seen;
+    polledSources = polled;
+    for (const type of Object.keys(MAPS)) running(type);
     polledConnected = true;
     return true;
   }

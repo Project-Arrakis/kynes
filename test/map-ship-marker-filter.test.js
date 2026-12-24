@@ -112,6 +112,13 @@ function chart(items, { off = new Set(), reduced = true, perf = 0 } = {}) {
   return { renderer, cam, calls };
 }
 const at = (st, i, x, y, extra) => ship(st, i, { x, y, uid: `l:f:ship:${i}`, ...extra });
+// two frames drew the same thing: the first call that differs is named, not a dump of thousands
+function sameCalls(a, b, what) {
+  const n = Math.max(a.length, b.length);
+  for (let i = 0; i < n; i += 1) {
+    if (JSON.stringify(a[i]) !== JSON.stringify(b[i])) assert.fail(`${what}: call ${i} of ${a.length}/${b.length} differs: ${JSON.stringify(a[i])} vs ${JSON.stringify(b[i])}; before it: ${JSON.stringify(a.slice(Math.max(0, i - 4), i))}`);
+  }
+}
 const squareDraws = (calls) => calls.filter((c) => c[0] === "drawImage" && typeof c[4] === "number" && c[4] === c[5]);
 
 test("chart: a ship is drawn at its exact place, its picture SHIP_PX wide; the Ships row switched off draws none and leaves nothing to pick", () => {
@@ -134,9 +141,9 @@ test("chart: a falling ship draws its ring and arrow; a landed one draws neither
   assert.ok(falling.calls.some((c) => c[0] === "set" && c[1] === "fillStyle" && c[2] === FALL_COLOUR), "the arrow is orange");
   assert.ok(!landed.calls.some((c) => c[0] === "set" && c[2] === FALL_COLOUR), "a landed ship has no orange");
   const withF = chart([at("falling", 1, 0, 0, { f: 0.5 })]);
-  assert.deepEqual(withF.calls, falling.calls, "the feed's f is not read for a ship: no invented progress");
+  sameCalls(withF.calls, falling.calls, "the feed's f is not read for a ship: no invented progress");
   // reduced motion: two frames apart in time look the same
-  assert.deepEqual(chart([at("falling", 1, 0, 0)], { reduced: true, perf: 0 }).calls, chart([at("falling", 1, 0, 0)], { reduced: true, perf: 5000 }).calls);
+  sameCalls(chart([at("falling", 1, 0, 0)], { reduced: true, perf: 0 }).calls, chart([at("falling", 1, 0, 0)], { reduced: true, perf: 5000 }).calls, "reduced motion");
 });
 
 // ---- the filter row ------------------------------------------------------------------------------------------------------------

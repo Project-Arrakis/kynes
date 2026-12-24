@@ -93,7 +93,7 @@ test("style: the strip sits over the map, under the panels, wide enough to read 
   assert.match(css, /\.alert \{[^}]*min-height: var\(--tap\);/);
   assert.match(css, /\.alerts \{[^}]*left: calc\(var\(--side-w\) \+ var\(--gap\) \+ 34px\);[^}]*max-width: min\(30rem, calc\(100vw - 2 \* var\(--side-w\) - 4 \* var\(--gap\) - 34px\)\)/, "the width allowed counts the 34 px the strip is set in from the Atlas, so it never reaches the details card");
   assert.match(css, /\.alert-ico /);
-  assert.match(css, /max-height: 26em\) \{[^}]*\.maptools \{[^}]*\}\s*\.alerts \{ right: calc\(var\(--gap\) \+ 170px\); \}/, "in a short window the strip stops short of the zoom card");
+  assert.match(css, /max-height: 26em\) and \(orientation: landscape\) \{[^}]*\.maptools \{[^}]*\}\s*\.map-notes \{ right: calc\(var\(--gap\) \+ 170px\); \}/, "in a short window held wide the strip (in its holder, #199) stops short of the zoom card");
   assert.doesNotMatch(css.match(/\.alerts? \{[^}]*\}/g).join("\n"), /!important/);
 });
 

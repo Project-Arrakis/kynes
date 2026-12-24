@@ -99,9 +99,15 @@
 
 </div>
 
+<div class="map-notes" id="map-notes">
 <section class="alerts" id="alerts" aria-label="Alerts" hidden>
   <button type="button" class="alert" id="alert-go"><span class="alert-ico" id="alert-ico" aria-hidden="true"></span><span class="alert-text" id="alert-text"></span><span class="sr">. Press to go to the field on the map.</span></button>
 </section>
+<div class="hint" id="hint" role="note" hidden>
+  <p><b>First time here?</b> Drag the map to move it and scroll or pinch to zoom. Find places with the search box and choose what the map shows in the Atlas.</p>
+  <div class="hint-actions"><button type="button" class="btn" id="hint-help">How it works</button><button type="button" class="btn primary" id="hint-ok">Got it</button></div>
+</div>
+</div>
 
 <div class="maptools" id="maptools" role="group" aria-label="Map view">
   <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
@@ -114,11 +120,6 @@
   <span class="sg sg-cur"><span class="sk">Sector</span> <span id="sector-read" title="The grid square under the pointer and the places the map shows in it, by kind (the Deep Desert)">—</span></span>
   <span class="sg"><span id="zoom-read" title="How large the map's picture is drawn against its own size: 100% is one screen pixel for one picture pixel">—</span></span>
   <span class="sg" id="scale" title="The length of the bar on the map"><i class="scale-bar" aria-hidden="true"></i><span class="scale-label">—</span></span>
-</div>
-
-<div class="hint" id="hint" role="note" hidden>
-  <p><b>First time here?</b> Drag the map to move it and scroll or pinch to zoom. Find places with the search box and choose what the map shows in the Atlas.</p>
-  <div class="hint-actions"><button type="button" class="btn" id="hint-help">How it works</button><button type="button" class="btn primary" id="hint-ok">Got it</button></div>
 </div>
 
 <footer class="dock" id="dock">

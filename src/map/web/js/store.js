@@ -4,6 +4,7 @@
 import { classifyStatic, classifyLive } from "./names.js";
 import { breachLook } from "./breach.js";
 import { at } from "./base.js";
+import { apiMapKey } from "./sietch.js";
 
 const HISTORY_KINDS = new Set(["worm", "storm", "coriolis", "breach"]);
 const FRAME_MS = 5000;
@@ -27,6 +28,9 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
 
   const s = {
     config: null, mapKey: null, mapDef: null,
+    // #213: the instance (sietch) asked for (its partition, or null for the map's default), the one the server shows, the map's running
+    // instances as the last snapshot listed them, whether objects of no known instance are shown here, and the data's word on resources.
+    instance: null, shown: null, instances: null, untaggedHere: true, resourcesHere: null,
     items: [], byUid: new Map(),
     live: new Map(), // id -> { ...classifyLive, x, y, z, px, py, t0 }
     frames: [], seed: null, nextCycleAt: null, stale: false, resources: null, resourcesOmitted: 0,
@@ -66,11 +70,12 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
 
   async function refreshStatic(gen) {
     try {
-      const r = await getJson(at(`/api/map/data?map=${encodeURIComponent(s.mapKey)}`), s.etag ? { "if-none-match": s.etag } : undefined);
+      const r = await getJson(at(`/api/map/data?map=${encodeURIComponent(apiMapKey(s.mapKey, s.instance))}`), s.etag ? { "if-none-match": s.etag } : undefined);
       if (gen !== s.gen) return;
       s.noStatic = false;
       if (r.notModified) return;
       s.etag = r.etag;
+      s.resourcesHere = r.body.resourcesHere === "not-per-sietch" ? "not-per-sietch" : null;
       setStatic(r.body.rows, r.body);
     } catch {
       if (gen !== s.gen) return;
@@ -84,6 +89,13 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     const next = new Map();
     if (Number.isFinite(p.serverT)) s.skew = p.serverT - t;
     s.feedLive = Boolean(p.feed);
+    // #213 (additive: an older server sends none of these): the instance shown, the map's running instances, and the untagged rule
+    s.shown = Number.isInteger(p.instance) ? p.instance : null;
+    s.untaggedHere = p.untaggedHere !== false;
+    if (Array.isArray(p.instances)) {
+      const sig = JSON.stringify(p.instances);
+      if (sig !== s.instancesSig) { s.instancesSig = sig; s.instances = p.instances; emit("instances", s); }
+    }
     s.stormSpawn = Number.isFinite(p.stormSpawn) ? p.stormSpawn : null; // when the game last asked for a sandstorm here (the server's ms), or null
     const sn = serverNow();
     for (const o of p.objects || []) {
@@ -180,7 +192,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
 
   function connect(gen) {
     if (!s.config) return;
-    const es = new EventSourceImpl(at(`/api/map/stream?map=${encodeURIComponent(s.mapKey)}`));
+    const es = new EventSourceImpl(at(`/api/map/stream?map=${encodeURIComponent(apiMapKey(s.mapKey, s.instance))}`));
     s.es = es;
     const parse = (fn) => (e) => { try { fn(JSON.parse(e.data)); } catch { /* ignore a bad frame */ } };
     es.addEventListener("snap", parse((p) => { if (gen === s.gen) applySnap(p); }));
@@ -206,18 +218,19 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     emit("history", s);
   }
 
-  async function openMap(key) {
+  // `partition`: the instance (sietch) of the map to show (#213), or null for the map's default one (the server picks it).
+  async function openMap(key, partition = null) {
     const def = s.config.maps.find((m) => m.key === key) || s.config.maps[0];
     s.gen += 1;
     const gen = s.gen;
     s.es?.close();
     clearInterval(s.poll); clearInterval(s.framer);
-    Object.assign(s, { mapKey: def.key, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, scrub: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, stormSpawn: null });
+    Object.assign(s, { mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, scrub: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, stormSpawn: null });
     emit("map", s);
     connect(gen);
     await Promise.allSettled([
       refreshStatic(gen),
-      getJson(at(`/api/map/history?map=${def.key}`)).then((r) => { if (gen === s.gen) { s.frames = (r.body.frames || []).concat(s.frames); emit("history", s); } })
+      getJson(at(`/api/map/history?map=${encodeURIComponent(apiMapKey(def.key, s.instance))}`)).then((r) => { if (gen === s.gen) { s.frames = (r.body.frames || []).concat(s.frames); emit("history", s); } })
     ]);
     s.poll = setInterval(() => refreshStatic(gen), 15000);
     s.framer = setInterval(recordFrame, FRAME_MS);

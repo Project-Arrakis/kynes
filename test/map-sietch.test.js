@@ -305,3 +305,15 @@ test("sietch page: the link names the sietch only where there is a choice; label
   assert.equal(sietchLabel(CFG, "HaggaBasin", 37), "Sietch Jacurutu");
   assert.equal(sietchLabel(CFG, "HaggaBasin", 5), "");
 });
+
+test("sietch history: the number of rings is bounded; the one recorded into longest ago goes first", async () => {
+  const { createHistory } = await import("../src/map/history.js");
+  const h = createHistory({ maxKeys: 2 });
+  h.record("DeepDesert-1", [], 1);
+  h.record("DeepDesert-2", [], 2);
+  h.record("DeepDesert-1", [], 3);
+  h.record("DeepDesert-3", [], 4);
+  assert.equal(h.since("DeepDesert-2").length, 0);
+  assert.equal(h.since("DeepDesert-1").length, 2);
+  assert.equal(h.since("DeepDesert-3").length, 1);
+});

@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { join, dirname, sep, posix } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MAPS, MAP_KEYS, validMapKey, mapEntry } from "./catalog.js";
+import { MAPS, MAP_KEYS, mapEntry, parseMapParam, instanceKey } from "./catalog.js";
 import { PLANTS_MAX_Z } from "./plantIndex.js";
 import { sseFrame } from "./sse.js";
 import { createRateLimiter } from "./rateLimit.js";
@@ -270,6 +270,18 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     return next();
   });
 
+  // The map a visitor asks for (#213): a type key ("HaggaBasin": the map's default running instance, as every older link and the pinned portal
+  // page send) or an instance key ("HaggaBasin-37": a running instance, or one the Console still lists). Anything else is null, a 400 that never
+  // echoes the value. `partition` is the instance shown (null while the map has none known: the whole map, as before), `requested` the one
+  // named, `untagged` whether data without an instance is shown (the map has at most one running).
+  function resolveMap(raw) {
+    const k = parseMapParam(raw);
+    if (!k) return null;
+    if (k.partition !== null && !hub.knows?.(k.type, k.partition)) return null;
+    const partition = k.partition ?? hub.defaultPartition?.(k.type) ?? null;
+    return { type: k.type, partition, requested: k.partition, untagged: hub.singleInstance ? hub.singleInstance(k.type) : true };
+  }
+
   api.get("/config", (_req, res) => {
     const files = assetFiles();
     // icon key (lower-case name without extension) -> file name
@@ -283,19 +295,26 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
       stormRadiusUu: config.stormRadiusUu,
       wormRingUu: config.wormRingUu,
       historyMinutes: 60,
-      homeUrl: config.homeUrl || ""
+      homeUrl: config.homeUrl || "",
+      // #213, additive: each map's running instances (sietches) in partition order: { key, partition, name, named, default }. The name is the
+      // operator's label from the Console, or "<map> <n>" when it has none. Never a marker count. The list changes as instances come and go.
+      instances: Object.fromEntries(MAP_KEYS.map((key) => [key, hub.instances ? hub.instances(key) : []]))
     });
   });
 
   // The answer for a map can be a few megabytes (the live resource list), so it is written out once per change, not once
   // per request: the JSON text and its gzip form are kept per map, keyed by the entity tag and the stale flag.
-  const dataCache = new Map(); // mapKey -> { sig, json, gz (a promise, made on first ask) }
-  function encoded(key, data, area) {
+  const dataCache = new Map(); // map type | instance | untagged (| area) -> { sig, json, gz (a promise, made on first ask) }
+  function encoded(want, data, area) {
+    const key = want.type;
     const sig = `${data.etag}|${data.stale}`;
-    const slot = area ? `${key}|area` : key;
+    const slot = `${key}|${want.partition}|${want.untagged}${area ? "|area" : ""}`;
     let c = dataCache.get(slot);
     if (!c || c.sig !== sig) {
       const answer = { map: key, rows: data.rows, seed: data.seed, nextCycleAt: data.nextCycleAt, stale: data.stale, resources: data.resources || null, resourcesOmitted: data.omitted || 0 };
+      // #213, additive: the instance these rows are of, and, on an instance the feed's live resource list is not of, why it is not used
+      if (want.partition !== null) answer.instance = want.partition;
+      if (data.resourcesHere) answer.resourcesHere = data.resourcesHere;
       if (area) answer.plantsByArea = data.plantsByArea; // { count, tag } when the plants are asked for by area, null when they are in the rows
       const json = Buffer.from(JSON.stringify(answer));
       c = { sig, json, gz: null };
@@ -305,19 +324,19 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
   }
 
   api.get("/data", async (req, res) => {
-    const key = validMapKey(req.query.map);
-    if (!key) return res.status(400).json({ error: "unknown map" });
+    const want = resolveMap(req.query.map);
+    if (!want) return res.status(400).json({ error: "unknown map" });
     try {
       // ?plants=area: the plants are left out of the rows and asked for by area (/plants); any other value is the full answer the page has always had
       const area = req.query.plants === "area";
-      const data = await store.get(key, area ? { plants: "area" } : {});
+      const data = await store.get(want.type, { ...(area ? { plants: "area" } : {}), partition: want.partition, untagged: want.untagged });
       // The two encodings are different representations of the same data, so each has its own entity tag.
       const wantGzip = acceptsGzip(req.headers["accept-encoding"]);
       const etag = wantGzip ? data.etag.replace(/"$/, '-gz"') : data.etag;
       res.setHeader("vary", "Accept-Encoding");
       res.setHeader("etag", etag);
       if (etagMatches(req.headers["if-none-match"], etag)) return res.status(304).end();
-      const c = encoded(key, data, area);
+      const c = encoded(want, data, area);
       res.setHeader("content-type", "application/json; charset=utf-8");
       // A body that is already serialised JSON from our own rows: written as it is, with its length.
       if (!wantGzip) { res.setHeader("content-length", c.json.length); return res.end(c.json); }
@@ -339,14 +358,15 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
   // plants list, which changes only when a plant does.
   const intParam = (v, max) => (typeof v === "string" && /^\d{1,3}$/.test(v) && Number(v) <= max ? Number(v) : null);
   api.get("/plants", async (req, res) => {
-    const key = validMapKey(req.query.map);
-    if (!key) return res.status(400).json({ error: "unknown map" });
+    const want = resolveMap(req.query.map);
+    if (!want) return res.status(400).json({ error: "unknown map" });
+    const key = want.type;
     const z = intParam(req.query.z, PLANTS_MAX_Z);
     const hasCell = req.query.x !== undefined || req.query.y !== undefined;
     const x = hasCell ? intParam(req.query.x, 2 ** PLANTS_MAX_Z - 1) : 0;
     const y = hasCell ? intParam(req.query.y, 2 ** PLANTS_MAX_Z - 1) : 0;
     if (z === null || x === null || y === null || (hasCell && (x >= 2 ** z || y >= 2 ** z))) return res.status(400).json({ error: `z is 0 to ${PLANTS_MAX_Z}; x and y together, inside 2^z` });
-    const plants = typeof store.plants === "function" ? await store.plants(key) : null;
+    const plants = typeof store.plants === "function" ? await store.plants(key, { partition: want.partition, untagged: want.untagged }) : null;
     if (!plants) return res.status(404).json({ error: "this map has no live list of plants: they are in the data answer" });
     const wantGzip = acceptsGzip(req.headers["accept-encoding"]);
     const base = `"p-${plants.tag}-${z}${hasCell ? `-${x}-${y}` : ""}"`;
@@ -366,8 +386,9 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
   });
 
   api.get("/history", (req, res) => {
-    const key = validMapKey(req.query.map);
-    if (!key) return res.status(400).json({ error: "unknown map" });
+    const want = resolveMap(req.query.map);
+    if (!want) return res.status(400).json({ error: "unknown map" });
+    const key = want.partition === null ? want.type : instanceKey(want.type, want.partition);
     const since = Math.max(0, Number(req.query.since) || 0);
     res.json({ span: hub.historySpan(key), frames: hub.history(key, since).slice(-720) });
   });
@@ -402,8 +423,8 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
   });
 
   api.get("/stream", (req, res) => {
-    const key = validMapKey(req.query.map);
-    if (!key) return res.status(400).json({ error: "unknown map" });
+    const want = resolveMap(req.query.map);
+    if (!want) return res.status(400).json({ error: "unknown map" });
     const ip = clientIp(req, config.clientIpHeader);
     const mine = streamsByIp.get(ip) || 0;
     if (streamsTotal >= config.maxViewers || mine >= config.maxViewersPerIp) {
@@ -435,7 +456,9 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
       if (!res.writableEnded) res.end();
     }
     unsubscribe = hub.subscribe({
-      map: key,
+      // a type key follows the map's default instance (an older page); an instance key stays on that instance
+      map: want.type,
+      pt: want.requested,
       send(event, payload) {
         if (closed) return;
         res.write(sseFrame(event, payload));

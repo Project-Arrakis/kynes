@@ -187,11 +187,18 @@ export function createPanels(app) {
     return cb;
   }
 
+  // #213: on a map with two or more running sietches, what the feed reports (live spice fields, fallen ships, roaming worms) carries no sietch yet,
+  // so it is shown on none of them; the rows say so instead of "none right now".
+  const FEED_LAYER_KINDS = ["field", "ship", "roam"];
+  const notPerSietch = () => s.untaggedHere === false && (s.config?.kinds || []).some((k) => FEED_LAYER_KINDS.includes(k));
+  const NOT_PER_SIETCH = "Live spice fields, fallen ships and roaming worms are not available per sietch yet: the feed does not yet say which sietch they are in.";
+  const RESOURCES_NOT_PER_SIETCH = "Live resource state is not available per sietch yet: the places are shown, without which nodes are spent.";
+
   function kindRow(row, { emptyWords, color, live }) {
     const cb = h("input", { type: "checkbox", class: "tsw", checked: !view.off.has(row.key), onchange: (e) => { if (e.target.checked) view.off.delete(row.key); else view.off.add(row.key); changed(); } });
     const empty = row.n === 0;
     const sp = live ? 0 : row.sp || 0;
-    const liveWords = live ? liveCountText(row) : null; // a live row: its count (the Ships row says landed · falling · waiting, filters.js)
+    const liveWords = live ? (row.key === "live-ship" && notPerSietch() ? { count: "not per sietch yet", title: NOT_PER_SIETCH } : liveCountText(row)) : null; // a live row: its count (the Ships row says landed · falling · waiting, filters.js)
     const count = (live ? liveWords.count : shownText(row.v, row.n, emptyWords)) + (sp ? ` · ${sp} spent` : "");
     const title = (live ? liveWords.title : shownTitle(row.v, row.n, emptyWords)) + (sp ? `. ${spentText(row.n, sp)}; spent nodes are back in about 40 to 50 minutes` : "");
     // a live row's tooltip is its description and then what the server reports now (the Ships row: landed, falling, waiting)
@@ -225,7 +232,7 @@ export function createPanels(app) {
       tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off, mapKey: mapKey() });
       app.filtersChanged();
     }
-    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted]);
+    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, notPerSietch(), s.resourcesHere]);
     if (!force && sig === treeSig) { refreshFcount(); return; }
     treeSig = sig;
     // the headers are rebuilt below and the old ones never get a pointerleave: drop any highlight left over from them
@@ -255,6 +262,7 @@ export function createPanels(app) {
       }
       liveGrp.append(items);
     }
+    if (notPerSietch()) liveGrp.append(h("p", { class: "grp-note" }, NOT_PER_SIETCH));
     body.push(liveGrp);
 
     // The category tree.
@@ -262,7 +270,7 @@ export function createPanels(app) {
       const keys = g.rows.filter((r) => !r.option).map((r) => r.key); // an option box (Inactive fields) is not switched by its group's switch
       const open = view.open.has(g.key);
       const count = shownText(g.v, g.n, g.key === "resource" ? "none yet" : "none");
-      const thinned = g.key === "resource" ? plantsThinnedText(s.resourcesOmitted) : ""; // the plant layer is thinned on purpose: said in words, visibly (issue 81)
+      const thinned = g.key === "resource" ? (s.resourcesHere === "not-per-sietch" ? RESOURCES_NOT_PER_SIETCH : plantsThinnedText(s.resourcesOmitted)) : ""; // the plant layer is thinned on purpose: said in words, visibly (issue 81); #213: or the live state is not per sietch yet
       // a group of one kind is drawn flat: it wears that kind's picture when it has one, and the catch-all Other says which kind it is
       // (#207: the Polar Sink's Heat Sources read "Other" by a grey dot)
       const only = g.rows.length === 1 ? g.rows[0] : null;

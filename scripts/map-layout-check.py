@@ -2,7 +2,7 @@
 """The fixed-sizes layout check for the map page (#127): at a fixed list of window sizes and text sizes, no panel covers another and none leaves the window.
 The Prescience is a card inside the Atlas on a wide window (it must lie inside it and always be there, and the filters must keep room) and a sheet on a narrow one.
 
-    python3 scripts/map-layout-check.py [BASE_URL] [--shots DIR]
+    python3 scripts/map-layout-check.py [BASE_URL] [--shots DIR] [--map KEY]
 
 BASE_URL defaults to http://127.0.0.1:8080/ . It needs a running map (the fake Console is enough: `npm run map:fake-console`) and, on the machine that runs the check,
 the Python `playwright` package with a Chromium. It is NOT part of `npm test` (the test suite stays dependency-free): run it on a development or test host.
@@ -14,6 +14,9 @@ overlap the Prescience; the top bar's items (the Map style button, the status pi
 (a phone held wide at a 200 % text size) is listed as SKIP, never as a pass.
 The three phone sizes held wide are run a second time as a phone with a notch (#155): the browser is told the safe-area insets such a phone reports (47 px at each side, 21 px
 below), the page must get them through env(), and the zoom card and every status bar cell shown must lie inside them; a browser that cannot simulate them is "not run", counted as a failure.
+
+--map KEY opens that map (default DeepDesert, as before). With the fake Console's `--two-sietches`, `--map HaggaBasin` opens a map with two running
+sietches, so the sietch button (#213) is in the bar and is checked as a bar item, and the state sietch-open checks its open list stays inside the window.
 
 Exit code: 0 all pass, 1 an overlap, 3 the check could not run (no playwright): that is "not run", not a pass.
 """
@@ -44,9 +47,9 @@ SAFE_ITEMS = """() => { const out = []; const vis = (e) => { const cs = getCompu
   for (const c of document.querySelectorAll('#strip .sg')) if (vis(c)) { const r = c.getBoundingClientRect(); out.push(['the status bar cell "' + c.textContent.trim().slice(0, 24) + '"', r.left, r.right]); }
   return out; }"""
 TEXT_PX = [16, 20, 24]  # the browser's default font size: 100 %, 125 %, 150 %
-STATES = [("default", []), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"]), ("dossier-open", ["dossier"]), ("atlas-sheet-open", ["atlas"]), ("hint-shown", ["hint"])]
+STATES = [("default", []), ("sietch-open", ["sietch"]), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"]), ("dossier-open", ["dossier"]), ("atlas-sheet-open", ["atlas"]), ("hint-shown", ["hint"])]
 PANELS = {"tools": "#maptools", "strip": "#strip", "rail": ".dossier:not([hidden])", "presc": "#prescience", "atlas": "#atlas", "filters": "#filters", "look": ".look", "bar": "#bar", "dock": "#dock", "alerts": "#alerts",
-          "home": "#home", "brand": ".brand", "tabs": "#tabs", "auth": "#auth", "pill": "#status", "lookbtn": "#look-btn", "help": "#help-btn", "hint": "#hint"}
+          "home": "#home", "brand": ".brand", "tabs": "#tabs", "auth": "#auth", "pill": "#status", "lookbtn": "#look-btn", "help": "#help-btn", "hint": "#hint", "sietch": "#sietch", "sietchlist": "#sietch-list"}
 NO_OVERLAP = [("tools", "presc"), ("tools", "atlas"), ("tools", "bar"), ("tools", "dock"), ("tools", "strip"), ("tools", "rail"), ("strip", "atlas"), ("strip", "dock"), ("presc", "bar"), ("presc", "dock"), ("atlas", "dock"), ("look", "presc"), ("strip", "presc"), ("strip", "rail"), ("strip", "look"), ("alerts", "tools"), ("alerts", "strip"), ("alerts", "atlas"), ("alerts", "presc"), ("alerts", "rail"), ("alerts", "look"), ("alerts", "bar"), ("alerts", "dock"), ("alerts", "lookbtn"), ("alerts", "hint")]
 # The Alerts strip (#175) is hidden unless a field in the feed has a time, so a state would pass or fail by the clock of the fake feed. Every state is measured with the strip showing its longest
 # sentence (the field is at most 5 min away, the square two characters), so what is checked is the strip's room, never luck. Only a strip that is hidden is shown; the page's own words are left alone.
@@ -59,7 +62,7 @@ SHOW_ALERT = """() => { const box = document.getElementById('alerts'); if (!box)
 PRESS_ARM = """() => { const b = document.getElementById('alert-go'); if (!b) return false; window.__pressed = 0; b.addEventListener('click', () => { window.__pressed += 1; }); return true; }"""
 PRESS_ALERT = "() => window.__pressed || 0"
 # The top bar (#126, the two-line Map style button): its items sit in one row inside the bar, overlap nothing, and none is squeezed below the width its own text needs or wraps.
-BAR_ITEMS = ["home", "brand", "tabs", "auth", "pill", "lookbtn", "help"]
+BAR_ITEMS = ["home", "brand", "tabs", "sietch", "auth", "pill", "lookbtn", "help"]
 BAR_FIT = """() => { const out = []; const q = (x) => document.querySelector(x); const bar = q('#bar');
   if (bar && bar.scrollWidth > bar.clientWidth + 1) out.push('the top bar is wider than the window (' + (bar.scrollWidth - bar.clientWidth) + ' px over)');
   for (const [name, x] of [['status pill', '#status'], ['Map style button', '#look-btn']]) { const e = q(x); if (!e || getComputedStyle(e).display === 'none') continue;
@@ -109,6 +112,8 @@ def open_state(pg, narrow, acts):
             if narrow: pg.evaluate("document.querySelector('[data-sheet=atlas]')?.click()")
         elif act == "hint":
             pg.evaluate("document.getElementById('hint').hidden = false")
+        elif act == "sietch":
+            pg.evaluate("const b = document.getElementById('sietch-btn'); if (b && !document.getElementById('sietch').hidden) b.click()")
         elif act == "atlas-shut":
             pg.evaluate("document.getElementById('atlas-tab')?.click()")
     pg.wait_for_timeout(500)
@@ -119,6 +124,9 @@ def main():
     shots = None
     if "--shots" in args:
         i = args.index("--shots"); shots = args[i + 1]; del args[i:i + 2]
+    start_map = "DeepDesert"
+    if "--map" in args:
+        i = args.index("--map"); start_map = args[i + 1]; del args[i:i + 2]
     base = (args[0] if args else "http://127.0.0.1:8080/").rstrip("/") + "/"
     fails = 0; skips = 0; runs = 0
     with sync_playwright() as p:
@@ -135,7 +143,7 @@ def main():
                         except Exception as e:
                             runs += 1; fails += 1; print(f"NOT RUN {label}: this browser cannot simulate a safe area ({str(e).splitlines()[0]}); counted as a failure, not a pass")
                             pg.close(); continue
-                    pg.goto(base + "#map=DeepDesert"); pg.wait_for_timeout(1500)
+                    pg.goto(base + "#map=" + start_map); pg.wait_for_timeout(1500)
                     narrow = pg.evaluate("matchMedia('(max-width: 900px), (max-width: 56.25em)').matches")
                     open_state(pg, narrow, acts)
                     pg.mouse.move(w * 0.6, h * 0.5); pg.wait_for_timeout(150)  # the pointer over the map fills the Cursor and the Sector cells: the bar is measured with its longest text

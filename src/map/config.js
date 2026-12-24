@@ -9,6 +9,7 @@ import { isIP } from "node:net";
 import { SecretFileError, createSecretReader } from "./secretFile.js";
 import { PinError, loadPins } from "./pinnedFetch.js";
 import { resolveSettings } from "./env.js";
+import { parseMapParam } from "./catalog.js";
 
 // A secret reader that fails with a config error that says why (an age problem), and with the plain
 // "could not be read" otherwise.
@@ -197,6 +198,18 @@ export function parseDdLayout(value) {
   return n >= 0 && n < 12 ? n : null;
 }
 
+// KYNES_DEFAULT_INSTANCE: a comma-separated list of instance keys, at most one per map type. Returns { map: { type: partition }, ignored }.
+export function parseDefaultInstances(value) {
+  const map = {};
+  let ignored = false;
+  for (const part of String(value ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 16)) {
+    const k = parseMapParam(part);
+    if (!k || k.partition === null || Object.hasOwn(map, k.type)) { ignored = true; continue; }
+    map[k.type] = k.partition;
+  }
+  return { map, ignored };
+}
+
 export function parsePublicUrl(value) {
   let url;
   try { url = new URL(String(value || "")); } catch { throw new MapConfigError("KYNES_PUBLIC_URL must be an absolute https address, such as https://kynes.example.org."); }
@@ -293,6 +306,10 @@ export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = read
     assetsDir: String(env.KYNES_ASSETS_DIR || "").trim(),
     // Optional JSON file of extra fixed places (see docs/map.md). Same sanitiser as the Console's rows.
     placesFile: String(env.KYNES_PLACES_FILE || "").trim(),
+    // Which running instance a link without one (#map=HaggaBasin, the pinned portal page) opens, per map: "HaggaBasin-37,DeepDesert-8" (#213).
+    // Unset, or that instance not running: the lowest running partition. A bad entry is left out and reported, never stops the service.
+    defaultInstances: parseDefaultInstances(env.KYNES_DEFAULT_INSTANCE).map,
+    defaultInstanceIgnored: parseDefaultInstances(env.KYNES_DEFAULT_INSTANCE).ignored,
     ddLayout: parseDdLayout(env.KYNES_DD_LAYOUT),
     ddLayoutIgnored: String(env.KYNES_DD_LAYOUT || "").trim() !== "" && parseDdLayout(env.KYNES_DD_LAYOUT) === null,
     publicKinds,

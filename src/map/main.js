@@ -8,6 +8,7 @@ import { createFeedSource } from "./feedSource.js";
 import { createObjectsSource } from "./objectsSource.js";
 import { createResourceSource } from "./resourceSource.js";
 import { createRealtimeHub } from "./realtimeHub.js";
+import { createInstanceNames } from "./instances.js";
 import { createStaticStore, createPlacesLoader } from "./staticStore.js";
 import { createMapApp } from "./server.js";
 import { createAuth } from "./auth.js";
@@ -29,14 +30,18 @@ try {
 // Names only, never values. The old MENTAT_MAP_* names keep working; the KYNES_ name is the one to use.
 if (config.deprecatedSettings.length) logWarn("map.deprecated_settings", { note: "these MENTAT_MAP_* names still work but are deprecated; rename each to its KYNES_* name", names: config.deprecatedSettings });
 if (config.shadowedSettings.length) logWarn("map.shadowed_settings", { note: "both names are set; the KYNES_* value is used and the MENTAT_MAP_* one is ignored", names: config.shadowedSettings });
+if (config.defaultInstanceIgnored) logInfo("map.default_instance_ignored", { note: "an entry of KYNES_DEFAULT_INSTANCE is not <map>-<partition id> (one per map); it is left out" });
 if (config.ddLayoutIgnored) logInfo("map.dd_layout_ignored", { note: "KYNES_DD_LAYOUT is not a whole number from 0 to 11; the flat Deep Desert picture stays" });
 
 // A pinned link uses TLS 1.3 and trusts only the certificate the operator pinned; an unpinned one uses plain fetch.
 const consoleFetch = config.consolePins ? createPinnedFetch(config.consolePins) : undefined;
 const client = createConsoleClient({ baseUrl: config.consoleUrl, apiKey: config.apiKey, fetchImpl: consoleFetch });
 const log = (event, fields) => logInfo(event, fields);
+// The names of each map's running instances (sietches), from the Console's partition list (maps:read), polled every minute (#213).
+const instanceNames = createInstanceNames({ client, log });
 const hub = createRealtimeHub({
-  client, allowedKinds: config.publicKinds, feedKinds: config.feed?.kinds || [], pushHz: config.pushHz, maxObjects: config.maxObjects, log
+  client, allowedKinds: config.publicKinds, feedKinds: config.feed?.kinds || [], pushHz: config.pushHz, maxObjects: config.maxObjects, log,
+  defaultInstances: config.defaultInstances, names: instanceNames
 });
 // The feed's live resource list (ore, scrap, plants), asked for on demand with a short time limit so a slow feed never holds the page up.
 const resources = config.feed
@@ -57,6 +62,7 @@ const server = app.listen(config.port, config.host, () => {
   logInfo("map.listening", { host: config.host, port: config.port, kinds: config.publicKinds, feed: Boolean(config.feed), signIn: Boolean(config.signIn), assets: Boolean(config.assetsDir) });
 });
 hub.start();
+instanceNames.start();
 const feedSource = config.feed
   ? createFeedSource({ client: createConsoleClient({ baseUrl: config.feed.url, apiKey: config.feed.token, fetchImpl: config.feed.pins ? createPinnedFetch(config.feed.pins) : undefined }), hub, log })
   : null;
@@ -68,6 +74,7 @@ objectsSource.start();
 function shutdown() {
   feedSource?.stop();
   objectsSource.stop();
+  instanceNames.stop();
   hub.stop();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();

@@ -8,7 +8,7 @@
 // Browsers get batched deltas at pushHz, not the agent's 10 Hz firehose.
 
 import { createSseParser } from "./sse.js";
-import { MAPS, mapKeyForRealtime, mapKeyForFeed } from "./catalog.js";
+import { MAPS, MAX_INSTANCES, mapKeyForRealtime, mapKeyForFeed, instanceKey, partitionOf, shortLabel, validPartition } from "./catalog.js";
 import { FEED_KINDS, FEED_STATES } from "./config.js";
 import { createHistory } from "./history.js";
 import { validateBreach, BREACH_STATES } from "./web/js/breach.js";
@@ -45,6 +45,14 @@ export function fallShare(p) {
 }
 
 // What went wrong, in a word the page can explain. Never carries a URL or key.
+// A feed event with its optional instance tag `pt` (#213) taken off: the event's own validator stays exact about every other key, and a tag that is
+// not a partition makes the event untagged (shownOn), never refused. Returns [the event without pt, the raw tag].
+function splitPt(payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload) || !Object.hasOwn(payload, "pt")) return [payload, undefined];
+  const { pt, ...rest } = payload;
+  return [rest, pt];
+}
+
 export function reasonFor(error) {
   const status = error?.status;
   if (status === 503) return "agent-down";
@@ -63,7 +71,11 @@ export function createRealtimeHub({
   historyMinutes = 60,
   now = Date.now,
   log = () => {},
-  timers = { setInterval, clearInterval, setTimeout, clearTimeout }
+  timers = { setInterval, clearInterval, setTimeout, clearTimeout },
+  // Running instances (sietches, #213): the operator's default per map type ({ HaggaBasin: 37 }) and the Console's partition list
+  // (instances.js: { rows(type) -> [{ partition, name, alive }] }), for the names and for instances the stream does not see yet.
+  defaultInstances = {},
+  names = null
 }) {
   const allowed = new Set(allowedKinds);
   const feedAllowed = new Set(feedKinds.filter((k) => FEED_KINDS.includes(k)));
@@ -75,8 +87,11 @@ export function createRealtimeHub({
   let lastRejectLog = -Infinity;
   const stormSpawns = new Map(); // map key -> ms of the newest sandstorm spawn request the feed reported (an estimate of the next one is the page's, see web/js/stormSpawn.js)
   const history = createHistory({ minutes: historyMinutes });
-  const index = new Map(); // id -> object
-  const viewers = new Set(); // { map, send }
+  const index = new Map(); // id -> object (a Console stream object's id is "s:<partition>:<agent id>", see ingestSnap)
+  const byAgent = new Map(); // agent id -> index id of a Console stream object, or null when two partitions use the same id (a position event names no partition)
+  const viewers = new Set(); // { map, pt, send }: pt is the instance asked for, null for "the map's default instance"
+  let polledSources = new Map(); // map type -> partitions the objects route reported (it can answer while the stream is down)
+  let instanceSig = new Map(); // map type -> the list of instances as last told to the viewers
   const dirty = new Set(); // ids whose position changed since the last tick
   const membership = new Set(); // map keys whose set of objects changed
   let sourcesByMap = new Map();
@@ -90,9 +105,45 @@ export function createRealtimeHub({
   let tickTimer = null;
   let wake = null;
 
-  function objectsOf(mapKey) {
+  // ---- instances (#213) ----------------------------------------------------------------------------
+  // The running instances of a map type: the partitions the Console's stream or objects route reports now, and those its partition list
+  // calls alive; in partition order, at most MAX_INSTANCES. Each is one world: an object tagged with a partition is shown on that
+  // instance only. An object WITHOUT a tag (the feed's fields, ships, roaming worms and breaches until the feed sends `pt`) comes from
+  // one instance nobody has named yet, so it is shown only while its map has at most one instance running: never on the wrong one.
+  function running(type) {
+    const set = new Set();
+    for (const s of sourcesByMap.get(type) || []) if (validPartition(s.partition)) set.add(s.partition);
+    for (const pt of polledSources.get(type) || []) set.add(pt);
+    for (const r of names?.rows(type) || []) if (r.alive && validPartition(r.partition)) set.add(r.partition);
+    return [...set].sort((a, b) => a - b).slice(0, MAX_INSTANCES);
+  }
+  function defaultPartition(type) {
+    const list = running(type);
+    const wanted = defaultInstances?.[type];
+    return list.includes(wanted) ? wanted : list[0] ?? null;
+  }
+  // A partition a visitor may ask for: running now, or one the Console still lists (a stopped instance: its link keeps working and shows nothing live).
+  function knows(type, pt) {
+    if (!Object.hasOwn(MAPS, type) || !validPartition(pt)) return false;
+    return running(type).includes(pt) || (names?.rows(type) || []).some((r) => r.partition === pt);
+  }
+  function instances(type) {
+    const list = running(type);
+    const named = new Map((names?.rows(type) || []).map((r) => [r.partition, r.name]));
+    const def = defaultPartition(type);
+    return list.map((pt, n) => {
+      const name = named.get(pt) || null;
+      return { key: instanceKey(type, pt), partition: pt, name: name || `${shortLabel(type)} ${n + 1}`, named: Boolean(name), default: pt === def };
+    });
+  }
+  // The instance a viewer sees: the one it asked for, else the map's default (null while no instance is known: then it sees the whole map, as before).
+  const viewPt = (v) => v.pt ?? defaultPartition(v.map);
+  // Is an object shown on instance `pt` of its map? `single`: the map has at most one instance running (untagged objects are then shown).
+  const shownOn = (o, pt, single) => (o.pt === undefined ? single : pt === null || o.pt === pt);
+  function objectsOf(mapKey, pt = null) {
+    const single = running(mapKey).length <= 1;
     const out = [];
-    for (const o of index.values()) if (o.m === mapKey) out.push(o);
+    for (const o of index.values()) if (o.m === mapKey && shownOn(o, pt, single)) out.push(o);
     return out;
   }
 
@@ -131,16 +182,27 @@ export function createRealtimeHub({
   }
 
   function sendSnap(viewer) {
+    const pt = viewPt(viewer);
+    const single = running(viewer.map).length <= 1;
+    const sources = sourcesByMap.get(viewer.map) || [];
     viewer.send("snap", {
       t: now(),
-      objects: objectsOf(viewer.map).map(compact),
-      sources: sourcesByMap.get(viewer.map) || [],
+      objects: objectsOf(viewer.map, pt).map(compact),
+      // this instance's own stream sources (all of the map's while no instance is known)
+      sources: pt === null ? sources : sources.filter((s) => s.partition === pt),
       live: connected,
       feed: feedConnected,
       // The server's own clock, so a countdown is right on a browser whose clock is off.
       serverT: now(),
-      // When the game last asked for a sandstorm on this map (ms), or null: the page counts its window from it.
-      stormSpawn: stormSpawns.get(viewer.map) ?? null
+      // When the game last asked for a sandstorm on this instance (ms), or null: the page counts its window from it. A request that names no
+      // instance is told only while the map has one running (see shownOn).
+      stormSpawn: (pt !== null ? stormSpawns.get(instanceKey(viewer.map, pt)) : undefined) ?? (single ? stormSpawns.get(viewer.map) : undefined) ?? null,
+      // #213, additive: the instance shown (its partition, or null), the map's running instances with their names, and whether the
+      // objects that carry no instance (the feed's, until it tags them) are shown here; when not, the page says those layers are not
+      // available per sietch yet.
+      instance: pt,
+      instances: instances(viewer.map),
+      untaggedHere: single
     });
   }
 
@@ -151,6 +213,7 @@ export function createRealtimeHub({
     if (!next) {
       // Never show frozen positions as live.
       dropOwned(false);
+      byAgent.clear();
       sourcesByMap = new Map();
       for (const key of Object.keys(MAPS)) membership.add(key);
     }
@@ -168,15 +231,24 @@ export function createRealtimeHub({
       if (!mapKey) continue;
       const x = Number(o.x);
       const y = Number(o.y);
-      if (!Number.isFinite(x) || !Number.isFinite(y) || o.i === undefined || o.i === null) continue;
+      if (!Number.isFinite(x) || !Number.isFinite(y) || o.i === undefined || o.i === null || typeof o.i === "object") continue;
       if (++total > maxObjects) break;
-      next.set(o.i, { i: o.i, k: o.k, c: String(o.c || "").slice(0, 96), m: mapKey, x: round(x), y: round(y), z: round(Number(o.z) || 0) });
+      // The object keeps the partition of its source (#213): it belongs to that instance only. Its id in the index carries the partition too,
+      // so two partitions that number alike cannot overwrite each other (K4); the wire keeps the agent's id.
+      const pt = partitionOf(sources[o.s]?.partition);
+      const entry = { i: o.i, k: o.k, c: String(o.c || "").slice(0, 96), m: mapKey, x: round(x), y: round(y), z: round(Number(o.z) || 0) };
+      if (pt !== null) entry.pt = pt;
+      next.set(`s:${pt ?? 0}:${o.i}`, entry);
     }
     // Which maps' membership changed (an object came, went, or changed map)?
     for (const [id, o] of next) if (index.get(id)?.m !== o.m || !index.has(id)) membership.add(o.m);
     for (const [id, o] of index) if (!o.st && !o.p && next.get(id)?.m !== o.m) membership.add(o.m);
     dropOwned(false);
-    for (const [id, o] of next) index.set(id, o);
+    byAgent.clear();
+    for (const [id, o] of next) {
+      index.set(id, o);
+      byAgent.set(o.i, byAgent.has(o.i) ? null : id);
+    }
     // One source per kind: a map whose Console stream carries worms does not also show the feed's roaming ones.
     const consoleWormMaps = new Set([...next.values()].filter((o) => o.k === "worm").map((o) => o.m));
     for (const [id, o] of index) if (o.r && consoleWormMaps.has(o.m)) { index.delete(id); dirty.delete(id); membership.add(o.m); }
@@ -185,7 +257,7 @@ export function createRealtimeHub({
       const key = mapKeyForRealtime(s?.map);
       if (!key) return;
       const list = byMap.get(key) || [];
-      list.push({ partition: Number(s.partition) || 0, ready: Boolean(s.ready), n: Number(s.n) || 0 });
+      list.push({ partition: partitionOf(s?.partition) ?? 0, ready: Boolean(s.ready), n: Number(s.n) || 0 });
       byMap.set(key, list);
     });
     sourcesByMap = byMap;
@@ -193,8 +265,12 @@ export function createRealtimeHub({
   }
 
   function ingestPos(payload) {
+    // A position event names the agent's id only, never a partition: an id two partitions share is not moved (the next snapshot places it).
+    const key = (id) => (typeof id === "object" ? undefined : byAgent.get(id));
     for (const d of Array.isArray(payload?.d) ? payload.d : []) {
-      const o = index.get(d?.[0]);
+      if (!Array.isArray(d)) continue;
+      const id = key(d[0]);
+      const o = id ? index.get(id) : undefined;
       if (!o) continue;
       const x = Number(d[1]);
       const y = Number(d[2]);
@@ -202,13 +278,15 @@ export function createRealtimeHub({
       o.x = round(x);
       o.y = round(y);
       o.z = round(Number(d[3]) || 0);
-      dirty.add(o.i);
+      dirty.add(id);
     }
-    for (const id of Array.isArray(payload?.r) ? payload.r : []) {
-      const o = index.get(id);
+    for (const agentId of Array.isArray(payload?.r) ? payload.r : []) {
+      const id = key(agentId);
+      const o = id ? index.get(id) : undefined;
       if (!o) continue;
       index.delete(id);
       dirty.delete(id);
+      byAgent.delete(agentId);
       membership.add(o.m);
     }
   }
@@ -237,11 +315,15 @@ export function createRealtimeHub({
       // A falling ship's fall progress `p` (#207): a number strictly between 0 and 1, kept to two decimals; on any other object, or out of range, there is none.
       const fp = o.k === "ship" && o.st === "falling" ? fallShare(o.p) : null;
       if (fp !== null) obj.fp = fp;
-      next.set(obj.i, obj);
+      // The feed's instance tag `pt` (optional, additive): an object that carries one is shown on that instance only. Its id carries it too,
+      // because a field's id is its place and the same field exists in every copy of the map (the wire keeps the feed's id: a view shows one instance).
+      const pt = partitionOf(o.pt);
+      if (pt !== null) obj.pt = pt;
+      next.set(pt === null ? obj.i : `f:${pt}:${o.i}`, obj);
     }
     for (const [id, o] of next) {
       const old = index.get(id);
-      if (!old || old.m !== o.m || old.st !== o.st || old.e !== o.e || old.f !== o.f || old.fp !== o.fp || old.x !== o.x || old.y !== o.y) membership.add(o.m);
+      if (!old || old.m !== o.m || old.pt !== o.pt || old.st !== o.st || old.e !== o.e || old.f !== o.f || old.fp !== o.fp || old.x !== o.x || old.y !== o.y) membership.add(o.m);
     }
     for (const [id, o] of index) if (o.st && o.k !== "breach" && !o.r && !next.has(id)) membership.add(o.m);
     const t = now();
@@ -283,6 +365,8 @@ export function createRealtimeHub({
       const h = headingOf(o);
       const entry = { i: `p:${sk}:${o.i}`, src: sk, k: o.k, c: String(o.c || "").slice(0, 96), m, x: round(x), y: round(y), z: round(Number(o.z) || 0), p: true };
       if (h !== undefined) entry.h = h;
+      const pt = partitionOf(sources[o.s]?.partition);
+      if (pt !== null) entry.pt = pt;
       next.set(entry.i, entry);
     }
     for (const [id, o] of next) {
@@ -298,6 +382,14 @@ export function createRealtimeHub({
       membership.add(o.m); index.delete(id); dirty.delete(id);
     }
     for (const [id, o] of next) index.set(id, o);
+    const seen = new Map();
+    for (const src of sources) {
+      const type = mapKeyForRealtime(src?.map);
+      const pt = partitionOf(src?.partition);
+      if (!type || pt === null || src.ready === false) continue;
+      seen.set(type, [...(seen.get(type) || []), pt]);
+    }
+    polledSources = seen;
     polledConnected = true;
     return true;
   }
@@ -309,6 +401,7 @@ export function createRealtimeHub({
       dirty.delete(id);
       membership.add(o.m);
     }
+    polledSources = new Map();
     polledConnected = false;
   }
 
@@ -326,7 +419,8 @@ export function createRealtimeHub({
   // the open ones to a new stream) is held but not drawn as new.
   function ingestBreach(payload) {
     if (!feedAllowed.has("worm")) return;
-    const b = validateBreach(payload);
+    const [body, rawPt] = splitPt(payload);
+    const b = validateBreach(body);
     const t = now();
     if (!b) {
       if (t - lastRejectLog >= 60_000) { lastRejectLog = t; log("map.feed.rejected", { events: 1 }); }
@@ -334,7 +428,8 @@ export function createRealtimeHub({
     }
     const ageMs = t - b.at * 1000;
     if (ageMs > BREACH_MAX_AGE_MS || ageMs < -BREACH_MAX_SKEW_MS) return;
-    const key = `w:${b.id}`;
+    const pt = partitionOf(rawPt); // the feed's instance tag, when it sends one (#213)
+    const key = pt === null ? `w:${b.id}` : `w:${pt}:${b.id}`;
     const old = index.get(key);
     const rank = (st) => BREACH_STATES.indexOf(st);
     if (old && rank(b.state) < rank(old.st)) return;
@@ -343,6 +438,7 @@ export function createRealtimeHub({
     // behind is drawn for its full 45 s (the page names it Gone at once).
     const e = b.state === "gone" && old ? old.e : b.at * 1000;
     const o = { i: key, k: "breach", c: "", m: BREACH_MAP, x: b.x, y: b.y, z: 0, st: b.state, e, f: -1 };
+    if (pt !== null) o.pt = pt;
     index.set(key, o);
     membership.add(BREACH_MAP);
     feedAt = t;
@@ -351,15 +447,18 @@ export function createRealtimeHub({
   // A feed `storm-spawn` event: {map, at} and nothing else (see web/js/stormSpawn.js). Only the newest request of a map is kept; the page makes the window from it.
   function ingestStormSpawn(payload) {
     if (!feedAllowed.has("storm-spawn")) return;
-    const s = validateStormSpawn(payload, Object.keys(MAPS));
+    const [body, rawPt] = splitPt(payload);
+    const s = validateStormSpawn(body, Object.keys(MAPS));
     const t = now();
     if (!s || s.at * 1000 - t > STORM_SKEW_MS) {
       if (t - lastRejectLog >= 60_000) { lastRejectLog = t; log("map.feed.rejected", { events: 1 }); }
       return;
     }
     const ms = s.at * 1000;
-    if (ms <= (stormSpawns.get(s.map) ?? 0)) return;
-    stormSpawns.set(s.map, ms);
+    const pt = partitionOf(rawPt); // the feed's instance tag, when it sends one (#213): kept per instance
+    const slot = pt === null ? s.map : instanceKey(s.map, pt);
+    if (ms <= (stormSpawns.get(slot) ?? 0)) return;
+    stormSpawns.set(slot, ms);
     membership.add(s.map);
     feedAt = t;
   }
@@ -368,7 +467,8 @@ export function createRealtimeHub({
   // drawn at the exact reported point, with no delay; the newest reading of each id wins; one not heard of for ROAM_MAX_AGE_MS is dropped (tick).
   function ingestRoam(payload) {
     if (!feedAllowed.has("roam")) return;
-    const r = validateRoam(payload, Object.keys(MAPS));
+    const [body, rawPt] = splitPt(payload);
+    const r = validateRoam(body, Object.keys(MAPS));
     const t = now();
     const ageMs = r ? t - r.at * 1000 : 0;
     if (!r || ageMs > ROAM_MAX_AGE_MS || ageMs < -BREACH_MAX_SKEW_MS) {
@@ -377,7 +477,8 @@ export function createRealtimeHub({
     }
     // One source per kind: where the Console's own stream carries worms, the feed's are not drawn twice.
     for (const o of index.values()) if (o.k === "worm" && !o.r && !o.p && o.m === r.map) return;
-    const key = `r:${r.id}`;
+    const pt = partitionOf(rawPt); // the feed's instance tag, when it sends one (#213)
+    const key = pt === null ? `r:${r.id}` : `r:${pt}:${r.id}`;
     const old = index.get(key);
     const st = r.moving ? "moving" : "still";
     const e = r.at * 1000;
@@ -385,7 +486,9 @@ export function createRealtimeHub({
     if (!old && [...index.values()].filter((o) => o.r).length >= MAX_ROAMING) return;
     if (!old || old.m !== r.map || old.st !== st) membership.add(r.map);
     if (old && (old.x !== r.x || old.y !== r.y)) dirty.add(key);
-    index.set(key, { i: key, k: "worm", c: "", m: r.map, x: r.x, y: r.y, z: 0, st, e, f: -1, r: true, u: t });
+    const entry = { i: key, k: "worm", c: "", m: r.map, x: r.x, y: r.y, z: 0, st, e, f: -1, r: true, u: t };
+    if (pt !== null) entry.pt = pt;
+    index.set(key, entry);
     feedAt = t;
   }
 
@@ -399,6 +502,12 @@ export function createRealtimeHub({
     for (const [id, o] of index) {
       if (o.k === "breach" && t - o.e > BREACH_MAX_AGE_MS) { index.delete(id); membership.add(o.m); }
     }
+  }
+
+  function historyKey(mapKey) {
+    if (!Object.hasOwn(MAPS, mapKey)) return mapKey;
+    const pt = defaultPartition(mapKey);
+    return pt === null ? mapKey : instanceKey(mapKey, pt);
   }
 
   function onEvent({ event, data }) {
@@ -422,17 +531,25 @@ export function createRealtimeHub({
     const t = now();
     pruneBreaches(t);
     pruneRoaming(t);
-    const deltas = new Map();
+    // A map whose list of instances (or their names) changed gets a fresh snapshot: the page's picker follows.
+    for (const key of Object.keys(MAPS)) {
+      const sig = JSON.stringify(instances(key));
+      if (instanceSig.get(key) !== sig) { instanceSig.set(key, sig); membership.add(key); }
+    }
+    const deltas = new Map(); // map type -> dirty objects
     for (const id of dirty) {
       const o = index.get(id);
       if (!o || membership.has(o.m)) continue;
       const list = deltas.get(o.m) || [];
-      list.push([o.i, o.x, o.y, o.z]);
+      list.push(o);
       deltas.set(o.m, list);
     }
+    const single = new Map(Object.keys(MAPS).map((k) => [k, running(k).length <= 1]));
     for (const v of viewers) {
-      if (membership.has(v.map)) sendSnap(v);
-      else if (deltas.has(v.map)) v.send("pos", { t, d: deltas.get(v.map) });
+      if (membership.has(v.map)) { sendSnap(v); continue; }
+      const pt = viewPt(v);
+      const d = (deltas.get(v.map) || []).filter((o) => shownOn(o, pt, single.get(v.map))).map((o) => [o.i, o.x, o.y, o.z]);
+      if (d.length) v.send("pos", { t, d });
     }
     dirty.clear();
     membership.clear();
@@ -440,9 +557,13 @@ export function createRealtimeHub({
     if ((connected || polledConnected) && t - lastHistoryAt >= history.intervalMs) {
       lastHistoryAt = t;
       // Each source is recorded and told only while it is up: a stream that is down must not read as every worm gone, nor a failed poll as every storm gone.
+      // One record per running instance (#213); a map with no instance known keeps one record under its type key, as before.
       for (const key of Object.keys(MAPS)) {
-        const objects = objectsOf(key).filter((o) => (o.p ? polledConnected : connected));
-        history.record(key, objects, t);
+        const list = running(key);
+        for (const pt of list.length ? list : [null]) {
+          const objects = objectsOf(key, pt).filter((o) => (o.p ? polledConnected : connected));
+          history.record(pt === null ? key : instanceKey(key, pt), objects, t);
+        }
       }
     }
   }
@@ -507,7 +628,7 @@ export function createRealtimeHub({
     setFeedConnected,
     setConnected,
     subscribe(viewer) {
-      const entry = { map: viewer.map, send: viewer.send };
+      const entry = { map: viewer.map, pt: validPartition(viewer.pt) ? viewer.pt : null, send: viewer.send };
       viewers.add(entry);
       entry.send("status", status());
       sendSnap(entry);
@@ -515,7 +636,12 @@ export function createRealtimeHub({
     },
     viewerCount: () => viewers.size,
     status,
-    history: (mapKey, sinceT) => history.since(mapKey, sinceT),
-    historySpan: (mapKey) => history.span(mapKey)
+    // A type key ("HaggaBasin") is the map's default instance; an instance key ("HaggaBasin-37") is that instance.
+    history: (mapKey, sinceT) => history.since(historyKey(mapKey), sinceT),
+    historySpan: (mapKey) => history.span(historyKey(mapKey)),
+    instances,
+    defaultPartition,
+    knows,
+    singleInstance: (type) => running(type).length <= 1
   };
 }

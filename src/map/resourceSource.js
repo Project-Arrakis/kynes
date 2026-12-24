@@ -9,7 +9,7 @@
 // This file only fetches, checks the shape and remembers. Turning rows into what the page draws, and the replace rule,
 // are in staticStore.js.
 
-import { mapKeyForFeed } from "./catalog.js";
+import { mapKeyForFeed, partitionOf } from "./catalog.js";
 
 const TTL_MS = 30_000; // how long a copy counts as fresh; short on purpose, `sp` (spent) changes by the minute
 const FAIL_RETRY_MS = 30_000; // after a failed ask, wait this long before asking again (the feed says 30 s when it is not ready)
@@ -38,11 +38,15 @@ export function createResourceSource({ client, now = Date.now, log = () => {} })
     // `readAt` is not judged: it is the time of the read that last changed a row, so a list that has not changed for an hour
     // is still current. The feed itself answers 503 when its last good read is too old.
     const omitted = Number(body.omitted);
-    return {
+    const out = {
       rows: body.rows,
       complete: body.complete === true,
       omitted: Number.isInteger(omitted) && omitted > 0 ? Math.min(omitted, 10_000_000) : 0 // nodes the feed left out for its size cap (plants first)
     };
+    // The feed's instance tag (#213, optional): the list is of that running instance (game process) only. Not a partition: untagged.
+    const pt = partitionOf(body.pt);
+    if (pt !== null) out.pt = pt;
+    return out;
   }
 
   async function refresh(key, e) {

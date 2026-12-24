@@ -15,6 +15,7 @@ import { createStepper } from "./stepper.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
+import { instancesOf, linkMapKey, resolveStart } from "./sietch.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
@@ -93,7 +94,8 @@ let hashTimer = null;
 function writeHash() {
   const p = new URLSearchParams();
   if (!store.s.mapKey) return;
-  p.set("map", store.s.mapKey);
+  // the sietch is named in the link only where the map has two or more running (#213); an older link (a map type) still opens the default one
+  p.set("map", linkMapKey({ instances: { [store.s.mapKey]: sietchList() } }, store.s.mapKey, store.s.instance ?? store.s.shown));
   p.set("x", Math.round(cam.cx)); p.set("y", Math.round(cam.cy)); p.set("z", (cam.zoom / cam.fitZoom).toFixed(2));
   if (view.selectedUid && !view.selectedUid.startsWith("l:")) p.set("sel", view.selectedUid);
   if (view.skin !== "survey") p.set("skin", view.skin);
@@ -148,7 +150,51 @@ function buildTabs() {
   const tabs = $("tabs");
   tabs.replaceChildren(...store.s.config.maps.map((m) => h("button", { type: "button", role: "tab", dataset: null, "aria-selected": "false", id: `tab-${m.key}`, onclick: () => switchMap(m.key) }, m.label, Number.isInteger(m.layout) && h("span", { class: "tab-layout" }, `Layout ${m.layout}`))));
 }
-async function switchMap(key, { keepView = false } = {}) {
+// ---- the sietch: which running instance of the map is shown (#213) -----------------------------------------------------------
+// One button beside the maps, shown only when the map has two or more running instances; it opens the short list of them (named by the sietch
+// name the Console reports). Exactly one is shown at a time. The list follows the server: each snapshot carries it.
+const sietchBtn = $("sietch-btn"); const sietchMenu = $("sietch-list");
+function sietchList() { return store.s.instances ?? instancesOf(store.s.config, store.s.mapKey); }
+const currentSietch = () => store.s.instance ?? store.s.shown;
+let warnedStopped = false;
+function setSietchOpen(open) {
+  if (sietchMenu.hidden === !open) return;
+  sietchMenu.hidden = !open; sietchBtn.setAttribute("aria-expanded", String(open));
+  if (open) (sietchMenu.querySelector('[aria-current="true"]') || sietchMenu.querySelector("button"))?.focus();
+}
+function refreshSietch() {
+  const list = sietchList();
+  const box = $("sietch");
+  box.hidden = list.length < 2;
+  if (box.hidden) { setSietchOpen(false); return; }
+  const cur = currentSietch();
+  const here = list.find((i) => i.partition === cur);
+  const name = here ? here.name : cur !== null ? "This sietch is not running" : (list.find((i) => i.default) || list[0]).name;
+  $("sietch-now").textContent = name;
+  sietchBtn.setAttribute("aria-label", `Sietch: ${name}, ${store.s.mapDef?.label || ""}. Change`);
+  sietchMenu.replaceChildren(...list.map((i) => h("button", { type: "button", class: "sietch-opt", "aria-current": i.partition === cur ? "true" : "false", onclick: () => pickSietch(i.partition) },
+    h("span", { "aria-hidden": "true" }, i.partition === cur ? "\u25cf" : "\u25cb"), h("span", { class: "name" }, i.name))));
+  if (cur !== null && !here && !warnedStopped) { warnedStopped = true; app.toast("This sietch is not running now. Its live layers are empty."); }
+}
+async function pickSietch(partition) {
+  setSietchOpen(false); sietchBtn.focus();
+  if (partition === currentSietch()) return;
+  const name = sietchList().find((i) => i.partition === partition)?.name || "";
+  await switchMap(store.s.mapKey, { keepView: true, partition });
+  $("status").textContent = `Showing ${name}, ${store.s.mapDef?.label || ""}`; // said once through the status line (a live region); the next status replaces it
+}
+sietchBtn.addEventListener("click", () => setSietchOpen(sietchMenu.hidden));
+sietchMenu.addEventListener("keydown", (e) => {
+  const opts = [...sietchMenu.querySelectorAll("button")];
+  const i = opts.indexOf(document.activeElement);
+  const go = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: opts.length - 1 }[e.key];
+  if (go === undefined || !opts.length) return;
+  e.preventDefault(); opts[(go + opts.length) % opts.length].focus();
+});
+sietchMenu.addEventListener("focusout", (e) => { if (!$("sietch").contains(e.relatedTarget)) setSietchOpen(false); });
+document.addEventListener("pointerdown", (e) => { if (!sietchMenu.hidden && !$("sietch").contains(e.target)) setSietchOpen(false); });
+
+async function switchMap(key, { keepView = false, partition = null } = {}) {
   const def = store.s.config.maps.find((m) => m.key === key) || store.s.config.maps[0];
   for (const b of $("tabs").children) {
     const on = b.id === `tab-${def.key}`;
@@ -160,7 +206,9 @@ async function switchMap(key, { keepView = false } = {}) {
   panels.openMap(def.key, pendingFilters); pendingFilters = null;
   cam.setBounds(def.bounds);
   if (!keepView) cam.fit();
-  const opening = store.openMap(def.key);
+  warnedStopped = false;
+  const opening = store.openMap(def.key, partition);
+  refreshSietch();
   panels.refreshAll();
   if (!def.image && !app.warnedNoArt) { app.warnedNoArt = true; app.toast("Map pictures are not installed on this server. Showing places on a blank chart."); }
   dirty = true;
@@ -309,6 +357,7 @@ canvas.addEventListener("keydown", stepper.keydown);
 document.addEventListener("keydown", (e) => {
   const typing = e.target instanceof HTMLElement && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA");
   if (e.key === "Escape") {
+    if (!sietchMenu.hidden) { setSietchOpen(false); sietchBtn.focus(); return; }
     if (!lookSheet.hidden) { setLookOpen(false); lookBtn.focus(); return; }
     if (!$("hint").hidden) hideHint();
     if (typing) { $("q").value = ""; setQuery(""); $("q").blur(); }
@@ -592,7 +641,9 @@ async function boot() {
   setSkin(view.skin, false);
   if (hs.q) { $("q").value = hs.q; view.query = hs.q.slice(0, 60); view.tokens = tokensOf(view.query); syncQueryClear(); }
   new ResizeObserver(resize).observe(document.body);
-  const start = cfg.maps.find((m) => m.key === hs.map) ? hs.map : cfg.maps[0].key;
+  // #map=HaggaBasin (every older link) opens the map's default sietch; #map=HaggaBasin-37 that sietch while it runs, else the default with a notice
+  const opening = resolveStart(cfg, hs.map);
+  const start = opening.type;
   const def = cfg.maps.find((m) => m.key === start);
   cam.setBounds(def.bounds);
   resize();
@@ -609,11 +660,13 @@ async function boot() {
   store.on("status", () => { panels.refreshStatus(); dirty = true; });
   store.on("bloom", (item) => { renderer.erupt(item.x, item.y, performance.now()); dirty = true; });
   store.on("scrub", () => { dirty = true; });
+  store.on("instances", () => { refreshSietch(); scheduleHash(); });
   setInterval(() => { panels.refreshPrescience(); }, 1000);
 
   requestAnimationFrame(frame);
   initSignIn();
-  await switchMap(start, { keepView: keep });
+  if (opening.notice) setTimeout(() => app.toast(opening.notice), 600);
+  await switchMap(start, { keepView: keep, partition: opening.partition });
   if (keep) { cam.cx = hs.x; cam.cy = hs.y; cam.fitted = false; }
   maybeHint();
 }

@@ -13,7 +13,7 @@
 
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
-import { MAPS } from "./catalog.js";
+import { MAPS, partitionOf } from "./catalog.js";
 
 // The frame the plants' cells are laid over: the map's own bounds (the Deep Desert layout picture has another frame in /config, so every answer says which one it used).
 const plantFrame = (m) => ({ minX: m.minX, maxX: m.maxX, minY: m.minY, maxY: m.maxY });
@@ -49,7 +49,23 @@ export function sanitizeRow(row, publicTypes) {
   if (confidence) out.confidence = confidence;
   // Only a resource node can be spent, and only a plain `true` says so.
   if (row.spent === true && RESOURCE_TYPES.has(row.type)) out.spent = true;
+  // An active spice field and a flour sand field belong to one running instance of the map (#213): the Console's row carries its
+  // partition_id (from the field's map and dimension). It travels as `pt`; a row whose partition is not known has none.
+  if (PER_INSTANCE_TYPES.has(row.type) && typeof row.partition_id === "number") {
+    const pt = partitionOf(row.partition_id);
+    if (pt !== null) out.pt = pt;
+  }
   return out;
+}
+
+// The Console's row types that belong to one instance (#213). Every other row is a fixed place of the map type, the same in every copy of it.
+export const PER_INSTANCE_TYPES = new Set(["spice_active", "flour_sand"]);
+// Is a row shown on instance `partition` (null: no instance known, the whole map as before)? `untagged`: rows of one instance whose instance is
+// not known are shown, which is right only while the map has at most one instance running.
+export function rowOnInstance(row, partition, untagged) {
+  if (!PER_INSTANCE_TYPES.has(row.type)) return true;
+  if (row.pt === undefined) return untagged;
+  return partition === null || row.pt === partition;
 }
 
 // The types the resource feed supplies. Console rows of these types are replaced when the feed's list is complete and fresh.
@@ -292,6 +308,7 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
 
   function rebuild(e) {
     let mode = resourceMode(e);
+    e.copySeen = resources ? resources.peek(e.key).copy : null;
     e.modeSeen = mode;
     let omitted = 0;
     const placesNow = places();
@@ -310,21 +327,53 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
       const merged = mergePlaces(e.poi?.rows || [], extra);
       // the Console's ore, scrap and plants go, the feed's ore and scrap take their place (the plants are added below, from their own part)
       const fed = copy ? mergeResources(merged, parts.nodes, true) : merged;
-      e.baseBuilt = { poi: e.poi, places: placesNow, layout: layoutNow, feed: copy ? copy.rows : null, rows: fed, hash: createHash("sha1").update(JSON.stringify(fed)).digest("hex") };
+      // `plain`: the same without the feed's list, for an instance the feed's list is not of (#213)
+      e.baseBuilt = { poi: e.poi, places: placesNow, layout: layoutNow, feed: copy ? copy.rows : null, rows: fed, plain: merged, plainHash: copy ? "" : null, hash: createHash("sha1").update(JSON.stringify(fed)).digest("hex") };
     }
-    const plants = parts ? parts.plants : null;
+    // What is shared by every view of this map; the views of one instance are made from it on demand (viewFor) and kept until the next rebuild.
+    e.parts = {
+      plants: parts ? parts.plants : null, mode, omitted, copy, copyPt: copy ? partitionOf(copy.pt) : null,
+      spice: e.spice?.rows || [], seed: e.spice?.seed || null, nextCycleAt: e.spice?.nextCycleAt || null
+    };
+    e.views = new Map();
+    e.view = true;
+  }
+
+  // The answer for one instance (#213). `partition`: the instance (null while none is known: the whole map, as before). `untagged`: the map has at most
+  // one instance running, so data whose instance is not known is shown. The feed's resource list is ONE game process's: it is used where its tag `pt`
+  // names this instance, or, untagged, only while the map has one instance; elsewhere the Console's own places are shown, without a live state, and
+  // the answer says why (resourcesHere).
+  function viewFor(e, partition, untagged) {
+    const P = e.parts;
+    const feedOn = Boolean(P.copy) && (P.copyPt === null ? untagged : partition === null || P.copyPt === partition);
+    const vk = `${partition}|${untagged}|${feedOn}`;
+    const hit = e.views.get(vk);
+    if (hit) return hit;
+    const plants = feedOn ? P.plants : null;
     const plantRows = plants ? plants.rows : [];
     const live = plants && plants.rows.length ? { count: plants.rows.length, tag: plants.tag, index: plants.index, frame: plants.frame } : null;
-    const spiceRows = e.spice?.rows || [];
-    const rest = { spice: spiceRows, seed: e.spice?.seed || null, nextCycleAt: e.spice?.nextCycleAt || null, resources: mode, omitted };
-    const tagOf = (extra) => `"${createHash("sha1").update(e.baseBuilt.hash).update(plants ? plants.tag : "").update(JSON.stringify(rest)).update(extra).digest("hex").slice(0, 16)}"`;
-    const rows = e.baseBuilt.rows.concat(plantRows, spiceRows);
+    const spiceRows = P.spice.filter((r) => rowOnInstance(r, partition, untagged));
+    let baseRows = e.baseBuilt.rows;
+    let baseHash = e.baseBuilt.hash;
+    if (P.copy && !feedOn) {
+      baseRows = e.baseBuilt.plain;
+      e.baseBuilt.plainHash ||= createHash("sha1").update(JSON.stringify(baseRows)).digest("hex");
+      baseHash = e.baseBuilt.plainHash;
+    }
+    const mode = feedOn ? P.mode : null;
+    const omitted = feedOn ? P.omitted : 0;
+    const resourcesHere = P.copy && !feedOn ? "not-per-sietch" : null;
+    const rest = { spice: spiceRows, seed: P.seed, nextCycleAt: P.nextCycleAt, resources: mode, omitted, resourcesHere };
+    const tagOf = (extra) => `"${createHash("sha1").update(baseHash).update(plants ? plants.tag : "").update(JSON.stringify(rest)).update(extra).digest("hex").slice(0, 16)}"`;
+    const rows = baseRows.concat(plantRows, spiceRows);
     // the answer of the area mode: the plants are not in the rows, the page asks for them by area (plantsByArea says how many there are and which list)
-    e.view = {
+    const view = {
       full: { rows, etag: tagOf("") },
-      area: live ? { rows: e.baseBuilt.rows.concat(spiceRows), etag: tagOf("area"), plantsByArea: { count: live.count, tag: live.tag, frame: live.frame, state: "possible" } } : { rows, etag: tagOf(""), plantsByArea: null },
-      live, seed: rest.seed, nextCycleAt: rest.nextCycleAt, resources: mode, omitted
+      area: live ? { rows: baseRows.concat(spiceRows), etag: tagOf("area"), plantsByArea: { count: live.count, tag: live.tag, frame: live.frame, state: "possible" } } : { rows, etag: tagOf(""), plantsByArea: null },
+      live, seed: P.seed, nextCycleAt: P.nextCycleAt, resources: mode, omitted, resourcesHere
     };
+    e.views.set(vk, view);
+    return view;
   }
 
   async function refresh(key, e) {
@@ -369,11 +418,12 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     dropped() { return Object.fromEntries([...dropped].filter(([, v]) => Object.keys(v).length)); },
     // { rows, seed, nextCycleAt, etag, stale }; with { plants: "area" } and a live list of plants the plants are left out of the rows and
     // `plantsByArea` ({ count, tag }) says how many there are: they are asked for by area (plants(key)). Without a live list the rows hold the Console's plants.
-    async get(key, { plants: mode } = {}) {
+    // `partition` and `untagged`: which instance of the map is asked for (#213, see viewFor); without them, the whole map as before.
+    async get(key, { plants: mode, partition = null, untagged = true } = {}) {
       const e = entryFor(key);
       const fresh = e.poi && e.spice && now() - e.poi.at < POI_TTL_MS && now() - e.spice.at < SPICE_TTL_MS && !resources?.due(key);
-      // A feed copy that has gone stale or past its grace changes what is shown even when nothing new was fetched.
-      if (e.view && (e.modeSeen !== resourceMode(e) || e.layoutSeen !== layout())) rebuild(e);
+      // A feed copy that has gone stale or past its grace (or was replaced) changes what is shown even when nothing new was fetched.
+      if (e.view && (e.modeSeen !== resourceMode(e) || e.layoutSeen !== layout() || e.copySeen !== (resources ? resources.peek(key).copy : null))) rebuild(e);
       if (!fresh) {
         const run = e.inflight || (e.inflight = refresh(key, e).finally(() => { e.inflight = null; }));
         // Stale-while-revalidate: only a first-ever load makes the visitor wait.
@@ -382,13 +432,17 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
       }
       if (!e.view) throw new Error("no data");
       const stale = !(e.poi && e.spice && now() - e.spice.at < SPICE_TTL_MS * 4);
-      const v = mode === "area" ? e.view.area : e.view.full;
-      return { rows: v.rows, etag: v.etag, ...(mode === "area" ? { plantsByArea: v.plantsByArea } : { plantsByArea: null }), seed: e.view.seed, nextCycleAt: e.view.nextCycleAt, resources: e.view.resources, omitted: e.view.omitted, stale };
+      const view = viewFor(e, partition, untagged);
+      const v = mode === "area" ? view.area : view.full;
+      const out = { rows: v.rows, etag: v.etag, ...(mode === "area" ? { plantsByArea: v.plantsByArea } : { plantsByArea: null }), seed: view.seed, nextCycleAt: view.nextCycleAt, resources: view.resources, omitted: view.omitted, stale };
+      if (view.resourcesHere) out.resourcesHere = view.resourcesHere;
+      return out;
     },
     // The plants of a map by area: { tag, count, kinds, index, density(z), tile(z, x, y) }, or null when the plants are not a live list (they are in the rows then).
-    async plants(key) {
-      try { await this.get(key); } catch { return null; }
-      const live = entries.get(key)?.view?.live;
+    async plants(key, { partition = null, untagged = true } = {}) {
+      try { await this.get(key, { partition, untagged }); } catch { return null; }
+      const e = entries.get(key);
+      const live = e?.view ? viewFor(e, partition, untagged).live : null;
       return live && live.index ? { tag: live.tag, count: live.count, frame: live.frame, kinds: live.index.kinds, index: live.index, density: live.index.density, tile: live.index.tile } : null;
     }
   };

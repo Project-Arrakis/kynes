@@ -60,6 +60,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); box-shadow: 0 0 14px var(--glow); }
 .tabs button:hover:not([aria-selected="true"]) { border-color: var(--line); color: var(--ink); }
 .tabs .tab-layout { margin-left: 8px; font-size: 0.75rem; }
+/* The sietch of the map (#213): shown only when the map has two or more running instances; one button that opens the short list of them. */
+.sietch { position: relative; flex: none; }
+.sietch-btn { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); max-width: 16rem; padding: 2px 12px; border: 1px solid var(--accent); border-radius: 999px; background: var(--chip); color: var(--ink); font-size: 0.8125rem; white-space: nowrap; }
+.sietch-now { overflow: hidden; text-overflow: ellipsis; }
+.sietch-btn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); }
+.sietch-list { position: absolute; z-index: 9; top: calc(100% + 6px); left: 0; min-width: 14rem; max-width: min(22rem, calc(100vw - 2 * var(--gap))); padding: 4px; background: var(--solid-2); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 2px; }
+.sietch-list[hidden] { display: none; }
+.sietch-opt { display: grid; grid-template-columns: 1.1em minmax(0, 1fr); gap: 2px 8px; align-items: center; min-height: var(--tap); padding: 4px 8px; border: 2px solid transparent; border-radius: 8px; background: none; color: var(--ink); text-align: left; }
+.sietch-opt:hover { border-color: var(--line); }
+.sietch-opt[aria-current="true"] { border-color: var(--accent); }
+.sietch-opt .meta { grid-column: 2; font-size: 0.75rem; color: var(--ink-2); }
 .bar-end { display: flex; align-items: center; gap: 10px; }
 .pill { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.75rem; white-space: nowrap; background: var(--chip); }
 .pill.live { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 10px var(--glow); }
@@ -338,6 +349,16 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .auth .btn { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
   .bar:has(#auth:not([hidden])) { grid-template-rows: 44px 44px 44px; }
   :root:has(#auth:not([hidden])) { --bar-h: 148px; }
+  /* the sietch button (#213), when the map has two or more running instances, gets a row of its own under the maps; sign-in then moves below it */
+  .sietch { grid-area: 3 / 1 / 4 / 5; }
+  .sietch-btn { width: 100%; max-width: none; min-height: 44px; justify-content: center; }
+  .sietch-list { left: 0; right: 0; max-width: none; }
+  .sietch-opt { min-height: 44px; }
+  .bar:has(#sietch:not([hidden])) { grid-template-rows: 44px 44px 44px; }
+  :root:has(#sietch:not([hidden])) { --bar-h: 148px; }
+  .bar:has(#sietch:not([hidden])) .auth { grid-area: 4 / 1 / 5 / 5; }
+  .bar:has(#sietch:not([hidden])):has(#auth:not([hidden])) { grid-template-rows: 44px 44px 44px 44px; }
+  :root:has(#sietch:not([hidden])):has(#auth:not([hidden])) { --bar-h: 196px; }
 
   /* sheets: one at a time, above the dock, closed by default */
   .rail { display: contents; }

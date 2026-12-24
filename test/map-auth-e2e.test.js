@@ -131,11 +131,14 @@ async function startKynes(t, provider, { basePath = "", ttlMs = 12 * HOUR } = {}
 const signIn = (browser, k) => browser.navigate(`${k.base}/auth/steam/login`, { initiator: `${k.base}/` });
 const jarCookie = (browser, name) => browser.jar.cookies.find((c) => c.name === name);
 
-// Nothing any response carried (status line aside: headers and bodies, Set-Cookie included) holds the id or the hash, and no
-// cookie the browser holds does either, in plain text or base64url-decoded.
-function assertNothingCarries(browser, label) {
+// Nothing the map service sent (headers and bodies, Set-Cookie included) holds the id or the hash, and no cookie the
+// browser holds does either, in plain text or base64url-decoded. (The provider's own redirect names the id, as Steam's does:
+// that is the provider's answer, not this service's.)
+function assertNothingCarries(browser, k, label) {
   const hash = sha256Hex(ALICE);
-  for (const r of browser.seen) {
+  const fromService = browser.seen.filter((r) => new URL(r.url).origin === k.origin);
+  assert.ok(fromService.length > 0, `${label}: the service was reached`);
+  for (const r of fromService) {
     const text = `${r.rawHeaders.join("\n")}\n${r.body}`;
     assert.ok(!text.includes(hash), `${label}: the hash is in the response from ${r.url}`);
     assert.ok(!text.includes(ALICE), `${label}: the id is in the response from ${r.url}`);
@@ -236,7 +239,7 @@ test("e2e: the state cookie rides the cross-site return from the provider, the s
   assert.deepEqual(JSON.parse(mine.body).points.map((p) => p.id), ["b1", "v1"]);
 
   // 6. Nowhere in any of it: not in a header, not in a body, not in the cookie.
-  assertNothingCarries(browser, "after sign-in");
+  assertNothingCarries(browser, k, "after sign-in");
 });
 
 test("e2e: the session cookie rides same-origin requests only: a cross-site fetch and a cross-site form POST carry none", opts, async (t) => {
@@ -258,7 +261,7 @@ test("e2e: the session cookie rides same-origin requests only: a cross-site fetc
   assert.equal(forged.status, 403);
   const still = await browser.fetch(`${k.base}/`, `${k.base}/api/map/owned`);
   assert.equal(still.status, 200, "still signed in");
-  assertNothingCarries(browser, "cross-site");
+  assertNothingCarries(browser, k, "cross-site");
 });
 
 test("e2e: sign-out drops the cookie in the browser and the session on the server; a copied cookie is refused afterwards", opts, async (t) => {
@@ -279,7 +282,7 @@ test("e2e: sign-out drops the cookie in the browser and the session on the serve
 
   await signIn(browser, k);
   assert.equal((await browser.fetch(`${k.base}/`, `${k.base}/api/map/owned`)).status, 200, "signing in again works");
-  assertNothingCarries(browser, "sign-out");
+  assertNothingCarries(browser, k, "sign-out");
 });
 
 test("e2e: expiry: the browser drops the cookie after Max-Age, and the server refuses a session past its own expiry even when a client keeps the cookie", opts, async (t) => {
@@ -329,5 +332,5 @@ test("e2e: under a path prefix the cookies are __Secure-, held at the prefix and
   assert.equal(browser.jar.header(`${k.origin}/elsewhere`), "", "not sent outside the prefix");
   assert.equal(browser.jar.header(`${k.origin}/kynesx/api`), "", "not sent to a path that only starts with the prefix");
   assert.equal((await browser.fetch(`${k.base}/`, `${k.base}/api/map/owned`)).status, 200);
-  assertNothingCarries(browser, "prefix");
+  assertNothingCarries(browser, k, "prefix");
 });

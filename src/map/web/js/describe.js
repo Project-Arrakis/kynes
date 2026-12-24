@@ -30,8 +30,8 @@ export function describeMark(mark, where) {
   const sector = item.sector ? ` · ${item.sector}` : "";
   // a spice field says its size (the game's Large, Medium or Small) next to its kind, when the row carries one
   const size = (item.cat === "spice" || item.cat === "spice_active") && sizeWord(item.sub, title) ? ` · ${sizeWord(item.sub, title)}` : "";
-  // a fallen ship says its state in words, the two the feed sends
-  const shipState = item.cat === "ship" && (item.st === "falling" || item.st === "landed") ? ` · ${item.st}` : "";
+  // a fallen ship says its state in words, the three the feed sends (waiting since #207)
+  const shipState = item.cat === "ship" && (item.st === "falling" || item.st === "landed" || item.st === "waiting") ? ` · ${item.st}` : "";
   const detail = `${item.kind}${size}${shipState}${item.note ? ` · ${item.note}` : ""}${sector}`;
   return { title, detail, spoken: `${title}, ${detail}${item.spent ? ", spent" : ""}` };
 }

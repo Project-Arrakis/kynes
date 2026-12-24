@@ -48,7 +48,10 @@ export const ICON_BY_KIND = Object.freeze({
   "hazard-hazardquicksand": "Hazard_Quicksand.png", "hazard-hazarddrumsand": "Hazard_Drumsand.png", "hazard-hazardradiation": "Hazard_Radiation.png",
   "hazard-hazardfire": "hazard_fire.png", "hazard-hazardpoison": "hazard_poison.png",
   // live layers
-  "live-worm": "mapsandworm.png", "live-storm": "mapsandstorm.png", "live-ship": "shipwreck.webp", // a fallen ship wears the game's shipwreck picture, the one of the Shipwrecks row
+  "live-worm": "mapsandworm.png", "live-storm": "mapsandstorm.png",
+  "live-ship": "smallshipwreck.png", // a fallen ship wears the game's own small-shipwreck marker glyph (as the reference map does), not the Shipwrecks place picture (#207)
+  // other places of the game's marker tables
+  "other-heatsource": "hazard_fire.png", // the Polar Sink's Heat Source: the game's marker table gives it T_Ui_Debuff_Burning_Icon_D, the texture of this file (#207)
   // House representatives, one picture per house
   ...Object.fromEntries(HOUSES.map((h) => [`rep-houserepresentative${h}`, `houserepresentative${h}.${HOUSE_PNG.has(h) ? "png" : "webp"}`]))
 });

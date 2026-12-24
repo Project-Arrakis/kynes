@@ -110,6 +110,16 @@ test("prescience: a waiting ship has its row, 'Ship waiting to land', with its p
   assert.equal(rows.filter((r) => r.kind === "ship").length, 2);
 });
 
+test("the fake feed: only with --ship-extras does it send p and a waiting ship, and its p is always strictly between 0 and 1", async () => {
+  const { feedSnap, feedSnapShipExtras } = await import("../scripts/map-fake-console.js");
+  for (let at = 0; at < 120_000; at += 1000) {
+    for (const o of feedSnap(at).objects) { assert.equal(Object.hasOwn(o, "p"), false); assert.notEqual(o.st, "waiting"); }
+    const ships = feedSnapShipExtras(at).objects.filter((o) => o.k === "ship");
+    assert.ok(ships.some((o) => o.st === "waiting") && ships.some((o) => o.st === "landed") && ships.some((o) => o.st === "falling" && o.p === undefined));
+    for (const o of ships) if (o.p !== undefined) { assert.equal(o.st, "falling"); assert.ok(o.p > 0 && o.p < 1, String(o.p)); }
+  }
+});
+
 test("words: the hover says waiting for a waiting ship", () => {
   assert.equal(describeMark({ item: item("waiting", 1) }, "x").detail, "Fallen ships · waiting");
   assert.equal(describeMark({ item: item("hovering", 1) }, "x").detail, "Fallen ships");

@@ -168,6 +168,21 @@ export function feedSnap(at = Date.now()) {
   });
   return { t: at, objects };
 }
+// The same, with the two optional ship signals of the feed contract (#207): a falling ship carries its fall progress `p`, and three
+// standing ships on the Hagga Basin (one each falling, waiting and landed, a few hundred metres apart) give a browser check something
+// to look at. Only with `--ship-extras`; the default fake feed stays the one that sends neither.
+export function feedSnapShipExtras(at = Date.now()) {
+  const snap = feedSnap(at);
+  for (const o of snap.objects) if (o.k === "ship" && o.st === "falling") o.p = Math.min(0.99, Math.max(0.01, Math.round((((at / 1000) % 59) / 59) * 100) / 100));
+  const fall = Math.min(0.99, Math.max(0.01, Math.round((((at / 1000) % 40) / 40) * 100) / 100));
+  snap.objects.push(
+    { i: "ship:extra_falling", k: "ship", map: "HaggaBasin", c: "smallshipwreck", x: -60000, y: 60000, z: 1500, st: "falling", p: fall },
+    { i: "ship:extra_waiting", k: "ship", map: "HaggaBasin", c: "smallshipwreck", x: -40000, y: 75000, z: 1500, st: "waiting" },
+    { i: "ship:extra_landed", k: "ship", map: "HaggaBasin", c: "smallshipwreck", x: -75000, y: 80000, z: 1500, st: "landed" },
+    { i: "ship:extra_nop", k: "ship", map: "HaggaBasin", c: "smallshipwreck", x: -50000, y: 95000, z: 1500, st: "falling" }
+  );
+  return snap;
+}
 
 // A stand-in for the feed reader's live resource list (docs/map.md "Resource nodes"): invented ore, scrap and plant nodes
 // spread over the map, about one in seven spent, the spent ones changing every minute. `count` rows per map.
@@ -318,6 +333,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
   // --resources N: how many resource nodes the fake feed reports per map (default 600; the feed aims at 25000 or fewer).
   const count = Number(arg("resources", 600));
-  const fake = await startFakeConsole({ consoleWorms: !process.argv.includes("--no-console-worms"), port: Number(arg("port", 8088)), key: arg("key", "dak_00000000_fake"), resources: (map) => resourceBody(map, count) });
+  // --ship-extras: the feed also sends a falling ship's progress and a waiting ship (feedSnapShipExtras)
+  const fake = await startFakeConsole({ feed: process.argv.includes("--ship-extras") ? feedSnapShipExtras : feedSnap, consoleWorms: !process.argv.includes("--no-console-worms"), port: Number(arg("port", 8088)), key: arg("key", "dak_00000000_fake"), resources: (map) => resourceBody(map, count) });
   console.log(`fake console on ${fake.url}  (key ${fake.key}, owned key ${fake.ownedKey})`);
 }

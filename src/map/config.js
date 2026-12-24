@@ -45,8 +45,9 @@ export const DEFAULT_PUBLIC_KINDS = Object.freeze(["worm", "storm", "coriolis"])
 export const FEED_KINDS = Object.freeze(["field", "ship", "worm", "storm-spawn", "roam"]);
 export const FEED_STATES = Object.freeze({
   field: Object.freeze(["pre", "bloom", "post"]),
-  // A ship is shown while it falls or has landed. A third state the reader may know ("waiting", a body that has not fallen because nobody is near) is not accepted: it would say where people are.
-  ship: Object.freeze(["falling", "landed"]),
+  // A ship is shown while it falls, while it waits to land (its fall has run and no character has come near since) and once it has landed.
+  // "waiting" depends on players (the feed contract says so); the operator turned it on on 2026-12-24 (#207), and the feed sends it only when its own switch is on.
+  ship: Object.freeze(["falling", "landed", "waiting"]),
   // A worm breach: its whole lifecycle, and nothing about why (see web/js/breach.js).
   worm: Object.freeze(["breaching", "breached", "gone"])
 });

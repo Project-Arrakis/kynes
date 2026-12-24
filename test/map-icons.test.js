@@ -41,7 +41,7 @@ const KNOWN_ROWS = [
   ["flour_sand", "FlourSand"], ["spice", "Large"], ["spice_active", "Large"],
   ["poi", "Cave"], ["poi", "Sietch"], ["poi", "Ecolab"], ["poi", "BuriedEcolab"], ["poi", "Shipwreck"], ["poi", "Dungeon"], ["poi", "TradingPost"], ["poi", "TaxiService"], ["poi", "Taxi"],
   ["poi", "OvermapLanding"], ["poi", "AqlTrialAltar"], ["poi", "AqlTrialEntrance"], ["poi", "AqlSietchDoor"], ["poi", "ExplorationPointOfInterest"], ["poi", "PentashieldKey"], ["poi", "SecretDoor"],
-  ["poi", "SurveyPoint"], ["poi", "Intel"], ["poi", "SomethingFromAFutureUpdate"],
+  ["poi", "SurveyPoint"], ["poi", "Intel"], ["poi", "SomethingFromAFutureUpdate"], ["poi", "HeatSource"],
   ["trainer", "TrainerBeneGesserit"], ["trainer", "TrainerMentat"], ["trainer", "TrainerPlanetologist"], ["trainer", "TrainerSwordmaster"], ["trainer", "TrainerTrooper"],
   ...HOUSES.map((h) => ["house_representative", `HouseRepresentative${h}`]),
   ["fortress", "AtreidesFortress"], ["fortress", "HarkonnenFortress"], ["enemy", "EnemyCamp"], ["enemy", "EnemyOutpost"], ["enemy", "EnemyLaborOutpost"],

@@ -373,6 +373,12 @@
       "sha256": "9c1a3f9bc9c0df57d736411261e8dad7b8a596cceea4cc55de9e153b073df962"
     },
     {
+      "file": "smallshipwreck.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconMapMarkerShipwreck_D",
+      "sha256": "33b96705b2c4c65c7003cb132a6e7228e0b6ae6cffdc7eed0bf1eca51c043005"
+    },
+    {
       "file": "spicefieldlarge.webp",
       "source": "console-marker-set",
       "texture": null,

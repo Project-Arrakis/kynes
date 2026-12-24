@@ -4,6 +4,17 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+#### Map
+
+- **A fallen ship looks as it does on the reference map, and the Ships row says what the ships are doing (#207).** A live fallen ship now wears the game's own small-shipwreck marker glyph on the look's disc (it wore the Shipwrecks place picture), in the Prescience card too. A falling ship has a ring with a down arrow: the ring fills with the feed's fall progress when the feed sends one and is a turning sweep when it does not (a plain ring under reduced motion); a ship that has come down and not landed yet has a dashed ring; a landed ship is the picture alone. The Fallen ship row reads "2 landed · 1 falling" (and "· 1 waiting" when there are some), "none right now" when there is none, and says the same in its tooltip. Prescience lists a waiting ship as "Ship waiting to land".
+- **The Polar Sink's Heat Sources have the game's picture (#207).** They were a plain grey dot; they now wear the heat-source marker the game's own map uses, on the map, in group tooltips and in the filter row.
+
+#### Service
+
+- **The feed's ship state `waiting` and a falling ship's fall progress `p` are accepted (#207).** Both are optional parts of the feed contract that the feed sends only when its own switches for them are on; a feed without them works as before, and a `p` that is not a number strictly between 0 and 1 is dropped without dropping the ship. `waiting` says that no character has come near the ship since its fall (the feed contract notes this); the operator turned both on. No configuration, schema or stored data changes.
+
 ## [0.3.3] - 2026-12-24
 
 ### Fixed

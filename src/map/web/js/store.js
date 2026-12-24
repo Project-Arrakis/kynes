@@ -99,6 +99,8 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
         // The feed's own state: fields (pre, bloom, post) and ships (falling, landed, waiting).
         fresh.erupted = old && old.st === "pre" && o.st === "bloom";
         Object.assign(fresh, { st: o.st, e: o.e || 0, f: typeof o.f === "number" ? o.f : -1 });
+        // a falling ship's fall progress, a share of the fall (shipLook.js checks it again); absent when the feed sends none (#207)
+        if (typeof o.p === "number") fresh.p = o.p; else delete fresh.p;
         if (fresh.erupted) pendingBlooms.push(fresh);
       }
       next.set(o.i, fresh);

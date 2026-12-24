@@ -8,7 +8,8 @@ import { fieldAlert } from "./alerts.js";
 import { bubbleAbout } from "./bubbling.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
-import { allKinds, buildTree, carryIntoOnly, hideAll, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
+import { shareOf } from "./shipLook.js";
+import { allKinds, buildTree, carryIntoOnly, hideAll, liveCountText, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
 import { roamWords } from "./roam.js";
@@ -189,8 +190,9 @@ export function createPanels(app) {
     const cb = h("input", { type: "checkbox", class: "tsw", checked: !view.off.has(row.key), onchange: (e) => { if (e.target.checked) view.off.delete(row.key); else view.off.add(row.key); changed(); } });
     const empty = row.n === 0;
     const sp = live ? 0 : row.sp || 0;
-    const count = (live ? String(row.n) : shownText(row.v, row.n, emptyWords)) + (sp ? ` · ${sp} spent` : "");
-    const title = (live ? (row.n ? shownTitle(row.v, row.n) : "None reported right now") : shownTitle(row.v, row.n, emptyWords)) + (sp ? `. ${spentText(row.n, sp)}; spent nodes are back in about 40 to 50 minutes` : "");
+    const liveWords = live ? liveCountText(row) : null; // a live row: its count, and for the fallen ships landed · falling (· waiting)
+    const count = (live ? liveWords.count : shownText(row.v, row.n, emptyWords)) + (sp ? ` · ${sp} spent` : "");
+    const title = (live ? liveWords.title : shownTitle(row.v, row.n, emptyWords)) + (sp ? `. ${spentText(row.n, sp)}; spent nodes are back in about 40 to 50 minutes` : "");
     const label = h("label", { class: `sub${empty ? " empty" : ""}`, title: row.tip ? `${row.tip} ${title}` : (row.title || title) },
       kindIcon(row.key),
       h("span", { class: "name" }, row.label),
@@ -219,7 +221,7 @@ export function createPanels(app) {
       tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off, mapKey: mapKey() });
       app.filtersChanged();
     }
-    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted]);
+    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted]);
     if (!force && sig === treeSig) { refreshFcount(); return; }
     treeSig = sig;
     // the headers are rebuilt below and the old ones never get a pointerleave: drop any highlight left over from them
@@ -370,8 +372,9 @@ export function createPanels(app) {
       }
       if (item.cat === "field" || item.cat === "ship") {
         const left = item.e ? item.e - store.serverNow() : null;
-        const phase = { pre: "Bubbling: about to erupt", bloom: "Erupted: harvestable", post: "Settled", falling: "Falling from the sky", landed: "Landed: loot is open" }[item.st] || item.st;
+        const phase = { pre: "Bubbling: about to erupt", bloom: "Erupted: harvestable", post: "Settled", falling: "Falling from the sky", waiting: "Waiting to land", landed: "Landed: loot is open" }[item.st] || item.st;
         dd.push(h("dt", {}, "State"), h("dd", {}, phase));
+        if (item.cat === "ship" && item.st === "falling" && shareOf(item.p) !== null) dd.push(h("dt", {}, "Fall"), h("dd", {}, `${Math.round(item.p * 100)}% of the way down`)); // a share of the fall from the feed, never a time
         if (item.st === "pre") dd.push(h("dt", {}, "Erupts in"), h("dd", {}, bubbleAbout(left)));
         if (item.cat === "field" && item.st === "bloom" && item.f >= 0) dd.push(h("dt", {}, "Yield left"), h("dd", {}, `${Math.round(item.f * 100)}%`));
       }

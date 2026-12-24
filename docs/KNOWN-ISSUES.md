@@ -2,7 +2,7 @@
 
 What is wrong or unfinished in the map today, kept honest at every release. The release notes of each version carry a copy of this list as it stood on the day (its "Known issues" section); this file is the living one. If a problem is not here, it is not known: tell us on the issue tracker.
 
-As of 2026-12-24 (version 0.3.2).
+As of 2026-12-24 (version 0.3.3).
 
 ## Data
 
@@ -25,8 +25,13 @@ As of 2026-12-24 (version 0.3.2).
 - **A storm cloud made for each new look is not done.** On the dark Survey and the light Thumper the storm cloud is the Survey cloud in its own dust colour. Storms and blizzards have not been checked on a live storm together with the two newer looks.
 - **The Trial of Aql and the exploration objective share one picture** (#24).
 
+## Phones and narrow windows
+
+- **On a 320 px phone at 150 percent text, the first-visit card hides the zoom card while the Alerts strip shows** (#201). The card now sits under the strip, and under a strip of two lines it covers the zoom card until "Got it" is pressed or the map is dragged or tapped. First visit only: the card goes away on the first drag or tap. The layout check does not compare the card with the zoom card.
+- **On a phone with a notch held wide, the top bar, the Alerts strip, the first-visit card and the open sheets still use no side safe-area inset** (#204). The status bar and the zoom card keep clear of the notch; a notch at the left edge can still cover the edge of the others. At 640 by 360 with a notch and 150 percent text, the first-visit card has to be scrolled to show its buttons.
+
 ## Sign-in and checks
 
 - **Sign-in is still off on the public map, so no player sees their own places there** (#179). The sign-in code and its tests are in the service, but switching it on for players needs the player-map work first, including a keyed hash of the player's id shared with the Console. Where an operator does switch it on, the update to 0.3.2 signs everyone out once and every restart signs everyone out.
-- **The page has not been tried on a real phone.** Narrow windows are checked in a desktop browser at sizes down to 320 px wide and at 100, 125 and 150 percent text size; touch, a phone's own fonts and a screen reader have not been tried.
-- **The layout check is not part of CI.** `scripts/map-layout-check.py` is run by hand before a release; a change that breaks a window size is not caught by the automatic checks.
+- **The page has not been tried on a real phone or in a browser other than Chromium.** Narrow windows are checked in a headless Chromium at sizes down to 320 px wide and at 100, 125 and 150 percent text size, and phones held wide with a simulated notch; touch, a real notch, a phone's own fonts, Safari, Firefox and a screen reader have not been tried. The names a screen reader would read are checked from Chromium's accessibility tree only.
+- **The layout check and the bottom bar check are not part of CI** (#204). `scripts/map-layout-check.py` and `scripts/map-bar-check.py` are run by hand before a release; a change that breaks a window size or the bottom bar is not caught by the automatic checks.

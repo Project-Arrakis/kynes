@@ -111,7 +111,9 @@ test("prescience: a waiting ship has its row, 'Ship waiting to land', with its p
 });
 
 test("the fake feed: only with --ship-extras does it send p and a waiting ship, and its p is always strictly between 0 and 1", async () => {
-  const { feedSnap, feedSnapShipExtras } = await import("../scripts/map-fake-console.js");
+  const { feedSnap, feedSnapShipExtras, polarHeatRows } = await import("../scripts/map-fake-console.js");
+  assert.deepEqual(polarHeatRows("HaggaBasin"), [], "the Heat Source rows are the Polar Sink's only");
+  assert.ok(polarHeatRows("PolarCap_1").length > 0 && polarHeatRows("PolarCap_1").every((r) => r.type === "poi" && r.subtype === "HeatSource"));
   for (let at = 0; at < 120_000; at += 1000) {
     for (const o of feedSnap(at).objects) { assert.equal(Object.hasOwn(o, "p"), false); assert.notEqual(o.st, "waiting"); }
     const ships = feedSnapShipExtras(at).objects.filter((o) => o.k === "ship");

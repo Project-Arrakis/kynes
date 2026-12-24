@@ -4,6 +4,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+## [0.3.3] - 2026-12-24
+
 ### Fixed
 
 #### Map
@@ -11,6 +13,35 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **On a phone the first-visit card no longer covers the Alerts strip, and a portrait phone at a large text size keeps the full-width strip (#199).** The "First time here?" card lay over the strip at the top of a phone and caught a press on it until "Got it" was pressed; it now sits under the strip, in one column with it (a wide window is unchanged: the strip at the left, the card at the right). The short-window rule, which pulls the strip in to clear the zoom card on a phone held wide, also matched a 320 px portrait phone at 150 percent text and squeezed the strip to a narrow block of four lines; it now applies only to a window held wide. Page only: nothing in the feed or the service changes.
 - **On a phone with a notch held wide, the status bar and the zoom card keep clear of the notch (#155).** The page uses the whole screen, but the status bar (with the scale) and the zoom card used no safe-area inset at the sides, so the scale or a zoom button could sit under the notch. Both now keep the insets the phone reports (the status bar's background still runs to the edges), and the Alerts strip held wide stops short of the zoom card where it now is. A screen without a notch reports no inset and looks as before. The layout check runs the phone sizes held wide again with a simulated notch. Page only: nothing in the feed or the service changes.
 - **The zoom card and the status bar say the same thing to a screen reader as on screen (#154).** The zoom card is named "Zoom" again (it was "Map view"), and the Fit button's hover text now says "Fit the whole map (0)", as its spoken name and the help do (it said "Show the whole map"). The status bar under the map is no longer a named group, because it holds no control; a screen reader reads its text as it is. A new browser check, `scripts/map-bar-check.py`, drives the bottom bar in a page: the Cursor cell with the pointer on and off the map, on a map with and without a grid, the zoom buttons, and the contrast of the bar's text in each of the four looks. Page only: nothing in the feed or the service changes.
+
+### Known issues
+
+- **Plants are plant spots, and plants standing now are not known** (#81). The feed reader lists every place the game put a plant; whether a plant is on a place now (or was picked and has not grown back) is not in the memory it reads, so the map cannot tell. Plant counts are counts of plant spots, not of plants. For ore and scrap the map does tell live from farmed.
+- **Resource markers look sparse on the Hagga Basin and the Deep Desert** (#81). The feed reader's list is capped at 25,000 rows per map and plants go first, so a large share of the plants is not drawn. The page says how many ("Plants thinned: N not drawn" under Resources). Ore and scrap are kept whole when the list is complete.
+- **The Polar Sink is missing some resource nodes that are in the game** (#93). The status says where each map's list comes from (#112). Its live list is not in use, so the page shows the Console's own list for that map; Glacial Ice and Plant Fiber are the furthest short.
+- **Some Trial of Aql caves may still be filed as plain Sietches** (#70). The Trial of Aql has its own entry, but the caves and Sietch Ta'lab only move there once the optional fixed-places file is made again from the game export (see "Fixed places from the game's files" in `docs/map.md`).
+- **Each live source shows only on a server whose feed has the matching source switched on.** The sandstorm window needs the feed's log source; roaming worms, spice fields about to erupt and fallen ships need its memory source. Where a source is off, the map shows no row or mark for it and says nothing is missing; the status of the map names the feed kinds it accepts.
+- **The next sandstorm is an estimate.** The window counts the game's own gap (55 to 65 minutes) from the last spawn request the feed reported for a map; the page says "about" for the first phase. A map the feed reports no request for shows no row.
+- **The Deep Desert layout is still set by hand** (#20). After each Coriolis storm someone sets `KYNES_DD_LAYOUT`; until then the layout-specific places and picture are those of the old layout, or none.
+- **A spice field's eruption time is shown only when the feed measured it.** Without one the row says "soon" and the page shows no countdown or time left for the field; the Alerts strip (the soonest field about to erupt) does not show either; the page never says when an erupted field ends.
+- **A fallen ship has a state in words and nothing more.** The feed sends no landing time and no waiting state, so the page shows a ship as "falling" or "landed" and never says when it will land or leave.
+- **Storm zone sizes are calibrated values, not our own measurements** (#110). The Deep Desert's are fitted to recorded storm crossings, the Hagga Basin's are scaled from them, and none has been cross-checked by Kynes. No storm size has been recorded for the Polar Sink, which uses the Hagga Basin's factors (an estimate); the page says nothing about it on the map or the card.
+- **A storm cloud made for each new look is not done.** On the dark Survey and the light Thumper the storm cloud is the Survey cloud in its own dust colour. Storms and blizzards have not been checked on a live storm together with the two newer looks.
+- **The Trial of Aql and the exploration objective share one picture** (#24).
+- **On a 320 px phone at 150 percent text, the first-visit card hides the zoom card while the Alerts strip shows** (#201). The card now sits under the strip, and under a strip of two lines it covers the zoom card until "Got it" is pressed or the map is dragged or tapped. First visit only: the card goes away on the first drag or tap. The layout check does not compare the card with the zoom card.
+- **On a phone with a notch held wide, the top bar, the Alerts strip, the first-visit card and the open sheets still use no side safe-area inset** (#204). The status bar and the zoom card keep clear of the notch; a notch at the left edge can still cover the edge of the others. At 640 by 360 with a notch and 150 percent text, the first-visit card has to be scrolled to show its buttons.
+- **Sign-in is still off on the public map, so no player sees their own places there** (#179). The sign-in code and its tests are in the service, but switching it on for players needs the player-map work first, including a keyed hash of the player's id shared with the Console. Where an operator does switch it on, the update to 0.3.2 signs everyone out once and every restart signs everyone out.
+- **The page has not been tried on a real phone or in a browser other than Chromium.** Narrow windows are checked in a headless Chromium at sizes down to 320 px wide and at 100, 125 and 150 percent text size, and phones held wide with a simulated notch; touch, a real notch, a phone's own fonts, Safari, Firefox and a screen reader have not been tried. The names a screen reader would read are checked from Chromium's accessibility tree only.
+- **The layout check and the bottom bar check are not part of CI** (#204). `scripts/map-layout-check.py` and `scripts/map-bar-check.py` are run by hand before a release; a change that breaks a window size or the bottom bar is not caught by the automatic checks.
+
+### Pull requests in this release
+
+| PR | What |
+| --- | --- |
+| 200 | On a phone the first-visit card no longer covers the Alerts strip; the short-window rule is for a window held wide (#199) |
+| 202 | On a phone with a notch held wide, the status bar and the zoom card keep clear of the notch (#155) |
+| 203 | The zoom card and the status bar say the same thing to a screen reader as on screen; a browser check drives the bottom bar (#154) |
+| 206 | Release 0.3.3: version, changelog section, Discord text, known issues (#205) |
 
 ## [0.3.2] - 2026-12-24
 

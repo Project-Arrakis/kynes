@@ -31,6 +31,13 @@ const MAX_SESSIONS = 10_000; // live sessions held at once; when full (after exp
 const MAX_SESSIONS_PER_ACCOUNT = 5; // a sixth sign-in of one account ends that account's oldest session, nobody else's
 const SESSION_ID = /^[A-Za-z0-9_-]{43}$/; // 32 random bytes, base64url
 
+// Why a sign-in was refused, as fixed codes: the only thing about a refusal that is logged (never the id, the hash, a
+// cookie, the claimed identity or the visitor's address).
+export const REFUSAL_REASONS = Object.freeze([
+  "state", "shape", "mode", "endpoint", "identity", "unsigned-fields", "nonce", "nonce-table-full",
+  "store-full", "rate-limited", "steam-unreachable", "not-confirmed"
+]);
+
 export class AuthError extends Error {
   constructor(reason) {
     super(`sign-in refused: ${reason}`);
@@ -185,7 +192,7 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
     const claimed = CLAIMED_ID.exec(p["openid.claimed_id"] || "");
     if (!claimed || p["openid.identity"] !== p["openid.claimed_id"]) throw new AuthError("identity");
     const signed = String(p["openid.signed"] || "").split(",");
-    if (!REQUIRED_SIGNED.every((f) => signed.includes(f))) throw new AuthError("unsigned fields");
+    if (!REQUIRED_SIGNED.every((f) => signed.includes(f))) throw new AuthError("unsigned-fields");
 
     // The nonce is "YYYY-MM-DDThh:mm:ssZ" plus Steam's own suffix: fresh, and only once.
     const nonce = p["openid.response_nonce"] || "";
@@ -194,15 +201,15 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
     if (!Number.isFinite(stamp) || Math.abs(now() - stamp) > NONCE_WINDOW_MS || usedNonces.has(nonce)) throw new AuthError("nonce");
 
     // Reserve the nonce before the Steam call, so two concurrent returns with the same nonce cannot both pass. The table is capped.
-    if (usedNonces.size >= MAX_NONCES) throw new AuthError("busy");
+    if (usedNonces.size >= MAX_NONCES) throw new AuthError("nonce-table-full");
     // No room for a session: say so before Steam is asked (checked again when the session is made).
     sweepSessions();
-    if (sessions.size >= maxSessions) throw new AuthError("busy");
+    if (sessions.size >= maxSessions) throw new AuthError("store-full");
     usedNonces.set(nonce, now() + 2 * NONCE_WINDOW_MS);
     // A global ceiling on calls to Steam, whoever asks: this service must not get its own address throttled there.
     const t = now();
     while (steamCalls.length && t - steamCalls[0] > 60_000) steamCalls.shift();
-    if (steamCalls.length >= MAX_STEAM_CALLS_PER_MIN) { usedNonces.delete(nonce); throw new AuthError("busy"); }
+    if (steamCalls.length >= MAX_STEAM_CALLS_PER_MIN) { usedNonces.delete(nonce); throw new AuthError("rate-limited"); }
     steamCalls.push(t);
 
     // Ask Steam whether it really signed these fields.
@@ -221,12 +228,12 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
       text = (await response.text()).slice(0, 2000);
     } catch {
       usedNonces.delete(nonce); // Steam could not be asked: let the visitor try again
-      throw new AuthError("steam unreachable");
+      throw new AuthError("steam-unreachable");
     }
-    if (!text.split(/\r?\n/).includes("is_valid:true")) throw new AuthError("not confirmed");
+    if (!text.split(/\r?\n/).includes("is_valid:true")) throw new AuthError("not-confirmed");
 
     const token = createSession(hashSteamId(claimed[1]));
-    if (!token) throw new AuthError("busy");
+    if (!token) throw new AuthError("store-full");
     return { setCookie: [cookie(SESSION_COOKIE, token, Math.floor(ttlMs / 1000)), expire(STATE_COOKIE)] };
   }
 

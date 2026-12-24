@@ -45,7 +45,7 @@ export function etagMatches(header, etag) {
 const PAGE_FILE = /\.(?:html|js|mjs|css)$/i;
 const PAGE_CACHE = "no-cache";
 const contentTag = (bytes) => `"${createHash("sha256").update(bytes).digest("hex").slice(0, 32)}"`;
-const pageTags = new Map(); // path -> { key, tag }: hashed again only when the file's size, times or inode change (any write changes ctime)
+const pageTags = new Map(); // path -> { key, tag }: hashed again only when the file's size, times or inode change (a write changes ctime, on an older kernel only once its coarse clock has ticked)
 export function pageTag(path, stat) {
   const key = `${stat.size}|${stat.mtimeMs}|${stat.ctimeMs}|${stat.ino}`;
   const hit = pageTags.get(path);
@@ -490,7 +490,13 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     if (tag) res.setHeader("etag", tag);
   };
   app.use(express.static(WEB_DIR, { dotfiles: "ignore", index: base ? false : "index.html", maxAge: "5m", extensions: ["html"], lastModified: false, setHeaders: pageHeaders }));
-  app.use((_req, res) => res.status(404).type("text/plain").send("Not found"));
+  // A 404 or an error is never cacheable: a file the static handler refused (a failed If-Match or If-Unmodified-Since) reaches here with its own headers
+  // already set (five minutes for a picture, or the tag of the real file), and a missing file with none, which an edge may keep by its own default (#153 review).
+  const uncacheable = (res) => {
+    res.setHeader("cache-control", "no-store");
+    for (const h of ["etag", "last-modified", "accept-ranges"]) res.removeHeader(h);
+  };
+  app.use((_req, res) => { uncacheable(res); res.status(404).type("text/plain").send("Not found"); });
 
   // The last stop for anything that throws or calls next(error): a malformed address, a bad path, a bug.
   // The visitor gets a fixed plain answer (never the error, a stack or a path, whatever NODE_ENV is), and the
@@ -511,6 +517,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
       res.destroy();
       return;
     }
+    uncacheable(res);
     res.status(status).type("text/plain").send(status === 400 ? "Bad request" : "Server error");
   });
 

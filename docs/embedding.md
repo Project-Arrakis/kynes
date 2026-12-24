@@ -103,6 +103,10 @@ The settings a site that embeds the map sets. All of them are environment variab
 - `KYNES_CLIENT_IP_HEADER` - the header that carries the visitor's address behind a proxy
 - `KYNES_CLIENT_IP_HEADER_OVERWRITTEN` - says that a proxy overwrites that header
 
+## Caching
+
+The page (`index.html`), its style sheet and its scripts answer `Cache-Control: no-cache` with an `ETag` made from their bytes, and `304 Not Modified` while a file is unchanged, so the page and its scripts always come from the same release. A proxy or an edge cache of yours in front of the map must not override this for those files (no fixed cache time, no "cache everything" rule): a cached old page with new scripts, or the reverse, can stop the map from starting after an update. Pictures may be cached as the service says. See "How the page files are cached" in [map.md](map.md).
+
 ## Not part of the contract
 
 Do not depend on these. They may change in any release.

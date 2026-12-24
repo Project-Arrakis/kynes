@@ -23,6 +23,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **A failed poll of your own places clears their marks (#184).** When the service could not fetch a signed-in player's bases and vehicles, the page kept drawing the marks of the last good poll. It now clears them until the next poll succeeds; the player stays signed in. A poll that was still out when the player signed out is now ignored, so its marks no longer come back until a reload.
 
+- **An update can no longer leave a page that does not start (#153).** The page, its style sheet and its scripts were kept for five minutes under fixed names, so right after an update a browser (or a proxy) could run the old page with a new script, or the reverse, and the page stopped at load. They now answer `Cache-Control: no-cache` with an `ETag` made from their bytes and no `Last-Modified`: the browser asks again on every load and gets a `304` while a file is unchanged. Pictures keep their cache; the API stays `no-store`. A proxy or edge cache in front must not cache the page files for a fixed time (see "How the page files are cached" in `docs/map.md` and "Caching" in `docs/embedding.md`). Every page load now costs one small request per page file, which counts against the static budget (`KYNES_STATIC_RATE`).
+
 ## [0.3.1] - 2026-12-24
 
 ### Added

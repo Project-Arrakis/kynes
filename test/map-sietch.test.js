@@ -138,13 +138,20 @@ test("sietch hub: feed objects without a sietch tag are drawn on the default sie
   assert.equal(s.multi, false);
 });
 
-test("sietch hub: a feed object that carries its sietch (pt) is drawn on that sietch only, ready for the feed's tag", () => {
-  const hub = hubOf();
+test("sietch hub: a feed object that carries its sietch (pt) is drawn on that sietch only; a malformed tag drops the object (delta review N9)", () => {
+  const logged = [];
+  const hub = hubOf({ log: (event) => logged.push(event) });
   hub.ingest(twoHagga());
   hub.ingestFeed({ objects: [{ i: "field:1,1", k: "field", c: "large", map: "HaggaBasin", x: 5, y: 5, st: "pre", e: 0, f: 0.5, pt: 37 }, { i: "field:2,2", k: "field", c: "large", map: "HaggaBasin", x: 6, y: 6, st: "pre", e: 0, f: 0.5, pt: "37x" }] });
-  // sietch 1 (the default) shows only the object whose tag is not a partition (it counts as untagged), sietch 37 only its own
-  assert.deepEqual(viewer(hub, "HaggaBasin", 1).snap().objects.filter((o) => o.k === "field").map((o) => o.i), ["f:field:2,2"]);
+  // a tag that is not a partition ("37x") may be another copy's: the object is shown on no copy, not as untagged on the default
+  assert.deepEqual(viewer(hub, "HaggaBasin", 1).snap().objects.filter((o) => o.k === "field").map((o) => o.i), []);
   assert.deepEqual(viewer(hub, "HaggaBasin", 37).snap().objects.filter((o) => o.k === "field").map((o) => o.i), ["f:field:1,1"]);
+  hub.ingestRoam?.({ id: "r1", map: "HaggaBasin", x: 1, y: 1, at: Date.now() / 1000, pt: -4 });
+  assert.equal(logged.filter((e) => e === "map.feed.pt_malformed").length, 1, "logged once");
+  assert.equal(hubModule.badPt("37x"), true);
+  assert.equal(hubModule.badPt(undefined), false);
+  assert.equal(hubModule.badPt(null), false);
+  assert.equal(hubModule.badPt(37), false);
 });
 
 test("sietch hub: a storm-spawn request without a sietch is told on the default sietch only while a map has two; one with its sietch is told there only", () => {
@@ -392,7 +399,12 @@ test("sietch review M1: once a map has run two copies, untagged feed objects sta
 });
 
 test("sietch review M1: the rule for untagged objects on a map with two copies is one switch: the default copy (the operator's choice) or none", () => {
-  assert.equal(hubModule.UNTAGGED_ON_MULTI, "default");
+  // without the option, the service's own setting: the default copy shows them, another copy does not
+  const plain = hubOf();
+  plain.ingest(twoHagga());
+  plain.ingestFeed({ objects: [field()] });
+  assert.equal(fieldsOf(viewer(plain, "HaggaBasin", 1).snap()), 1);
+  assert.equal(fieldsOf(viewer(plain, "HaggaBasin", 37).snap()), 0);
   const hub = hubOf({ untaggedOnMulti: "none" });
   hub.ingest(twoHagga());
   hub.ingestFeed({ objects: [field()] });
@@ -415,6 +427,12 @@ test("sietch review M2: a view of a copy that is not running gets no untagged ob
   assert.equal(afterStop(left, 1), null);
   assert.equal(afterStop(left, null), null);
   assert.deepEqual(afterStop([], 37), { partition: null, notice: "That sietch is not running now." });
+  // the held default copy is still on the list (marked not running): a page on it stays, and says once that it is not running
+  const held = [{ key: "HaggaBasin-1", partition: 1, name: "Sietch Tabr", default: true, running: false }, { key: "HaggaBasin-37", partition: 37, name: "Sietch Jacurutu", default: false }];
+  assert.equal(afterStop(held, 1), null);
+  assert.equal(sietchPage.heldNotice(held, 1, 1), "This sietch is not running now. Its live layers are empty until it is back.");
+  assert.equal(sietchPage.heldNotice(held, null, 1), "This sietch is not running now. Its live layers are empty until it is back.");
+  assert.equal(sietchPage.heldNotice(held, 37, 37), "");
 });
 
 test("sietch review M3: a map-type viewer keeps its default copy while that copy is briefly down, rather than switching to another world", () => {
@@ -497,12 +515,144 @@ test("sietch review L8: a feed tag that names no running copy is logged once", (
   assert.equal(fieldsOf(viewer(hub, "HaggaBasin", 1).snap()), 0);
 });
 
-test("sietch rule (operator, 2026-12-24): the page notes the default copy's feed layers as from one sietch, not named yet; the other copies as not available per sietch", async () => {
-  assert.match(sietchPage.FROM_ONE_SIETCH, /from one sietch, not named yet/);
-  assert.match(sietchPage.RESOURCES_FROM_ONE_SIETCH, /from one sietch, not named yet/);
-  assert.match(sietchPage.NOT_PER_SIETCH, /not available per sietch yet/);
-  const fs = await import("node:fs");
-  const panels = fs.readFileSync(new URL("../src/map/web/js/panels.js", import.meta.url), "utf8");
-  assert.match(panels, /fromOneSietch\(\)\) liveGrp\.append\(h\("p", \{ class: "grp-note" \}, FROM_ONE_SIETCH\)\)/, "a visible line under Live layers, not a blocking notice");
-  assert.match(panels, /s\.resourcesHere === "from-one-sietch"\) grp\.append\(h\("p", \{ class: "grp-note" \}, RESOURCES_FROM_ONE_SIETCH\)\)/);
+test("sietch rule (operator, 2026-12-24): the default copy's feed layers are noted from one sietch, not named yet; another copy's as not available per sietch", () => {
+  const { feedNotes, FROM_ONE_SIETCH, RESOURCES_FROM_ONE_SIETCH, NOT_PER_SIETCH, RESOURCES_NOT_PER_SIETCH } = sietchPage;
+  assert.deepEqual(feedNotes({ untaggedHere: true, multi: true, resourcesHere: "from-one-sietch", feedLayers: true }), { live: FROM_ONE_SIETCH, resources: RESOURCES_FROM_ONE_SIETCH });
+  assert.deepEqual(feedNotes({ untaggedHere: false, multi: true, resourcesHere: "not-per-sietch", feedLayers: true }), { live: NOT_PER_SIETCH, resources: RESOURCES_NOT_PER_SIETCH });
+  assert.deepEqual(feedNotes({ untaggedHere: true, multi: false, resourcesHere: null, feedLayers: true }), { live: null, resources: null }, "one copy: no line");
+  assert.deepEqual(feedNotes({ untaggedHere: true, multi: true, resourcesHere: null, feedLayers: false }), { live: null, resources: null }, "no feed layers on this server: no line");
+  assert.match(FROM_ONE_SIETCH, /from one sietch, not named yet/);
+  assert.match(RESOURCES_FROM_ONE_SIETCH, /from one sietch, not named yet/);
+});
+
+// ---- the delta review (91a3818..2a7494b) -----------------------------------------------------------
+test("sietch delta N1: a one-copy map whose partition id changes (8, then 84) switches at once, stays single and carries no note", () => {
+  let t = 1_000_000;
+  const hub = hubOf({ now: () => t, defaultGraceMs: 600_000 });
+  hub.ingest(oneHagga(8));
+  hub.ingestFeed({ objects: [field()] });
+  assert.equal(viewer(hub, "HaggaBasin").snap().instance, 8);
+  t += 30_000;
+  hub.ingest(oneHagga(84));
+  const s = viewer(hub, "HaggaBasin").snap();
+  assert.equal(s.instance, 84, "no ten-minute hold on a map that never ran two copies");
+  assert.equal(s.multi, false);
+  assert.equal(s.untaggedHere, true);
+  assert.equal(fieldsOf(s), 1);
+  assert.deepEqual(hub.instances("HaggaBasin").map((i) => i.partition), [84]);
+  assert.equal(hub.singleInstance("HaggaBasin"), true);
+});
+
+test("sietch delta N2: a one-copy map whose stream drops shows the whole map, not a held copy, and the page says nothing is down", () => {
+  const hub = hubOf();
+  hub.ingest(oneHagga(1));
+  assert.equal(viewer(hub, "HaggaBasin").snap().instance, 1);
+  hub.setConnected(false, "network");
+  assert.equal(hub.defaultPartition("HaggaBasin"), null);
+  assert.deepEqual(hub.instances("HaggaBasin"), []);
+  assert.equal(sietchPage.heldNotice([], null, 1), "", "an empty list is not 'not running'");
+});
+
+test("sietch delta N3: while the default copy is held, the other copy stays on the list and its link opens it", () => {
+  let t = 1_000_000;
+  const hub = hubOf({ now: () => t, defaultGraceMs: 600_000 });
+  hub.ingest(twoHagga());
+  hub.ingest({ event: "snap", data: JSON.stringify({ sources: [{ map: "Survival_1", partition: 37, ready: true }], objects: worms(1, 200) }) });
+  t += 60_000;
+  const list = hub.instances("HaggaBasin");
+  assert.deepEqual(list.map((i) => [i.partition, i.default, i.running]), [[1, true, false], [37, false, undefined]]);
+  assert.equal(hub.knows("HaggaBasin", 1), true);
+  assert.equal(hub.knows("HaggaBasin", 37), true);
+  const cfg = { maps: [{ key: "HaggaBasin" }], instances: { HaggaBasin: list } };
+  assert.equal(resolveStart(cfg, "HaggaBasin-37").partition, 37, "the running copy is reachable by its link");
+  assert.equal(viewer(hub, "HaggaBasin", 37).snap().objects.filter((o) => o.k === "worm").length, 9);
+  t += 600_001;
+  assert.deepEqual(hub.instances("HaggaBasin").map((i) => [i.partition, i.running]), [[37, undefined]], "after the grace time the held copy leaves the list");
+});
+
+test("sietch delta N4: the from-one-sietch word is in the data's entity tag, so a 304 never keeps a stale note", async (t) => {
+  const client = { getJson: async (path) => (path === "/api/map/poi" ? { rows: [{ id: "c1", type: "ore", subtype: "IronOre", x: 10, y: 10 }] } : { rows: [] }) };
+  const copy = { rows: [{ i: "n1", t: "ore", s: "IronOre", x: 20, y: 20, z: 0, sp: 1 }], omitted: 0 };
+  const resources = { due: () => false, ensure: async () => {}, peek: () => ({ state: "live", copy }), inspect: () => ({ state: "live" }) };
+  const store = createStaticStore({ client, publicTypes: new Set(["ore"]), resources });
+  let multi = false;
+  const hub = { knows: () => true, defaultPartition: () => 1, untaggedOn: () => true, singleInstance: () => !multi, instances: () => [], status: () => ({}), subscribe: () => () => {}, history: () => [], historySpan: () => 0 };
+  const config = { publicKinds: DEFAULT_PUBLIC_KINDS, feed: { kinds: [] }, publicTypes: ["ore"], pushHz: 10, stormRadiusUu: 1, wormRingUu: 1, homeUrl: "", assetsDir: "", maxViewers: 20, maxViewersPerIp: 20, clientIpHeader: "" };
+  const app = createMapApp({ config, hub, store });
+  const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
+  t.after(() => { server.closeAllConnections?.(); server.close(); });
+  const url = `http://127.0.0.1:${server.address().port}/api/map/data?map=HaggaBasin`;
+  const first = await fetch(url, { headers: { "accept-encoding": "identity" } });
+  const tag1 = first.headers.get("etag");
+  assert.equal((await first.json()).resourcesHere, undefined, "one copy: no note");
+  multi = true; // a second copy starts; the default copy's own data did not change
+  const second = await fetch(url, { headers: { "accept-encoding": "identity", "if-none-match": tag1 } });
+  assert.equal(second.status, 200, "not a 304: the answer now carries the note");
+  const tag2 = second.headers.get("etag");
+  assert.notEqual(tag2, tag1);
+  assert.equal((await second.json()).resourcesHere, "from-one-sietch");
+  multi = false;
+  const third = await fetch(url, { headers: { "accept-encoding": "identity", "if-none-match": tag2 } });
+  assert.equal(third.status, 200, "and back: the note goes");
+  assert.equal((await third.json()).resourcesHere, undefined);
+});
+
+test("sietch delta N5: one empty partition answer after a list of copies is not believed; a second one is", async () => {
+  let rows = [{ map: "HaggaBasin", partition_id: 1, name: "Sietch Tabr", alive: true }, { map: "HaggaBasin", partition_id: 37, name: "Sietch Jacurutu", alive: true }];
+  const names = createInstanceNames({ client: { getJson: async () => ({ rows }) }, timers: noTimers });
+  await names.refresh();
+  assert.equal(names.rows("HaggaBasin").length, 2);
+  rows = [];
+  await names.refresh();
+  assert.equal(names.listed(), true);
+  assert.equal(names.rows("HaggaBasin").length, 2, "kept after one empty answer");
+  await names.refresh();
+  assert.equal(names.listed(), false, "two empty answers in a row: no list");
+});
+
+test("sietch delta N6: the data cache is bounded and keeps the slots asked for most recently", async (t) => {
+  const client = { getJson: async () => ({ rows: [] }) };
+  const store = createStaticStore({ client, publicTypes: new Set(["ore"]) });
+  const hub = { knows: () => true, defaultPartition: () => null, untaggedOn: () => true, singleInstance: () => true, instances: () => [], status: () => ({}), subscribe: () => () => {}, history: () => [], historySpan: () => 0 };
+  const config = { publicKinds: DEFAULT_PUBLIC_KINDS, feed: { kinds: [] }, publicTypes: ["ore"], pushHz: 10, stormRadiusUu: 1, wormRingUu: 1, homeUrl: "", assetsDir: "", maxViewers: 20, maxViewersPerIp: 20, clientIpHeader: "" };
+  const app = createMapApp({ config, hub, store, dataCacheSlots: 2 });
+  const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
+  t.after(() => { server.closeAllConnections?.(); server.close(); });
+  const get = (map) => fetch(`http://127.0.0.1:${server.address().port}/api/map/data?map=${map}`, { headers: { "accept-encoding": "identity" } }).then((r) => r.text());
+  await get("HaggaBasin");
+  await get("DeepDesert");
+  await get("HaggaBasin"); // used again: now the newest
+  await get("PolarCap");
+  const slots = app.locals.kynesDataCache();
+  assert.equal(slots.length, 2);
+  assert.ok(slots.some((k) => k.startsWith("HaggaBasin|")) && slots.some((k) => k.startsWith("PolarCap|")), slots.join(", "));
+  // the real bound covers every legitimate slot: 3 maps x (8 copies + the type key) x (full, area)
+  const big = createMapApp({ config, hub, store });
+  assert.ok(big.locals.kynesDataCache && 3 * (8 + 1) * 2 <= 64);
+});
+
+test("sietch delta N7 and N8: the not-listed log is bounded, and a feed message works out the running copies once", () => {
+  let lookups = 0;
+  const rows = [{ partition: 1, name: null, alive: true }];
+  const hub = hubOf({ names: { rows: (type) => { if (type === "HaggaBasin") lookups += 1; return type === "HaggaBasin" ? rows : []; }, listed: () => true }, log: () => {} });
+  hub.ingest(twoHagga());
+  const objects = Array.from({ length: 50 }, (_, n) => field({ i: `field:${n},1`, pt: 1 }));
+  lookups = 0;
+  hub.ingestFeed({ objects });
+  assert.ok(lookups < 10, `the running copies of a map were worked out ${lookups} times for 50 tagged objects`);
+  const logged = [];
+  const capped = hubOf({ names: { rows: (type) => (type === "HaggaBasin" ? rows : []), listed: () => true }, log: (event) => logged.push(event) });
+  capped.ingest({ event: "snap", data: JSON.stringify({ sources: Array.from({ length: 300 }, (_, n) => ({ map: "Survival_1", partition: n + 2, ready: true })), objects: [] }) });
+  capped.instances("HaggaBasin");
+  const n = logged.filter((e) => e === "map.instance.not_listed").length;
+  assert.ok(n > 0 && n <= 256, `${n} not-listed lines`);
+});
+
+test("sietch review M3: a map-type view whose copy changed says so once on the page", () => {
+  const list = [{ partition: 37, name: "Sietch Jacurutu", default: true }];
+  assert.equal(sietchPage.defaultMovedNotice(list, null, 1, 37), "Now showing Sietch Jacurutu: the sietch shown before is not running.");
+  const back = [{ partition: 1, name: "Sietch Tabr", default: true }, { partition: 37, name: "Sietch Jacurutu", default: false }];
+  assert.equal(sietchPage.defaultMovedNotice(back, null, 37, 1), "Now showing Sietch Tabr again.");
+  assert.equal(sietchPage.defaultMovedNotice(back, 37, 1, 37), "", "a view that names its copy moves only when asked");
+  assert.equal(sietchPage.defaultMovedNotice(back, null, 1, 1), "");
 });

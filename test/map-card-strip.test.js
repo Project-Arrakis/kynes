@@ -28,10 +28,13 @@ test("#199 style: on a wide window the holder makes no box (each note keeps its 
   assert.match(wide, /display: contents;/, "no box of its own: the strip stays at the left, the card at the right");
   const phone = rule(phoneBlock, ".map-notes");
   assert.ok(phone, "a phone rule for the holder");
-  for (const want of [/position: fixed;/, /z-index: 3;/, /top: calc\(var\(--bar-h\) \+ var\(--gap\)\);/, /left: var\(--gap\);/, /right: var\(--gap\);/, /display: flex;/, /flex-direction: column;/, /gap: var\(--gap\);/, /pointer-events: none;/]) assert.match(phone, want);
+  for (const want of [/position: absolute;/, /top: calc\(var\(--bar-h\) \+ var\(--gap\)\);/, /left: var\(--gap\);/, /right: var\(--gap\);/, /display: flex;/, /flex-direction: column;/, /gap: var\(--gap\);/, /pointer-events: none;/]) assert.match(phone, want);
+  // No z-index and not fixed: the holder makes no stacking context of its own, so each note keeps its own layer (the strip under the sheets, the card over the zoom card, as before).
+  assert.doesNotMatch(phone, /z-index|position: fixed/);
   const kids = rule(phoneBlock, ".map-notes > .alerts, .map-notes > .hint");
   assert.ok(kids, "a phone rule for the two notes");
-  assert.match(kids, /position: static;/, "the notes take their place in the column, so neither can lie over the other");
+  assert.match(kids, /position: relative;/, "the notes take their place in the column, so neither can lie over the other, and keep their own z-index");
+  assert.doesNotMatch(kids, /z-index/, "the strip keeps z-index 3 and the card 7 from their own rules");
   assert.match(kids, /pointer-events: auto;/, "each note can still be pressed");
   assert.doesNotMatch(phoneBlock.slice(0, phoneBlock.indexOf("\n}\n")), /\.hint \{[^}]*top:/, "the card has no top of its own on a phone any more");
   assert.doesNotMatch(css, /\.map-notes[^{]*\{[^}]*!important/);

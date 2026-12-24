@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+#### Map
+
+- **An Alerts strip names the soonest spice field about to erupt (#175).** A small button over the map, "Spice field in H4 erupts in 3 min" (the square on the Deep Desert only) or "Spice field in H4 erupting now", as in the reference map; pressing it takes the map to the field. It is made from the Prescience card's rows, so it shows only while the feed sends a time for a bubbling field and is absent otherwise, never a guess. **The feed sends no such time yet, so on a live server the strip does not show until it does** (the fake Console shows it). Only the field alert: the worm, storm-over-you and giant worm alerts of the reference map are about one player or are not in the feed. Page only: nothing in the feed or the service changes.
+
 ## [0.3.1] - 2026-12-24
 
 ### Added

@@ -4,6 +4,7 @@
 import { CATEGORIES, SPENT_WORDS, positionWords, shownName } from "./names.js";
 import { STORM_AREA_TIP, stormExtentNote, stormSizeNote } from "./stormZones.js";
 import { leftText, prescienceRows, prescienceView } from "./prescience.js";
+import { fieldAlert } from "./alerts.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { allKinds, buildTree, carryIntoOnly, hideAll, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
@@ -414,9 +415,28 @@ export function createPanels(app) {
   // Always there (fixed height, the list scrolls inside it); "Nothing is coming." when there is no row; at most eight rows, soonest first; a row with a place takes the map there.
   const PRESC_ICON = { coriolis: "live-storm", storm: "live-storm", spice: "spice-live", ship: "live-ship" };
   let prescSig = "";
+  // The Alerts strip: one button over the map, hidden unless a field has a time. Rewritten only when its words or place change; a press takes the map to the field.
+  let alertSig = "";
+  let alertAt = null;
+  function paintAlert(a) {
+    const box = $("alerts");
+    if (!box) return;
+    const sig = a ? `${a.text}|${a.x}|${a.y}` : "";
+    if (sig === alertSig) return;
+    alertSig = sig;
+    alertAt = a ? { x: a.x, y: a.y } : null;
+    if (!a) { box.hidden = true; return; }
+    const ico = $("alert-ico");
+    if (!ico.firstChild) ico.append(icons().node("spice-live", 20));
+    $("alert-text").textContent = a.text;
+    $("alert-go").title = a.label;
+    box.hidden = false;
+  }
+  $("alert-go")?.addEventListener("click", () => { if (alertAt) app.flyTo(alertAt.x, alertAt.y, null, { zoomBoost: 4 }); });
   function refreshPrescience() {
     const rows = prescienceRows({ nextCycleAt: s.nextCycleAt, items: [...s.live.values()], now: store.serverNow(), coriolis: mapKey() !== "PolarCap", connected: s.status.connected, stormSpawnAt: s.stormSpawn, feedLive: s.feedLive });
     const { shown, more } = prescienceView(rows);
+    paintAlert(fieldAlert(rows, (x, y) => (def()?.grid ? sectorForWorldPoint(x, y) : null))); // the Alerts strip: the soonest field with a time, from the same rows (#175)
     // the text of each row changes only about once a minute: the DOM is rewritten only when it does
     const sig = shown.map((r) => `${r.key}|${r.text ?? leftText(r.left)}`).join("\n") + `\n${more}`;
     if (sig === prescSig) return;

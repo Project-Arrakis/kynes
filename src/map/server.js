@@ -13,6 +13,7 @@ import { sseFrame } from "./sse.js";
 import { createRateLimiter } from "./rateLimit.js";
 import { DEFAULT_STATIC_RATE } from "./config.js";
 import { logWarn } from "../logger.js";
+import { REFUSAL_REASONS } from "./auth.js";
 
 const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), "web");
 const ASSET_NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}\.(png|webp|jpg|jpeg|svg)$/;
@@ -211,7 +212,10 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
         const { setCookie } = await auth.finishLogin(req);
         res.setHeader("set-cookie", setCookie);
         return res.redirect(302, `${base}/?signin=ok`);
-      } catch {
+      } catch (error) {
+        // One line for the operator with a fixed reason code and nothing else: never the id, the hash, a cookie, the claimed
+        // identity or the address. Anything that is not a known refusal is logged as "error", without its message.
+        log("map.signin_refused", { reason: REFUSAL_REASONS.includes(error?.reason) ? error.reason : "error" });
         // No detail to the visitor: which check failed is not theirs to probe.
         // Only the login-state cookie: a failed return must not be able to sign a visitor out of a live session.
         res.setHeader("set-cookie", auth.clearState());
@@ -357,8 +361,8 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     return res.json(s ? { enabled: true, signedIn: true, csrf: s.csrf } : { enabled: true, signedIn: false });
   });
 
-  // The signed-in player's own bases and vehicles. The hash comes only from the
-  // signed cookie, never from the request.
+  // The signed-in player's own bases and vehicles. The cookie holds only an opaque session id; the hash is looked up
+  // in the service's own session store by that id, never taken from the request.
   api.get("/owned", async (req, res) => {
     noStore(res);
     const s = auth && owned ? auth.session(req) : null;

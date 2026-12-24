@@ -4,6 +4,14 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+## [0.3.2] - 2026-12-24
+
+### Added
+
+#### Map
+
+- **An Alerts strip names the soonest spice field about to erupt (#175).** A small button over the map, "Spice field in H4 erupts in 3 min" (the square on the Deep Desert only) or "Spice field in H4 erupting now", as in the reference map; pressing it takes the map to the field. It is made from the Prescience card's rows, so it shows only while the feed sends a time for a bubbling field and is absent otherwise, never a guess. **The feed sends no such time yet, so on a live server the strip does not show until it does** (the fake Console shows it). Only the field alert: the worm, storm-over-you and giant worm alerts of the reference map are about one player or are not in the feed. Page only: nothing in the feed or the service changes.
+
 ### Changed
 
 #### Map
@@ -27,11 +35,35 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **The status pill keeps its room on a 320 px phone at 150 percent text size (#195).** The "Map style" button added in the style-button change is wider than the old "Look" button, and on the narrowest phones the top bar left the status pill 3 px short of its own text (74 px needed, 71 given). The button's label is now set with tighter letter-spacing at 380 px wide and less, which gives the pill its room back; the button keeps its label, its tap size and its side padding.
 
-### Added
+### Known issues
 
-#### Map
+- **Plants are plant spots, and plants standing now are not known** (#81). The feed reader lists every place the game put a plant; whether a plant is on a place now (or was picked and has not grown back) is not in the memory it reads, so the map cannot tell. Plant counts are counts of plant spots, not of plants. For ore and scrap the map does tell live from farmed.
+- **Resource markers look sparse on the Hagga Basin and the Deep Desert** (#81). The feed reader's list is capped at 25,000 rows per map and plants go first, so a large share of the plants is not drawn. The page says how many ("Plants thinned: N not drawn" under Resources). Ore and scrap are kept whole when the list is complete.
+- **The Polar Sink is missing some resource nodes that are in the game** (#93). The status says where each map's list comes from (#112). Its live list is not in use, so the page shows the Console's own list for that map; Glacial Ice and Plant Fiber are the furthest short.
+- **Some Trial of Aql caves may still be filed as plain Sietches** (#70). The Trial of Aql has its own entry, but the caves and Sietch Ta'lab only move there once the optional fixed-places file is made again from the game export (see "Fixed places from the game's files" in `docs/map.md`).
+- **Each live source shows only on a server whose feed has the matching source switched on.** The sandstorm window needs the feed's log source; roaming worms, spice fields about to erupt and fallen ships need its memory source. Where a source is off, the map shows no row or mark for it and says nothing is missing; the status of the map names the feed kinds it accepts.
+- **The next sandstorm is an estimate.** The window counts the game's own gap (55 to 65 minutes) from the last spawn request the feed reported for a map; the page says "about" for the first phase. A map the feed reports no request for shows no row.
+- **The Deep Desert layout is still set by hand** (#20). After each Coriolis storm someone sets `KYNES_DD_LAYOUT`; until then the layout-specific places and picture are those of the old layout, or none.
+- **A spice field's eruption time is shown only when the feed measured it.** Without one the row says "soon" and the page shows no countdown or time left for the field; the Alerts strip (the soonest field about to erupt) does not show either; the page never says when an erupted field ends.
+- **A fallen ship has a state in words and nothing more.** The feed sends no landing time and no waiting state, so the page shows a ship as "falling" or "landed" and never says when it will land or leave.
+- **Storm zone sizes are calibrated values, not our own measurements** (#110). The Deep Desert's are fitted to recorded storm crossings, the Hagga Basin's are scaled from them, and none has been cross-checked by Kynes. No storm size has been recorded for the Polar Sink, which uses the Hagga Basin's factors (an estimate); the page says nothing about it on the map or the card.
+- **A storm cloud made for each new look is not done.** On the dark Survey and the light Thumper the storm cloud is the Survey cloud in its own dust colour. Storms and blizzards have not been checked on a live storm together with the two newer looks.
+- **The Trial of Aql and the exploration objective share one picture** (#24).
+- **Sign-in is still off on the public map, so no player sees their own places there** (#179). The sign-in code and its tests are in the service, but switching it on for players needs the player-map work first, including a keyed hash of the player's id shared with the Console. Where an operator does switch it on, the update to 0.3.2 signs everyone out once and every restart signs everyone out.
+- **The page has not been tried on a real phone.** Narrow windows are checked in a desktop browser at sizes down to 320 px wide and at 100, 125 and 150 percent text size; touch, a phone's own fonts and a screen reader have not been tried.
+- **The layout check is not part of CI.** `scripts/map-layout-check.py` is run by hand before a release; a change that breaks a window size is not caught by the automatic checks.
 
-- **An Alerts strip names the soonest spice field about to erupt (#175).** A small button over the map, "Spice field in H4 erupts in 3 min" (the square on the Deep Desert only) or "Spice field in H4 erupting now", as in the reference map; pressing it takes the map to the field. It is made from the Prescience card's rows, so it shows only while the feed sends a time for a bubbling field and is absent otherwise, never a guess. **The feed sends no such time yet, so on a live server the strip does not show until it does** (the fake Console shows it). Only the field alert: the worm, storm-over-you and giant worm alerts of the reference map are about one player or are not in the feed. Page only: nothing in the feed or the service changes.
+### Pull requests in this release
+
+| PR | What |
+| --- | --- |
+| 185 | A bubbling field's time in the reference map's words, at every zoom (#176) |
+| 188 | Sign-in: the session cookie no longer carries the hash; a real end-to-end test (#184) |
+| 191 | The map style control is labelled Map style and shows the style in use (#126) |
+| 192 | Revalidate the page files so an update cannot leave a page that does not start (#153) |
+| 187 | An Alerts strip names the soonest spice field about to erupt (#175) |
+| 196 | The status pill keeps its room at 320 px wide with 150 percent text (#195) |
+| 198 | Release 0.3.2: version, changelog section, Discord text, known issues (#197) |
 
 ## [0.3.1] - 2026-12-24
 

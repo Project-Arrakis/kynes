@@ -4,6 +4,7 @@ import express from "express";
 import { readdirSync, lstatSync, realpathSync, statSync, readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { gzip } from "node:zlib";
+import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { join, dirname, sep, posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,6 +36,28 @@ export function acceptsGzip(header) {
 export function etagMatches(header, etag) {
   const want = String(etag).replace(/^W\//, "");
   return String(header || "").split(",").some((t) => { const v = t.trim(); return v === "*" || v.replace(/^W\//, "") === want; });
+}
+
+// The page's own files (the page, its style sheet, its scripts) are asked again on every load (`no-cache`) and carry an entity tag made from their bytes, so an
+// unchanged file costs one 304 and a changed one is never kept: after an update a browser or a proxy cannot run an old page with new scripts, or the
+// reverse (#153). The tag is of the bytes, not the size and time, because a copy that keeps the times (an image build, an unpacked archive) can leave a new
+// file with the old size and time. Pictures keep their cache.
+const PAGE_FILE = /\.(?:html|js|mjs|css)$/i;
+const PAGE_CACHE = "no-cache";
+const contentTag = (bytes) => `"${createHash("sha256").update(bytes).digest("hex").slice(0, 32)}"`;
+const pageTags = new Map(); // path -> { key, tag }: hashed again only when the file's size, times or inode change (a write changes ctime, on an older kernel only once its coarse clock has ticked)
+export function pageTag(path, stat) {
+  const key = `${stat.size}|${stat.mtimeMs}|${stat.ctimeMs}|${stat.ino}`;
+  const hit = pageTags.get(path);
+  if (hit && hit.key === key) return hit.tag;
+  try {
+    const tag = contentTag(readFileSync(path));
+    pageTags.set(path, { key, tag });
+    return tag;
+  } catch {
+    pageTags.delete(path);
+    return null;
+  }
 }
 
 // An IPv6 visitor holds a whole /64, so the rate-limit key is the /64: rotating inside it must not give a fresh bucket.
@@ -446,17 +469,34 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
   // handler below is told to serve no index file, so the raw file is never what a visitor gets. Without a prefix the file is served as it is.
   if (base) {
     const page = renderIndex(readFileSync(join(WEB_DIR, "index.html"), "utf8"), base);
+    const pageEtag = contentTag(Buffer.from(page)); // the tag of the page as it is served, with the prefix in it
     app.use((req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") return next();
       let name;
       try { name = posix.normalize(decodeURIComponent(req.path)).toLowerCase(); } catch { return next(); }
       if (name !== "/" && name !== "/index.html" && name !== "/index") return next();
-      res.setHeader("cache-control", "public, max-age=300");
+      res.setHeader("cache-control", PAGE_CACHE);
+      res.setHeader("etag", pageEtag);
+      if (etagMatches(req.headers["if-none-match"], pageEtag)) return res.status(304).end();
       return res.type("html").send(page);
     });
   }
-  app.use(express.static(WEB_DIR, { dotfiles: "ignore", index: base ? false : "index.html", maxAge: "5m", extensions: ["html"] }));
-  app.use((_req, res) => res.status(404).type("text/plain").send("Not found"));
+  // The page files get no-cache and the tag of their bytes (set before the static handler would set its own); there is no Last-Modified, so a date alone
+  // never keeps an old copy. Everything else here (the icons, the storm sheets) keeps five minutes and the handler's own tag.
+  const pageHeaders = (res, path, stat) => {
+    if (!PAGE_FILE.test(path)) return;
+    const tag = pageTag(path, stat);
+    res.setHeader("cache-control", tag ? PAGE_CACHE : "no-store");
+    if (tag) res.setHeader("etag", tag);
+  };
+  app.use(express.static(WEB_DIR, { dotfiles: "ignore", index: base ? false : "index.html", maxAge: "5m", extensions: ["html"], lastModified: false, setHeaders: pageHeaders }));
+  // A 404 or an error is never cacheable: a file the static handler refused (a failed If-Match or If-Unmodified-Since) reaches here with its own headers
+  // already set (five minutes for a picture, or the tag of the real file), and a missing file with none, which an edge may keep by its own default (#153 review).
+  const uncacheable = (res) => {
+    res.setHeader("cache-control", "no-store");
+    for (const h of ["etag", "last-modified", "accept-ranges"]) res.removeHeader(h);
+  };
+  app.use((_req, res) => { uncacheable(res); res.status(404).type("text/plain").send("Not found"); });
 
   // The last stop for anything that throws or calls next(error): a malformed address, a bad path, a bug.
   // The visitor gets a fixed plain answer (never the error, a stack or a path, whatever NODE_ENV is), and the
@@ -477,6 +517,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
       res.destroy();
       return;
     }
+    uncacheable(res);
     res.status(status).type("text/plain").send(status === 400 ? "Bad request" : "Server error");
   });
 

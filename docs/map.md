@@ -60,6 +60,12 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 | `KYNES_CONSOLE_CERT_FILE` / `KYNES_FEED_CERT_FILE` | none | pins the Console link / the feed link to the certificate(s) in the file (public PEM, 1 to 4): https and TLS 1.3 only, nothing else trusted |
 | `KYNES_REQUIRE_TLS` | off | `1` refuses plain http on both links (a pin is then optional) |
 
+## How the page files are cached
+
+The page (`index.html`), its style sheet (`map.css`) and its scripts (`/js/...`) answer `Cache-Control: no-cache` with an `ETag` made from the file's bytes (under a prefix, from the page as it is served), and no `Last-Modified`. A browser asks again on every load and gets `304 Not Modified` while the file is unchanged, so a load after an update takes the page and its scripts from the files the service serves then, not from a cached copy of the release before: a cached old page with new scripts (or the reverse) could stop the page from starting. The icons and storm pictures keep five minutes (`public, max-age=300`, under fixed names), the map pictures under `/assets/` a day, and the API and `/healthz` stay `no-store`. No file of the page folder, pictures included, carries `Last-Modified`: the tag is the only validator. A missing or refused file (`404`) and an error are `no-store` with no tag. A proxy or an edge cache in front must keep these headers: a rule that caches the page files for a fixed time (an edge "cache everything" rule, for example) brings the mixed page back.
+
+What this does not cover: (a) the first update to the release that brings this, because copies cached under the old headers (`max-age=300`, or longer where an edge raised it) are kept for that time once; (b) a load made while the files are being replaced; (c) under a path prefix, the page is made once when the service starts, so between the checkout of a new release and the restart it is the old page with the new scripts. All three heal on the next load. To avoid (b) and (c), stop the service before the checkout and start it after.
+
 ## Running under a path prefix
 
 A site that embeds the map under a prefix or in a frame, or puts its own style on it, finds the list of what stays the same from release to release in [embedding.md](embedding.md).

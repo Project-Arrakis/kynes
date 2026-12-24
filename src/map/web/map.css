@@ -405,6 +405,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 }
 @media (max-width: 900px) and (max-height: 26em), (max-width: 56.25em) and (max-height: 26em) {
   .maptools { gap: 4px; padding: 4px; }
+  .alerts { right: calc(var(--gap) + 170px); } /* the zoom card reaches up to the strip's row here: the strip stops short of it (#175) */
 }
 
 @media (max-width: 380px) {

@@ -10,7 +10,7 @@ the Python `playwright` package with a Chromium. It is NOT part of `npm test` (t
 The text sizes are real: Chromium is started with a larger default font size, so rem sizes and the page's em breakpoints both follow it, as a visitor's browser setting does.
 
 What is checked, in every state: the Atlas (side panel), the map controls (the zoom card, and on a wide window the status bar under the map), the right-hand panel, the Prescience, the top bar and the dock do not overlap one another; the Look panel does not
-overlap the Prescience; the Alerts strip (shown for the check, with its longest sentence) overlaps none of them; nothing is outside the window. The first-run hint is a transient note and is not checked. A size whose top bar and dock alone fill the window
+overlap the Prescience; the Alerts strip (shown for the check, with its longest sentence) overlaps none of them, except that an open Look popup, and on a narrow window an open sheet or dossier, lie over it by design; nothing is outside the window. The first-run hint is a transient note and is not checked. A size whose top bar and dock alone fill the window
 (a phone held wide at a 200 % text size) is listed as SKIP, never as a pass.
 
 Exit code: 0 all pass, 1 an overlap, 3 the check could not run (no playwright): that is "not run", not a pass.
@@ -127,6 +127,8 @@ def main():
                     for a, b in NO_OVERLAP:
                         if a in rects and b in rects:
                             o = overlap(rects[a], rects[b])
+                            # The Alerts strip lies under an open Look popup and under an open sheet or dossier on a narrow window (they are above it, by design: z-index). It must never lie under, or over, anything else.
+                            if o and a == "alerts" and (b == "look" or (narrow and b in ("rail", "presc", "atlas"))): continue
                             if o: bad.append(f"{a} over {b} by {o[0]}x{o[1]}")
                     for k, r in rects.items():
                         if k == "filters": continue

@@ -92,6 +92,7 @@ test("style: the strip sits over the map, under the panels, wide enough to read 
   assert.match(css, /\.alerts \{[^}]*position: fixed;[^}]*z-index: 3;/);
   assert.match(css, /\.alert \{[^}]*min-height: var\(--tap\);/);
   assert.match(css, /\.alert-ico /);
+  assert.match(css, /max-height: 26em\) \{[^}]*\.maptools \{[^}]*\}\s*\.alerts \{ right: calc\(var\(--gap\) \+ 170px\); \}/, "in a short window the strip stops short of the zoom card");
   assert.doesNotMatch(css.match(/\.alerts? \{[^}]*\}/g).join("\n"), /!important/);
 });
 

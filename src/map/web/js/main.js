@@ -33,7 +33,7 @@ const DARK = matchMedia("(prefers-color-scheme: dark)");
 const choice = readChoice(lsGet);
 const view = {
   skin: startingTheme({ stored: choice.theme, systemDark: DARK.matches }), mode: choice.mode, paint: "survey",
-  layers: { ...OPT_DEFAULTS }, off: new Set(DEFAULT_OFF), open: new Set(["live", "creatures", "weather", "spice"]), hoverKind: null,
+  layers: { ...OPT_DEFAULTS }, off: new Set(DEFAULT_OFF), open: new Set(["live", "creatures", "weather", "ships", "spice"]), hoverKind: null,
   mine: [], tokens: [], query: "", selectedUid: null, hoverUid: null, followUid: null, origin: null,
   reduced: motion.matches, selectedWorld: null, selectedItem: null
 };

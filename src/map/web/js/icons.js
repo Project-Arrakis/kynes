@@ -48,7 +48,7 @@ export const ICON_BY_KIND = Object.freeze({
   "hazard-hazardquicksand": "Hazard_Quicksand.png", "hazard-hazarddrumsand": "Hazard_Drumsand.png", "hazard-hazardradiation": "Hazard_Radiation.png",
   "hazard-hazardfire": "hazard_fire.png", "hazard-hazardpoison": "hazard_poison.png",
   // live layers
-  "live-worm": "mapsandworm.png", "live-storm": "mapsandstorm.png",
+  "live-worm": "mapsandworm.png", "live-storm": "mapsandstorm.png", "live-ship": "shipwreck.webp", // a fallen ship wears the game's shipwreck picture, the one of the Shipwrecks row
   // House representatives, one picture per house
   ...Object.fromEntries(HOUSES.map((h) => [`rep-houserepresentative${h}`, `houserepresentative${h}.${HOUSE_PNG.has(h) ? "png" : "webp"}`]))
 });
@@ -60,8 +60,7 @@ export const PLAIN_KINDS = Object.freeze({
   "trade-landing": "travel destinations keep a plain marker",
   "obj-surveypoint": "the game's own map has no picture for a survey point",
   "res-corefragment": "the game's own picture for core fragments is its question-mark placeholder",
-  "res-poorice": "the game has no name, item or picture for poor ice (it is only a resource-spawner group)",
-  "live-ship": "fallen ships are drawn with their own marks (a streak while falling, a ring once landed) and have no filter row"
+  "res-poorice": "the game has no name, item or picture for poor ice (it is only a resource-spawner group)"
 });
 
 // Kinds the page draws as a danger: Thumper paints them amber instead of phosphor, Survey rings them in oxblood red.

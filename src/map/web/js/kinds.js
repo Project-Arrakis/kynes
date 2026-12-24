@@ -25,10 +25,11 @@ export const GROUPS = Object.freeze([
   { key: "other", label: "Other", color: "#9aa4b2" }
 ]);
 
-// The live layers of the beta: creatures (sandworms) and weather (storms). Nothing else is offered.
+// The live layers of the beta: creatures (sandworms), weather (storms) and fallen ships. Nothing else is offered.
 export const LIVE_LAYERS = Object.freeze([
   { key: "creatures", label: "Creatures", rows: [{ key: "live-worm", label: "Sandworms", title: "The sandworms the server reports now" }] },
-  { key: "weather", label: "Weather", rows: [{ key: "live-storm", label: "Sandstorms", title: "The Coriolis and sandstorms the server reports now" }] }
+  { key: "weather", label: "Weather", rows: [{ key: "live-storm", label: "Sandstorms", title: "The Coriolis and sandstorms the server reports now" }] },
+  { key: "ships", label: "Ships", rows: [{ key: "live-ship", label: "Fallen ship", title: "The fallen ships the server reports now, falling or landed" }] }
 ]);
 
 // Rows that are listed even when nothing of them is on the map, so a group does not look broken when it is empty.

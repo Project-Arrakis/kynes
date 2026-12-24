@@ -52,10 +52,11 @@ test("kinds: live objects map to the beta's rows only; people and vehicles have 
   assert.equal(live("coriolis").kk, "live-storm");
   assert.equal(live("field", "large").kk, "spice-live");
   for (const k of ["npc", "civilian", "vehicle", "player"]) { assert.ok(BETA_HIDDEN.has(k)); assert.equal(live(k).kk, null); }
-  assert.deepEqual(LIVE_LAYERS.map((l) => l.label), ["Creatures", "Weather"]);
-  assert.deepEqual(LIVE_LAYERS.flatMap((l) => l.rows.map((r) => r.label)), ["Sandworms", "Sandstorms"]);
+  assert.equal(live("ship", "smallshipwreck").kk, "live-ship");
+  assert.deepEqual(LIVE_LAYERS.map((l) => l.label), ["Creatures", "Weather", "Ships"]);
+  assert.deepEqual(LIVE_LAYERS.flatMap((l) => l.rows.map((r) => r.label)), ["Sandworms", "Sandstorms", "Fallen ship"]);
   const all = JSON.stringify(LIVE_LAYERS) + JSON.stringify(GROUPS);
-  assert.ok(!/fallen ship|vehicle|treasure|player base/i.test(all), "nothing outside the beta is offered");
+  assert.ok(!/vehicle|treasure|player base/i.test(all), "nothing outside the beta is offered");
 });
 
 test("kinds: idle spice fields are off to start with; active blows and live fields are on", () => {
@@ -263,7 +264,8 @@ test("page: the left panel has the reference map's structure and wording", () =>
   assert.match(panels, /Show storm area/);
   assert.match(panels, /\(off\)/);
   assert.match(panels, /\+\$\{r\.more\} more/);
-  assert.ok(!/Fallen ships?/i.test(panels) && !/Fallen ships?/i.test(text("src/map/web/js/kinds.js")), "no fallen-ship row without a data source");
+  assert.ok(!/Fallen ships?/i.test(panels), "the fallen-ship row is the Ships layer's one row in kinds.js, not a row of its own in the panel");
+  assert.equal((text("src/map/web/js/kinds.js").match(/Fallen ship/g) || []).length, 1, "one Fallen ship row: the feed carries ships now (falling or landed)");
   assert.equal(GROUPS[0].label, "Points of interest");
   assert.deepEqual(GROUPS.map((g) => g.label).filter((l) => ["Spice", "Resources", "Enemy bases", "Representatives", "Trainers", "Trade & travel", "Hazards", "Other"].includes(l)), ["Spice", "Resources", "Enemy bases", "Representatives", "Trainers", "Trade & travel", "Hazards", "Other"]);
 });

@@ -88,9 +88,9 @@ test("icons: no registered kind is an orphan (each is a row the page can show), 
   for (const m of Object.keys(MATERIALS)) assert.ok(hasIcon(`res-${m}`) || Object.hasOwn(PLAIN_KINDS, `res-${m}`), `ore ${m} has a picture or a stated reason it has none`);
 });
 
-test("icons: the Prescience card's two rows wear the picture of the kind they are about", () => {
-  for (const k of ["live-storm", "spice-live"]) assert.ok(hasIcon(k), `${k} has a picture`);
-  assert.equal(Object.hasOwn(PLAIN_KINDS, "live-ship"), true);
+test("icons: the Prescience card's rows wear the picture of the kind they are about", () => {
+  for (const k of ["live-storm", "spice-live", "live-ship"]) assert.ok(hasIcon(k), `${k} has a picture`);
+  assert.equal(Object.hasOwn(PLAIN_KINDS, "live-ship"), false);
 });
 
 

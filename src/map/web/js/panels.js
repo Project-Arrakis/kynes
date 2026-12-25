@@ -15,6 +15,7 @@ import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
 import { roamWords } from "./roam.js";
 import { plantsThinnedText } from "./resources.js";
+import { NOT_PER_SIETCH, feedNotes } from "./sietch.js";
 
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -187,11 +188,18 @@ export function createPanels(app) {
     return cb;
   }
 
+  // #213: on a map with two or more running sietches, what the feed reports (live spice fields, ship crashes, roaming worms) carries no sietch yet,
+  // so it is shown on none of them; the rows say so instead of "none right now".
+  const FEED_LAYER_KINDS = ["field", "ship", "roam"];
+  const feedLayers = () => (s.config?.kinds || []).some((k) => FEED_LAYER_KINDS.includes(k));
+  const notes = () => feedNotes({ untaggedHere: s.untaggedHere, multi: s.multi, resourcesHere: s.resourcesHere, feedLayers: feedLayers() });
+  const notPerSietch = () => notes().live === NOT_PER_SIETCH;
+
   function kindRow(row, { emptyWords, color, live }) {
     const cb = h("input", { type: "checkbox", class: "tsw", checked: !view.off.has(row.key), onchange: (e) => { if (e.target.checked) view.off.delete(row.key); else view.off.add(row.key); changed(); } });
     const empty = row.n === 0;
     const sp = live ? 0 : row.sp || 0;
-    const liveWords = live ? liveCountText(row) : null; // a live row: its count (the Ships row says landed · falling · waiting, filters.js)
+    const liveWords = live ? (row.key === "live-ship" && notPerSietch() ? { count: "not per sietch yet", title: NOT_PER_SIETCH } : liveCountText(row)) : null; // a live row: its count (the Ships row says landed · falling · waiting, filters.js)
     const count = (live ? liveWords.count : shownText(row.v, row.n, emptyWords)) + (sp ? ` · ${sp} spent` : "");
     const title = (live ? liveWords.title : shownTitle(row.v, row.n, emptyWords)) + (sp ? `. ${spentText(row.n, sp)}; spent nodes are back in about 40 to 50 minutes` : "");
     // a live row's tooltip is its description and then what the server reports now (the Ships row: landed, falling, waiting)
@@ -225,7 +233,7 @@ export function createPanels(app) {
       tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off, mapKey: mapKey() });
       app.filtersChanged();
     }
-    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted]);
+    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, notes().live, notes().resources]);
     if (!force && sig === treeSig) { refreshFcount(); return; }
     treeSig = sig;
     // the headers are rebuilt below and the old ones never get a pointerleave: drop any highlight left over from them
@@ -255,6 +263,7 @@ export function createPanels(app) {
       }
       liveGrp.append(items);
     }
+    if (notes().live) liveGrp.append(h("p", { class: "grp-note" }, notes().live)); // #213: a short line, never a notice over the map
     body.push(liveGrp);
 
     // The category tree.
@@ -275,6 +284,7 @@ export function createPanels(app) {
       if (dot && (g.key === "enemy" || g.key === "hazard")) dot.dataset.hostile = "1";
       const grp = h("div", { class: "grp" }, head);
       if (thinned) grp.append(h("p", { class: "grp-note" }, thinned));
+      if (g.key === "resource" && notes().resources) grp.append(h("p", { class: "grp-note" }, notes().resources)); // #213
       if (open && g.rows.length > 1) grp.append(h("div", { class: "items" }, g.rows.map((r) => kindRow(r, { emptyWords: g.emptyWords, color: g.color }))));
       body.push(grp);
     }

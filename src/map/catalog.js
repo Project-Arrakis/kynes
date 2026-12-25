@@ -81,6 +81,32 @@ export function validMapKey(key) {
   return typeof key === "string" && Object.hasOwn(MAPS, key) ? key : null;
 }
 
+// ---- running instances (sietches) of one map (#213) -------------------------------------------------
+// A self-hosted server can run several copies of one map at once (two Hagga Basin sietches, a few Deep Desert instances). Each is its own world,
+// told apart by the Console's partition id (the stream's `sources[].partition`, the database's world_partition.partition_id). Its key is
+// "<type>-<partition>" ("HaggaBasin-37"): it passes the page's own key rule (letters, digits, - and _), so remembered filters keep working.
+export const MAX_INSTANCES = 8; // running instances of one map type that are offered; more are left out (their objects are drawn nowhere)
+export const validPartition = (n) => Number.isInteger(n) && n >= 1 && n <= 999_999;
+// A partition from untrusted input (a feed object's `pt`): a whole number 1 to 999999, or a string of 1 to 6 digits without a leading zero; else null.
+export function partitionOf(v) {
+  if (typeof v === "number") return validPartition(v) ? v : null;
+  if (typeof v === "string" && /^[1-9][0-9]{0,5}$/.test(v)) return Number(v);
+  return null;
+}
+export const instanceKey = (type, partition) => `${type}-${partition}`;
+const INSTANCE_KEY = /^([A-Za-z]{1,20})-([1-9][0-9]{0,5})$/;
+// The `map` a visitor asks for: a type key ("HaggaBasin", which means the map's default instance) or an instance key ("HaggaBasin-37").
+// Returns { type, partition } (partition null for a type key) or null for anything else. Exact spelling only, never echoed.
+export function parseMapParam(raw) {
+  if (typeof raw !== "string" || raw.length > 40) return null;
+  if (Object.hasOwn(MAPS, raw)) return { type: raw, partition: null };
+  const m = INSTANCE_KEY.exec(raw);
+  if (!m || !Object.hasOwn(MAPS, m[1])) return null;
+  return { type: m[1], partition: Number(m[2]) };
+}
+// The map's name without "The " ("Deep Desert"), for "Deep Desert 2" when an instance has no name of its own.
+export const shortLabel = (type) => String(MAPS[type]?.label || type).replace(/^The /, "");
+
 function finite(n) {
   return typeof n === "number" && Number.isFinite(n);
 }

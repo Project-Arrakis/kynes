@@ -5,7 +5,9 @@
 // Only the few objects worth replaying are kept (worms, storms, breaches); hundreds of
 // NPCs would cost memory and tell nobody anything.
 
-export function createHistory({ minutes = 60, intervalMs = 5000, kinds = ["worm", "storm", "coriolis", "breach"] } = {}) {
+// `maxKeys`: rings kept at once. A ring is per running instance (#213) and Deep Desert instances come and go with new partition ids every week, so
+// the ring that was recorded into longest ago goes when a new one would pass the limit.
+export function createHistory({ minutes = 60, intervalMs = 5000, kinds = ["worm", "storm", "coriolis", "breach"], maxKeys = 64 } = {}) {
   const capacity = Math.max(2, Math.ceil((minutes * 60_000) / intervalMs));
   const keep = new Set(kinds);
   const frames = new Map(); // mapKey -> [{ t, o: [[id, kind, x, y], ...] }]
@@ -15,7 +17,14 @@ export function createHistory({ minutes = 60, intervalMs = 5000, kinds = ["worm"
     capacity,
     record(mapKey, objects, t) {
       let ring = frames.get(mapKey);
-      if (!ring) frames.set(mapKey, (ring = []));
+      if (!ring) {
+        while (frames.size >= maxKeys) {
+          let oldest = null; let at = Infinity;
+          for (const [k, r] of frames) { const last = r.length ? r[r.length - 1].t : -Infinity; if (last < at) { at = last; oldest = k; } }
+          frames.delete(oldest);
+        }
+        frames.set(mapKey, (ring = []));
+      }
       const o = [];
       // A breach also carries its state, so a replay can draw it as it was.
       for (const obj of objects) if (keep.has(obj.k)) o.push(obj.k === "breach" ? [obj.i, obj.k, Math.round(obj.x), Math.round(obj.y), obj.st] : [obj.i, obj.k, Math.round(obj.x), Math.round(obj.y)]);

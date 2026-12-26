@@ -307,6 +307,8 @@ The Console's agent reads worms, storms and NPCs. It does not read **spice-field
 | `e` | optional epoch milliseconds: when a `pre` field erupts, as the reader measured it (the page says "about"). Ignored for a `bloom` field and for a ship: an end or landing time would be a guess, and for a ship one drawn from who is near |
 | `f` | optional 0 to 1: the share of a `bloom`'s yield still unharvested |
 
+A `snap` message must carry an `objects` list. An **empty list** (`"objects": []`) is a snapshot that says the feed has nothing: it withdraws every field and ship (the reader sends it when its data is stale). A message **without** a list (a missing key, `null`, or anything that is not a list) is not a snapshot: the service refuses it, logs `map.feed.snapshot_refused` (at most once a minute, with the running count) and leaves the objects of the last real snapshot as they were. An object that does not fit the contract (a kind or state outside the lists above, a wrong type, a position that is not a number) is skipped on its own; the rest of the snapshot is used (#210).
+
 ### Worm breaches (event `worm`)
 
 A breach is the moment a worm surfaces, shown **at the exact point the game reports, live**: no sector rounding, no delay, no filtering. The page tells only the lifecycle, in these words: **breaching**, **has breached**, **gone**. It never shows why a worm acts, what it is after, a chase, an arrival time or a countdown, because the feed cannot carry any of that (below). Each `worm` event is the payload below and nothing else:

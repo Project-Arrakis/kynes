@@ -51,7 +51,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: linear-gradient(var(--solid), var(--solid-2)); border-bottom: 1px solid var(--line); box-shadow: var(--shadow); }
 .brand { margin: 0; font-size: 1.0625rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; display: flex; align-items: center; gap: 9px; white-space: nowrap; }
 .brand-sub { font-size: 0.75rem; font-weight: 400; letter-spacing: .12em; color: var(--ink-2); padding-left: 9px; border-left: 1px solid currentColor; }
-@media (max-width: 75em) { .brand-sub { display: none; } } /* the strapline is what pushed the maps out of a bar that is not wide (#218): the name Kynes stays */
 .sigil { width: 20px; height: 20px; border: 2px solid var(--accent); border-radius: 50%; position: relative; display: inline-block; flex: none; }
 .sigil::after { content: ""; position: absolute; inset: 4px; border: 2px solid var(--accent); border-radius: 50%; border-left-color: transparent; transform: rotate(35deg); }
 .home { color: var(--ink-2); text-decoration: none; white-space: nowrap; }
@@ -318,6 +317,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 
 /* ---- desktop: Prescience is a card in the Atlas ---- */
 /* The two layouts switch at 900 px, and at 56.25 em as well, so a larger browser text size (which makes every panel wider) gets the sheets earlier and the side panels never meet (#127). At the default text size 56.25 em is 900 px. */
+@media (max-width: 75em) { .brand-sub { display: none; } } /* the strapline is what pushed the maps out of a bar that is not wide (#218): the name Kynes stays */
 @media (min-width: 901px) and (min-width: 56.3125em) {
   .atlas > .presc { flex: none; margin: 0 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--chip); } /* a card of the panel: a fixed height, so the panel does not jump */
   .atlas > .presc .presc-body { flex: none; height: 8.5rem; padding-bottom: 8px; }

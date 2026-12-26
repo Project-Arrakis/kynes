@@ -72,7 +72,8 @@ BAR_FIT = """() => { const out = []; const q = (x) => document.querySelector(x);
     for (const t of tabs.querySelectorAll('button')) { const r = t.getBoundingClientRect(); const lh = parseFloat(getComputedStyle(t).lineHeight) || parseFloat(getComputedStyle(t).fontSize) * 1.2;
       if (r.left < tr.left - 1 || r.right > tr.right + 1) out.push('the map button "' + t.textContent + '" is not wholly inside the row of maps');
       if (t.scrollWidth > t.clientWidth + 1) out.push('the map button "' + t.textContent + '" is cut: its text needs ' + t.scrollWidth + ' px and it has ' + t.clientWidth);
-      if (r.height > lh * 2.6) out.push('the map button "' + t.textContent + '" wraps to ' + Math.round(r.height / lh) + ' lines'); } }
+      const rg = document.createRange(); rg.selectNodeContents(t); const th = rg.getBoundingClientRect().height;
+      if (th > lh * 2.6) out.push('the map button "' + t.textContent + '" wraps to ' + Math.round(th / lh) + ' lines'); } }
   const sb = q('#sietch-btn'); if (sb && !q('#sietch').hidden) { const now = q('#sietch-now'); if (!now || now.clientWidth < 24) out.push('the sietch button has no room for its name (' + (now ? now.clientWidth : 0) + ' px)'); }
   const b = q('#look-btn'); if (b && getComputedStyle(b).display !== 'none') for (const c of b.querySelectorAll('span')) { const cs = getComputedStyle(c); if (cs.display === 'none') continue;
     const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2; const h = c.getBoundingClientRect().height;

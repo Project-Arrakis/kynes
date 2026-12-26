@@ -70,7 +70,7 @@ export function mapKeyForRealtime(name) {
 // A feed names its map the way the Console does: the actorMap ("HaggaBasin"),
 // the realtime source ("Survival_1") or our own key.
 export function mapKeyForFeed(name) {
-  const id = String(name || "").toLowerCase();
+  const id = typeof name === "string" ? name.toLowerCase() : ""; // a value of another type is no map name, and is never coerced (String() throws on an object with no toString function)
   for (const map of Object.values(MAPS)) {
     if (id === map.key.toLowerCase() || id === map.actorMap.toLowerCase() || map.realtime.includes(id)) return map.key;
   }

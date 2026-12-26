@@ -98,6 +98,8 @@ export function createRealtimeHub({
   let feedReason = feedAllowed.size ? "starting" : "off";
   let feedAt = 0;
   let lastRejectLog = -Infinity;
+  let lastSnapshotRefusedLog = -Infinity;
+  let lastObjectSkippedLog = -Infinity;
   const stormSpawns = new Map(); // map key -> ms of the newest sandstorm spawn request the feed reported (an estimate of the next one is the page's, see web/js/stormSpawn.js)
   const history = createHistory({ minutes: historyMinutes });
   const index = new Map(); // id -> object (a Console stream object's id is "s:<partition>:<agent id>", see ingestSnap)
@@ -404,36 +406,54 @@ export function createRealtimeHub({
 
   // The second source: a full state snapshot of its kinds, every few seconds.
   // Everything is re-validated here; the feed is trusted to be ours, not to be tidy.
+  // Returns false when the message is not a snapshot at all (no `objects` list): it is refused, logged and counted, and the feed's objects stay as they were
+  // until a real snapshot replaces them (#210). An explicit empty list is a snapshot: it is what the feed sends when its data is stale, and it withdraws
+  // every field and ship. One odd object costs only itself: a kind that has no state list in a snapshot (the feed's other kinds come as their own events)
+  // is skipped like any other object that does not fit the contract.
+  let feedRefused = 0;
+  // A number as the feed means it: a number, or a string of one. Anything else (an object, a list, null, true) is not a number, and is never coerced: String() and
+  // Number() throw on an object whose toString is not a function.
+  const num = (v) => (typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN);
   function ingestFeed(payload) {
+    if (!payload || typeof payload !== "object" || !Array.isArray(payload.objects)) {
+      feedRefused += 1;
+      const t0 = now();
+      if (t0 - lastSnapshotRefusedLog >= 60_000) { lastSnapshotRefusedLog = t0; log("map.feed.snapshot_refused", { refused: feedRefused, note: "a snapshot message without an objects list was not applied; the feed's objects stay until a real snapshot arrives" }); }
+      return false;
+    }
     const next = new Map();
     const frame = new Map(); // the running copies per map, worked out once for this message (delta review N8)
-    for (const o of Array.isArray(payload?.objects) ? payload.objects : []) {
-      if (!o || !feedAllowed.has(o.k) || !FEED_STATES[o.k].includes(o.st)) continue;
-      const m = mapKeyForFeed(o.map);
-      const x = Number(o.x);
-      const y = Number(o.y);
-      if (!m || !Number.isFinite(x) || !Number.isFinite(y) || typeof o.i !== "string" || o.i.length < 1 || o.i.length > 64) continue;
-      const c = String(o.c || "").toLowerCase();
-      if (o.k === "field" ? !FIELD_SIZES.has(c) : !SLUG.test(c)) continue;
-      if (next.size >= maxObjects) break;
-      const e = Number(o.e);
-      const f = Number(o.f);
-      const obj = {
-        i: `f:${o.i}`, k: o.k, c, m, x: round(x), y: round(y), z: round(Number(o.z) || 0), st: o.st,
-        // Only a bubbling field has a time (the feed's measured eruption); an erupted field and a ship carry none: an end or a landing time would be a guess, and for a ship one derived from who is near.
-        e: o.st === "pre" && Number.isFinite(e) && e > 0 ? round(e) : 0,
-        f: Number.isFinite(f) ? Math.round(Math.min(1, Math.max(0, f)) * 1000) / 1000 : -1
-      };
-      // A falling ship's fall progress `p` (#207): a number strictly between 0 and 1, kept to two decimals; on any other object, or out of range, there is none.
-      const fp = o.k === "ship" && o.st === "falling" ? fallShare(o.p) : null;
-      if (fp !== null) obj.fp = fp;
-      // The feed's instance tag `pt` (optional, additive): an object that carries one is shown on that instance only. Its id carries it too,
-      // because a field's id is its place and the same field exists in every copy of the map (the wire keeps the feed's id: a view shows one instance).
-      if (badPt(o.pt)) { malformedPt(); continue; }
-      const pt = partitionOf(o.pt);
-      if (pt !== null) { obj.pt = pt; checkPt(m, pt, frame); }
-      next.set(pt === null ? obj.i : `f:${pt}:${o.i}`, obj);
+    let skipped = 0; // objects whose reading threw: skipped alone
+    for (const o of payload.objects) {
+      try { // one object can never end the frame: whatever a value turns out to be, the object alone is skipped (#210)
+        if (!o || typeof o !== "object" || !feedAllowed.has(o.k) || !Object.hasOwn(FEED_STATES, o.k) || !FEED_STATES[o.k].includes(o.st)) continue;
+        const m = mapKeyForFeed(o.map);
+        const x = num(o.x);
+        const y = num(o.y);
+        if (!m || !Number.isFinite(x) || !Number.isFinite(y) || typeof o.i !== "string" || o.i.length < 1 || o.i.length > 64) continue;
+        const c = typeof o.c === "string" ? o.c.toLowerCase() : "";
+        if (o.k === "field" ? !FIELD_SIZES.has(c) : !SLUG.test(c)) continue;
+        if (next.size >= maxObjects) break;
+        const e = num(o.e);
+        const f = num(o.f);
+        const obj = {
+          i: `f:${o.i}`, k: o.k, c, m, x: round(x), y: round(y), z: round(num(o.z) || 0), st: o.st,
+          // Only a bubbling field has a time (the feed's measured eruption); an erupted field and a ship carry none: an end or a landing time would be a guess, and for a ship one derived from who is near.
+          e: o.st === "pre" && Number.isFinite(e) && e > 0 ? round(e) : 0,
+          f: Number.isFinite(f) ? Math.round(Math.min(1, Math.max(0, f)) * 1000) / 1000 : -1
+        };
+        // A falling ship's fall progress `p` (#207): a number strictly between 0 and 1, kept to two decimals; on any other object, or out of range, there is none.
+        const fp = o.k === "ship" && o.st === "falling" ? fallShare(o.p) : null;
+        if (fp !== null) obj.fp = fp;
+        // The feed's instance tag `pt` (optional, additive): an object that carries one is shown on that instance only. Its id carries it too,
+        // because a field's id is its place and the same field exists in every copy of the map (the wire keeps the feed's id: a view shows one instance).
+        if (badPt(o.pt)) { malformedPt(); continue; }
+        const pt = partitionOf(o.pt);
+        if (pt !== null) { obj.pt = pt; checkPt(m, pt, frame); }
+        next.set(pt === null ? obj.i : `f:${pt}:${o.i}`, obj);
+      } catch { skipped += 1; }
     }
+    if (skipped > 0) { const t1 = now(); if (t1 - lastObjectSkippedLog >= 60_000) { lastObjectSkippedLog = t1; log("map.feed.object_unreadable", { skipped, note: "a feed object whose reading threw was skipped; the rest of the snapshot was used" }); } }
     for (const [id, o] of next) {
       const old = index.get(id);
       if (!old || old.m !== o.m || old.pt !== o.pt || old.st !== o.st || old.e !== o.e || old.f !== o.f || old.fp !== o.fp || old.x !== o.x || old.y !== o.y) membership.add(o.m);
@@ -444,6 +464,7 @@ export function createRealtimeHub({
     for (const [id, o] of next) index.set(id, o);
     feedAt = t;
     setFeedConnected(true);
+    return true;
   }
 
   // The third source: the Console's snapshot of the kinds the live stream does not carry (storms and the Coriolis storm), polled every few seconds.

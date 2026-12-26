@@ -27,9 +27,7 @@ except ImportError:
     sys.exit(3)
 
 GONE = {"key": "HaggaBasin-38", "partition": 38, "name": "Sietch Gone", "default": False}
-TOASTS = """() => { window.__toasts = []; const t = () => document.getElementById('toast'); const note = () => { const e = t(); if (e && e.textContent) window.__toasts.push(e.textContent); };
-  new MutationObserver(note).observe(document, { subtree: true, childList: true, characterData: true }); }"""
-STATE = """() => ({ toasts: window.__toasts || [], hash: location.hash, now: (document.getElementById('sietch-now') || {}).textContent || '',
+STATE = """() => ({ hash: location.hash, now: (document.getElementById('sietch-now') || {}).textContent || '',
   boxHidden: document.getElementById('sietch') ? document.getElementById('sietch').hidden : null, status: (document.getElementById('status') || {}).textContent || '',
   items: document.querySelectorAll('#results li, #results button, .result').length })"""
 
@@ -37,7 +35,6 @@ STATE = """() => ({ toasts: window.__toasts || [], hash: location.hash, now: (do
 def open_link(p, base, link, stale):
     b = p.chromium.launch(args=["--no-sandbox"])
     pg = b.new_context(viewport={"width": 1280, "height": 800}).new_page()
-    pg.add_init_script(TOASTS)
     if stale:
         def patch(route):
             r = route.fetch()
@@ -48,8 +45,14 @@ def open_link(p, base, link, stale):
             route.fulfill(response=r, body=json.dumps(cfg))
         pg.route("**/api/map/config", patch)
     pg.goto(base + "#map=" + link, wait_until="domcontentloaded")
-    pg.wait_for_timeout(5000)
+    seen = []
+    for _ in range(60):  # the notice is a toast that stays about 3 seconds: read it every 100 ms for 6 seconds
+        t = pg.evaluate("() => { const e = document.getElementById('toast'); return e && !e.hidden ? e.textContent : ''; }")
+        if t and t not in seen:
+            seen.append(t)
+        pg.wait_for_timeout(100)
     st = pg.evaluate(STATE)
+    st["toasts"] = seen
     b.close()
     return st
 

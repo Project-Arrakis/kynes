@@ -62,3 +62,26 @@ test("guard: the layout check keeps its fixed list of sizes, text sizes and stat
   assert.match(check, /row\["offset"\] < PRESC_ICON_COLUMN_PX/, "and its name must sit to the right of the icon column");
   assert.doesNotMatch(check, /compass/i, "no compass to check");
 });
+
+// The sietch button and the maps in the top bar (#218): at about 1024 px the button took its width first and the second map's label was cut. The maps keep their width,
+// the button gives up its own text (an ellipsis), and the check measures the maps' row at every size, with a long sietch name.
+test("top bar: the maps never give up width to the sietch button (#218)", () => {
+  const rule = (sel) => { const m = new RegExp(`(^|\\n)${sel.replace(/[.#]/g, "\\$&")} \\{([^}]*)\\}`).exec(css); return m ? m[2] : ""; };
+  assert.match(rule(".tabs"), /flex: 1 0 auto/, "the row of maps keeps the width its three buttons need");
+  assert.match(rule(".sietch"), /flex: 0 1 auto/, "the sietch button may shrink");
+  assert.match(rule(".sietch"), /min-width: 0/);
+  assert.match(rule(".sietch-btn"), /max-width: 100%/, "the button never outgrows its box");
+  assert.match(rule(".sietch-now"), /white-space: nowrap/, "its name is one line with an ellipsis");
+  assert.match(rule(".sietch-now"), /min-width: 0/);
+  assert.match(css, /@media \(max-width: 75em\) \{[^}]*\.brand-sub \{ display: none; \}/, "the strapline under the name goes on a bar that is not wide: it is what pushed the maps out");
+});
+
+test("layout check: the maps' row is measured at 375 px, with a long sietch name, and a cut label fails the run (#218)", () => {
+  assert.match(check, /\("phone-375x667", 375, 667\)/, "375 px is in the size list");
+  assert.match(check, /\("sietch-long-name", \["longname"\]\)/, "a state with a long sietch name");
+  assert.match(check, /Sietch of the Deep Southern Wind Rock/);
+  assert.match(check, /the map buttons are wider than their row/, "a row of maps that scrolls fails");
+  assert.match(check, /is not wholly inside the row of maps/);
+  assert.match(check, /the map button "' \+ t\.textContent \+ '" is cut/);
+  assert.match(check, /the sietch button has no room for its name/);
+});

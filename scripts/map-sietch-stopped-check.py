@@ -70,8 +70,8 @@ def main():
             fails.append("no notice that the sietch is not running (toasts: %r)" % gone["toasts"][:3])
         if gone["boxHidden"] or "Gone" in gone["now"] or "not running" in gone["now"].lower():
             fails.append("the sietch button does not show the default sietch (it says %r)" % gone["now"])
-        if "reconnecting" in gone["status"].lower():
-            fails.append("the page stays on the reconnecting status: %r" % gone["status"])
+        if "connecting" in gone["status"].lower() or not gone["status"].lower().startswith("live"):
+            fails.append("the page stays on an empty map (its status is %r, not live)" % gone["status"])
         if "HaggaBasin-38" in gone["hash"]:
             fails.append("the page link still names the stopped sietch: %s" % gone["hash"])
         good = open_link(p, base, "HaggaBasin-37", False)

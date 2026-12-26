@@ -705,6 +705,7 @@ test("sietch #217: the browser check exists, makes the stale list in the page, a
   assert.match(src, /\*\*\/api\/map\/config/, "the page's own config request is answered with a stale list");
   assert.match(src, /no notice that the sietch is not running/);
   assert.match(src, /does not show the default sietch/);
+  assert.match(src, /the page stays on an empty map/);
   assert.match(src, /a link to a running sietch got the not-running notice/);
   assert.match(readFileSync(new URL("../scripts/README.md", import.meta.url), "utf8"), /map-sietch-stopped-check\.py/);
 });

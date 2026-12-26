@@ -75,6 +75,9 @@ BAR_FIT = """() => { const out = []; const q = (x) => document.querySelector(x);
       const rg = document.createRange(); rg.selectNodeContents(t); const th = rg.getBoundingClientRect().height;
       if (th > lh * 2.6) out.push('the map button "' + t.textContent + '" wraps to ' + Math.round(th / lh) + ' lines'); } }
   const sb = q('#sietch-btn'); if (sb && !q('#sietch').hidden) { const now = q('#sietch-now'); if (!now || now.clientWidth < 24) out.push('the sietch button has no room for its name (' + (now ? now.clientWidth : 0) + ' px)'); }
+  if (sb && !q('#sietch').hidden && bar && tabs && getComputedStyle(bar).display === 'grid') { const sr = sb.getBoundingClientRect(); const tr2 = tabs.getBoundingClientRect(); // phone layout (#222): the button has a row of its own under the maps and fills it
+    if (sr.top >= tr2.bottom - 1) { const bs = getComputedStyle(bar); const room = bar.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight);
+      if (sr.width < room - 2) out.push('the sietch button is ' + Math.round(sr.width) + ' px wide and its row is ' + Math.round(room) + ' px: it does not fill its row'); } }
   const b = q('#look-btn'); if (b && getComputedStyle(b).display !== 'none') for (const c of b.querySelectorAll('span')) { const cs = getComputedStyle(c); if (cs.display === 'none') continue;
     const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2; const h = c.getBoundingClientRect().height;
     if (h > lh * 1.6) out.push('the Map style button text "' + c.textContent + '" wraps to ' + Math.round(h / lh) + ' lines'); }

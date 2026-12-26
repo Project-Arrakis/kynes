@@ -51,19 +51,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: linear-gradient(var(--solid), var(--solid-2)); border-bottom: 1px solid var(--line); box-shadow: var(--shadow); }
 .brand { margin: 0; font-size: 1.0625rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; display: flex; align-items: center; gap: 9px; white-space: nowrap; }
 .brand-sub { font-size: 0.75rem; font-weight: 400; letter-spacing: .12em; color: var(--ink-2); padding-left: 9px; border-left: 1px solid currentColor; }
+@media (max-width: 75em) { .brand-sub { display: none; } } /* the strapline is what pushed the maps out of a bar that is not wide (#218): the name Kynes stays */
 .sigil { width: 20px; height: 20px; border: 2px solid var(--accent); border-radius: 50%; position: relative; display: inline-block; flex: none; }
 .sigil::after { content: ""; position: absolute; inset: 4px; border: 2px solid var(--accent); border-radius: 50%; border-left-color: transparent; transform: rotate(35deg); }
 .home { color: var(--ink-2); text-decoration: none; white-space: nowrap; }
 .home:hover { color: var(--accent); }
-.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 1; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 1 0 auto; } /* the three maps keep the width their labels need (#218): the sietch button below gives way, never the maps */
 .tabs button { background: transparent; border: 1px solid transparent; padding: 6px 12px; border-radius: 999px; white-space: nowrap; color: var(--ink-2); }
 .tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); box-shadow: 0 0 14px var(--glow); }
 .tabs button:hover:not([aria-selected="true"]) { border-color: var(--line); color: var(--ink); }
 .tabs .tab-layout { margin-left: 8px; font-size: 0.75rem; }
 /* The sietch of the map (#213): shown only when the map has two or more running instances; one button that opens the short list of them. */
-.sietch { position: relative; flex: none; }
-.sietch-btn { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); max-width: 16rem; padding: 2px 12px; border: 1px solid var(--accent); border-radius: 999px; background: var(--chip); color: var(--ink); font-size: 0.8125rem; white-space: nowrap; }
-.sietch-now { overflow: hidden; text-overflow: ellipsis; }
+.sietch { position: relative; flex: 0 1 auto; min-width: 0; max-width: 16rem; }
+.sietch-btn { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); max-width: 100%; padding: 2px 12px; border: 1px solid var(--accent); border-radius: 999px; background: var(--chip); color: var(--ink); font-size: 0.8125rem; white-space: nowrap; }
+.sietch-now { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a long name gives up its own end, not the maps' width (#218) */
 .sietch-btn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); }
 .sietch-list { position: absolute; z-index: 9; top: calc(100% + 6px); left: 0; min-width: 14rem; max-width: min(22rem, calc(100vw - 2 * var(--gap))); padding: 4px; background: var(--solid-2); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 2px; }
 .sietch-list[hidden] { display: none; }

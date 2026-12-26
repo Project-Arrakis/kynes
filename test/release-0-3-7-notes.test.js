@@ -47,7 +47,11 @@ test("0.3.7 Fixed: the stopped-sietch link (#217) under Map and the feed ingest 
   assert.match(list[1], /`map\.feed\.snapshot_refused`/);
   assert.match(list[1], /An explicit empty list still clears them/);
   assert.match(list[1], /read without being coerced and skipped alone/);
-  assert.match(list[1], /Release order: the feed reader of 0\.2\.5 and earlier always sends a list; its default branch can send `null` in one case/);
+  assert.match(list[1], /A wrong type in the map name, the id, the size or class, the coordinates, the state, the kind or the partition tag skips that object; a wrong type in the height \(`z`\), the eruption time, the remaining share or the fall progress keeps the object and leaves that value out/);
+  assert.match(list[1], /An object whose reading throws is logged as `map\.feed\.object_unreadable` \(at most once a minute\)\./);
+  assert.match(list[1], /Release order: a feed reader built before the fix of 2026-12-26 can send `null` in one case \(it publishes an empty snapshot as `null` when every object had a bad partition\)/);
+  assert.match(list[1], /until the reader is updated the last real marks stay/);
+  assert.doesNotMatch(list[1], /0\.2\.5/);
   assert.match(list[1], /No setting, request or route changes\./);
 });
 
@@ -60,8 +64,12 @@ test("0.3.7 known issues: #217 and #210 are gone, the feed ingest limits are lis
   assert.doesNotMatch(issues, /\(#217\)/);
   assert.doesNotMatch(issues, /One bad object in a feed snapshot can drop the whole snapshot/);
   assert.match(issues, /^- \*\*A feed that stays connected but sends only refused snapshots keeps the old marks\*\* \(#226\)/m);
-  assert.match(issues, /^- \*\*A newer feed reader can send a snapshot with a null list in one case, which the map now refuses instead of clearing \(release order\)\.\*\*/m);
+  assert.match(issues, /^- \*\*A feed reader built before the fix of 2026-12-26 can send a snapshot with a null list in one case, which the map now refuses instead of clearing \(release order\)\.\*\*/m);
   assert.match(issues, /^- \*\*The feed's values are read by their type, a little stricter than before\*\* \(#210\)/m);
+  assert.match(issues, /A snapshot object whose coordinates are null, true, an empty text or a list, or whose map name or size\/class \(c\) is not a text, is now skipped \(they used to read as 0 or 1, a word or a joined text\), and a field's remaining share \(f\) that is null, true or empty reads as unknown instead of 0 or 1\./);
+  assert.doesNotMatch(issues, /or kind are/);
+  // the three lines this release adds, by name
+  for (const head of ["A feed that stays connected but sends only refused snapshots keeps the old marks", "A feed reader built before the fix of 2026-12-26 can send a snapshot with a null list", "The feed's values are read by their type, a little stricter than before"]) assert.ok(issues.includes(`- **${head}`), head);
   assert.match(issues, /^- \*\*On a map with two or more sietches, a map-type link keeps its sietch for up to 10 minutes after it stops\*\* \(#213\)/m);
   assert.match(issues, /^- \*\*On a map with two or more running sietches, the feed's live objects are shown on the default sietch only\*\* \(#213\)/m);
   assert.match(issues, /^- \*\*Every copy of a map shares the same fixed places\*\* \(#213\)/m);
@@ -98,6 +106,7 @@ test("0.3.7 Discord text: plain, 20 to 1,500 characters, says both changes in pl
   assert.match(text, /link to a sietch that has just stopped/);
   assert.match(text, /shows the map's default sietch/);
   assert.match(text, /can no longer lose a whole update to one odd object/);
+  assert.match(text, /an update with no list in it no longer clears the map/);
   assert.match(text, /Still open:/);
   assert.match(text, /not been tried on a real phone or in a browser other than Chromium/);
 });

@@ -98,6 +98,7 @@ export function createRealtimeHub({
   let feedReason = feedAllowed.size ? "starting" : "off";
   let feedAt = 0;
   let lastRejectLog = -Infinity;
+  let lastSnapshotRefusedLog = -Infinity;
   const stormSpawns = new Map(); // map key -> ms of the newest sandstorm spawn request the feed reported (an estimate of the next one is the page's, see web/js/stormSpawn.js)
   const history = createHistory({ minutes: historyMinutes });
   const index = new Map(); // id -> object (a Console stream object's id is "s:<partition>:<agent id>", see ingestSnap)
@@ -404,11 +405,22 @@ export function createRealtimeHub({
 
   // The second source: a full state snapshot of its kinds, every few seconds.
   // Everything is re-validated here; the feed is trusted to be ours, not to be tidy.
+  // Returns false when the message is not a snapshot at all (no `objects` list): it is refused, logged and counted, and the feed's objects stay as they were
+  // until a real snapshot replaces them (#210). An explicit empty list is a snapshot: it is what the feed sends when its data is stale, and it withdraws
+  // every field and ship. One odd object costs only itself: a kind that has no state list in a snapshot (the feed's other kinds come as their own events)
+  // is skipped like any other object that does not fit the contract.
+  let feedRefused = 0;
   function ingestFeed(payload) {
+    if (!payload || typeof payload !== "object" || !Array.isArray(payload.objects)) {
+      feedRefused += 1;
+      const t0 = now();
+      if (t0 - lastSnapshotRefusedLog >= 60_000) { lastSnapshotRefusedLog = t0; log("map.feed.snapshot_refused", { refused: feedRefused, note: "a snapshot message without an objects list was not applied; the feed's objects stay until a real snapshot arrives" }); }
+      return false;
+    }
     const next = new Map();
     const frame = new Map(); // the running copies per map, worked out once for this message (delta review N8)
-    for (const o of Array.isArray(payload?.objects) ? payload.objects : []) {
-      if (!o || !feedAllowed.has(o.k) || !FEED_STATES[o.k].includes(o.st)) continue;
+    for (const o of payload.objects) {
+      if (!o || typeof o !== "object" || !feedAllowed.has(o.k) || !Object.hasOwn(FEED_STATES, o.k) || !FEED_STATES[o.k].includes(o.st)) continue;
       const m = mapKeyForFeed(o.map);
       const x = Number(o.x);
       const y = Number(o.y);
@@ -444,6 +456,7 @@ export function createRealtimeHub({
     for (const [id, o] of next) index.set(id, o);
     feedAt = t;
     setFeedConnected(true);
+    return true;
   }
 
   // The third source: the Console's snapshot of the kinds the live stream does not carry (storms and the Coriolis storm), polled every few seconds.

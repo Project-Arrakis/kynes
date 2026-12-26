@@ -15,7 +15,7 @@ import { createStepper } from "./stepper.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
-import { afterStop, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, resolveStart } from "./sietch.js";
+import { afterStop, afterRefused, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, resolveStart } from "./sietch.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
@@ -674,6 +674,15 @@ async function boot() {
   store.on("bloom", (item) => { renderer.erupt(item.x, item.y, performance.now()); dirty = true; });
   store.on("scrub", () => { dirty = true; });
   store.on("instances", () => { refreshSietch(); scheduleHash(); });
+  // a link (or a stale list) named a sietch the server refuses because it has stopped (#217): read the list again, say so, and show the map's default sietch
+  store.on("refused", async () => {
+    const type = store.s.mapKey, pinned = store.s.instance;
+    try { await store.loadConfig(); } catch { /* the list stays as it was: the notice then has no name to give */ }
+    if (store.s.mapKey !== type || store.s.instance !== pinned) return; // the visitor moved on while the list was read
+    const back = afterRefused(instancesOf(store.s.config, type));
+    app.toast(back.notice);
+    await switchMap(type, { keepView: true, partition: back.partition });
+  });
   setInterval(() => { panels.refreshPrescience(); }, 1000);
 
   requestAnimationFrame(frame);

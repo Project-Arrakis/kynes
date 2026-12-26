@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+#### Map
+
+- **A link to a sietch that has just stopped no longer leaves an empty map (#217).** The list of sietches a page reads can be a few minutes old (a cache in front of the map, a tab left open), so a link such as `#map=HaggaBasin-38` can name a sietch that has stopped; the server refuses it and the page stayed on an empty map until it was reloaded. When the data request for a named sietch is refused, the page now reads the list again, says "That sietch is not running now. Showing <the default sietch>." and shows the map's default sietch; the page link then names the map only. A link to a sietch that runs, and choosing a sietch from the button, are unchanged. No request or route changes (the page asks the list once more, `/api/map/config`, which it already asks at start).
+
 ## [0.3.6] - 2026-12-26
 
 ### Fixed

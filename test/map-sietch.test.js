@@ -656,3 +656,56 @@ test("sietch review M3: a map-type view whose copy changed says so once on the p
   assert.equal(sietchPage.defaultMovedNotice(back, 37, 1, 37), "", "a view that names its copy moves only when asked");
   assert.equal(sietchPage.defaultMovedNotice(back, null, 1, 1), "");
 });
+
+// ---- a link to a sietch that has stopped (#217) --------------------------------------------------------------------------------------------
+// The sietch list a page reads may be a few minutes old (a proxy cache, a tab left open), so a link can name a copy that has just stopped. The server
+// refuses that copy with a 400 (data and stream); the page used to stay on an empty map. It now says so and shows the map's default sietch.
+test("sietch #217: afterRefused goes back to the type key with the notice that names the default sietch", () => {
+  const list = [{ key: "HaggaBasin-1", partition: 1, name: "Sietch Tabr", default: true }, { key: "HaggaBasin-37", partition: 37, name: "Sietch Jacurutu", default: false }];
+  assert.deepEqual(sietchPage.afterRefused(list), { partition: null, notice: "That sietch is not running now. Showing Sietch Tabr." });
+  assert.deepEqual(sietchPage.afterRefused([]), { partition: null, notice: "That sietch is not running now." });
+  assert.deepEqual(sietchPage.afterRefused(undefined), { partition: null, notice: "That sietch is not running now." });
+});
+
+test("sietch #217: the store says so once when the data request for a named copy is refused with a 400, and never for a map-type view or another status", async () => {
+  const { createStore } = await import("../src/map/web/js/store.js");
+  const cfg = { maps: [{ key: "HaggaBasin", name: "Hagga Basin", bounds: { minX: 0, maxX: 1, minY: 0, maxY: 1 } }], kinds: [], instances: { HaggaBasin: [{ key: "HaggaBasin-1", partition: 1, name: "Sietch Tabr", default: true }, { key: "HaggaBasin-37", partition: 37, name: "Sietch Jacurutu", default: false }, { key: "HaggaBasin-38", partition: 38, name: "Sietch Gone", default: false }] } };
+  const asked = [];
+  let dataStatus = 400;
+  const fetchImpl = async (url) => {
+    asked.push(String(url));
+    if (String(url).endsWith("/api/map/config")) return new Response(JSON.stringify(cfg), { status: 200, headers: { "content-type": "application/json" } });
+    if (String(url).includes("/api/map/data")) return dataStatus === 200 ? new Response(JSON.stringify({ rows: [] }), { status: 200, headers: { "content-type": "application/json", etag: "x" } }) : new Response(JSON.stringify({ error: "unknown map" }), { status: dataStatus, headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify({ frames: [] }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  class FakeSource { constructor(url) { asked.push(String(url)); this.close = () => {}; } addEventListener() {} }
+  const store = createStore({ fetchImpl, EventSourceImpl: FakeSource, now: () => 0 });
+  const refused = [];
+  store.on("refused", (s) => refused.push([s.mapKey, s.instance]));
+  const settle = async (n) => { await waitFor(() => asked.filter((u) => u.includes("/api/map/history")).length >= n); await new Promise((r) => setTimeout(r, 30)); };
+  try {
+    await store.loadConfig();
+    await store.openMap("HaggaBasin", 38);
+    await settle(1);
+    assert.deepEqual(refused, [["HaggaBasin", 38]], "a 400 for the named copy is reported, once");
+    await store.openMap("HaggaBasin", null); // the map's default copy: a refusal there is not about a stopped copy
+    await settle(2);
+    assert.equal(refused.length, 1, "no report for a map-type view");
+    dataStatus = 500;
+    await store.openMap("HaggaBasin", 38);
+    await settle(3);
+    assert.equal(refused.length, 1, "no report for a server error: the copy may be fine");
+  } finally { clearInterval(store.s.poll); clearInterval(store.s.framer); }
+});
+
+test("sietch #217: the browser check exists, makes the stale list in the page, and fails without the notice, the default sietch or a good link left alone", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../scripts/map-sietch-stopped-check.py", import.meta.url), "utf8");
+  assert.match(src, /HaggaBasin-38/);
+  assert.match(src, /\*\*\/api\/map\/config/, "the page's own config request is answered with a stale list");
+  assert.match(src, /no notice that the sietch is not running/);
+  assert.match(src, /does not show the default sietch/);
+  assert.match(src, /the page stays on an empty map/);
+  assert.match(src, /a link to a running sietch got the not-running notice/);
+  assert.match(readFileSync(new URL("../scripts/README.md", import.meta.url), "utf8"), /map-sietch-stopped-check\.py/);
+});

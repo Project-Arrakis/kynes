@@ -45,6 +45,12 @@ export function afterStop(list, instance) {
   return { partition: null, notice: noticeFor(Array.isArray(list) ? list : []) };
 }
 
+// The server refused the copy a page is pinned to (a 400: it is not running, though a list read a few minutes ago still names it, #217): go back to the type
+// key, the server's default copy, with the notice. `list` is the sietch list read again after the refusal.
+export function afterRefused(list) {
+  return { partition: null, notice: noticeFor(Array.isArray(list) ? list : []) };
+}
+
 // The map key for the page link: the instance only where the map has a choice of two or more, so a map with one instance keeps a link that a
 // restart (a new partition id) cannot break.
 export function linkMapKey(cfg, type, partition) {

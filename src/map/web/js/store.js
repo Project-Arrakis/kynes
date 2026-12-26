@@ -77,10 +77,12 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       s.etag = r.etag;
       s.resourcesHere = ["not-per-sietch", "from-one-sietch"].includes(r.body.resourcesHere) ? r.body.resourcesHere : null;
       setStatic(r.body.rows, r.body);
-    } catch {
+    } catch (e) {
       if (gen !== s.gen) return;
       s.noStatic = true;
       emit("static", s);
+      // #217: the server refuses (400) a named copy that is not running; the sietch list this page read may be a few minutes old. Said once per opening.
+      if (e?.status === 400 && s.instance !== null && !s.refusedOnce) { s.refusedOnce = true; emit("refused", s); }
     }
   }
 
@@ -226,7 +228,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     const gen = s.gen;
     s.es?.close();
     clearInterval(s.poll); clearInterval(s.framer);
-    Object.assign(s, { mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, scrub: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, stormSpawn: null });
+    Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, scrub: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, stormSpawn: null });
     emit("map", s);
     connect(gen);
     await Promise.allSettled([

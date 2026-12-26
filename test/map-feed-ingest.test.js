@@ -143,11 +143,12 @@ for (const field of ["map", "c", "x", "y", "z", "e", "f", "p", "i", "pt", "st", 
 }
 
 test("feed ingest #210 M1: one object can never end the frame, whatever it does when it is read (a getter that throws)", () => {
-  const { hub, feedObjects } = hubWith();
+  const { hub, logs, feedObjects } = hubWith();
   const hostile = new Proxy({}, { get() { throw new Error("boom"); }, has() { throw new Error("boom"); } });
   const getter = Object.defineProperty({ i: "g", map: "HaggaBasin", c: "x", x: 1, y: 2, st: "falling" }, "k", { get() { throw new Error("boom"); } });
   assert.doesNotThrow(() => hub.ingestFeed({ t: NOW, objects: [ship("good1"), hostile, getter, ship("good2")] }));
   assert.deepEqual(ids(feedObjects()), ["f:good1", "f:good2"]);
+  assert.ok(logs.some(([n, d]) => n === "map.feed.object_unreadable" && d.skipped === 2), "it is logged, with the count");
 });
 
 test("feed source #210 M1: a frame with a toString-less object next to a good ship reaches the hub with the ship kept", async () => {

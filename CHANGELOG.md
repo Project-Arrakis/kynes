@@ -6,14 +6,13 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
-#### Service
-
-- **One odd object no longer drops a whole feed snapshot, and a message without a list no longer clears the map (#210).** A `snap` object of a kind that has no state list (`roam` or `storm-spawn`, which the feed sends as their own events) made the service throw, so every field and ship in the same snapshot was lost; it is now skipped on its own. A `snap` message whose `objects` is missing, `null` or not a list was read as "the feed reports nothing" and removed every feed field and ship; it is now refused, logged as `map.feed.snapshot_refused` (at most once a minute, with a running count) and the last real snapshot's objects stay. An explicit empty list still clears them, as the reader's own empty snapshot (sent when its data is stale) relies on. No setting, request or route changes; the feed reader (0.2.x) always sends a list.
-### Fixed
-
 #### Map
 
 - **A link to a sietch that has just stopped no longer leaves an empty map (#217).** The list of sietches a page reads can be a few minutes old (a cache in front of the map, a tab left open), so a link such as `#map=HaggaBasin-38` can name a sietch that has stopped; the server refuses it and the page stayed on an empty map until it was reloaded. When the data request for a named sietch is refused, the page now reads the list again, says "That sietch is not running now. Showing <the default sietch>." and shows the map's default sietch; the page link then names the map only. A link to a sietch that runs, and choosing a sietch from the button, are unchanged. No request or route changes (the page asks the list once more, `/api/map/config`, which it already asks at start).
+
+#### Service
+
+- **One odd object no longer drops a whole feed snapshot, and a message without a list no longer clears the map (#210).** A `snap` object of a kind that has no state list (`roam` or `storm-spawn`, which the feed sends as their own events) made the service throw, so every field and ship in the same snapshot was lost; it is now skipped on its own. A `snap` message whose `objects` is missing, `null` or not a list was read as "the feed reports nothing" and removed every feed field and ship; it is now refused, logged as `map.feed.snapshot_refused` (at most once a minute, with a running count) and the last real snapshot's objects stay. An explicit empty list still clears them, as the reader's own empty snapshot (sent when its data is stale) relies on. One object whose values are of the wrong type (an object where a text or a number belongs) is read without being coerced and skipped alone. No setting, request or route changes. Release order: the feed reader of 0.2.5 and earlier always sends a list; its default branch can send `null` in one case (when the first object has an invalid partition and no other is valid), which this version now refuses instead of clearing: that is fixed in the reader separately, and until then the marks of the last real snapshot stay for that case.
 
 ## [0.3.6] - 2026-12-26
 

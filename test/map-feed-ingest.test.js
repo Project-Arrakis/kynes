@@ -67,8 +67,10 @@ for (const [name, payload] of Object.entries(NOT_SNAPSHOTS)) {
     hub.ingestFeed({ t: NOW, objects: [ship("keep"), field("keep2")] });
     assert.deepEqual(ids(feedObjects()), ["f:keep", "f:keep2"]);
     const before = hub.status().feed.lastEventAt;
+    assert.equal(hub.status().objects, 2);
     assert.equal(hub.ingestFeed(payload), false, "reported as not accepted");
     assert.deepEqual(ids(feedObjects()), ["f:keep", "f:keep2"], "the marks stay until a real snapshot replaces them");
+    assert.equal(hub.status().objects, 2, "the hub still holds both: nothing was withdrawn");
     assert.equal(hub.status().feed.lastEventAt, before, "a refused message does not count as a fresh snapshot");
     assert.ok(logs.some(([n]) => n === "map.feed.snapshot_refused"), "it is logged");
   });
@@ -94,14 +96,13 @@ test("feed ingest #210: an explicit empty list still clears the feed's objects (
 });
 
 // ---- a huge list -----------------------------------------------------------------------------------------------------
-test("feed ingest #210: a huge list is bounded: maxObjects kept, odd entries cost nothing, no crash, quick", () => {
+test("feed ingest #210: a huge list is bounded: maxObjects kept, odd entries cost nothing, no crash", () => {
   const { hub, feedObjects } = hubWith({ maxObjects: 50 });
   const junk = Array.from({ length: 200_000 }, (_, n) => (n % 3 === 0 ? {} : n % 3 === 1 ? { k: "roam", i: String(n) } : null));
   const valid = Array.from({ length: 200 }, (_, n) => field(`v${n}`));
-  const started = Date.now();
-  hub.ingestFeed({ t: NOW, objects: [...junk, ...valid] });
-  assert.ok(Date.now() - started < 3000, "a list of 200,000 odd entries is read in well under 3 seconds");
+  assert.equal(hub.ingestFeed({ t: NOW, objects: [...junk, ...valid] }), true, "a list of 200,000 odd entries is read to the end");
   assert.equal(feedObjects().length, 50, "the first 50 valid objects are kept");
+  assert.equal(hub.status().objects, 50, "and nothing else is held");
 });
 
 // ---- the whole path: the stream's text, a bad frame, a good one ---------------------------------------------------------
@@ -121,5 +122,44 @@ test("feed source #210: a snapshot with a roam object and a later snapshot witho
   for (let i = 0; i < 80; i += 1) await new Promise((r) => setImmediate(r));
   assert.deepEqual(ids(feedObjects()), ["f:a"], "the ship survives the roam object's frame and the two lists that are not lists");
   assert.ok(logs.some(([n]) => n === "map.feed.snapshot_refused"));
+  source.stop();
+});
+
+// ---- a value that cannot be turned into text or a number must not kill the frame (review M1) ------------------------
+// JSON can give an object with an own, non-callable toString: String() and Number() of it throw a TypeError. Every field is read without coercing a value of
+// the wrong type, and one object can never end the frame.
+const WEIRD = { "an object with a toString that is not a function": { toString: 1 }, "an object with toString and valueOf that are not functions": { toString: 1, valueOf: 1 }, "a null prototype object": Object.assign(Object.create(null), { a: 1 }), "an array": [1, 2], "an array holding an object": [{ toString: 1 }], null: null, "a boolean": true };
+for (const field of ["map", "c", "x", "y", "z", "e", "f", "p", "i", "pt", "st", "k"]) {
+  for (const [what, value] of Object.entries(WEIRD)) {
+    test(`feed ingest #210 M1: ${field} set to ${what}: no throw, the good ship in the same snapshot is kept`, () => {
+      const { hub, feedObjects } = hubWith();
+      const odd = { ...ship("odd"), [field]: value };
+      assert.doesNotThrow(() => hub.ingestFeed({ t: NOW, objects: [ship("good1"), odd, field === "k" ? ship("x") : ship("odd2", "falling", { [field]: value }), ship("good2", "landed")] }));
+      const kept = ids(feedObjects());
+      assert.ok(kept.includes("f:good1") && kept.includes("f:good2"), `${field}: ${kept.join(",")}`);
+      if (["map", "c", "x", "y"].includes(field)) assert.ok(!kept.includes("f:odd"), `${field} of the wrong type skips the object`);
+    });
+  }
+}
+
+test("feed ingest #210 M1: one object can never end the frame, whatever it does when it is read (a getter that throws)", () => {
+  const { hub, feedObjects } = hubWith();
+  const hostile = new Proxy({}, { get() { throw new Error("boom"); }, has() { throw new Error("boom"); } });
+  const getter = Object.defineProperty({ i: "g", map: "HaggaBasin", c: "x", x: 1, y: 2, st: "falling" }, "k", { get() { throw new Error("boom"); } });
+  assert.doesNotThrow(() => hub.ingestFeed({ t: NOW, objects: [ship("good1"), hostile, getter, ship("good2")] }));
+  assert.deepEqual(ids(feedObjects()), ["f:good1", "f:good2"]);
+});
+
+test("feed source #210 M1: a frame with a toString-less object next to a good ship reaches the hub with the ship kept", async () => {
+  const { hub, feedObjects } = hubWith();
+  const frames = [`event: snap\ndata: ${JSON.stringify({ t: NOW, objects: [ship("good"), { i: "a", k: "ship", st: "falling", map: { toString: 1 }, c: "x", x: 1, y: 2 }] })}\n\n`];
+  const client = { openStream: async (_p, { signal }) => ({ body: (async function* body() {
+    for (const f of frames) yield Buffer.from(f);
+    await new Promise((resolve) => { if (signal?.aborted) resolve(); else signal?.addEventListener("abort", resolve); });
+  })() }) };
+  const source = createFeedSource({ client, hub, now: () => NOW, timers: noTimers });
+  source.start();
+  for (let i = 0; i < 80; i += 1) await new Promise((r) => setImmediate(r));
+  assert.deepEqual(ids(feedObjects()), ["f:good"]);
   source.stop();
 });

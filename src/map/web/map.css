@@ -72,7 +72,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sietch-opt:hover { border-color: var(--line); }
 .sietch-opt[aria-current="true"] { border-color: var(--accent); }
 .sietch-opt .meta { grid-column: 2; font-size: 0.75rem; color: var(--ink-2); }
-.bar-end { display: flex; align-items: center; gap: 10px; }
+.bar-end { display: flex; align-items: center; gap: 10px; flex: none; } /* the status, Map style and Help keep their size: the sietch button gives way (#218) */
 .pill { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.75rem; white-space: nowrap; background: var(--chip); }
 .pill.live { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 10px var(--glow); }
 .skin-survey .pill.live { color: #7a3f08; }

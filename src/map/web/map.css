@@ -55,15 +55,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sigil::after { content: ""; position: absolute; inset: 4px; border: 2px solid var(--accent); border-radius: 50%; border-left-color: transparent; transform: rotate(35deg); }
 .home { color: var(--ink-2); text-decoration: none; white-space: nowrap; }
 .home:hover { color: var(--accent); }
-.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 1; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 1 0 auto; } /* the three maps keep the width their labels need (#218): the sietch button below gives way, never the maps */
 .tabs button { background: transparent; border: 1px solid transparent; padding: 6px 12px; border-radius: 999px; white-space: nowrap; color: var(--ink-2); }
 .tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); box-shadow: 0 0 14px var(--glow); }
 .tabs button:hover:not([aria-selected="true"]) { border-color: var(--line); color: var(--ink); }
 .tabs .tab-layout { margin-left: 8px; font-size: 0.75rem; }
 /* The sietch of the map (#213): shown only when the map has two or more running instances; one button that opens the short list of them. */
-.sietch { position: relative; flex: none; }
-.sietch-btn { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); max-width: 16rem; padding: 2px 12px; border: 1px solid var(--accent); border-radius: 999px; background: var(--chip); color: var(--ink); font-size: 0.8125rem; white-space: nowrap; }
-.sietch-now { overflow: hidden; text-overflow: ellipsis; }
+.sietch { position: relative; flex: 0 1 auto; min-width: 0; max-width: 16rem; }
+.sietch-btn { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); max-width: 100%; padding: 2px 12px; border: 1px solid var(--accent); border-radius: 999px; background: var(--chip); color: var(--ink); font-size: 0.8125rem; white-space: nowrap; }
+.sietch-now { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a long name gives up its own end, not the maps' width (#218) */
 .sietch-btn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); }
 .sietch-list { position: absolute; z-index: 9; top: calc(100% + 6px); left: 0; min-width: 14rem; max-width: min(22rem, calc(100vw - 2 * var(--gap))); padding: 4px; background: var(--solid-2); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 2px; }
 .sietch-list[hidden] { display: none; }
@@ -71,7 +71,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sietch-opt:hover { border-color: var(--line); }
 .sietch-opt[aria-current="true"] { border-color: var(--accent); }
 .sietch-opt .meta { grid-column: 2; font-size: 0.75rem; color: var(--ink-2); }
-.bar-end { display: flex; align-items: center; gap: 10px; }
+.bar-end { display: flex; align-items: center; gap: 10px; flex: none; } /* the status, Map style and Help keep their size: the sietch button gives way (#218) */
 .pill { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.75rem; white-space: nowrap; background: var(--chip); }
 .pill.live { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 10px var(--glow); }
 .skin-survey .pill.live { color: #7a3f08; }
@@ -317,6 +317,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 
 /* ---- desktop: Prescience is a card in the Atlas ---- */
 /* The two layouts switch at 900 px, and at 56.25 em as well, so a larger browser text size (which makes every panel wider) gets the sheets earlier and the side panels never meet (#127). At the default text size 56.25 em is 900 px. */
+@media (max-width: 75em) { .brand-sub { display: none; } } /* the strapline is what pushed the maps out of a bar that is not wide (#218): the name Kynes stays */
 @media (min-width: 901px) and (min-width: 56.3125em) {
   .atlas > .presc { flex: none; margin: 0 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--chip); } /* a card of the panel: a fixed height, so the panel does not jump */
   .atlas > .presc .presc-body { flex: none; height: 8.5rem; padding-bottom: 8px; }

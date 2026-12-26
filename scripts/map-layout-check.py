@@ -32,7 +32,7 @@ SIZES = [
     ("desktop-2560x1440", 2560, 1440), ("desktop-1920x1080", 1920, 1080), ("desktop-1440x900", 1440, 900), ("desktop-1366x768", 1366, 768),
     ("desktop-1280x720", 1280, 720), ("desktop-1024x768", 1024, 768), ("desktop-1000x600", 1000, 600), ("narrow-920x700", 920, 700),
     ("tablet-768x1024", 768, 1024), ("tablet-1024x768", 1024, 768),
-    ("phone-412x915", 412, 915), ("phone-390x844", 390, 844), ("phone-360x640", 360, 640), ("phone-320x568", 320, 568),
+    ("phone-412x915", 412, 915), ("phone-390x844", 390, 844), ("phone-375x667", 375, 667), ("phone-360x640", 360, 640), ("phone-320x568", 320, 568),
     ("phone-landscape-844x390", 844, 390), ("phone-landscape-667x375", 667, 375), ("phone-landscape-640x360", 640, 360),
     # A phone with a notch held wide (#155): the browser is told the safe-area insets such a phone reports (both sides, as it does held either way, and the home bar below).
     ("phone-landscape-844x390-notch", 844, 390, "notch"), ("phone-landscape-667x375-notch", 667, 375, "notch"), ("phone-landscape-640x360-notch", 640, 360, "notch"),
@@ -47,7 +47,7 @@ SAFE_ITEMS = """() => { const out = []; const vis = (e) => { const cs = getCompu
   for (const c of document.querySelectorAll('#strip .sg')) if (vis(c)) { const r = c.getBoundingClientRect(); out.push(['the status bar cell "' + c.textContent.trim().slice(0, 24) + '"', r.left, r.right]); }
   return out; }"""
 TEXT_PX = [16, 20, 24]  # the browser's default font size: 100 %, 125 %, 150 %
-STATES = [("default", []), ("sietch-open", ["sietch"]), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"]), ("dossier-open", ["dossier"]), ("atlas-sheet-open", ["atlas"]), ("hint-shown", ["hint"])]
+STATES = [("default", []), ("sietch-open", ["sietch"]), ("sietch-long-name", ["longname"]), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"]), ("dossier-open", ["dossier"]), ("atlas-sheet-open", ["atlas"]), ("hint-shown", ["hint"])]
 PANELS = {"tools": "#maptools", "strip": "#strip", "rail": ".dossier:not([hidden])", "presc": "#prescience", "atlas": "#atlas", "filters": "#filters", "look": ".look", "bar": "#bar", "dock": "#dock", "alerts": "#alerts",
           "home": "#home", "brand": ".brand", "tabs": "#tabs", "auth": "#auth", "pill": "#status", "lookbtn": "#look-btn", "help": "#help-btn", "hint": "#hint", "sietch": "#sietch", "sietchlist": "#sietch-list"}
 NO_OVERLAP = [("tools", "presc"), ("tools", "atlas"), ("tools", "bar"), ("tools", "dock"), ("tools", "strip"), ("tools", "rail"), ("strip", "atlas"), ("strip", "dock"), ("presc", "bar"), ("presc", "dock"), ("atlas", "dock"), ("look", "presc"), ("strip", "presc"), ("strip", "rail"), ("strip", "look"), ("alerts", "tools"), ("alerts", "strip"), ("alerts", "atlas"), ("alerts", "presc"), ("alerts", "rail"), ("alerts", "look"), ("alerts", "bar"), ("alerts", "dock"), ("alerts", "lookbtn"), ("alerts", "hint")]
@@ -67,6 +67,14 @@ BAR_FIT = """() => { const out = []; const q = (x) => document.querySelector(x);
   if (bar && bar.scrollWidth > bar.clientWidth + 1) out.push('the top bar is wider than the window (' + (bar.scrollWidth - bar.clientWidth) + ' px over)');
   for (const [name, x] of [['status pill', '#status'], ['Map style button', '#look-btn']]) { const e = q(x); if (!e || getComputedStyle(e).display === 'none') continue;
     if (e.scrollWidth > e.clientWidth + 1) out.push(name + ' is squeezed: its text needs ' + e.scrollWidth + ' px and it has ' + e.clientWidth); }
+  const tabs = q('#tabs'); if (tabs && getComputedStyle(tabs).display !== 'none') { const tr = tabs.getBoundingClientRect();
+    if (tabs.scrollWidth > tabs.clientWidth + 1) out.push('the map buttons are wider than their row by ' + (tabs.scrollWidth - tabs.clientWidth) + ' px (a label is cut off or out of reach)');
+    for (const t of tabs.querySelectorAll('button')) { const r = t.getBoundingClientRect(); const lh = parseFloat(getComputedStyle(t).lineHeight) || parseFloat(getComputedStyle(t).fontSize) * 1.2;
+      if (r.left < tr.left - 1 || r.right > tr.right + 1) out.push('the map button "' + t.textContent + '" is not wholly inside the row of maps');
+      if (t.scrollWidth > t.clientWidth + 1) out.push('the map button "' + t.textContent + '" is cut: its text needs ' + t.scrollWidth + ' px and it has ' + t.clientWidth);
+      const rg = document.createRange(); rg.selectNodeContents(t); const th = rg.getBoundingClientRect().height;
+      if (th > lh * 2.6) out.push('the map button "' + t.textContent + '" wraps to ' + Math.round(th / lh) + ' lines'); } }
+  const sb = q('#sietch-btn'); if (sb && !q('#sietch').hidden) { const now = q('#sietch-now'); if (!now || now.clientWidth < 24) out.push('the sietch button has no room for its name (' + (now ? now.clientWidth : 0) + ' px)'); }
   const b = q('#look-btn'); if (b && getComputedStyle(b).display !== 'none') for (const c of b.querySelectorAll('span')) { const cs = getComputedStyle(c); if (cs.display === 'none') continue;
     const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2; const h = c.getBoundingClientRect().height;
     if (h > lh * 1.6) out.push('the Map style button text "' + c.textContent + '" wraps to ' + Math.round(h / lh) + ' lines'); }
@@ -112,6 +120,9 @@ def open_state(pg, narrow, acts):
             if narrow: pg.evaluate("document.querySelector('[data-sheet=atlas]')?.click()")
         elif act == "hint":
             pg.evaluate("document.getElementById('hint').hidden = false")
+        elif act == "longname":
+            # a long sietch name (#218): the button must give up its own text (an ellipsis), never the maps' width
+            pg.evaluate("const n = document.getElementById('sietch-now'); if (n && !document.getElementById('sietch').hidden) n.textContent = 'Sietch of the Deep Southern Wind Rock'")
         elif act == "sietch":
             pg.evaluate("const b = document.getElementById('sietch-btn'); if (b && !document.getElementById('sietch').hidden) b.click()")
         elif act == "atlas-shut":

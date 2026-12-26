@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+#### Map
+
+- **The sietch button no longer crowds the map buttons (#218).** On a map that runs two or more sietches, the button took its width before the maps did, so at about 1,024 px the second map's label was cut ("The De...") and the third was clipped. The three map buttons now keep the width their labels need; a long sietch name is shortened with an ellipsis instead (the full name is in its list), and the strapline under the name is left out on a bar narrower than 75 em (1,200 px at the usual text size), where it was what pushed the maps out. A phone's own row for the button is unchanged. No request or route changes.
+
 ## [0.3.5] - 2026-12-25
 
 ### Changed

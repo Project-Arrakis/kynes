@@ -86,3 +86,16 @@ test("layout check: the maps' row is measured at 375 px, with a long sietch name
   assert.match(check, /the map button "' \+ t\.textContent \+ '" is cut/);
   assert.match(check, /the sietch button has no room for its name/);
 });
+
+// The phone layout of the sietch button (#222): #219 put max-width: 16rem on the container, so on a phone the button stopped at 256 px instead of filling its row.
+test("phone layout: the sietch container fills its row, no cap (#222)", () => {
+  const phone = css.slice(css.indexOf("@media (max-width: 900px), (max-width: 56.25em)"));
+  assert.ok(phone.length < css.length, "the phone block is found");
+  assert.ok(phone.includes("\n  .sietch { grid-area: 3 / 1 / 4 / 5; max-width: none; }"), "the phone block lifts the cap that the wide bar puts on the container");
+  assert.ok(phone.includes("\n  .sietch-list { left: 0; right: 0; min-width: 0; max-width: none; }"), "the list keeps the row's width");
+});
+
+test("layout check: a phone layout fails when the sietch button does not fill its row (#222)", () => {
+  assert.match(check, /it does not fill its row/);
+  assert.match(check, /getComputedStyle\(bar\)\.display === 'grid'/, "only the grid (phone) layout is held to it");
+});

@@ -2,7 +2,7 @@
 
 What is wrong or unfinished in the map today, kept honest at every release. The release notes of each version carry a copy of this list as it stood on the day (its "Known issues" section); this file is the living one. If a problem is not here, it is not known: tell us on the issue tracker.
 
-As of 2026-12-25 (version 0.3.5).
+As of 2026-12-26 (version 0.3.6).
 
 ## Data
 
@@ -21,6 +21,7 @@ As of 2026-12-25 (version 0.3.5).
 - **One bad object in a feed snapshot can drop the whole snapshot, and a snapshot without an object list clears the feed's marks** (#210). On a service that accepts a roaming worm, a storm spawn or a roam from the feed, one such object in a snapshot stops the service reading that snapshot (only fields and ships have a list of states), so the fields and ships in it are not shown until a snapshot without such an object comes; a snapshot with no object list is read as "nothing on the map" and removes every feed field and ship.
 - **On a map with two or more running sietches, the feed's live objects are shown on the default sietch only** (#213). The feed reads one game server process per map and does not say which sietch it read, so its spice field states, fallen ships, roaming worms, worm breaches, sandstorm windows and live resource state are shown on the map's default sietch, noted "from one sietch, not named yet" (they may be another sietch's), and on no other sietch, where the page says "not available per sietch yet". The Console's worms, storms and blooming spice fields are shown per sietch. Once a map has run two sietches at the same time it stays "two" until the Console's list shows one (a Console without the list: until the service restarts, even when a sietch was removed for good). This ends when the feed tags its objects with their sietch.
 - **On a map with two or more sietches, a map-type link keeps its sietch for up to 10 minutes after it stops** (#213). The page shows nothing live meanwhile, rather than another sietch's world under the same link; the other sietches stay on the picker. The switch after 10 minutes, and back, is said once on the page.
+- **A link to a sietch that has just stopped can leave an empty map** (#217). A direct link `#map=<Map>-<number>` to a sietch that stopped after the page (or a proxy in front of it) kept the list of sietches opens an empty map, with no fallback, until the page is reloaded. Only maps with two or more sietches and only direct links are affected; choosing a sietch from the picker is not. Found by reading the code, not reproduced.
 - **Every copy of a map shares the same fixed places** (#213). Points of interest and static spice places come from the Console's rows for the map type, so each sietch of a map shows the same ones. The Deep Desert layout (`KYNES_DD_LAYOUT`) is also one setting for all Deep Desert copies.
 - **That the Console's stream and its sietch list use the same partition numbers is believed, not checked** (#213). Only the fake Console has run two copies of a map so far. A stream partition that the Console's list does not have is not counted as a sietch and is logged once (`map.instance.not_listed`); if a real Console numbered the two differently, that would show.
 - **A proxy in front of the map that lets through only the map type keys refuses every sietch but the default one** (#213). Before a server runs two copies of a map behind such a proxy, it must also let through `<map>-<partition>` (for example `HaggaBasin-37`) on the map routes; until it does, a link to another sietch is answered by the proxy with 404. A map with one copy is not affected, and a link that names the map type alone keeps working.
@@ -33,7 +34,6 @@ As of 2026-12-25 (version 0.3.5).
 
 ## Phones and narrow windows
 
-- **On a window about 900 to 1,300 px wide the sietch button crowds the map buttons** (#213). On a map with two or more running sietches, the last map button is cut off at the right of its row and is reached by scrolling the row. A map with one sietch is not affected. The design of the sietch picker is still to come.
 - **On a 320 px phone at 150 percent text, the first-visit card hides the zoom card while the Alerts strip shows** (#201). The card now sits under the strip, and under a strip of two lines it covers the zoom card until "Got it" is pressed or the map is dragged or tapped. First visit only: the card goes away on the first drag or tap. The layout check does not compare the card with the zoom card.
 - **On a phone with a notch held wide, the top bar, the Alerts strip, the first-visit card and the open sheets still use no side safe-area inset** (#204). The status bar and the zoom card keep clear of the notch; a notch at the left edge can still cover the edge of the others. At 640 by 360 with a notch and 150 percent text, the first-visit card has to be scrolled to show its buttons.
 

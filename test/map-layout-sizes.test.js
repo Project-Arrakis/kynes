@@ -70,6 +70,7 @@ test("top bar: the maps never give up width to the sietch button (#218)", () => 
   assert.match(rule(".tabs"), /flex: 1 0 auto/, "the row of maps keeps the width its three buttons need");
   assert.match(rule(".sietch"), /flex: 0 1 auto/, "the sietch button may shrink");
   assert.match(rule(".sietch"), /min-width: 0/);
+  assert.match(rule(".bar-end"), /flex: none/, "the status, Map style and Help keep their size: with a long name the sietch button is the one that gives way (the green run at 920 px found Map style squeezed)");
   assert.match(rule(".sietch-btn"), /max-width: 100%/, "the button never outgrows its box");
   assert.match(rule(".sietch-now"), /white-space: nowrap/, "its name is one line with an ellipsis");
   assert.match(rule(".sietch-now"), /min-width: 0/);

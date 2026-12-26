@@ -351,7 +351,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .bar:has(#auth:not([hidden])) { grid-template-rows: 44px 44px 44px; }
   :root:has(#auth:not([hidden])) { --bar-h: 148px; }
   /* the sietch button (#213), when the map has two or more running instances, gets a row of its own under the maps; sign-in then moves below it */
-  .sietch { grid-area: 3 / 1 / 4 / 5; }
+  .sietch { grid-area: 3 / 1 / 4 / 5; max-width: none; } /* the cap of the wide bar (#218) does not apply here: the button fills its row (#222) */
   .sietch-btn { width: 100%; max-width: none; min-height: 44px; justify-content: center; }
   .sietch-list { left: 0; right: 0; min-width: 0; max-width: none; }
   .sietch-opt { min-height: 44px; }

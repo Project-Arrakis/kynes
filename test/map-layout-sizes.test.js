@@ -66,7 +66,7 @@ test("guard: the layout check keeps its fixed list of sizes, text sizes and stat
 // The sietch button and the maps in the top bar (#218): at about 1024 px the button took its width first and the second map's label was cut. The maps keep their width,
 // the button gives up its own text (an ellipsis), and the check measures the maps' row at every size, with a long sietch name.
 test("top bar: the maps never give up width to the sietch button (#218)", () => {
-  const rule = (sel) => { const m = new RegExp(`(^|\\n)${sel.replace(/[.#]/g, "\\$&")} \\{([^}]*)\\}`).exec(css); return m ? m[2] : ""; };
+  const rule = (sel) => { const at = `\n${sel} {`; const i = css.indexOf(at); return i < 0 ? "" : css.slice(i + at.length, css.indexOf("}", i)); }; // plain text search: no pattern built from a variable
   assert.match(rule(".tabs"), /flex: 1 0 auto/, "the row of maps keeps the width its three buttons need");
   assert.match(rule(".sietch"), /flex: 0 1 auto/, "the sietch button may shrink");
   assert.match(rule(".sietch"), /min-width: 0/);

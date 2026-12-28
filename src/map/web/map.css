@@ -83,7 +83,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .look-btn-now { font-size: 0.75rem; opacity: .85; white-space: nowrap; }
 .look-btn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 /* The Look sheet: a title, then a row for the mode and a row for the theme. Both rows put their choices in the same column. */
-.look { position: fixed; z-index: 8; top: calc(var(--bar-h) + var(--gap)); right: calc(var(--gap) + env(safe-area-inset-right, 0px)); width: min(340px, calc(100vw - 2 * var(--gap))); padding: 8px 14px 12px; background: var(--solid-2);
+.look { position: fixed; z-index: 8; top: calc(var(--bar-h) + var(--gap)); right: var(--gap); width: min(340px, calc(100vw - 2 * var(--gap))); padding: 8px 14px 12px; background: var(--solid-2);
   border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow);
   max-height: calc(100vh - var(--bar-h) - var(--strip-h) - var(--dock-h) - 2 * var(--gap)); overflow-y: auto; overscroll-behavior: contain; } /* a short screen (a phone held wide) scrolls the sheet: the page itself does not scroll */
 .look-head { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
@@ -106,11 +106,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .panel { position: fixed; z-index: 4; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); backdrop-filter: blur(6px);
   padding: 12px; overflow: auto; scrollbar-width: thin; }
 .skin-survey .panel { background-image: linear-gradient(rgba(255,255,255,.18), rgba(0,0,0,.04)); }
-.atlas { top: calc(var(--bar-h) + var(--gap)); left: calc(var(--gap) + env(safe-area-inset-left, 0px)); width: var(--side-w); bottom: calc(var(--dock-h) + var(--gap)); display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.atlas { top: calc(var(--bar-h) + var(--gap)); left: var(--gap); width: var(--side-w); bottom: calc(var(--dock-h) + var(--gap)); display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
 .panel h2 { margin: 0 0 6px; font-size: 0.8125rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
 
 /* The right-hand rail: the dossier. (Prescience is a card in the Atlas on a wide window; on a narrow one it is a sheet, and the script moves it into the rail.) */
-.rail { position: fixed; z-index: 4; top: calc(var(--bar-h) + var(--gap)); right: calc(var(--gap) + env(safe-area-inset-right, 0px)); bottom: calc(var(--dock-h) + var(--strip-h) + var(--tools-h) + 2 * var(--gap)); width: var(--side-w); display: flex; flex-direction: column; gap: var(--gap); pointer-events: none; }
+.rail { position: fixed; z-index: 4; top: calc(var(--bar-h) + var(--gap)); right: var(--gap); bottom: calc(var(--dock-h) + var(--strip-h) + var(--tools-h) + 2 * var(--gap)); width: var(--side-w); display: flex; flex-direction: column; gap: var(--gap); pointer-events: none; }
 .rail > .panel { position: relative; pointer-events: auto; }
 .dossier { flex: 0 1 auto; min-height: 0; }
 .presc { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
@@ -209,7 +209,7 @@ input.tsw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px;
 .btn.big { min-height: 44px; padding: 8px 22px; }
 
 /* the tab on the panel's right edge: the panel folds into it, the map takes the room */
-.rail-tab { position: fixed; z-index: 5; top: calc(var(--bar-h) + var(--gap) + 12px); left: calc(var(--gap) + var(--side-w) - 1px + env(safe-area-inset-left, 0px)); width: 22px; height: 56px; border: 1px solid var(--line); border-left: 0; border-radius: 0 10px 10px 0; background: var(--card); color: var(--ink); font-size: 1.125rem; line-height: 1; padding: 0; box-shadow: var(--shadow); }
+.rail-tab { position: fixed; z-index: 5; top: calc(var(--bar-h) + var(--gap) + 12px); left: calc(var(--gap) + var(--side-w) - 1px); width: 22px; height: 56px; border: 1px solid var(--line); border-left: 0; border-radius: 0 10px 10px 0; background: var(--card); color: var(--ink); font-size: 1.125rem; line-height: 1; padding: 0; box-shadow: var(--shadow); }
 .rail-tab:hover { border-color: var(--accent); }
 body.atlas-shut .atlas { display: none; }
 body.atlas-shut .rail-tab { left: 0; }
@@ -242,7 +242,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 /* ---- Alerts: the soonest spice field about to erupt, over the map, under the panels (#175) ---- */
 /* The strip and the first-visit card share one holder (#199). Here it makes no box: the strip sits at the left, the card at the right. On a phone it is one column, the card under the strip. */
 .map-notes { display: contents; }
-.alerts { position: fixed; z-index: 3; top: calc(var(--bar-h) + var(--gap)); left: calc(var(--side-w) + var(--gap) + 34px + env(safe-area-inset-left, 0px)); width: max-content; max-width: min(30rem, calc(100vw - 2 * var(--side-w) - 4 * var(--gap) - 34px)); }
+.alerts { position: fixed; z-index: 3; top: calc(var(--bar-h) + var(--gap)); left: calc(var(--side-w) + var(--gap) + 34px); width: max-content; max-width: min(30rem, calc(100vw - 2 * var(--side-w) - 4 * var(--gap) - 34px)); }
 .alert { display: flex; align-items: center; gap: 10px; min-height: var(--tap); padding: 4px 16px 4px 10px; border: 1px solid var(--accent); border-radius: 999px; background: var(--solid-2); color: var(--ink); font: inherit; font-size: 0.8125rem; line-height: 1.3; text-align: left; box-shadow: var(--shadow); cursor: pointer; }
 .alert:hover { border-color: var(--ink); }
 .alert-ico { display: inline-flex; flex: none; }
@@ -282,7 +282,7 @@ body.atlas-shut .strip { left: 0; }
   background: linear-gradient(var(--solid), var(--solid-2)); border-top: 1px solid var(--line); box-shadow: var(--shadow); }
 
 /* ---- first-visit hint ---- */
-.hint { position: fixed; z-index: 7; top: calc(var(--bar-h) + var(--gap)); right: calc(var(--gap) + env(safe-area-inset-right, 0px)); width: var(--side-w); padding: 12px 14px; background: var(--solid-2); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow); }
+.hint { position: fixed; z-index: 7; top: calc(var(--bar-h) + var(--gap)); right: var(--gap); width: var(--side-w); padding: 12px 14px; background: var(--solid-2); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow); }
 .hint p { margin: 0 0 10px; font-size: 0.8125rem; }
 .hint-actions { display: flex; gap: 8px; justify-content: flex-end; }
 

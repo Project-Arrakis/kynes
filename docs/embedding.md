@@ -54,6 +54,7 @@ Every class carries a mark that says where it lives. **(markup)** the class is w
 - `#rail` - the column on the right that holds the details card
 - `#look` - the Look panel
 - `#look-btn` - the button that opens the Look panel
+- `#ver` - the version chip in the bar: the running version as `v0.4.0`, a link to that release's page; hidden when the service reports no plain version
 - `#tabs` - the map tabs (Hagga Basin, Deep Desert and so on)
 - `#sietch` - the sietch button and its list beside the map tabs, shown only when a map runs two or more copies
 - `#q` - the search field
@@ -77,11 +78,11 @@ Every class carries a mark that says where it lives. **(markup)** the class is w
 
 The page calls these, under the base path if one is set. They answer `GET` unless the line says otherwise.
 
-- `GET /api/map/config` - what the page needs to start: the maps and the settings it shows
+- `GET /api/map/config` - what the page needs to start: the maps and the settings it shows, and the running `version`
 - `GET /api/map/data` - the places and live objects of one map; these routes take `map=<map>` (its default sietch) or `map=<map>-<partition>` (one running sietch, see "One map per running sietch" in docs/map.md). A page link `#map=HaggaBasin` keeps working
 - `GET /api/map/plants` - the plant spots of one map
 - `GET /api/map/history` - what a place was before
-- `GET /api/map/status` - what the service knows about its sources
+- `GET /api/map/status` - what the service knows about its sources, and the running `version`
 - `GET /api/map/me` - who is signed in
 - `GET /api/map/owned` - the signed-in player's own bases and vehicles
 - `GET /api/map/stream` - the live stream (server-sent events)

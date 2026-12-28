@@ -60,7 +60,7 @@ test("a value that is not a plain version shows no chip (nothing is guessed, not
   assert.equal(versionChip("0.4.0-rc.1").text, "v0.4.0-rc.1");
 });
 
-test("the markup and the page: an unlisted-by-default link chip in the bar's end, filled from the config, opening safely", () => {
+test("the markup and the page: a hidden link chip at the end of the bar, filled from the config, opening safely", () => {
   const html = text("src/map/web/index.html");
   const bar = html.slice(html.indexOf('<div class="bar-end">'), html.indexOf("</header>"));
   assert.match(bar, /<a class="ver" id="ver"[^>]*\bhidden\b[^>]*target="_blank"[^>]*rel="noopener noreferrer"|<a class="ver" id="ver"[^>]*rel="noopener noreferrer"[^>]*target="_blank"[^>]*\bhidden\b|<a class="ver" id="ver"[^>]*\bhidden\b[^>]*rel="noopener noreferrer"/, "a hidden link that opens safely");

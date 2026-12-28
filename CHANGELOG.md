@@ -18,6 +18,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
+#### Map
+
+- **A search term no longer follows you to another map (#9).** Typed on one map, the term hid every mark that did not match; on the next map the chart looked empty and nothing said why. Switching to another map now clears the search box and the term (and the `q` of the page link). A link that opens with a search keeps it, and switching sietch on the same map keeps it too.
+
 #### Sign-in
 
 - **A sign-in that presents a live session is no longer refused because the session store is full (#255).** The full-store check ran before Steam was asked and did not count the presented session, so the allowance for it in the code could never apply. It now does: the presented session's place is the new one's place. A visitor who presents nothing is still refused when the store is full and nobody is pushed out. The accepted limits of the per-visitor Steam budget are now written in `docs/deploy.md`.

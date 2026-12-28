@@ -232,7 +232,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
       noStore(res);
       if (!loginLimit(clientIp(req, config.clientIpHeader))) return res.status(429).type("text/plain").send("Slow down.");
       try {
-        const { setCookie } = await auth.finishLogin(req);
+        const { setCookie } = await auth.finishLogin(req, clientIp(req, config.clientIpHeader));
         res.setHeader("set-cookie", setCookie);
         return res.redirect(302, `${base}/?signin=ok`);
       } catch (error) {

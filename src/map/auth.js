@@ -27,6 +27,7 @@ const STATE_TTL_MS = 10 * 60_000;
 const NONCE_WINDOW_MS = 5 * 60_000;
 const MAX_NONCES = 10_000; // reserved nonces held at once
 const MAX_STEAM_CALLS_PER_MIN = 60; // calls to Steam, from every visitor together
+const MAX_STEAM_CALLS_PER_VISITOR = 5; // of those, what one visitor (one address, or one IPv6 /64) may spend in a minute: a few visitors cannot use up the whole budget (#190)
 const MAX_SESSIONS = 10_000; // live sessions held at once; when full (after expired ones are swept) a new sign-in is refused
 const MAX_SESSIONS_PER_ACCOUNT = 5; // a sixth sign-in of one account ends that account's oldest session, nobody else's
 const SESSION_ID = /^[A-Za-z0-9_-]{43}$/; // 32 random bytes, base64url
@@ -73,7 +74,7 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
   const SESSION_COOKIE = `${prefix}kynes_session`;
   const STATE_COOKIE = `${prefix}kynes_state`;
   const usedNonces = new Map(); // nonce -> expiry
-  const steamCalls = []; // times of recent calls to Steam
+  const steamCalls = []; // recent calls to Steam: { t: time, who: the visitor's key }, at most 60 of them
   // session id -> { h: account hash, c: CSRF token, i: made at, exp }. Memory only: never written out, never logged.
   // Signing out deletes the entry, so a copied cookie is dead at once and for good.
   const sessions = new Map();
@@ -175,7 +176,8 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
   }
 
   // query: Express's parsed query. Resolves { setCookie: [..] } for a verified login.
-  async function finishLogin(req) {
+  // `visitor` is the key of the visitor's address (an IPv4 address, or an IPv6 /64) as the server derives it; it is used only to share the Steam budget and is never stored with a session or logged.
+  async function finishLogin(req, visitor = "") {
     const query = req.query || {};
     const stateCookie = verify("state", parseCookies(req.headers.cookie)[STATE_COOKIE]);
     const state = typeof query.state === "string" ? query.state : "";
@@ -211,10 +213,12 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
     if (sessions.size >= maxSessions) throw new AuthError("store-full");
     usedNonces.set(nonce, now() + 2 * NONCE_WINDOW_MS);
     // A global ceiling on calls to Steam, whoever asks: this service must not get its own address throttled there.
+    // Within it, one visitor's share: the list holds at most 60 entries, so counting a visitor's own is cheap and nothing here can grow.
     const t = now();
-    while (steamCalls.length && t - steamCalls[0] > 60_000) steamCalls.shift();
-    if (steamCalls.length >= MAX_STEAM_CALLS_PER_MIN) { usedNonces.delete(nonce); throw new AuthError("rate-limited"); }
-    steamCalls.push(t);
+    while (steamCalls.length && t - steamCalls[0].t > 60_000) steamCalls.shift();
+    const who = String(visitor);
+    if (steamCalls.length >= MAX_STEAM_CALLS_PER_MIN || steamCalls.filter((c) => c.who === who).length >= MAX_STEAM_CALLS_PER_VISITOR) { usedNonces.delete(nonce); throw new AuthError("rate-limited"); }
+    steamCalls.push({ t, who });
 
     // Ask Steam whether it really signed these fields.
     const form = new URLSearchParams();
@@ -236,7 +240,10 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
     }
     if (!text.split(/\r?\n/).includes("is_valid:true")) throw new AuthError("not-confirmed");
 
+    // The session the browser presented (if any) ends with this sign-in, once the new one exists (a refused sign-in leaves it alone).
+    const presented = session(req);
     const token = createSession(hashSteamId(claimed[1]));
+    revoke(presented);
     return { setCookie: [cookie(SESSION_COOKIE, token, Math.floor(ttlMs / 1000)), expire(STATE_COOKIE)] };
   }
 

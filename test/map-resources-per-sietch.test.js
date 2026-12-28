@@ -168,6 +168,17 @@ test("#273 source: at most four sietch copies are kept, the one asked for least 
   assert.ok(source.peek("HaggaBasin", 5).copy);
 });
 
+test("#273 source: more sietches than copies, looked at in turn, never ask the feed for one list more than once in thirty seconds (no thrashing)", async () => {
+  const lists = {};
+  for (const pt of [1, 2, 3, 4, 5, 6]) lists[pt] = [ore(`a${pt}`)];
+  const { source, client, advance } = sourceWith(byPt(lists));
+  for (let round = 0; round < 3; round += 1) for (const pt of [1, 2, 3, 4, 5, 6]) await source.ensure("HaggaBasin", pt);
+  assert.equal(client.asks.length, 6, "one ask for each sietch, however often they are looked at in turn");
+  advance(RESOURCE_TTL_MS + 1);
+  for (const pt of [1, 2, 3, 4, 5, 6]) await source.ensure("HaggaBasin", pt);
+  assert.equal(client.asks.length, 12, "and again after thirty seconds");
+});
+
 test("#273 source: the plain copy never counts against the four, and two sietches of two maps are four in all", async () => {
   const lists = { 1: [ore("a")], 2: [ore("b")], untagged: [ore("u")] };
   const { source } = sourceWith(byPt(lists));

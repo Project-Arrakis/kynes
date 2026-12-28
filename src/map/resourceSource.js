@@ -32,6 +32,7 @@ export const RESOURCE_PT_OFF_MS = 10 * 60_000;
 
 export function createResourceSource({ client, now = Date.now, log = () => {}, split = false }) {
   const entries = new Map(); // mapKey -> { copy, inflight, failedAt, lastLogged }; with the setting on also `map:pt` -> the same, for one running sietch (#273)
+  const lastAsk = new Map(); // `map:pt` -> when it was last asked for, kept after its copy is gone: a sietch whose copy was pushed out is not asked for again within the freshness time
   const ptOffUntil = new Map(); // mapKey -> when tagged asks may start again, after the feed showed it does not serve `pt`
   const slotKey = (key, pt) => (pt === null || pt === undefined ? key : `${key}:${pt}`);
   const tagged = (pt) => split && pt !== null && pt !== undefined; // with the setting off a sietch is never asked for and there is only the plain list
@@ -129,6 +130,7 @@ export function createResourceSource({ client, now = Date.now, log = () => {}, s
       }
       const e = entries.get(slotKey(key, pt));
       const t = now();
+      if (pt !== null && !e && t - (lastAsk.get(slotKey(key, pt)) ?? -Infinity) < TTL_MS) return false;
       if (e?.copy && t - e.copy.at < TTL_MS) return false;
       if (e?.failedAt && t - e.failedAt < FAIL_RETRY_MS) return false;
       return true;
@@ -138,6 +140,11 @@ export function createResourceSource({ client, now = Date.now, log = () => {}, s
       if (!this.due(key, pt)) return;
       const e = entryFor(key, pt);
       e.askedAt = now();
+      if (pt !== null) {
+        lastAsk.delete(slotKey(key, pt));
+        lastAsk.set(slotKey(key, pt), e.askedAt);
+        while (lastAsk.size > 64) lastAsk.delete(lastAsk.keys().next().value);
+      }
       if (!e.inflight) e.inflight = refresh(key, e, pt).finally(() => { e.inflight = null; });
       await e.inflight;
     },

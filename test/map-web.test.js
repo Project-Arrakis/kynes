@@ -218,23 +218,16 @@ test("breach on the page: one that had already run its course when the page open
   assert.deepEqual(breaches().map((d) => d.item.id), ["w:new"]);
 });
 
-test("breach on the page: the replay scrubber gets a marker per breach and replays it from where it was first seen", async () => {
-  const { store, send, advance } = await storeOnTheMap();
+test("breach on the page: a breach's age is read from the live clock, from the moment the page saw its state (#156)", async () => {
+  const { store, send, breaches, advance } = await storeOnTheMap();
   send("status", { connected: true, reason: "ok", objects: 1 });
   send("snap", snapOf([wormAt("a", "breaching", 1000)]));
-  store.s.frames.push({ t: NOW - 40_000, o: [] });
-  store.s.frames.push({ t: NOW - 30_000, o: [["w:a", "breach", -310000, 215000, "breaching"]] });
-  store.s.frames.push({ t: NOW - 20_000, o: [["w:a", "breach", -310000, 215000, "breached"], ["w:b", "breach", 5, 6, "breaching"]] });
-  store.s.frames.push({ t: NOW - 10_000, o: [] });
-  const marks = store.breachMarks();
-  assert.deepEqual(marks.map((m) => [m.t, m.x, m.y]), [[NOW - 30_000, -310000, 215000], [NOW - 20_000, 5, 6]]);
-  store.setScrub(NOW - 20_000);
-  const ghosts = store.drawable(NOW - 20_000).filter((d) => d.item.cat === "breach");
-  assert.deepEqual(ghosts.map((d) => [d.item.id, d.item.st]), [["w:a", "breached"], ["w:b", "breaching"]]);
-  const age = store.breachAge(ghosts[0].item, NOW - 20_000);
-  assert.equal(age, 0, "a replayed breach starts its look at the frame that first showed that state");
-  assert.equal(breachLook("breached", age).phase, "mound");
-  advance(0);
+  const item = breaches()[0].item;
+  assert.equal(store.breachAge(item), store.serverNow() - item.e);
+  const before = store.breachAge(item);
+  advance(5000);
+  assert.equal(store.breachAge(item) - before, 5000, "the age grows with the live clock");
+  assert.equal(breachLook("breached", store.breachAge(item)).phase, "mound", "a breached state read from the same clock starts its mound");
 });
 
 // A recording stand-in for the canvas, to compare what is drawn at two moments.

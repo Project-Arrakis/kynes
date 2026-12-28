@@ -2,7 +2,7 @@
 // Runs as its own process, so a crash or a flood on the public page cannot reach anything else, and it
 // holds no token other than the Console keys.
 
-import { loadMapConfig, MapConfigError } from "./config.js";
+import { loadMapConfig, MapConfigError, signInAddressWarning } from "./config.js";
 import { createConsoleClient } from "./consoleClient.js";
 import { createFeedSource } from "./feedSource.js";
 import { createObjectsSource } from "./objectsSource.js";
@@ -30,6 +30,7 @@ try {
 // Names only, never values. The old MENTAT_MAP_* names keep working; the KYNES_ name is the one to use.
 if (config.deprecatedSettings.length) logWarn("map.deprecated_settings", { note: "these MENTAT_MAP_* names still work but are deprecated; rename each to its KYNES_* name", names: config.deprecatedSettings });
 if (config.shadowedSettings.length) logWarn("map.shadowed_settings", { note: "both names are set; the KYNES_* value is used and the MENTAT_MAP_* one is ignored", names: config.shadowedSettings });
+{ const note = signInAddressWarning(config); if (note) logWarn("map.signin_no_client_ip_header", { note }); }
 if (config.defaultInstanceIgnored) logInfo("map.default_instance_ignored", { note: "an entry of KYNES_DEFAULT_INSTANCE is not <map>-<partition id> (one per map); it is left out" });
 if (config.ddLayoutIgnored) logInfo("map.dd_layout_ignored", { note: "KYNES_DD_LAYOUT is not a whole number from 0 to 11; the flat Deep Desert picture stays" });
 

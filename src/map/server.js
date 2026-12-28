@@ -60,31 +60,38 @@ export function pageTag(path, stat) {
   }
 }
 
-// An IPv6 visitor holds a whole /64, so the rate-limit key is the /64: rotating inside it must not give a fresh bucket.
-export function ipKey(ip) {
+// The first `count` groups of an IPv6 address, as a key ("a:b:c:d::/64"); an IPv4 address (or a mapped one) is its own key.
+function v6Prefix(ip, count, bits) {
   const v = String(ip || "");
   if (!v.includes(":") || /^(::ffff:)?\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/i.test(v)) return v;
   const [head] = v.split("%");
   const parts = head.split(":");
   const gap = parts.indexOf("");
   const left = gap === -1 ? parts : parts.slice(0, gap);
-  const groups = [...left, "0", "0", "0", "0"].slice(0, 4);
-  return groups.map((g) => (g === "" ? "0" : g.toLowerCase().replace(/^0+(?=.)/, ""))).join(":") + "::/64";
+  const groups = [...left, "0", "0", "0", "0"].slice(0, count);
+  return groups.map((g) => (g === "" ? "0" : g.toLowerCase().replace(/^0+(?=.)/, ""))).join(":") + `::/${bits}`;
 }
+
+// An IPv6 visitor holds a whole /64, so the rate-limit key is the /64: rotating inside it must not give a fresh bucket.
+export const ipKey = (ip) => v6Prefix(ip, 4, 64);
+// The wider key of the same visitor, the /48 (a site is often routed a /48 or a /56): used for the share of the Steam budget only (#190), so
+// that one host with many /64s of its own cannot use the whole budget either. An IPv4 address is its own wide key.
+export const ipKeyWide = (ip) => v6Prefix(ip, 3, 48);
 
 // The visitor's address. `header` is set only when the operator named it AND said the proxy in front overwrites it
 // (config.js refuses to start otherwise). Even then: only a real IP address is accepted, and when the header holds
 // several values (a proxy that appends to a list) the LAST one is used, because that is the one the trusted proxy
 // added; the first ones came from the visitor. Anything else falls back to the address of the socket.
-export function clientIp(req, header) {
+export function clientAddress(req, header) {
   if (header) {
     const value = req.headers[header];
     const raw = Array.isArray(value) ? value.join(",") : String(value || "");
     const last = raw.split(",").pop().trim().replace(/^\[(.*)\]$/, "$1");
-    if (last.length <= 45 && isIP(last)) return ipKey(last);
+    if (last.length <= 45 && isIP(last)) return last;
   }
-  return ipKey(req.socket?.remoteAddress || "unknown");
+  return req.socket?.remoteAddress || "unknown";
 }
+export const clientIp = (req, header) => ipKey(clientAddress(req, header));
 
 // An address as the socket reports it, without a zone and with an IPv4-mapped IPv6 address shown as plain IPv4.
 function plainAddress(address) {
@@ -232,7 +239,8 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
       noStore(res);
       if (!loginLimit(clientIp(req, config.clientIpHeader))) return res.status(429).type("text/plain").send("Slow down.");
       try {
-        const { setCookie } = await auth.finishLogin(req, clientIp(req, config.clientIpHeader));
+        const address = clientAddress(req, config.clientIpHeader);
+        const { setCookie } = await auth.finishLogin(req, ipKey(address), ipKeyWide(address));
         res.setHeader("set-cookie", setCookie);
         return res.redirect(302, `${base}/?signin=ok`);
       } catch (error) {

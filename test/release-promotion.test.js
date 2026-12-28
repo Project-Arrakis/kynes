@@ -150,7 +150,7 @@ test('promotion: a failed lookup of the tag\'s own state stops the step with its
   assert.doesNotMatch(r.output, /published=true/);
 });
 
-test('promotion: two releases with the same tag in the list are read in full and the first one decides (no pipe into head, so no SIGPIPE under pipefail) (#145)', opts, () => {
+test('promotion: with many releases of the same tag in the list, the first one decides (this proves the first-line choice only; the absence of a pipe into head is pinned by the source test below) (#145)', opts, () => {
   const many = Array.from({ length: 400 }, () => ({ tag_name: 'v0.2.0', draft: true, assets: [] }));
   const r = run({ releases: [rcRelease(), ...many, { tag_name: 'v0.2.0', draft: false, assets: [] }] });
   assert.equal(r.status, 0, r.text);

@@ -21,7 +21,13 @@ jobs:
       image: semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
     # A real scan with the same rule sets as the organisation's shared scan (#292). `semgrep ci` needs an app token this repository does not have: without it the job said so and passed without scanning.
     # --error fails on a finding of ERROR or WARNING severity; a scan that cannot run (a rule set that cannot be loaded, an invalid rule) exits non-zero by itself.
     # --strict is not used: it also fails on Semgrep's own syntax warnings for the shell inside the workflow files' `run:` blocks, which are not findings.
-    - run: semgrep scan --config p/default --config p/secrets --error --severity ERROR --severity WARNING
+    # The rule sets are fetched at run time, unpinned (the same as the organisation's shared scan): an accepted risk (#298); the stronger pin would be rules vendored from a fixed commit.
+    # --metrics=off: nothing is sent to semgrep.dev. --time lists the rules loaded and --json-output keeps the result for the guard below.
+    - run: semgrep scan --config p/default --config p/secrets --error --severity ERROR --severity WARNING --metrics=off --time --json-output=semgrep.json
+    # `--error` exits 0 for a scan with no rules loaded, no files, or files it could not read: this step fails those, and any finding (#298).
+    - run: python3 -I scripts/semgrep-scan-guard.py semgrep.json

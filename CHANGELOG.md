@@ -10,6 +10,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **Large caves are drawn larger (#124).** A cave of the game's large size class (the Cave size rows, from the places file's sizes, #288) is drawn with a larger picture than an ordinary cave at the same zoom (8 px more; a group of large caves is never wider than a Large spice field). Ordinary caves and caves with no size are unchanged, and the switches keep their names; the row's tooltip says "Large caves (the game's size class)". The page speaks of size only: what the class says about the loot is not known. A page file change (`cluster.js`, `render.js`, `filters.js`).
 
+### Fixed
+
+#### Release and checks
+
+- **The Semgrep job no longer passes an empty or partial scan, keeps no checkout token and sends no metrics (#298, after #292).** `--error` exits 0 for a scan that used no rules, scanned no files or could not read some of them. The scan now also writes its JSON result (`--time` lists the rules loaded) and a guard step (`scripts/semgrep-scan-guard.py`) fails the job unless rules were loaded, files were scanned, there is no finding and the only errors are Semgrep's known syntax warnings for the shell inside `.yml` and `.yaml` workflow files. The checkout step sets `persist-credentials: false`, and the scan runs with `--metrics=off`. The test now also refuses a later `if:`, `continue-on-error`, `--exclude`, `--include`, `--dryrun`, `--baseline-commit`, `--no-error`, `|| true` or another rule set. The rule sets are still fetched at run time and unpinned, the same as the organisation's shared scan: an accepted risk, written in the workflow.
+
 ## [0.4.1] - 2026-12-28
 
 ### Changed

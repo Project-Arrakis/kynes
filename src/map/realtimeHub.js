@@ -597,7 +597,8 @@ export function createRealtimeHub({
     for (const o of payload.objects) {
       try {
         if (!o || !POLLED_KINDS.has(o.k) || !allowed.has(o.k)) continue;
-        const si = info[o.s];
+        // The source index is a whole number inside the list and nothing else: `info["__proto__"]` would reach Array.prototype and half-build an entry (review of #275).
+        const si = Number.isInteger(o.s) && o.s >= 0 && o.s < info.length ? info[o.s] : null;
         if (!si || notReady.has(si.key)) continue;
         const m = si.map;
         const x = Number(o.x);
@@ -621,7 +622,8 @@ export function createRealtimeHub({
     }
     for (const [id, o] of [...index]) {
       if (!o.p || next.has(id)) continue;
-      if (notReady.has(o.src) && (o.pm || 0) + 1 < POLLED_MISSES) { o.pm = (o.pm || 0) + 1; continue; }
+      // A held storm that is missing keeps its place for the allowed misses when its source says not ready, and also when a source or an entry of this answer could not be read (it may be that one): the same grace a failed poll had.
+      if ((notReady.has(o.src) || skipped > 0) && (o.pm || 0) + 1 < POLLED_MISSES) { o.pm = (o.pm || 0) + 1; continue; }
       membership.add(o.m); index.delete(id); dirty.delete(id);
     }
     for (const [id, o] of next) index.set(id, o);

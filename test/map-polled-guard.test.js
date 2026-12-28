@@ -89,7 +89,7 @@ test("a source index that is not a whole number inside the list is no source: th
 });
 
 // F2 of the independent read: before the guard a failed poll kept every storm for the allowed misses; an unreadable entry or source must not drop a HELD storm at once either.
-test("a held storm whose entry turns unreadable is kept for the allowed misses, then goes; a storm that is gone stays gone after the same grace", () => {
+test("a held storm whose entry turns unreadable is kept for the allowed misses, then goes, as for a source that is not ready", () => {
   const { hub, sent } = setup();
   hub.ingestObjects({ sources, objects: [storm(1), storm(2)] });
   hub.tick();

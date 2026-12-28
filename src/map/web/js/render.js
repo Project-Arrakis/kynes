@@ -26,6 +26,7 @@ import { chartNotice } from "./notice.js";
 import { MAP_TREATMENT } from "./look.js";
 import { pickLabelSpot } from "./labelSpot.js";
 import { createStormCloud, loadStormSheets } from "./stormCloud.js";
+import { drawStormArrow } from "./stormArrow.js";
 import { stormDim, stormLook, stormZones } from "./stormZones.js";
 // The fixed place of each resource kind among the others, for seating two kinds that share a cell.
 const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
@@ -205,6 +206,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     liveLabels = [];
     const chips = [];
     drawLive(objects, S, perf, wall, storms, reduced, chips);
+    drawStormHeadings(storms);
     if (!view.layers.labels) hoverNames();
     drawMine(S);
     drawEruptions(S, perf, reduced);
@@ -380,6 +382,15 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   let stormCloud = null;
   // The colour of a storm's trail and of its dot when the picture is missing: sand, or on the Polar Sink the white-blue of a blizzard.
   const stormInk = (S) => (stormLook(store.s.mapKey) === "polar" ? (paintOf() === "thumper" ? "rgba(170,225,255,.85)" : "rgba(76,124,168,.95)") : S.sand);
+  // One arrow per storm that has a reported heading (#133), drawn after the marks so it is above the cloud and everything else; it follows the storm's own switch.
+  function drawStormHeadings(storms) {
+    for (const d of storms) {
+      if (!visible(d.item) || typeof d.item.h !== "number") continue;
+      const [sx, sy] = cam.toScreen(d.x, d.y);
+      if (sx < -60 || sy < -60 || sx > cam.w + 60 || sy > cam.h + 60) continue;
+      drawStormArrow(ctx, sx, sy, d.item.h);
+    }
+  }
   function drawStorms(storms, S, perf, reduced) {
     if (view.layers.stormArea === false) { stormCloud?.forget(new Set()); return; }
     if (!stormCloud) {

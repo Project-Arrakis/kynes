@@ -16,7 +16,7 @@ test("the semgrep job scans: it runs `semgrep scan` with the rule sets, and no s
 
 test("a scan that cannot run, or that finds something, fails the job", () => {
   const scan = runLines.find((l) => /\bsemgrep scan\b/.test(l)) || "";
-  for (const flag of ["--error", "--no-suppress-errors", "--severity ERROR", "--severity WARNING"]) assert.ok(scan.includes(flag), flag);
+  for (const flag of ["--error", "--strict", "--severity ERROR", "--severity WARNING"]) assert.ok(scan.includes(flag), flag);
   assert.doesNotMatch(wf, /continue-on-error/);
   assert.doesNotMatch(scan, /\|\|\s*true|;\s*true\b/);
 });

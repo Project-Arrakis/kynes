@@ -5,6 +5,7 @@ import { CATEGORIES, SPENT_WORDS, positionWords, shownName } from "./names.js";
 import { STORM_AREA_TIP, stormExtentNote, stormSizeNote } from "./stormZones.js";
 import { leftText, prescienceRows, prescienceView } from "./prescience.js";
 import { fieldAlert } from "./alerts.js";
+import { hiddenByRows, switchedOff } from "./dynamics.js";
 import { bubbleAbout, bloomTimeLeft } from "./bubbling.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
@@ -194,9 +195,11 @@ export function createPanels(app) {
   const feedLayers = () => (s.config?.kinds || []).some((k) => FEED_LAYER_KINDS.includes(k));
   const notes = () => feedNotes({ untaggedHere: s.untaggedHere, multi: s.multi, resourcesHere: s.resourcesHere, feedLayers: feedLayers() });
   const notPerSietch = () => notes().live === NOT_PER_SIETCH;
+  // #208: the dynamics Prescience leaves out: the ones the deployment switched off, and the ones whose row this visitor switched off
+  const dynamicsOff = () => new Set([...switchedOff(s.config), ...hiddenByRows(view.off)]);
 
   function kindRow(row, { emptyWords, color, live }) {
-    const cb = h("input", { type: "checkbox", class: "tsw", checked: !view.off.has(row.key), onchange: (e) => { if (e.target.checked) view.off.delete(row.key); else view.off.add(row.key); changed(); } });
+    const cb = h("input", { type: "checkbox", class: "tsw", checked: !row.switchedOff && !view.off.has(row.key), disabled: row.switchedOff === true, onchange: (e) => { if (e.target.checked) view.off.delete(row.key); else view.off.add(row.key); changed(); } });
     const empty = row.n === 0;
     const sp = live ? 0 : row.sp || 0;
     const liveWords = live ? (row.key === "live-ship" && notPerSietch() ? { count: "not per sietch yet", title: NOT_PER_SIETCH } : liveCountText(row)) : null; // a live row: its count (the Ships row says landed · falling · waiting, filters.js)
@@ -204,7 +207,7 @@ export function createPanels(app) {
     const title = (live ? liveWords.title : shownTitle(row.v, row.n, emptyWords)) + (sp ? `. ${spentText(row.n, sp)}; spent nodes are back in about 40 to 50 minutes` : "");
     // a live row's tooltip is its description and then what the server reports now (the Ships row: landed, falling, waiting)
     const liveTip = live ? (row.title ? `${row.title}. ${liveWords.title}` : liveWords.title) : null;
-    const label = h("label", { class: `sub${empty ? " empty" : ""}`, title: row.tip ? `${row.tip} ${title}` : (liveTip ?? (row.title || title)) },
+    const label = h("label", { class: `sub${empty ? " empty" : ""}${row.switchedOff ? " disabled" : ""}`, title: row.tip ? `${row.tip} ${title}` : (liveTip ?? (row.title || title)) },
       kindIcon(row.key),
       h("span", { class: "name" }, row.label),
       // a count of several parts (the Ships row: "2 landed · 1 falling · 1 waiting") wraps under itself rather than squeezing the name
@@ -225,12 +228,12 @@ export function createPanels(app) {
     head.addEventListener("pointerleave", () => { if (view.hoverKind) { view.hoverKind = null; app.invalidate(); } });
   }
   function refreshLayers(force = false) {
-    tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off, mapKey: mapKey() });
+    tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config) });
     view.allKinds = allKinds(tree); // what the page link may name (filters.js encodeFilters)
     if (view.pendingOnly && s.loadedStaticOnce) {
       view.off = offFromOnly(view.pendingOnly, view.allKinds); view.pendingOnly = null;
       saveRemembered(storage, mapKey(), { off: view.off, opts: view.layers }, view.open);
-      tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off, mapKey: mapKey() });
+      tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config) });
       app.filtersChanged();
     }
     const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, notes().live, notes().resources]);
@@ -255,14 +258,15 @@ export function createPanels(app) {
         const sub = h("div", { class: "lgroup" }, h("div", { class: "head sub-head" }, chev(layer.key, layer.label), h("span", { class: "name" }, layer.label), groupSwitch(keys, layer.label)));
         if (open) {
           const rows = h("div", { class: "items" }, layer.rows.map((r) => kindRow(r, { live: true })));
-          if (layer.key === "weather") rows.append(prefRow("stormArea", "Show storm area", STORM_AREA_TIP));
-          if (layer.key === "weather") rows.append(prefRow("lightning", "Storm lightning", "Now and then a short, faint purple flash inside a storm in the Thumper look: at most two flashes in a second for the whole map, however many storms are showing, in a small patch. Off until you switch it on, and never shown when your system asks for reduced motion."));
+          if (layer.key === "weather" && !switchedOff(s.config).has("storms")) rows.append(prefRow("stormArea", "Show storm area", STORM_AREA_TIP));
+          if (layer.key === "weather" && !switchedOff(s.config).has("storms")) rows.append(prefRow("lightning", "Storm lightning", "Now and then a short, faint purple flash inside a storm in the Thumper look: at most two flashes in a second for the whole map, however many storms are showing, in a small patch. Off until you switch it on, and never shown when your system asks for reduced motion."));
           sub.append(rows);
         }
         items.append(sub);
       }
       liveGrp.append(items);
     }
+    if (switchedOff(s.config).has("fields")) liveGrp.append(h("p", { class: "grp-note" }, "Spice field states (bubbling, blooming) are switched off here.")); // #208: a live field has no row of its own
     if (notes().live) liveGrp.append(h("p", { class: "grp-note" }, notes().live)); // #213: a short line, never a notice over the map
     body.push(liveGrp);
 
@@ -459,7 +463,7 @@ export function createPanels(app) {
   }
   $("alert-go")?.addEventListener("click", () => { if (alertAt) app.flyTo(alertAt.x, alertAt.y, null, { zoomBoost: 4 }); });
   function refreshPrescience() {
-    const rows = prescienceRows({ nextCycleAt: s.nextCycleAt, items: [...s.live.values()], now: store.serverNow(), coriolis: mapKey() !== "PolarCap", mapKey: mapKey(), connected: s.status.connected, stormSpawnAt: s.stormSpawn, feedLive: s.feedLive });
+    const rows = prescienceRows({ nextCycleAt: s.nextCycleAt, items: [...s.live.values()], now: store.serverNow(), coriolis: mapKey() !== "PolarCap", mapKey: mapKey(), connected: s.status.connected, stormSpawnAt: s.stormSpawn, feedLive: s.feedLive, off: dynamicsOff() });
     const { shown, more } = prescienceView(rows);
     paintAlert(fieldAlert(rows, (x, y) => (def()?.grid ? sectorForWorldPoint(x, y) : null))); // the Alerts strip: the soonest field with a time, from the same rows (#175)
     // the text of each row changes only about once a minute: the DOM is rewritten only when it does

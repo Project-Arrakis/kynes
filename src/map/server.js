@@ -83,13 +83,15 @@ export const ipKeyWide = (ip) => v6Prefix(ip, 3, 48);
 // several values (a proxy that appends to a list) the LAST one is used, because that is the one the trusted proxy
 // added; the first ones came from the visitor. Anything else falls back to the address of the socket.
 export function clientAddress(req, header) {
-  if (header) {
-    const value = req.headers[header];
-    const raw = Array.isArray(value) ? value.join(",") : String(value || "");
-    const last = raw.split(",").pop().trim().replace(/^\[(.*)\]$/, "$1");
-    if (last.length <= 45 && isIP(last)) return last;
-  }
-  return req.socket?.remoteAddress || "unknown";
+  return headerAddress(req, header) || req.socket?.remoteAddress || "unknown";
+}
+// The trusted header's value as an IP address, or null when no header is named, the request carries none, or the value is not an address (the same test clientAddress makes).
+export function headerAddress(req, header) {
+  if (!header) return null;
+  const value = req.headers[header];
+  const raw = Array.isArray(value) ? value.join(",") : String(value || "");
+  const last = raw.split(",").pop().trim().replace(/^\[(.*)\]$/, "$1");
+  return last.length <= 45 && isIP(last) ? last : null;
 }
 export const clientIp = (req, header) => ipKey(clientAddress(req, header));
 
@@ -103,8 +105,8 @@ function plainAddress(address) {
 // IPv4-mapped 127.x), or equals the address it connected to (a local program using the machine's own address).
 // This is decided from the two socket addresses ONLY, never from a request header, so a visitor cannot earn the
 // exemption by sending a header. The static-file budget skips such connections so the cut-over check and the daily
-// restart check, which poll /healthz and pictures from the same machine, never trip it. Note: a proxy or tunnel
-// program on the same machine that connects over loopback is also local to this test; see docs/deploy.md.
+// restart check, which poll /healthz and pictures from the same machine, never trip it. The budget applies this test AND the absence of a
+// trusted client-address header value (#8), so a proxy or tunnel program on the same machine, which names the visitor in that header, is limited per visitor.
 export function isLocalSocket(remote, local) {
   const r = plainAddress(remote);
   const family = isIP(r);
@@ -216,7 +218,9 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
       const read = req.method === "GET" || req.method === "HEAD";
       if ((read && (route === "/auth/steam/login" || route === "/auth/steam/return")) || (req.method === "POST" && route === "/auth/logout")) return next();
     }
-    if (isLocalSocket(req.socket?.remoteAddress, req.socket?.localAddress)) return next();
+    // A connection from the machine itself is exempt unless it carries the trusted client-address header (#8): a proxy on the same machine names its visitor there, and the visitor is limited.
+    // The header can only take the exemption away from a local caller; it never makes a non-local socket exempt.
+    if (isLocalSocket(req.socket?.remoteAddress, req.socket?.localAddress) && !headerAddress(req, config.clientIpHeader)) return next();
     if (staticLimit(clientIp(req, config.clientIpHeader))) return next();
     res.setHeader("cache-control", "no-store");
     res.setHeader("retry-after", "30");

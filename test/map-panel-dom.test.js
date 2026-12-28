@@ -258,12 +258,12 @@ test("#314: Escape in the name field closes it without saving, as Cancel does, a
     panels.openMap("HaggaBasin", null);
     fire(buttonNamed($("sets"), "Save as…"), "click");
     const row = $("sets").querySelector(".namerow");
-    assert.equal(row.getAttribute("hidden"), null, "open");
+    assert.equal(row.hidden, false, "open");
     const field = nameField($("sets"));
     field.value = "Mine";
     const { calls, ev } = key("Escape");
     fire(field, "keydown", ev);
-    assert.notEqual(row.getAttribute("hidden"), null, "closed");
+    assert.equal(row.hidden, true, "closed");
     assert.equal(store.getItem("kynes.sets.v1.HaggaBasin"), null, "nothing saved");
     assert.equal(calls.stopped, 1, "the page's own Escape does not also run");
   });

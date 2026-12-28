@@ -10,6 +10,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **A fixed shipwreck no longer looks like a fallen ship (#13).** The game has two kinds of ship: wrecks that stay, and ships that fall for a while. The fixed ones are now called **Wreck sites** in the left panel and wear a dashed ring round the shipwreck picture, in both themes; the live row still says **Fallen ship** and keeps its glyph and state ring. Searching for "shipwreck", "wreck" or "ship" still finds them. The remaining-time hint for a fallen ship still waits for data the feed does not send. Scrap wreckage nodes are not part of this and are unchanged.
 
+### Fixed
+
+#### Service
+
+- **The age of the feed's last snapshot no longer follows the wall clock (#241).** The 60-second rule that withdraws the feed's marks now measures the age with a monotonic clock, so a step of the server's time (a correction, a machine waking up) can no longer withdraw the marks early or keep them longer. The wall clock still stamps the data. The rule, its 60 seconds and its log line are unchanged; nothing to set.
+
 ## [0.3.8] - 2026-12-28
 
 ### Added

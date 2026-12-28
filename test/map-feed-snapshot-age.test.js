@@ -59,3 +59,35 @@ test("feed age #226: exactly 60,000 ms since the last accepted snapshot keeps th
   advance(1);
   assert.equal(feedObjects().length, 0, "60,001 ms: expired");
 });
+
+// #241: the age of the last accepted snapshot is measured with a monotonic clock, not the wall clock: a step of the wall clock (a correction, a machine waking up) neither
+// withdraws the marks early nor keeps them longer. The wall clock stays what stamps the data (`serverT`, history).
+function hubWithTwoClocks() {
+  let wall = NOW;
+  let mono = 1000;
+  const hub = createRealtimeHub({ client: {}, allowedKinds: DEFAULT_PUBLIC_KINDS, feedKinds: [...FEED_KINDS], now: () => wall, monotonic: () => mono, timers: noTimers });
+  const sent = [];
+  hub.subscribe({ map: "HaggaBasin", send: (event, payload) => sent.push([event, payload]) });
+  const feedObjects = () => { hub.tick(); return sent.filter(([e]) => e === "snap").at(-1)[1].objects.filter((o) => typeof o.i === "string" && o.i.startsWith("f:")); };
+  return { hub, feedObjects, stepWall: (ms) => { wall += ms; }, advance: (ms) => { wall += ms; mono += ms; } };
+}
+
+test("feed age #241: a forward step of the wall clock does not withdraw the marks, and a backward step does not keep them", () => {
+  const { hub, feedObjects, stepWall, advance } = hubWithTwoClocks();
+  hub.setFeedConnected(true);
+  hub.ingestFeed({ t: NOW, objects: [ship("a")] });
+  assert.equal(feedObjects().length, 1);
+  stepWall(10 * 60_000); // the wall clock jumps forward ten minutes in a second: no time has passed
+  assert.equal(feedObjects().length, 1, "a forward step of the wall clock withdraws nothing");
+  stepWall(-20 * 60_000); // and back again, further
+  advance(FEED_SNAPSHOT_MAX_AGE_MS + 1000); // the real age is now past the limit, whatever the wall clock reads
+  assert.equal(feedObjects().length, 0, "a backward step of the wall clock does not keep the marks past the real age");
+});
+
+test("feed age #241: with no monotonic clock given, the injected `now` is used for the age (the other tests)", () => {
+  const { hub, feedObjects, advance } = hubWith();
+  hub.setFeedConnected(true);
+  hub.ingestFeed({ t: NOW, objects: [ship("a")] });
+  advance(FEED_SNAPSHOT_MAX_AGE_MS + 1000);
+  assert.equal(feedObjects().length, 0);
+});

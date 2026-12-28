@@ -4,6 +4,25 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+#### Operators
+
+- **`KYNES_FEED_SPLIT`: opt in to the feed's partition tags, stream first (see the issue "Opt in to the feed's partition tags").** With `KYNES_FEED_SPLIT=1` the feed reader opens the feed's stream as `/feed/v1/stream?split=partition`, so the feed tags each object with its sietch and each sietch shows its own worms, storms, fields and ships. Off by default: with it unset the request and the page are exactly what they were. Switch the feed's own partition switches on first and this one last; against a feed that was not switched on it is harmless (the stream is the plain one and its objects stay on the default sietch). The feed's resource lists are not split yet, so the known limit below still holds for them.
+
+- **`KYNES_EXTRA_CSS_FILE`: one extra style sheet for an embedding site (#137).** The path is checked at start because the file is served to everyone: the name must end in `.css`, it must be a regular file of at most 64 KiB (judged before it is read, and read with that bound), and it must not be the same file as any other `KYNES_*_FILE` setting (key, token, certificate), by real path. The setting names a local file (UTF-8 text, at most 64 KiB, read at start). The service serves it at `/extra.css` (under the base path if one is set) and the page loads it right after `map.css`; the content security policy is not loosened (`style-src 'self'`). Unset, the page, its routes and the policy are exactly what they were. A missing, oversized or non-text file stops the service at start. Embedding: a new setting and a new route `/extra.css`.
+
+#### Map
+
+- **The treatment of the map picture can be set from a style sheet (#137).** The steps drawn over each map's picture for the four looks are read from the page's CSS variables `--map-treat-<paint>-<step>-fill` and `-op`, with today's steps defined in `map.css` as the defaults (one block near the top; a test keeps it equal to the code's own table); invalid or unset values change nothing. An embedding site can make the picture neutral dark with its own style sheet. Embedding: new inputs, described in `docs/embedding.md`.
+
+- **The header shows the running version (#106).** A small chip at the end of the bar says `v<version>` (plain text, not a link, because the page can be embedded). The number is the build's own and is also reported as `version` by `/api/map/status` and `/api/map/config`. It shows in all four looks and on a phone. Embedding: a new part `#ver` (see `docs/embedding.md`).
+
+- **The page says when the feed's live fields and ships are paused (#240).** When the feed stays connected but no snapshot has been accepted for 60 seconds (#226), the fields and ships are withdrawn as before, and now the page snapshot carries the additive boolean `feedStale: true` (absent otherwise, and from an older server) and the Live layers group says: "Live fields and ships are paused: waiting for fresh data from the feed." The line goes with the next accepted snapshot. A page from before this change ignores the key.
+
+- **A storm shows which way it is heading (#133).** A small arrow on the storm's marker points the way the game reports the storm is heading (its yaw), on the Deep Desert, the Hagga Basin and the Polar Sink (the blizzard), and on a Coriolis storm. It is a light line with a dark outline so it reads in both themes and on every skin, the same size at every zoom, drawn above the cloud and the marks, and it is not a pointer target: hover and click still pick the storm. A storm whose heading is not reported has no arrow. This takes over the job of the compass card, which was removed in 0.3.x.
+- **Cave size switches (#124).** When the places file gives caves a size (`caveSize`: `small`, `medium` or `large`), the Points of interest group lists one "Cave size" switch for each size that exists, as options like Inactive fields: a cave stays in its Caves row and a cave with no size is always shown. The size is the game's exploration marker size class matched to the place by name, not a statement about loot, and the page never says "loot". Nothing changes until a places file carries sizes. For operators: `scripts/places-from-export.js` takes an optional `--sizes FILE` (`{ "sizes": { "<place id>": "small" | "medium" | "large" } }`) and sets `caveSize` on the caves it names; the Deep Desert has no size data. Upgrade: nothing to set.
+
 ### Changed
 
 #### Map
@@ -14,13 +33,25 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **The image pin test sees every way an image can be named, and the Semgrep job is pinned to a runner image (#252).** The test now reads `image:`, the short and flow forms of `container:`, `uses: docker://` and `docker run`/`pull`/`create` in a script (an image built by the job itself from the Dockerfile is the one exception) and says in a comment what it does not cover; a test of the reader itself keeps it from passing by finding nothing. The Semgrep workflow runs on `ubuntu-24.04` like the other workflows (its job name is unchanged; note that no status check is enforced on `main` yet, so the name is not a required status today). The release steps in `docs/RELEASING.md` ask for a look at the Semgrep image version at each release.
 
+#### Docs
+
+- **A design note for the left navigation (#59, steps 1 and 2).** `docs/design-navigation.md` compares the reference map's navigation with the Atlas panel (six real gaps), reviews the panel as rendered on desktop, tablet and phone in both looks, and proposes an order for 0.5.0. Nothing is built; nothing changes in this release.
+
 ### Fixed
+
+#### Map
+
+- **Storm zone sizes are the recorded ones on every map (#113, #115).** The Hagga Basin's storms were drawn about a third too wide: the across factor was taken as 0.81 of the Deep Desert's, and the maintainers' recordings of the game's own storm zones give 0.60 (the along factor, 0.67, was right). They are corrected. The Polar Sink no longer borrows the Hagga Basin's sizes: it has its own recorded shapes (not a scaled copy of the Deep Desert's). The Deep Desert is unchanged. All three maps are now calibrated: the storm card's Size line and the extent note say "calibrated sizes" on each, and the estimate flag is gone. The cloud's drift is still scaled for 50 m/s on every map; a storm's speed, life and the gaps between storms are not shipped.
+
+- **A search term no longer follows you to another map (#9).** Typed on one map, the term hid every mark that did not match; on the next map the chart looked empty and nothing said why. Switching to another map now clears the search box and the term (and the `q` of the page link). A link that opens with a search keeps it, and switching sietch on the same map keeps it too.
 
 #### Sign-in
 
 - **A sign-in that presents a live session is no longer refused because the session store is full (#255).** The full-store check ran before Steam was asked and did not count the presented session, so the allowance for it in the code could never apply. It now does: the presented session's place is the new one's place. A visitor who presents nothing is still refused when the store is full and nobody is pushed out. The accepted limits of the per-visitor Steam budget are now written in `docs/deploy.md`.
 
 #### Service
+
+- **A proxy on the same machine is limited per visitor by the static budget (#8).** A connection from loopback or from the machine's own address stays exempt from `KYNES_STATIC_RATE` only when the request carries no trusted client-address header value. A same-host proxy or tunnel names its visitor in `KYNES_CLIENT_IP_HEADER` (with `KYNES_CLIENT_IP_HEADER_OVERWRITTEN=1`), so it is now limited under that address; a health check from the same machine sends none and stays exempt. The header can only remove the exemption, never grant one. Operators who run a same-host proxy and relied on the old exemption should check their budget (default 600 a minute per visitor). **Take care with a chain** (a tunnel into a local web server that sets the header from its own peer): the header then holds the previous hop, `127.0.0.1`, and all visitors share ONE budget of 600 a minute (about six page loads a minute each); make the header carry the real visitor's address, or raise `KYNES_STATIC_RATE`. A proxy on another host is unchanged. Only the static budget has this exemption; the API and sign-in limits are untouched.
 
 - **A rejected object no longer takes one of the 8 sietch places (#247).** With more than 8 sietches on one map in one message, the 8 held are picked from the objects that are kept; before, one junk object (a wrong kind, a bad place or state) on a low sietch id took a place and pushed a real sietch out. The stream's pre-pass now reads each entry under the same guard as the feed's: an entry or source whose reading throws is skipped alone (the rest of the snapshot is used) and one `map.stream.object_unreadable` line a minute carries the count and the error's name, never the entry's text. No visible change with 8 sietches or fewer. No setting changes.
 

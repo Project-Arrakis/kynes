@@ -13,7 +13,7 @@ const STALE_AFTER_MS = 45_000;
 const BACKOFF_MIN_MS = 2_000;
 const BACKOFF_MAX_MS = 60_000;
 
-export function createFeedSource({ client, hub, now = Date.now, log = () => {}, timers = { setInterval, clearInterval, setTimeout } }) {
+export function createFeedSource({ client, hub, split = false, now = Date.now, log = () => {}, timers = { setInterval, clearInterval, setTimeout } }) {
   let stopped = true;
   let abort = null;
   let wake = null;
@@ -24,7 +24,8 @@ export function createFeedSource({ client, hub, now = Date.now, log = () => {}, 
       abort = new AbortController();
       let watchdog = null;
       try {
-        const response = await client.openStream("/feed/v1/stream", { signal: abort.signal });
+        // With `split` the feed is asked to tag each object with its instance (`pt`). A feed that was not switched on answers with the plain stream, which works as before.
+        const response = await client.openStream("/feed/v1/stream", { signal: abort.signal, query: split ? { split: "partition" } : undefined });
         // An open stream is a connected feed. A reader that sends only `worm` events never sends a `snap`, so
         // waiting for one would leave the feed marked paused for good. An unhealthy reader answers an error,
         // openStream then throws (below), and a stream that ends is marked disconnected again.

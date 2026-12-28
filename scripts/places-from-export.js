@@ -2,7 +2,10 @@
 // Turns an operator's own export of fixed places (read from their game files) into the file KYNES_PLACES_FILE points at.
 //
 //   node scripts/places-from-export.js <export-folder> --out <output-folder>
-//   node scripts/places-from-export.js --places <places.json> [--layouts <layouts.json>] --out <output-folder>
+//   node scripts/places-from-export.js --places <places.json> [--layouts <layouts.json>] [--sizes <cave-sizes.json>] --out <output-folder>
+//
+// `--sizes` is optional: { "sizes": { "<place id>": "small" | "medium" | "large" } }, the size class the game gives a cave's exploration marker, matched
+// to the place by the operator. It sets `caveSize` on the Cave rows it names (only those) and changes nothing else; a size that is not one of the three words refuses the file.
 //
 // The export folder holds one `places-*.json` ({ "HaggaBasin": [...], "DeepDesert": [...], "PolarCap": [...] }) and,
 // optionally, one `dd-all-layouts-*.json` ({ "00": [...], ... "11": [...] }, the Deep Desert rows of each layout). Without
@@ -57,8 +60,11 @@ const MAX_ID = 60; // the service prefixes "p-" and keeps 64 characters
 const isObject = (v) => v && typeof v === "object" && !Array.isArray(v);
 const text = (v, n) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : undefined);
 
+export const CAVE_SIZE_WORDS = Object.freeze(["small", "medium", "large"]);
+
 // One row of the export -> one row of the places file, or null for a subtype this script does not carry.
-export function convertRow(row, where) {
+// `caveSize` (from the optional sidecar, see convertExport) is carried only on a Cave row.
+export function convertRow(row, where, caveSize) {
   if (!isObject(row)) throw new ExportError(`${where}: not an object`);
   const spec = SUBTYPES[row.subtype];
   if (!spec) return null;
@@ -80,17 +86,23 @@ export function convertRow(row, where) {
   if (confidence && /^[a-z0-9-]+$/.test(confidence)) out.confidence = confidence;
   const step = spec.step ? spec.step(row) : undefined;
   if (step !== undefined) out.journeyStep = step;
+  if (caveSize !== undefined) {
+    if (!CAVE_SIZE_WORDS.includes(caveSize)) throw new ExportError(`${where}: caveSize must be small, medium or large`);
+    if (row.subtype === "Cave") out.caveSize = caveSize;
+  }
   return out;
 }
 
 // A list of export rows -> { rows, skipped: { subtype: count } }. Ids must be unique inside the list.
-export function convertList(rows, where) {
+export function convertList(rows, where, sizes = null, report = null) {
   if (!Array.isArray(rows)) throw new ExportError(`${where}: not a list`);
   const out = [];
   const skipped = {};
   const seen = new Set();
   rows.forEach((row, i) => {
-    const r = convertRow(row, `${where}[${i}]`);
+    const size = sizes && isObject(row) && typeof row.id === "string" && sizes.has(row.id) ? sizes.get(row.id) : undefined;
+    const r = convertRow(row, `${where}[${i}]`, size);
+    if (size !== undefined) { report.seen.add(row.id); if (r && "caveSize" in r) report.applied += 1; else report.notCave += 1; }
     if (!r) { const k = String(row.subtype); skipped[k] = (skipped[k] || 0) + 1; return; }
     if (seen.has(r.id)) throw new ExportError(`${where}[${i}]: duplicate id`);
     seen.add(r.id);
@@ -99,15 +111,29 @@ export function convertList(rows, where) {
   return { rows: out, skipped };
 }
 
-// The places file for the service, and what went into it.
-export function convertExport({ places, layouts }) {
+// The cave sizes sidecar: { "sizes": { "<place id>": "small" | "medium" | "large" } } (anything else in the file is ignored). Read into a Map, so an id such as
+// "__proto__" is an ordinary key. Every size must be one of the three words, or the whole file is refused.
+export function readSizes(sidecar) {
+  if (!isObject(sidecar) || !isObject(sidecar.sizes)) throw new ExportError("the cave sizes file must be an object with a \"sizes\" object");
+  const map = new Map();
+  for (const [id, size] of Object.entries(sidecar.sizes)) {
+    if (!CAVE_SIZE_WORDS.includes(size)) throw new ExportError(`cave sizes file: the size of "${String(id).slice(0, 60)}" must be small, medium or large`);
+    map.set(id, size);
+  }
+  return map;
+}
+
+// The places file for the service, and what went into it. `sizes` is the optional cave sizes sidecar (see readSizes): the export format itself does not change.
+export function convertExport({ places, layouts, sizes }) {
   if (!isObject(places)) throw new ExportError("the places file must be an object with a list for each map");
+  const sizeMap = sizes === undefined ? null : readSizes(sizes);
+  const report = { applied: 0, notCave: 0, seen: new Set() };
   const result = {};
   const counts = {};
   const skipped = {};
   for (const key of ["HaggaBasin", "PolarCap"]) {
     if (!(key in places)) continue;
-    const r = convertList(places[key], key);
+    const r = convertList(places[key], key, sizeMap, report);
     result[key] = r.rows;
     counts[key] = bySubtype(r.rows);
     skipped[key] = r.skipped;
@@ -133,14 +159,15 @@ export function convertExport({ places, layouts }) {
     counts.DeepDesert = {};
     skipped.DeepDesert = {};
     for (const k of Object.keys(perLayout).sort()) {
-      const r = convertList(perLayout[k], `DeepDesert layout ${k}`);
+      const r = convertList(perLayout[k], `DeepDesert layout ${k}`, sizeMap, report);
       result.DeepDesert[k] = r.rows;
       counts.DeepDesert[k] = bySubtype(r.rows);
       for (const [s, n] of Object.entries(r.skipped)) skipped.DeepDesert[s] = (skipped.DeepDesert[s] || 0) + n;
     }
   }
   if (!MAP_KEYS.some((k) => k in result)) throw new ExportError("nothing to write: the export has none of HaggaBasin, DeepDesert, PolarCap");
-  return { result, counts, skipped };
+  const sizeReport = sizeMap ? { applied: report.applied, notCave: report.notCave, unknownId: sizeMap.size - report.seen.size } : null;
+  return { result, counts, skipped, sizeReport };
 }
 
 function bySubtype(rows) {
@@ -160,10 +187,10 @@ function findIn(dir, pattern, what) {
 }
 
 function parseArgs(argv) {
-  const args = { dir: null, places: null, layouts: null, out: null };
+  const args = { dir: null, places: null, layouts: null, sizes: null, out: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--places" || a === "--layouts" || a === "--out") {
+    if (a === "--places" || a === "--layouts" || a === "--sizes" || a === "--out") {
       if (i + 1 >= argv.length) throw new ExportError(`${a} needs a value`);
       args[a.slice(2)] = argv[++i];
     } else if (a.startsWith("--")) throw new ExportError(`unknown option ${a}`);
@@ -190,10 +217,11 @@ export function run(argv, { out = (s) => process.stdout.write(`${s}\n`) } = {}) 
   if (!placesFile) throw new ExportError("no places file: give an export folder with a places-*.json, or --places FILE");
   const outDir = resolve(args.out);
   if (inside(REPO, outDir)) throw new ExportError("the output folder is inside this repository; the data file must never be committed");
-  const { result, counts, skipped } = convertExport({ places: readJson(placesFile), layouts: layoutsFile ? readJson(layoutsFile) : undefined });
+  const { result, counts, skipped, sizeReport } = convertExport({ places: readJson(placesFile), layouts: layoutsFile ? readJson(layoutsFile) : undefined, sizes: args.sizes ? readJson(args.sizes) : undefined });
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, "places.json"), `${JSON.stringify(result)}\n`, { mode: 0o640 });
   out("places.json written");
+  if (sizeReport) out(`cave sizes: ${sizeReport.applied} applied; ${sizeReport.unknownId} in the file match no place; ${sizeReport.notCave} name a place that is not a cave (not carried)`);
   for (const key of MAP_KEYS) {
     if (!(key in counts)) continue;
     if (key === "DeepDesert") {

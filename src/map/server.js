@@ -15,6 +15,7 @@ import { createRateLimiter } from "./rateLimit.js";
 import { DEFAULT_STATIC_RATE } from "./config.js";
 import { logWarn } from "../logger.js";
 import { REFUSAL_REASONS } from "./auth.js";
+import { VERSION } from "./version.js";
 
 const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), "web");
 const ASSET_NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}\.(png|webp|jpg|jpeg|svg)$/;
@@ -83,13 +84,15 @@ export const ipKeyWide = (ip) => v6Prefix(ip, 3, 48);
 // several values (a proxy that appends to a list) the LAST one is used, because that is the one the trusted proxy
 // added; the first ones came from the visitor. Anything else falls back to the address of the socket.
 export function clientAddress(req, header) {
-  if (header) {
-    const value = req.headers[header];
-    const raw = Array.isArray(value) ? value.join(",") : String(value || "");
-    const last = raw.split(",").pop().trim().replace(/^\[(.*)\]$/, "$1");
-    if (last.length <= 45 && isIP(last)) return last;
-  }
-  return req.socket?.remoteAddress || "unknown";
+  return headerAddress(req, header) || req.socket?.remoteAddress || "unknown";
+}
+// The trusted header's value as an IP address, or null when no header is named, the request carries none, or the value is not an address (the same test clientAddress makes).
+export function headerAddress(req, header) {
+  if (!header) return null;
+  const value = req.headers[header];
+  const raw = Array.isArray(value) ? value.join(",") : String(value || "");
+  const last = raw.split(",").pop().trim().replace(/^\[(.*)\]$/, "$1");
+  return last.length <= 45 && isIP(last) ? last : null;
 }
 export const clientIp = (req, header) => ipKey(clientAddress(req, header));
 
@@ -103,8 +106,8 @@ function plainAddress(address) {
 // IPv4-mapped 127.x), or equals the address it connected to (a local program using the machine's own address).
 // This is decided from the two socket addresses ONLY, never from a request header, so a visitor cannot earn the
 // exemption by sending a header. The static-file budget skips such connections so the cut-over check and the daily
-// restart check, which poll /healthz and pictures from the same machine, never trip it. Note: a proxy or tunnel
-// program on the same machine that connects over loopback is also local to this test; see docs/deploy.md.
+// restart check, which poll /healthz and pictures from the same machine, never trip it. The budget applies this test AND the absence of a
+// trusted client-address header value (#8), so a proxy or tunnel program on the same machine, which names the visitor in that header, is limited per visitor.
 export function isLocalSocket(remote, local) {
   const r = plainAddress(remote);
   const family = isIP(r);
@@ -216,7 +219,9 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
       const read = req.method === "GET" || req.method === "HEAD";
       if ((read && (route === "/auth/steam/login" || route === "/auth/steam/return")) || (req.method === "POST" && route === "/auth/logout")) return next();
     }
-    if (isLocalSocket(req.socket?.remoteAddress, req.socket?.localAddress)) return next();
+    // A connection from the machine itself is exempt unless it carries the trusted client-address header (#8): a proxy on the same machine names its visitor there, and the visitor is limited.
+    // The header can only take the exemption away from a local caller; it never makes a non-local socket exempt.
+    if (isLocalSocket(req.socket?.remoteAddress, req.socket?.localAddress) && !headerAddress(req, config.clientIpHeader)) return next();
     if (staticLimit(clientIp(req, config.clientIpHeader))) return next();
     res.setHeader("cache-control", "no-store");
     res.setHeader("retry-after", "30");
@@ -297,6 +302,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     // icon key (lower-case name without extension) -> file name
     const icons = Object.fromEntries([...files].filter((f) => !/^(hagga-basin|deep-desert|polar-sink)/.test(f)).map((f) => [f.replace(/\.[^.]+$/, "").toLowerCase(), f]));
     res.json({
+      version: VERSION, // the build's own (#106): the page's version chip shows it
       maps: MAP_KEYS.map((key) => mapEntry(MAPS[key], files, config.ddLayout ?? null)),
       icons,
       kinds: [...config.publicKinds, ...(config.feed?.kinds || [])],
@@ -415,7 +421,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
 
   // `nodesDropped`: resource nodes the per-map filter removed (counts and game kinds only), so a wrong allow-list row is visible.
   // `resources`: per map, where the resource list comes from and why (live, stale, incomplete, not ready, route off, failed, none), with counts and ages only (issue 112).
-  api.get("/status", (_req, res) => res.json({ ...hub.status(), nodesDropped: typeof store.dropped === "function" ? store.dropped() : {}, resources: typeof store.resourceStates === "function" ? store.resourceStates() : {} }));
+  api.get("/status", (_req, res) => res.json({ ...hub.status(), version: VERSION, nodesDropped: typeof store.dropped === "function" ? store.dropped() : {}, resources: typeof store.resourceStates === "function" ? store.resourceStates() : {} }));
 
   // Who is looking. Never carries the id or the hash; the CSRF token is for sign-out only.
   api.get("/me", (req, res) => {
@@ -510,8 +516,17 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
   // an inline script is not allowed, and the policy's base-uri is none, so a <base> element is not an option). It is made once, here. It is answered for the
   // page's name however it is spelled (a dot segment, a percent-coded letter, another letter case), by looking at the decoded and tidied path, and the static
   // handler below is told to serve no index file, so the raw file is never what a visitor gets. Without a prefix the file is served as it is.
-  if (base) {
-    const page = renderIndex(readFileSync(join(WEB_DIR, "index.html"), "utf8"), base);
+  const extraCss = config.extraCss || null; // #137
+  if (extraCss) {
+    app.get("/extra.css", (req, res) => {
+      res.setHeader("cache-control", PAGE_CACHE);
+      res.setHeader("etag", extraCss.tag);
+      if (etagMatches(req.headers["if-none-match"], extraCss.tag)) return res.status(304).end();
+      return res.type("text/css").send(extraCss.text);
+    });
+  }
+  if (base || extraCss) {
+    const page = renderIndex(readFileSync(join(WEB_DIR, "index.html"), "utf8"), base, { extraCss: Boolean(extraCss) });
     const pageEtag = contentTag(Buffer.from(page)); // the tag of the page as it is served, with the prefix in it
     app.use((req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") return next();
@@ -532,7 +547,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     res.setHeader("cache-control", tag ? PAGE_CACHE : "no-store");
     if (tag) res.setHeader("etag", tag);
   };
-  app.use(express.static(WEB_DIR, { dotfiles: "ignore", index: base ? false : "index.html", maxAge: "5m", extensions: ["html"], lastModified: false, setHeaders: pageHeaders }));
+  app.use(express.static(WEB_DIR, { dotfiles: "ignore", index: base || extraCss ? false : "index.html", maxAge: "5m", extensions: ["html"], lastModified: false, setHeaders: pageHeaders }));
   // A 404 or an error is never cacheable: a file the static handler refused (a failed If-Match or If-Unmodified-Since) reaches here with its own headers
   // already set (five minutes for a picture, or the tag of the real file), and a missing file with none, which an edge may keep by its own default (#153 review).
   const uncacheable = (res) => {
@@ -590,8 +605,16 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
 
 // The page for a prefix: every address in it that starts at the root of the site (src="/..." and href="/...", never "//host") moves under the prefix, and
 // <html> carries the prefix in data-base for the page's scripts. Throws, so the service does not start, when the file is not what this expects.
-export function renderIndex(html, base) {
-  const out = String(html).replace(/\b(src|href)="\/(?!\/)/g, `$1="${base}/`);
+export function renderIndex(html, base, { extraCss = false } = {}) {
+  let src = String(html);
+  // #137: with an extra stylesheet the page links it on the line after map.css (before the prefix is applied, so it moves with the rest); without one the file is untouched
+  if (extraCss) {
+    const own = '<link rel="stylesheet" href="/map.css">\n';
+    if (!src.includes(own)) throw new Error("index.html has no map.css link for the extra stylesheet to follow");
+    src = src.replace(own, `${own}<link rel="stylesheet" href="/extra.css">\n`);
+  }
+  if (!base) return src;
+  const out = src.replace(/\b(src|href)="\/(?!\/)/g, `$1="${base}/`);
   if (!out.includes('<html lang="en">')) throw new Error('index.html has no <html lang="en"> to carry the path prefix');
   return out.replace('<html lang="en">', `<html lang="en" data-base="${base}">`);
 }

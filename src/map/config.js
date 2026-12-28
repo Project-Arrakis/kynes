@@ -4,7 +4,8 @@
 // Console API key and nothing else of value. Every setting is validated at start so a
 // typo fails loudly instead of quietly widening what the public can see.
 
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
 import { isIP } from "node:net";
 import { SecretFileError, createSecretReader } from "./secretFile.js";
 import { PinError, loadPins } from "./pinnedFetch.js";
@@ -122,6 +123,54 @@ export function parseBasePath(value) {
     throw new MapConfigError("KYNES_BASE_PATH must be empty or a path prefix such as /kynes: it starts with / and does not end with /, and holds only letters, digits, - and _ between the slashes (at most 100 characters).");
   }
   return text;
+}
+
+// KYNES_EXTRA_CSS_FILE (#137): one optional local stylesheet for an embedder. Read once, at start: at most 64 KiB, valid UTF-8, no NUL byte. The service serves it at /extra.css
+// (under the base path) and the page links it after map.css, so the policy stays style-src 'self'. Unset: null, and the page is exactly what it was. The messages never repeat the path.
+export const EXTRA_CSS_MAX_BYTES = 64 * 1024;
+const realExtraCssIo = {
+  stat: (path) => statSync(path),
+  realpath: (path) => realpathSync(path),
+  // Reads at most `max` bytes from the open file, so a file that grows (or a source that never ends) cannot fill memory.
+  read(path, max) {
+    const fd = openSync(path, "r");
+    try {
+      const buffer = Buffer.alloc(max);
+      let n = 0;
+      while (n < max) { const got = readSync(fd, buffer, n, max - n, null); if (got === 0) break; n += got; }
+      return buffer.subarray(0, n);
+    } finally { closeSync(fd); }
+  }
+};
+// `secretFiles`: the other *_FILE settings that are configured, as { name, path }: the stylesheet is served to everybody, so it must never be one of them (by realpath, so a
+// symlink does not get round it). Messages name the setting, never the path.
+export function readExtraCss(file, { io = realExtraCssIo, secretFiles = [] } = {}) {
+  const path = String(file ?? "").trim();
+  if (path === "") return null;
+  if (!/\.css$/i.test(path)) throw new MapConfigError("KYNES_EXTRA_CSS_FILE must name a file whose name ends in .css.");
+  let bytes;
+  try {
+    // judged before anything is read: a FIFO, a device or a folder is refused, and so is a file already larger than the limit
+    const info = io.stat(path);
+    if (!info.isFile()) throw new MapConfigError("KYNES_EXTRA_CSS_FILE must be a regular file.");
+    if (info.size > EXTRA_CSS_MAX_BYTES) throw new MapConfigError(`KYNES_EXTRA_CSS_FILE is too large: at most ${EXTRA_CSS_MAX_BYTES / 1024} KiB.`);
+    let real;
+    try { real = io.realpath(path); } catch { real = path; }
+    for (const other of secretFiles) {
+      let otherReal;
+      try { otherReal = io.realpath(other.path); } catch { continue; }
+      if (otherReal === real) throw new MapConfigError(`KYNES_EXTRA_CSS_FILE must not be the same file as ${other.name}: the stylesheet is served to everybody.`);
+    }
+    bytes = Buffer.from(io.read(path, EXTRA_CSS_MAX_BYTES + 1));
+  } catch (error) {
+    if (error instanceof MapConfigError) throw error;
+    throw new MapConfigError("KYNES_EXTRA_CSS_FILE could not be read (it must be a file the service can read).");
+  }
+  if (bytes.length > EXTRA_CSS_MAX_BYTES) throw new MapConfigError(`KYNES_EXTRA_CSS_FILE is too large: at most ${EXTRA_CSS_MAX_BYTES / 1024} KiB.`);
+  let text;
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { throw new MapConfigError("KYNES_EXTRA_CSS_FILE must be UTF-8 text."); }
+  if (text.includes("\u0000")) throw new MapConfigError("KYNES_EXTRA_CSS_FILE must be text: it holds a NUL byte.");
+  return { text, tag: `"${createHash("sha256").update(bytes).digest("hex").slice(0, 32)}"` };
 }
 
 export function parseServiceUrl(value, name = "KYNES_CONSOLE_URL") {
@@ -291,7 +340,9 @@ export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = read
       url: feedUrl.href,
       pins: linkTls("KYNES_FEED_URL", feedUrl, env.KYNES_FEED_CERT_FILE, requireTls, readPlain),
       token: readFeedToken(env.KYNES_FEED_TOKEN_FILE, readFile),
-      kinds: list(env.KYNES_FEED_KINDS, FEED_KINDS, FEED_KINDS, "KYNES_FEED_KINDS")
+      kinds: list(env.KYNES_FEED_KINDS, FEED_KINDS, FEED_KINDS, "KYNES_FEED_KINDS"),
+      // 1: ask the feed for its stream split by instance (?split=partition), so its objects carry the tag `pt`. Default off: switch it on after the feed's own switches are on.
+      split: parseFlag(env.KYNES_FEED_SPLIT, "KYNES_FEED_SPLIT")
     };
   }
   // Optional second Console key (ownedmap:read only), the session secret and the public address.
@@ -342,6 +393,7 @@ export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = read
     clientIpHeader: trustHeader,
     homeUrl: parseHomeUrl(env.KYNES_HOME_URL),
     basePath: parseBasePath(env.KYNES_BASE_PATH),
+    extraCss: readExtraCss(env.KYNES_EXTRA_CSS_FILE, { secretFiles: Object.entries(env).filter(([k, v]) => /^KYNES_.+_FILE$/.test(k) && k !== "KYNES_EXTRA_CSS_FILE" && String(v || "").trim()).map(([k, v]) => ({ name: k, path: String(v).trim() })) }), // #137
     // #208: one switch per live dynamic, all on by default; /api/map/config tells the page, which then keeps, draws, counts and lists none of an off one
     dynamics: {
       worms: parseSwitch(env.KYNES_DYNAMIC_WORMS, "KYNES_DYNAMIC_WORMS"),

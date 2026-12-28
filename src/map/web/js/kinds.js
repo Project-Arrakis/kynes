@@ -39,6 +39,13 @@ export const LIVE_LAYERS = Object.freeze([
 // Flour sand has no sizes: it is the one Flour sand row of Resources, as here.
 export const SPICE_SIZES = Object.freeze([["spice-large", "Spice field (large)"], ["spice-medium", "Spice field (medium)"], ["spice-small", "Spice field (small)"]]);
 export const INACTIVE_ROW = Object.freeze(["spice-idle", "Inactive fields"]);
+
+// "Cave size" (#124): when the places file says how big a cave is (the game's exploration marker size class, matched to the place by name), the Points of interest group
+// gets one switch for each size that exists. They are options, not kinds: a cave stays in the Caves row, and a cave with no size is never hidden by them.
+// The word "loot" is not used: the class is the size of the cave's marker, and what it says about the loot is not known.
+export const CAVE_SIZES = Object.freeze([["cave-small", "Cave size: small"], ["cave-medium", "Cave size: medium"], ["cave-large", "Cave size: large"]]);
+export const CAVE_SIZE_KEYS = Object.freeze(new Set(CAVE_SIZES.map(([k]) => k)));
+export const caveSizeKey = (size) => (size === "small" || size === "medium" || size === "large" ? `cave-${size}` : "");
 export const SIZE_LABEL = Object.freeze(Object.fromEntries(SPICE_SIZES));
 // The size row a spice field belongs to; a field whose size is not known is the neutral Large, as its title has always said.
 export const spiceSizeKey = (size) => (/^(large|medium|small)$/.test(String(size)) ? `spice-${size}` : "spice-large");

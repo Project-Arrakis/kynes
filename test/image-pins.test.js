@@ -26,7 +26,8 @@ test("Dockerfile: every FROM names an image by tag and sha256 digest", () => {
 const RUN_FLAGS_WITH_VALUE = new Set(["-e", "--env", "--name", "-p", "--publish", "--tmpfs", "-v", "--volume", "--network", "--net", "-u", "--user", "-w", "--workdir", "--entrypoint", "--env-file", "--mount", "--platform", "--pull", "--cap-add", "--cap-drop", "--memory", "-m", "--cpus", "--add-host", "-h", "--hostname", "--label", "-l"]);
 export function imageRefs(text) {
   const refs = [];
-  const joined = text.replace(/\\\r?\n\s*/g, " "); // a script line continued with a backslash is one command
+  // an expression `${{ a.b }}` is one token whatever its spaces, and a script line continued with a backslash is one command
+  const joined = text.replace(/\$\{\{([^}]*)\}\}/g, (_, e) => `\${{${e.replace(/\s+/g, "")}}}`).replace(/\\\r?\n\s*/g, " ");
   for (const line of joined.split(/\r?\n/)) {
     let m;
     if ((m = /^\s*(?:-\s+)?image:\s*(\S+)\s*(#.*)?$/.exec(line))) refs.push(m[1]);
@@ -47,7 +48,7 @@ export function imageRefs(text) {
   }
   return refs;
 }
-const LOCAL_BUILD = /^kynes:\$\{\{\s*github\.sha\s*\}\}$/; // built by the same job from the Dockerfile (docker build -t kynes:<sha> .)
+const LOCAL_BUILD = /^kynes:\$\{\{github\.sha\}\}$/; // built by the same job from the Dockerfile (docker build -t kynes:<sha> .)
 
 test("the image scanner sees every form it claims to (so the check below cannot pass by finding nothing)", () => {
   const A = "ghcr.io/o/a:1.2.3@sha256:" + "a".repeat(64);
@@ -57,7 +58,7 @@ test("the image scanner sees every form it claims to (so the check below cannot 
   assert.deepEqual(imageRefs("    container: { image: node:22, options: --user 1 }\n"), ["node:22"]);
   assert.deepEqual(imageRefs("    - uses: docker://alpine:3\n"), ["alpine:3"]);
   assert.deepEqual(imageRefs("        run: docker run --rm -e A=b --name x -p 1:1 alpine:3 sh -c ok\n"), ["alpine:3"]);
-  assert.deepEqual(imageRefs("        run: |\n          docker run -d --name x \\\n            --tmpfs /tmp kynes:${{ github.sha }} sh -c 'ok'\n"), ["kynes:${{ github.sha }}"]);
+  assert.deepEqual(imageRefs("        run: |\n          docker run -d --name x \\\n            --tmpfs /tmp kynes:${{ github.sha }} sh -c 'ok'\n"), ["kynes:${{github.sha}}"]);
   assert.deepEqual(imageRefs("        run: docker pull busybox\n"), ["busybox"]);
   assert.deepEqual(imageRefs("    container:\n      credentials:\n"), [], "a block-form container names no image on its own line");
 });

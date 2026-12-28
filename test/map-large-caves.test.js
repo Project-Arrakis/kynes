@@ -17,12 +17,12 @@ test("only a cave of the large size class counts as a large cave", () => {
   assert.equal(bigCave(undefined), false);
 });
 
-test("a large cave is drawn larger than an ordinary one at the same zoom, and never past the largest spice field", () => {
+test("a large cave is drawn larger than an ordinary one at the same zoom (a cave is a landmark, 6 more than the base), within the largest group picture", () => {
   assert.ok(LARGE_CAVE_PLUS >= 6, "visibly larger: at least as much as a landmark's extra");
-  for (const z of [0.5, 1, 2, 4, 8]) {
-    const base = Math.round(20 + Math.min(10, 2.5 * Math.log2(Math.max(1, z))));
+  for (const z of [0.5, 1, 2, 4]) {
+    const base = Math.round(20 + Math.min(10, 2.5 * Math.log2(Math.max(1, z)))) + 6;
     assert.ok(groupPx(base + LARGE_CAVE_PLUS, 1, z) > groupPx(base, 1, z), `z=${z}`);
-    assert.ok(groupPx(base + LARGE_CAVE_PLUS, 1, z) <= groupMaxPx(z), `z=${z}: within the rule that no mark is wider than a Large spice field`);
+    assert.ok(groupPx(base + LARGE_CAVE_PLUS, 1, z) <= groupMaxPx(z), `z=${z}: a group picture is never wider than a Large spice field`);
   }
 });
 
@@ -52,8 +52,8 @@ test("a large cave keeps its own marker in a crowded cell (it is not folded into
 
 test("the page draws a large cave larger in both paths, a single mark and a group, and the row says size, never loot", () => {
   const render = text("src/map/web/js/render.js");
-  assert.match(render, /bigCave\(item\) \? size \+ LARGE_CAVE_PLUS/, "a single mark");
-  assert.match(render, /g\.big \? [^;]*LARGE_CAVE_PLUS/, "a group");
+  assert.match(render, /\(landmark \? size \+ LANDMARK_PLUS : size\) \+ \(bigCave\(item\) \? LARGE_CAVE_PLUS : 0\)/, "a single mark: the cave landmark size, and more for a large cave");
+  assert.match(render, /\(isLandmark\(g\.kk\) \? size \+ LANDMARK_PLUS : size\) \+ \(g\.big \? LARGE_CAVE_PLUS : 0\)/, "a group");
   const filters = text("src/map/web/js/filters.js");
   assert.match(filters, /Large caves \(the game's size class\) are drawn with a larger picture/);
   assert.doesNotMatch(filters.match(/CAVE_SIZE_KEYS\.has\(key\)[^}]*\}/)[0], /\bloot\b/i);

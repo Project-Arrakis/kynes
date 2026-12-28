@@ -8,7 +8,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Release and checks
 
-- **The image pin test sees every way an image can be named, and the Semgrep job is pinned to a runner image (#252).** The test now reads `image:`, the short and flow forms of `container:`, `uses: docker://` and `docker run`/`pull`/`create` in a script (an image built by the job itself from the Dockerfile is the one exception) and says in a comment what it does not cover; a test of the reader itself keeps it from passing by finding nothing. The Semgrep workflow runs on `ubuntu-24.04` like the other workflows (its job name, and so its required status, is unchanged). The release steps in `docs/RELEASING.md` ask for a look at the Semgrep image version at each release.
+- **The image pin test sees every way an image can be named, and the Semgrep job is pinned to a runner image (#252).** The test now reads `image:`, the short and flow forms of `container:`, `uses: docker://` and `docker run`/`pull`/`create` in a script (an image built by the job itself from the Dockerfile is the one exception) and says in a comment what it does not cover; a test of the reader itself keeps it from passing by finding nothing. The Semgrep workflow runs on `ubuntu-24.04` like the other workflows (its job name is unchanged; note that no status check is enforced on `main` yet, so the name is not a required status today). The release steps in `docs/RELEASING.md` ask for a look at the Semgrep image version at each release.
 
 ### Fixed
 

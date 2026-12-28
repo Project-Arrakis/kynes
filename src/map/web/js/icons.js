@@ -160,6 +160,8 @@ export function remap(data, lo, hi, { levels = false } = {}) {
   return data;
 }
 
+const SECOND_OF_PAIR = new Set(["obj-secretdoor", "poi-aql"]);
+
 // How one picture is painted for one skin: the plan the painter follows (pure, so a test can check it).
 // A danger is not told by its colour alone: it gets a thick ring (a glyph) or a ring round the badge, a shape cue that survives
 // colour blindness. In Thumper the Sietch, which shares its glyph with the Cave, gets a double thin ring.
@@ -175,11 +177,16 @@ export function paintPlan(kk, skin, look = "desert") {
   }
   const hi = hostile && P.mono ? P.hostile : P.ink;
   const ring = hostile ? P.hostile : P.ring;
-  if (style === "glyph") return { file, style, backing: P.backing, ring, ringW: hostile ? 5 : 4, frame: null, lo: P.backing, hi, levels: false, recolour: true };
+  // Two pairs of kinds share one game picture (#24): the second of each pair (the secret door, the Trial of Aql) has a second thin ring inside the first, in both skins.
+  if (style === "glyph") return { file, style, backing: P.backing, ring, ringW: hostile ? 5 : 4, double: SECOND_OF_PAIR.has(kk), frame: null, lo: P.backing, hi, levels: false, recolour: true };
   // a badge: Survey keeps its colours; Thumper makes it one colour
   let frame = null;
   if (hostile) frame = { color: P.hostile, w: 5, double: false, scale: 0.84 };
   else if (kk === "poi-sietch" && P.mono) frame = { color: P.ring, w: 2.5, double: true, scale: 0.84 };
+  // In Thumper every place is one phosphor colour, so each point-of-interest group has a ring signature of its own (#15): the cave none, the Sietch two rings, a testing station one
+  // solid ring, a buried station a dotted one (and the wreck site, below, a dashed one). Survey keeps its group colours.
+  else if (P.mono && kk === "poi-station") frame = { color: P.ring, w: 2.5, double: false, scale: 0.84 };
+  else if (P.mono && kk === "poi-buriedstation") frame = { color: P.ring, w: 3, double: false, dash: [0.1, 4.6], scale: 0.84 };
   // A fixed wreck is a wreck site, not a fallen ship: a dashed ring round the shipwreck picture, in both skins (#13).
   else if (kk === "poi-wreck") frame = { color: P.ring, w: 2.5, double: false, dash: [5, 4], scale: 0.84 };
   return { file, style, backing: null, ring: null, ringW: 0, frame, lo: P.backing, hi, levels: true, recolour: P.mono };

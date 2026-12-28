@@ -115,6 +115,8 @@ Settings: `KYNES_PUBLIC_URL` is the bare https address of the public page (Steam
 
 The Console route comes from the Console change that adds `ownedmap:read` (not part of `maps:read`, so the public key never gains it). Create the key in the Console's API-key screen with that one scope.
 
+Where the player map is going (the player's own location, a keyed identifier, the rules for both) is written down in [design-player-map.md](design-player-map.md); that note is a design, not a feature.
+
 Tests: `test/map-auth-e2e.test.js` runs the whole sign-in over real TLS on made-up host names, against a stand-in OpenID provider, with a cookie jar that honours `Secure`, `HttpOnly`, `Path`, `Max-Age`, `SameSite` and the `__Host-`/`__Secure-` prefixes (it needs `openssl` to make its certificates; in CI a missing `openssl` fails the run). It is not a run against Steam's real page in a real browser: that needs a person and is not part of CI.
 
 ## Age-encrypted secret files

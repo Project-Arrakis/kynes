@@ -7,7 +7,7 @@
 // KYNES_DD_LAYOUT stays as a manual override: when it is set, it is the layout and the Console is not asked at all.
 //
 // Polled every minute, read with a size cap and If-None-Match. A failed read keeps the last layout for a grace time (a Console hiccup must not flip the picture), then shows none.
-// One log line for each change of layout (the number only) and one for a run of failed reads (the status only).
+// One log line for each change of layout (the number only), one for a run of failed reads (the status only) and one when the grace runs out (#283: the number it had).
 //
 // NOT CHECKED against the live Console when this was written: the field is read as docs/map.md describes it.
 
@@ -26,6 +26,7 @@ export function createLayoutSource({ client, override = null, now = Date.now, lo
   let at = 0; // when it was last confirmed
   let etag = "";
   let failing = false;
+  let expiredLogged = false; // the grace ran out and said so; a good answer re-arms it
   let timer = null;
 
   function set(next) {
@@ -41,11 +42,13 @@ export function createLayoutSource({ client, override = null, now = Date.now, lo
       const r = await client.getJsonConditional("/api/map/markers", undefined, { etag, maxBytes: MAX_BYTES });
       if (r.notModified) {
         at = now();
+        expiredLogged = false;
       } else {
         const body = r.body;
         const got = body && typeof body === "object" && !Array.isArray(body) ? readLayout(body.coriolisLayout) : null;
         etag = r.etag || "";
         at = now();
+        expiredLogged = false;
         set(got);
       }
       failing = false;
@@ -62,7 +65,10 @@ export function createLayoutSource({ client, override = null, now = Date.now, lo
     // The layout to use now: the override, else the Console's, while it was confirmed within the grace time; null is unknown.
     current() {
       if (pinned !== null) return pinned;
-      return value !== null && now() - at <= GRACE_MS ? value : null;
+      if (value === null) return null;
+      if (now() - at <= GRACE_MS) return value;
+      if (!expiredLogged) { expiredLogged = true; log("map.dd_layout_expired", { layout: value }); }
+      return null;
     },
     start() { if (timer || pinned !== null) return; void refresh(); timer = timers.setInterval(() => { void refresh(); }, intervalMs); },
     stop() { if (timer) timers.clearInterval(timer); timer = null; }

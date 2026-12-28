@@ -115,6 +115,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 | 262 | Storms: a heading arrow on the marker, from the reported heading (#133) |
 | 263 | Search: switching to another map clears the term (#9) |
 | 264 | Wreck sites: a fixed shipwreck has its own name and a dashed ring (#13) |
+| 267 | Overview: lighter danger and spice rings, a stack cue on the folded marker (#29) |
 | 268 | Static budget: loopback is exempt only without a trusted client-address header (#8) |
 | 269 | Page: say when the feed's live fields and ships are paused (#240) |
 | 270 | Header: the running version as a chip (#106) |

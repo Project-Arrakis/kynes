@@ -3,16 +3,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { contractItems, contractMissing, removedItems, SECTIONS } from "../scripts/embedding-contract.js";
-import { contractProblems, contractRemoved } from "../scripts/release-check.js";
+import { contractItems, contractKinds, contractMissing, removedItems, SECTIONS } from "../scripts/embedding-contract.js";
+import { check, contractProblems, contractRemoved } from "../scripts/release-check.js";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync, mkdirSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const doc = read("docs/embedding.md");
-const files = { css: read("src/map/web/map.css"), html: read("src/map/web/index.html"), server: read("src/map/server.js"), config: read("src/map/config.js"), env: read(".env.example"), mapDoc: read("docs/map.md") };
+const scripts = readdirSync(new URL("../src/map/web/js/", import.meta.url)).filter((f) => f.endsWith(".js")).sort().map((f) => read(`src/map/web/js/${f}`)).join("\n");
+const files = { scripts, css: read("src/map/web/map.css"), html: read("src/map/web/index.html"), server: read("src/map/server.js"), config: read("src/map/config.js"), env: read(".env.example"), mapDoc: read("docs/map.md") };
 
 test("the page lists its five parts, each with items, in plain bullets", () => {
   const items = contractItems(doc);
@@ -30,7 +31,7 @@ test("the page lists its five parts, each with items, in plain bullets", () => {
 });
 
 test("everything the page lists exists today", () => {
-  assert.deepEqual(contractMissing(contractItems(doc), files), []);
+  assert.deepEqual(contractMissing(contractItems(doc), files, contractKinds(doc)), []);
 });
 
 test("a removed variable, id, class, route or setting is found by name", () => {
@@ -240,4 +241,114 @@ test("an earlier page that parses to no items is refused, not read as 'nothing w
     git("add", "-A"); git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "next");
     assert.throws(() => contractRemoved(dir, "0.1.5", git("rev-parse", "HEAD")), /no items/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// ---- #150: the page says where each class lives, and the checker reads each class in the right file
+
+test("every class the page lists says where it lives: in the markup, set by the page's script, or both (#150)", () => {
+  const kinds = contractKinds(doc);
+  const classes = contractItems(doc).parts.filter((p) => p.startsWith("."));
+  assert.ok(classes.length >= 8);
+  assert.deepEqual(classes.filter((c) => !kinds[c]), [], "every listed class is marked");
+  assert.deepEqual(Object.keys(kinds).filter((k) => !classes.includes(k)), [], "only listed classes are marked");
+  for (const c of [".skin-thumper", ".lk-dark", ".lk-light"]) assert.deepEqual(kinds[c], ["script"], `${c} is set by the script only`);
+  for (const c of [".sg-cur", ".pill"]) assert.deepEqual(kinds[c], ["markup"], `${c} is in the markup only`);
+  for (const c of [".skin-survey", ".panel", ".btn", ".link", ".muted"]) assert.deepEqual(kinds[c], ["markup", "script"], `${c} is in the markup and set by the script`);
+  assert.match(doc, /\(markup\)[^\n]*\n/, "the page explains the marks");
+});
+
+test("a class is checked against the file where it lives: the markup, the page's script, or both, and always the style sheet (#150)", () => {
+  const items = contractItems(doc);
+  const kinds = contractKinds(doc);
+  const bad = (change) => contractMissing(items, { ...files, ...change }, kinds);
+  assert.deepEqual(bad({}), []);
+  // markup only: dropped from index.html while its rule stays
+  assert.deepEqual(bad({ html: files.html.replaceAll("sg-cur", "sg-now") }), ["part .sg-cur is not in index.html"]);
+  assert.deepEqual(bad({ html: files.html.replaceAll("pill", "chip") }), ["part .pill is not in index.html"]);
+  // script only: dropped from the script while its rule stays (a class that the script adds is not looked for in the markup)
+  assert.deepEqual(bad({ scripts: files.scripts.replaceAll('"lk-dark"', '"lk-night"') }), ["part .lk-dark is not set by the page's script"]);
+  assert.deepEqual(bad({ html: files.html.replaceAll("lk-dark", "lk-night") }), [], "a class that only the script sets is not required in the markup");
+  // both: either side missing is found
+  assert.deepEqual(bad({ scripts: files.scripts.replaceAll('"muted"', '"quiet"') }), ["part .muted is not set by the page's script"]);
+  assert.deepEqual(bad({ html: files.html.replaceAll("muted", "quiet") }), ["part .muted is not in index.html"]);
+  // the style sheet is always read
+  assert.deepEqual(bad({ css: files.css.replaceAll(".lk-light", ".lk-day") }), ["part .lk-light is not in map.css"]);
+  assert.deepEqual(bad({ css: files.css.replaceAll(".sg-cur", ".sg-now") }), ["part .sg-cur is not in map.css"]);
+  // a class that is in no script and no markup but whose rule stays is caught in both kinds
+  assert.deepEqual(contractMissing({ ...items, parts: [".gone"] }, { ...files, css: `${files.css}\n.gone { color: red; }` }, { ".gone": ["markup", "script"] }), ["part .gone is not in index.html", "part .gone is not set by the page's script"]);
+});
+
+test("a class in the markup is read from a class attribute, a class in the script from a string, not from a comment or a longer name (#150)", () => {
+  const base = { css: ".foo { }", html: "", scripts: "", server: "", config: "", env: "", mapDoc: "" };
+  const miss = (kind, change) => contractMissing({ variables: [], parts: [".foo"], routes: [], settings: [], internal: [] }, { ...base, ...change }, { ".foo": kind });
+  assert.deepEqual(miss(["markup"], { html: '<div class="a foo b">' }), []);
+  assert.deepEqual(miss(["markup"], { html: "<div class='foo'>" }), []);
+  assert.deepEqual(miss(["markup"], { html: '<div class="foo-bar">' }), ["part .foo is not in index.html"], "a longer name is not the class");
+  assert.deepEqual(miss(["markup"], { html: '<div data-class="foo" id="foo">' }), ["part .foo is not in index.html"], "an id or another attribute is not a class");
+  assert.deepEqual(miss(["markup"], { html: '<!-- <div class="foo"> -->' }), ["part .foo is not in index.html"], "a comment does not count");
+  assert.deepEqual(miss(["script"], { scripts: 'el.classList.toggle("foo", on);' }), []);
+  assert.deepEqual(miss(["script"], { scripts: "el.className = 'btn foo';" }), [], "a class inside a longer class string counts");
+  assert.deepEqual(miss(["script"], { scripts: 'el.classList.add(`foo`);' }), []);
+  assert.deepEqual(miss(["script"], { scripts: 'el.classList.toggle("foo-bar", on);' }), ["part .foo is not set by the page's script"], "a longer name is not the class");
+  assert.deepEqual(miss(["script"], { scripts: '// el.classList.toggle("foo", on);\n/* "foo" */' }), ["part .foo is not set by the page's script"], "a comment does not count");
+  assert.deepEqual(miss(["script"], { scripts: 'const foo = 1; foo.bar();' }), ["part .foo is not set by the page's script"], "a name outside a string does not count");
+  assert.deepEqual(miss(undefined, { }), [], "a class with no mark is checked against the style sheet only, as before");
+});
+
+// ---- #150: check() itself, end to end, on a scratch repository whose page lost an item
+
+function scratchRepo() {
+  const dir = mkdtempSync(join(tmpdir(), "check-e2e-"));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t" };
+  const git = (...args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", env }).trim();
+  const write = (rel, text) => { mkdirSync(dirname(join(dir, rel)), { recursive: true }); writeFileSync(join(dir, rel), text); };
+  const page = (...bullets) => ["# Embedding contract", "", "## Parts of the page", "", ...bullets.map((b) => `- \`${b}\` - x`), ""].join("\n");
+  // the files a release of `core` has, with the notes given
+  const release = (core, notes, bullets) => {
+    write("package.json", JSON.stringify({ name: "x", version: core }));
+    write("package-lock.json", JSON.stringify({ name: "x", version: core, lockfileVersion: 3, packages: { "": { name: "x", version: core } } }));
+    write("CHANGELOG.md", `# Changelog\n\n## [${core}] - 2026-01-02\n\n${notes}\n`);
+    write("docs/embedding.md", page(...bullets));
+  };
+  const commit = (m) => { git("add", "-A"); git("-c", "commit.gpgsign=false", "commit", "-q", "-m", m); return git("rev-parse", "HEAD"); };
+  const tag = (name) => git("-c", "commit.gpgsign=false", "tag", "-a", name, "-m", name);
+  git("init", "-q", "-b", "main");
+  return { dir, git, release, commit, tag, done: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+// the problems that concern the embedding contract (the scratch repository has no valid release notes otherwise, and check() reports those too)
+const aboutContract = (problems) => problems.filter((p) => /embedding/i.test(p));
+
+test("check() end to end: a delisted item is refused in a patch release BY NAME, and a minor release needs the labelled line (#150)", () => {
+  const r = scratchRepo();
+  try {
+    r.release("0.3.7", "### Added\n\n- the page\n", ["#dock", "#help"]);
+    r.commit("the page");
+    r.tag("v0.3.7");
+    // the next commit delists #help
+    r.release("0.3.8", "### Fixed\n\n- a small thing\n", ["#dock"]);
+    r.commit("help gone");
+    const patch = aboutContract(check(r.dir, "v0.3.8", "HEAD", true, "main"));
+    assert.equal(patch.length, 1, patch.join("\n"));
+    assert.match(patch[0], /lists fewer items than the previous release \(`#help`\)/);
+    assert.match(patch[0], /0\.3\.8 is a patch release/);
+
+    // the same removal in a minor release: refused without the labelled line, named in the message
+    r.release("0.4.0", "### Changed\n\n- the help part is gone\n", ["#dock"]);
+    r.commit("minor, no label");
+    const minor = aboutContract(check(r.dir, "v0.4.0", "HEAD", true, "main"));
+    assert.equal(minor.length, 1, minor.join("\n"));
+    assert.match(minor[0], /\(`#help`\)/);
+    assert.match(minor[0], /no line that starts with the bold label "Embedding contract:"/);
+
+    // with the labelled line it passes the contract rule
+    r.release("0.4.0", "### Changed\n\n- **Embedding contract:** the `#help` part is gone, the dock holds the help button\n", ["#dock"]);
+    r.commit("minor, labelled");
+    assert.deepEqual(aboutContract(check(r.dir, "v0.4.0", "HEAD", true, "main")), []);
+
+    // control: a patch release that delists nothing is not touched by the rule
+    r.release("0.3.8", "### Fixed\n\n- a small thing\n", ["#dock", "#help"]);
+    r.commit("nothing delisted");
+    assert.deepEqual(aboutContract(check(r.dir, "v0.3.8", "HEAD", true, "main")), []);
+  } finally { r.done(); }
 });

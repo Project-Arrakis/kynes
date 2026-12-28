@@ -130,3 +130,65 @@ test("the stream: 30 copies of one id and then 30 distinct ids (one of them the 
   hub.ingest(snap([...Array.from({ length: 30 }, () => worm(0, 0)), ...Array.from({ length: 30 }, (_, n) => worm(0, n))]));
   assert.equal(hub.status().objects, 30);
 });
+
+// N1 of the delta review: WHICH 8 sietches are held must not depend on the order of the message. running() offers the lowest 8 ids, so the held set is the lowest 8 named, however they come; and
+// the objects that carry no sietch are not one of the 8.
+test("the feed: the same nine sietches in two orders hold the same eight (the lowest ids)", () => {
+  const heldIn = (order) => {
+    const hub = hubOf({ maxObjects: 10 });
+    const objects = [];
+    for (const pt of order) for (let n = 0; n < 3; n += 1) objects.push(field(`field:${n},${pt}`, pt));
+    hub.ingestFeed({ t: NOW, objects });
+    return [1, 2, 3, 4, 5, 6, 7, 8, 9, 40].map((pt) => feedOf(viewerOf(hub, pt)()).length);
+  };
+  const forward = heldIn([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  const reverse = heldIn([9, 8, 7, 6, 5, 4, 3, 2, 1]);
+  const shuffled = heldIn([5, 9, 1, 8, 3, 7, 2, 6, 4]);
+  assert.deepEqual(forward, [3, 3, 3, 3, 3, 3, 3, 3, 0, 0], "the lowest eight are held, the ninth is left out");
+  assert.deepEqual(reverse, forward);
+  assert.deepEqual(shuffled, forward);
+});
+
+test("the stream: the same nine sietches in two orders hold the same eight (the lowest ids)", () => {
+  const heldIn = (order) => {
+    const hub = hubOf({ maxObjects: 10 });
+    const sources = order.map((pt) => ({ map: "Survival_1", partition: pt, ready: true }));
+    const objects = [];
+    for (let s = 0; s < order.length; s += 1) for (let n = 0; n < 3; n += 1) objects.push(worm(s, 1000 * order[s] + n));
+    hub.ingest({ event: "snap", data: JSON.stringify({ sources, objects }) });
+    return [1, 2, 3, 4, 5, 6, 7, 8, 9].map((pt) => viewerOf(hub, pt)().length);
+  };
+  const forward = heldIn([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual(forward, [3, 3, 3, 3, 3, 3, 3, 3, 0]);
+  assert.deepEqual(heldIn([9, 8, 7, 6, 5, 4, 3, 2, 1]), forward);
+  assert.deepEqual(heldIn([4, 9, 2, 7, 1, 8, 5, 3, 6]), forward);
+});
+
+test("the feed: eight sietches and an object with no sietch keep all nine (the untagged group is not one of the eight), whatever the order", () => {
+  for (const untaggedFirst of [true, false]) {
+    const hub = hubOf({ maxObjects: 10 });
+    const objects = [];
+    for (let pt = 1; pt <= 8; pt += 1) objects.push(field(`field:0,${pt}`, pt));
+    const plain = field("field:9,9", 0);
+    if (untaggedFirst) objects.unshift(plain); else objects.push(plain);
+    hub.ingestFeed({ t: NOW, objects });
+    assert.equal(hub.status().objects, 9, `untagged ${untaggedFirst ? "first" : "last"}`);
+  }
+});
+
+// N2: a position event names the agent's id; an object the snapshot left out (a ninth sietch) is not in byAgent, so a delta can neither move it nor bring it back.
+test("the stream: a position event for an object the snapshot left out changes nothing", () => {
+  const hub = hubOf({ maxObjects: 10 });
+  const sent = [];
+  hub.subscribe({ map: "HaggaBasin", send: (event, payload) => sent.push([event, payload]) });
+  const sources = Array.from({ length: 9 }, (_, n) => ({ map: "Survival_1", partition: n + 1, ready: true }));
+  const objects = [];
+  for (let s = 0; s < 9; s += 1) objects.push(worm(s, 5000 + s));
+  hub.ingest({ event: "snap", data: JSON.stringify({ sources, objects }) });
+  assert.equal(hub.status().objects, 8);
+  hub.ingest({ event: "pos", data: JSON.stringify({ d: [[5008, 1, 2, 3], [5000, 7, 8, 9]], r: [5008] }) });
+  hub.tick();
+  assert.equal(hub.status().objects, 8, "the left-out object did not come back");
+  const moved = sent.filter(([e]) => e === "pos").flatMap(([, p]) => p.d.map((d) => d[0]));
+  assert.ok(!moved.includes(5008), "no delta names it");
+});

@@ -371,7 +371,7 @@ test("#273 wiring: main.js gives the resource source the setting; the docs and t
   assert.match(doc, /KYNES_FEED_SPLIT[^\n]*resource lists?/i);
   assert.match(doc, /pt=<n>|`pt`/);
   assert.match(doc, /map\.resources\.sietch_fallback/);
-  assert.match(doc, /size rows? (are|is) additive|additive to the Cave row/i);
+  assert.match(doc, /both the Cave row and its size row are on/);
   assert.match(text("CHANGELOG.md").split("\n## [0.4.2]")[0], /#273/);
   assert.match(text(".env.example"), /^# KYNES_FEED_SPLIT=/m);
 });

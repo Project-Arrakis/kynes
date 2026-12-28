@@ -22,19 +22,47 @@ export const RESOURCE_GRACE_MS = GRACE_MS;
 export const RESOURCE_MAX_ROWS = MAX_ROWS;
 export const RESOURCE_MAX_BYTES = MAX_BYTES;
 
-export function createResourceSource({ client, now = Date.now, log = () => {} }) {
-  const entries = new Map(); // mapKey -> { copy, inflight, failedAt, lastLogged }
+// A list asked for with `pt` (one running sietch's, #273) is bounded tighter than the plain one: the feed caps a sietch's list at 40,000 rows and 8 MiB (kynes-feed#134),
+// so more than that is refused whole, and at most four such copies are kept in all (the one asked for least recently goes first). A feed that does not serve `pt`
+// (404, or an untagged answer to a tagged ask) is not asked again for ten minutes.
+export const RESOURCE_PT_MAX_ROWS = 40_000;
+export const RESOURCE_PT_MAX_BYTES = 8 * 1024 * 1024;
+export const RESOURCE_PT_COPIES = 4;
+export const RESOURCE_PT_OFF_MS = 10 * 60_000;
 
-  function entryFor(key) {
-    let e = entries.get(key);
-    if (!e) entries.set(key, (e = { copy: null, inflight: null, failedAt: 0, lastError: null }));
+export function createResourceSource({ client, now = Date.now, log = () => {}, split = false }) {
+  const entries = new Map(); // mapKey -> { copy, inflight, failedAt, lastLogged }; with the setting on also `map:pt` -> the same, for one running sietch (#273)
+  const ptOffUntil = new Map(); // mapKey -> when tagged asks may start again, after the feed showed it does not serve `pt`
+  const slotKey = (key, pt) => (pt === null || pt === undefined ? key : `${key}:${pt}`);
+  const tagged = (pt) => split && pt !== null && pt !== undefined; // with the setting off a sietch is never asked for and there is only the plain list
+
+  function entryFor(key, pt = null) {
+    const k = slotKey(key, pt);
+    let e = entries.get(k);
+    if (!e) {
+      if (pt !== null) {
+        // at most RESOURCE_PT_COPIES sietch copies in all: the one asked for least recently goes first
+        const mine = [...entries].filter(([name]) => name.includes(":"));
+        if (mine.length >= RESOURCE_PT_COPIES) {
+          mine.sort((a, b) => a[1].askedAt - b[1].askedAt);
+          entries.delete(mine[0][0]);
+        }
+      }
+      entries.set(k, (e = { copy: null, inflight: null, failedAt: 0, lastError: null, askedAt: 0 }));
+    }
     return e;
   }
 
-  function accept(key, body) {
+  function accept(key, body, asked = null) {
     if (!body || typeof body !== "object" || !Array.isArray(body.rows)) return { refused: "unusable" };
-    if (body.rows.length > MAX_ROWS) return { refused: "too many rows" };
+    if (body.rows.length > (asked === null ? MAX_ROWS : RESOURCE_PT_MAX_ROWS)) return { refused: "too many rows" };
     if (body.map !== undefined && mapKeyForFeed(body.map) !== key) return { refused: "unusable" };
+    // a list asked for with `pt` must say it is of that sietch: another tag, or none (a feed that ignored the parameter sent its plain list), is not kept under this one
+    if (asked !== null) {
+      const got = partitionOf(body.pt);
+      if (got === null) return { refused: "untagged answer", off: true };
+      if (got !== asked) return { refused: "pt mismatch", off: true };
+    }
     // `readAt` is not judged: it is the time of the read that last changed a row, so a list that has not changed for an hour
     // is still current. The feed itself answers 503 when its last good read is too old.
     const omitted = Number(body.omitted);
@@ -49,16 +77,16 @@ export function createResourceSource({ client, now = Date.now, log = () => {} })
     return out;
   }
 
-  async function refresh(key, e) {
+  async function refresh(key, e, pt = null) {
     const t = now();
     try {
-      const r = await client.getJsonConditional("/feed/v1/resources", { map: key }, { etag: e.copy?.etag || "", maxBytes: MAX_BYTES });
+      const r = await client.getJsonConditional("/feed/v1/resources", pt === null ? { map: key } : { map: key, pt }, { etag: e.copy?.etag || "", maxBytes: pt === null ? MAX_BYTES : RESOURCE_PT_MAX_BYTES });
       if (r.notModified && e.copy) {
         // The same rows, confirmed again. The rows array is kept as it is, so work built on it is kept too.
         e.copy = { ...e.copy, at: now() };
       } else if (r.body) {
-        const got = accept(key, r.body);
-        if (got.refused) throw Object.assign(new Error(got.refused), { status: 0, reason: got.refused });
+        const got = accept(key, r.body, pt);
+        if (got.refused) throw Object.assign(new Error(got.refused), { status: 0, reason: got.refused, off: got.off === true });
         e.copy = { ...got, etag: r.etag || "", at: now() };
       } else {
         throw Object.assign(new Error("empty"), { status: 0, reason: "unusable" });
@@ -71,29 +99,46 @@ export function createResourceSource({ client, now = Date.now, log = () => {} })
       // 503 "not ready" is normal until the feed's first read, and 404 means the feed does not offer the route: one line
       // when the status changes, naming the map and the status only.
       const status = error?.status || 0;
+      if (pt !== null && (status === 404 || error?.off)) ptOffUntil.set(key, t + RESOURCE_PT_OFF_MS); // the feed does not serve `pt`: stop asking for a while
       // why a list with a good answer was still refused: too many rows, too large (bytes), or unusable (not the shape of a list)
       const reason = error?.reason || (error?.message === "too large" ? "too large" : "");
       e.lastError = reason ? { status, reason } : { status };
       const logged = reason ? `${status}:${reason}` : status;
-      if (e.lastLogged !== logged) log("map.resources.refresh_failed", reason ? { map: key, status, reason } : { map: key, status });
+      const said = { map: key, ...(pt === null ? {} : { pt }), status, ...(reason ? { reason } : {}) };
+      if (e.lastLogged !== logged) log("map.resources.refresh_failed", said);
       e.lastLogged = logged;
     }
   }
 
   return {
+    // The setting is on: the lists of the running sietches may be asked for (#273).
+    perSietch: split,
+    // False for a while after the feed showed it does not serve `pt` (404, or an untagged or other-tagged answer to a tagged ask).
+    perSietchAvailable(key) {
+      return split && now() >= (ptOffUntil.get(key) || 0);
+    },
+    // Lets a sietch's copy go (the store dropped the entry that used it).
+    drop(key, pt) {
+      if (pt !== null && pt !== undefined) entries.delete(slotKey(key, pt));
+    },
     // True when asking now would make a request: the copy is missing or older than the TTL, and the last ask did not just fail.
-    due(key) {
-      const e = entries.get(key);
+    // With `pt` (a sietch): never while the setting is off or the feed was found not to serve it.
+    due(key, pt = null) {
+      if (pt !== null) {
+        if (!tagged(pt) || !this.perSietchAvailable(key)) return false;
+      }
+      const e = entries.get(slotKey(key, pt));
       const t = now();
       if (e?.copy && t - e.copy.at < TTL_MS) return false;
       if (e?.failedAt && t - e.failedAt < FAIL_RETRY_MS) return false;
       return true;
     },
     // Brings the copy up to date when it is due (one ask at a time per map). Never throws: a failure leaves the last copy in place.
-    async ensure(key) {
-      if (!this.due(key)) return;
-      const e = entryFor(key);
-      if (!e.inflight) e.inflight = refresh(key, e).finally(() => { e.inflight = null; });
+    async ensure(key, pt = null) {
+      if (!this.due(key, pt)) return;
+      const e = entryFor(key, pt);
+      e.askedAt = now();
+      if (!e.inflight) e.inflight = refresh(key, e, pt).finally(() => { e.inflight = null; });
       await e.inflight;
     },
     // The copy as it stands. `usable`: complete and confirmed within the grace. `state`: "live", or "stale"
@@ -102,8 +147,8 @@ export function createResourceSource({ client, now = Date.now, log = () => {} })
     // confirmed for a minute; `used` is false past the grace), "incomplete" (the feed marked its list incomplete: the Console's list
     // is shown), "not ready" (the feed answered 503), "route off" (404), "failed" (any other failure, with its status; 0 is a timeout
     // or an unusable body) or "none" (never asked).
-    inspect(key) {
-      const e = entries.get(key);
+    inspect(key, pt = null) {
+      const e = entries.get(slotKey(key, pt));
       if (!e || (!e.copy && !e.lastError)) return { state: "none" };
       if (!e.copy) {
         const status = e.lastError.status;
@@ -118,8 +163,8 @@ export function createResourceSource({ client, now = Date.now, log = () => {} })
       if (e.lastError) { out.lastStatus = e.lastError.status; if (e.lastError.reason) out.lastReason = e.lastError.reason; }
       return out;
     },
-    peek(key) {
-      const copy = entries.get(key)?.copy || null;
+    peek(key, pt = null) {
+      const copy = entries.get(slotKey(key, pt))?.copy || null;
       if (!copy) return { copy: null, usable: false, state: null };
       const age = now() - copy.at;
       const usable = copy.complete && age <= GRACE_MS;

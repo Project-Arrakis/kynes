@@ -14,6 +14,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { MAPS, partitionOf } from "./catalog.js";
+import { RESOURCE_PT_COPIES } from "./resourceSource.js";
 
 // The frame the plants' cells are laid over: the map's own bounds (the Deep Desert layout picture has another frame in /config, so every answer says which one it used).
 const plantFrame = (m) => ({ minX: m.minX, maxX: m.maxX, minY: m.minY, maxY: m.maxY });
@@ -245,10 +246,27 @@ export function mergePlaces(consoleRows, placeRows) {
 export function createStaticStore({ client, publicTypes, now = Date.now, log = () => {}, places = () => NO_PLACES, layout = () => null, resources = null }) {
   const allowed = new Set(publicTypes);
   const entries = new Map(); // mapKey -> { poi, spice, inflight, view }
+  // With KYNES_FEED_SPLIT on (#273): `map:pt` -> an entry of its own for one running sietch, with its own copy of the feed's list for that sietch. At most four in all,
+  // the one looked at least recently goes first (a Map keeps the order: a look deletes and sets again). A sietch whose list cannot be had is served by the map's entry above, as before.
+  const subs = new Map();
+  const fallbackSaid = new Map(); // `map:pt` -> when the fallback was last logged
 
   function entryFor(key) {
     let e = entries.get(key);
-    if (!e) entries.set(key, (e = { key, poi: null, spice: null, inflight: null, view: null }));
+    if (!e) entries.set(key, (e = { key, pt: null, poi: null, spice: null, inflight: null, view: null }));
+    return e;
+  }
+  function subFor(key, pt) {
+    const k = `${key}:${pt}`;
+    let e = subs.get(k);
+    if (e) { subs.delete(k); subs.set(k, e); return e; }
+    while (subs.size >= RESOURCE_PT_COPIES) {
+      const [oldKey, old] = subs.entries().next().value;
+      subs.delete(oldKey);
+      resources?.drop?.(old.key, old.pt);
+    }
+    e = { key, pt, poi: null, spice: null, inflight: null, view: null };
+    subs.set(k, e);
     return e;
   }
 
@@ -327,19 +345,19 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
   // What the page is shown for ore, scrap and plants right now: "live" (the feed's list), "stale" (the feed's list, which
   // has not been confirmed for a minute) or null (the Console's own rows).
   function resourceMode(e) {
-    return resources ? resources.peek(e.key).state : null;
+    return resources ? resources.peek(e.key, e.pt ?? null).state : null;
   }
 
   function rebuild(e) {
     let mode = resourceMode(e);
-    e.copySeen = resources ? resources.peek(e.key).copy : null;
+    e.copySeen = resources ? resources.peek(e.key, e.pt ?? null).copy : null;
     e.modeSeen = mode;
     let omitted = 0;
     const placesNow = places();
     const layoutNow = layout();
     e.layoutSeen = layoutNow;
     const base = e.baseBuilt;
-    let copy = mode ? resources.peek(e.key).copy : null;
+    let copy = mode ? resources.peek(e.key, e.pt ?? null).copy : null;
     // A "complete" list with nothing in it is a reader that found nothing, not a map without ore: keep the Console's rows.
     e.feedEmpty = false;
     let parts = copy ? feedParts(e, copy) : null;
@@ -410,7 +428,7 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     const wantSpice = !e.spice || t - e.spice.at >= SPICE_TTL_MS;
     const jobs = [];
     // The feed's resource list (never throws; a failure leaves the last copy, which rebuild() judges by its age).
-    if (resources?.due(key)) jobs.push(resources.ensure(key));
+    if (resources?.due(key, e.pt ?? null)) jobs.push(resources.ensure(key, e.pt ?? null));
     if (wantPoi) {
       jobs.push(client.getJson("/api/map/poi", { map: mapDef.actorMap }).then((body) => {
         e.poi = { rows: clean(body?.rows, key), at: now() };
@@ -431,6 +449,38 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     if (failed.length && !e.poi && !e.spice) throw failed[0].reason;
   }
 
+  // The answer from one entry (the map's, or one sietch's with its own list).
+  async function serve(e, { plants: mode, partition = null, untagged = true, multi = false } = {}) {
+    const key = e.key;
+    const fresh = e.poi && e.spice && now() - e.poi.at < POI_TTL_MS && now() - e.spice.at < SPICE_TTL_MS && !resources?.due(key, e.pt ?? null);
+    // A feed copy that has gone stale or past its grace (or was replaced) changes what is shown even when nothing new was fetched.
+    if (e.view && (e.modeSeen !== resourceMode(e) || e.layoutSeen !== layout() || e.copySeen !== (resources ? resources.peek(key, e.pt ?? null).copy : null))) rebuild(e);
+    if (!fresh) {
+      const run = e.inflight || (e.inflight = refresh(key, e).finally(() => { e.inflight = null; }));
+      // Stale-while-revalidate: only a first-ever load makes the visitor wait.
+      if (!e.view) await run;
+      else run.catch(() => {});
+    }
+    if (!e.view) throw new Error("no data");
+    const stale = !(e.poi && e.spice && now() - e.spice.at < SPICE_TTL_MS * 4);
+    const view = viewFor(e, partition, untagged, multi);
+    const v = mode === "area" ? view.area : view.full;
+    const out = { rows: v.rows, etag: v.etag, ...(mode === "area" ? { plantsByArea: v.plantsByArea } : { plantsByArea: null }), seed: view.seed, nextCycleAt: view.nextCycleAt, resources: view.resources, omitted: view.omitted, stale };
+    if (view.resourcesHere) out.resourcesHere = view.resourcesHere;
+    return out;
+  }
+
+  // Said at most once a minute for a sietch: its list could not be had, so the single list answers (counts and words only).
+  function sayFallback(key, partition) {
+    const k = `${key}:${partition}`;
+    const t = now();
+    if (t - (fallbackSaid.get(k) ?? -Infinity) < 60_000) return;
+    fallbackSaid.set(k, t);
+    const st = resources.inspect?.(key, partition) || { state: "none" };
+    const why = st.state === "live" || st.state === "stale" ? "empty" : st.state;
+    log("map.resources.sietch_fallback", { map: key, partition, why, ...(st.reason ? { reason: st.reason } : {}) });
+  }
+
   return {
     // Where each map's resource list comes from and why, for the status: { HaggaBasin: { state, ... }, ... } (counts and words only)
     // A complete list that holds no usable row is `empty` and not used: the store, not the source, knows that the Console's rows were kept.
@@ -438,7 +488,16 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
       return Object.fromEntries(Object.keys(MAPS).map((k) => {
         if (!resources) return [k, { state: "none" }];
         const st = resources.inspect(k);
-        return [k, entries.get(k)?.feedEmpty && (st.state === "live" || st.state === "stale") ? { ...st, state: "empty", used: false } : st];
+        const state = entries.get(k)?.feedEmpty && (st.state === "live" || st.state === "stale") ? { ...st, state: "empty", used: false } : st;
+        // with the setting on and a sietch looked at: its own list's state, for each (counts and words only; #273)
+        const mine = [...subs.values()].filter((sub) => sub.key === k);
+        if (!mine.length || !resources.inspect) return [k, state];
+        const sietches = {};
+        for (const sub of mine) {
+          const one = resources.inspect(k, sub.pt);
+          sietches[String(sub.pt)] = sub.feedEmpty && (one.state === "live" || one.state === "stale") ? { ...one, state: "empty", used: false } : one;
+        }
+        return [k, { ...state, sietches }];
       }));
     },
     // What the per-map filter dropped last time, per map and source: { HaggaBasin: { feed: { outside, kind, kinds } } }
@@ -446,29 +505,28 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     // { rows, seed, nextCycleAt, etag, stale }; with { plants: "area" } and a live list of plants the plants are left out of the rows and
     // `plantsByArea` ({ count, tag }) says how many there are: they are asked for by area (plants(key)). Without a live list the rows hold the Console's plants.
     // `partition` and `untagged`: which instance of the map is asked for (#213, see viewFor); without them, the whole map as before.
-    async get(key, { plants: mode, partition = null, untagged = true, multi = false } = {}) {
-      const e = entryFor(key);
-      const fresh = e.poi && e.spice && now() - e.poi.at < POI_TTL_MS && now() - e.spice.at < SPICE_TTL_MS && !resources?.due(key);
-      // A feed copy that has gone stale or past its grace (or was replaced) changes what is shown even when nothing new was fetched.
-      if (e.view && (e.modeSeen !== resourceMode(e) || e.layoutSeen !== layout() || e.copySeen !== (resources ? resources.peek(key).copy : null))) rebuild(e);
-      if (!fresh) {
-        const run = e.inflight || (e.inflight = refresh(key, e).finally(() => { e.inflight = null; }));
-        // Stale-while-revalidate: only a first-ever load makes the visitor wait.
-        if (!e.view) await run;
-        else run.catch(() => {});
+    async get(key, opts = {}) {
+      const { partition = null } = opts;
+      // #273: with the setting on, a sietch is served from its own list; when that cannot be had the map's single list answers, exactly as with the setting off
+      if (resources?.perSietch === true && partition !== null && MAPS[key]) {
+        if (resources.perSietchAvailable?.(key)) {
+          const sub = subFor(key, partition);
+          let out = null;
+          try { out = await serve(sub, opts); } catch { /* the map's own entry answers below */ }
+          if (out && out.resources) return out;
+        } else {
+          for (const k of [...subs.keys()]) if (k.startsWith(`${key}:`)) subs.delete(k); // the feed does not serve `pt`: nothing to keep
+        }
+        sayFallback(key, partition);
       }
-      if (!e.view) throw new Error("no data");
-      const stale = !(e.poi && e.spice && now() - e.spice.at < SPICE_TTL_MS * 4);
-      const view = viewFor(e, partition, untagged, multi);
-      const v = mode === "area" ? view.area : view.full;
-      const out = { rows: v.rows, etag: v.etag, ...(mode === "area" ? { plantsByArea: v.plantsByArea } : { plantsByArea: null }), seed: view.seed, nextCycleAt: view.nextCycleAt, resources: view.resources, omitted: view.omitted, stale };
-      if (view.resourcesHere) out.resourcesHere = view.resourcesHere;
-      return out;
+      return serve(entryFor(key), opts);
     },
     // The plants of a map by area: { tag, count, kinds, index, density(z), tile(z, x, y) }, or null when the plants are not a live list (they are in the rows then).
     async plants(key, { partition = null, untagged = true } = {}) {
       try { await this.get(key, { partition, untagged }); } catch { return null; }
-      const e = entries.get(key);
+      // the sietch's own entry when it is the one that answered (its list is of this sietch), else the map's
+      const own = partition !== null ? subs.get(`${key}:${partition}`) : null;
+      const e = own?.parts?.copy && own.parts.copyPt === partition && own.parts.mode ? own : entries.get(key);
       const live = e?.view ? viewFor(e, partition, untagged).live : null;
       return live && live.index ? { tag: live.tag, count: live.count, frame: live.frame, kinds: live.index.kinds, index: live.index, density: live.index.density, tile: live.index.tile } : null;
     }

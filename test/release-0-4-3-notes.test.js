@@ -33,7 +33,7 @@ test("0.4.3 notes: a patch release adds nothing to the embedding contract, so it
 test("0.4.3 notes: the upgrade entry says the restart, that no setting is needed and KYNES_FEED_SPLIT stays off, that the lists need a feed that serves pt (not deployed), which page file changed, who needs the 0.4.3 pin and the rollback", () => {
   const entry = upgrade();
   assert.ok(entry.length > 0, "the upgrade entry is there");
-  for (const name of ["#273", "#312", "#316", "#314", "`KYNES_FEED_SPLIT` stays off unless you turn it on", "which is not deployed yet", "(`panels.js`; no other page file changed since 0.4.2)", "bump its pin to 0.4.3", "(1) needs the restart"]) assert.ok(entry.includes(name), name);
+  for (const name of ["#273", "#312", "#316", "#314", "`KYNES_FEED_SPLIT` stays off unless you turn it on", "which is not deployed yet", "(`panels.js`; no other page file changed since 0.4.2)", "bump its pin to 0.4.3", "(1) needs the restart", "Escape stops the key there, so while the field has focus it no longer reaches the page's own Escape handlers"]) assert.ok(entry.includes(name), name);
   assert.match(entry, /There is no schema, stored-format or key change and no setting is required/);
   assert.match(entry, /Rollback is the previous release: nothing stored changes/);
 });
@@ -41,13 +41,15 @@ test("0.4.3 notes: the upgrade entry says the restart, that no setting is needed
 test("0.4.3 notes: each item names its issue", () => {
   assert.match(section, /`KYNES_FEED_SPLIT` also splits the resource lists: each sietch shows its own ore, scrap and plants \(#273, part 2\)/);
   assert.match(section, /Enter in the "Name this filter" field saves the filter, Escape closes it \(#314\)/);
+  assert.match(section, /Escape stops the key there: while the field has focus it no longer reaches the page's own Escape handlers/);
+  assert.match(section, /every answer is byte for byte what it was \(pinned by the recorded-answers test\)/);
   assert.match(section, /wait only for a first load and ask the Console once \(#312\)/);
   assert.match(section, /The plain resource list is refreshed after a sietch's places refresh \(`KYNES_FEED_SPLIT`, #316\)/);
 });
 
 test("0.4.3 known issues: the resource lists are said not to have run against a real feed, and the default-sietch entry says the lists are split with the setting on", () => {
   const known = section.slice(section.indexOf("### Known issues"), section.indexOf("### Pull requests in this release"));
-  assert.match(known, /have not been run against a real feed that serves `pt`\*\* \(#273\)/);
+  assert.match(known, /have not been run against a real feed that serves `pt`\*\* \(#320, from #273\)/);
   assert.match(known, /with `KYNES_FEED_SPLIT` on and a feed that serves `pt`/);
   assert.match(known, /withdrawn now and then for a minute or more, and the cause is not known\*\* \(#310, diagnostics in #306\)/);
 });

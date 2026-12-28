@@ -15,6 +15,7 @@ import { createRateLimiter } from "./rateLimit.js";
 import { DEFAULT_STATIC_RATE } from "./config.js";
 import { logWarn } from "../logger.js";
 import { REFUSAL_REASONS } from "./auth.js";
+import { VERSION } from "./version.js";
 
 const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), "web");
 const ASSET_NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}\.(png|webp|jpg|jpeg|svg)$/;
@@ -301,6 +302,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     // icon key (lower-case name without extension) -> file name
     const icons = Object.fromEntries([...files].filter((f) => !/^(hagga-basin|deep-desert|polar-sink)/.test(f)).map((f) => [f.replace(/\.[^.]+$/, "").toLowerCase(), f]));
     res.json({
+      version: VERSION, // the build's own (#106): the page's version chip shows it
       maps: MAP_KEYS.map((key) => mapEntry(MAPS[key], files, config.ddLayout ?? null)),
       icons,
       kinds: [...config.publicKinds, ...(config.feed?.kinds || [])],
@@ -419,7 +421,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
 
   // `nodesDropped`: resource nodes the per-map filter removed (counts and game kinds only), so a wrong allow-list row is visible.
   // `resources`: per map, where the resource list comes from and why (live, stale, incomplete, not ready, route off, failed, none), with counts and ages only (issue 112).
-  api.get("/status", (_req, res) => res.json({ ...hub.status(), nodesDropped: typeof store.dropped === "function" ? store.dropped() : {}, resources: typeof store.resourceStates === "function" ? store.resourceStates() : {} }));
+  api.get("/status", (_req, res) => res.json({ ...hub.status(), version: VERSION, nodesDropped: typeof store.dropped === "function" ? store.dropped() : {}, resources: typeof store.resourceStates === "function" ? store.resourceStates() : {} }));
 
   // Who is looking. Never carries the id or the hash; the CSRF token is for sign-out only.
   api.get("/me", (req, res) => {
@@ -514,8 +516,17 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
   // an inline script is not allowed, and the policy's base-uri is none, so a <base> element is not an option). It is made once, here. It is answered for the
   // page's name however it is spelled (a dot segment, a percent-coded letter, another letter case), by looking at the decoded and tidied path, and the static
   // handler below is told to serve no index file, so the raw file is never what a visitor gets. Without a prefix the file is served as it is.
-  if (base) {
-    const page = renderIndex(readFileSync(join(WEB_DIR, "index.html"), "utf8"), base);
+  const extraCss = config.extraCss || null; // #137
+  if (extraCss) {
+    app.get("/extra.css", (req, res) => {
+      res.setHeader("cache-control", PAGE_CACHE);
+      res.setHeader("etag", extraCss.tag);
+      if (etagMatches(req.headers["if-none-match"], extraCss.tag)) return res.status(304).end();
+      return res.type("text/css").send(extraCss.text);
+    });
+  }
+  if (base || extraCss) {
+    const page = renderIndex(readFileSync(join(WEB_DIR, "index.html"), "utf8"), base, { extraCss: Boolean(extraCss) });
     const pageEtag = contentTag(Buffer.from(page)); // the tag of the page as it is served, with the prefix in it
     app.use((req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") return next();
@@ -536,7 +547,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     res.setHeader("cache-control", tag ? PAGE_CACHE : "no-store");
     if (tag) res.setHeader("etag", tag);
   };
-  app.use(express.static(WEB_DIR, { dotfiles: "ignore", index: base ? false : "index.html", maxAge: "5m", extensions: ["html"], lastModified: false, setHeaders: pageHeaders }));
+  app.use(express.static(WEB_DIR, { dotfiles: "ignore", index: base || extraCss ? false : "index.html", maxAge: "5m", extensions: ["html"], lastModified: false, setHeaders: pageHeaders }));
   // A 404 or an error is never cacheable: a file the static handler refused (a failed If-Match or If-Unmodified-Since) reaches here with its own headers
   // already set (five minutes for a picture, or the tag of the real file), and a missing file with none, which an edge may keep by its own default (#153 review).
   const uncacheable = (res) => {
@@ -594,8 +605,16 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
 
 // The page for a prefix: every address in it that starts at the root of the site (src="/..." and href="/...", never "//host") moves under the prefix, and
 // <html> carries the prefix in data-base for the page's scripts. Throws, so the service does not start, when the file is not what this expects.
-export function renderIndex(html, base) {
-  const out = String(html).replace(/\b(src|href)="\/(?!\/)/g, `$1="${base}/`);
+export function renderIndex(html, base, { extraCss = false } = {}) {
+  let src = String(html);
+  // #137: with an extra stylesheet the page links it on the line after map.css (before the prefix is applied, so it moves with the rest); without one the file is untouched
+  if (extraCss) {
+    const own = '<link rel="stylesheet" href="/map.css">\n';
+    if (!src.includes(own)) throw new Error("index.html has no map.css link for the extra stylesheet to follow");
+    src = src.replace(own, `${own}<link rel="stylesheet" href="/extra.css">\n`);
+  }
+  if (!base) return src;
+  const out = src.replace(/\b(src|href)="\/(?!\/)/g, `$1="${base}/`);
   if (!out.includes('<html lang="en">')) throw new Error('index.html has no <html lang="en"> to carry the path prefix');
   return out.replace('<html lang="en">', `<html lang="en" data-base="${base}">`);
 }

@@ -43,7 +43,7 @@ test("0.4.1 notes: the fixes name their issues, and the polled objects fix names
   assert.match(section, /One unreadable value in the Console's polled storms no longer fails the whole poll \(#275\)/);
   assert.match(section, /`map\.polled\.object_unreadable`/);
   assert.match(section, /never the entry's text/);
-  assert.match(section, /The Semgrep job runs Semgrep 1\.190\.0 \(#287\)/);
+  assert.match(section, /The Semgrep image is 1\.190\.0 \(#287\)/);
   assert.match(section, /The `semgrep\/ci` job now scans, and fails when it cannot \(#292\)/);
 });
 
@@ -54,6 +54,7 @@ test("0.4.1 known issues: the cave size entry says the sizes now take effect, th
   assert.match(known, /The Console answered `null` \(no layout\) on 2026-12-28/);
   assert.doesNotMatch(known, /\(#275\)/);
   assert.doesNotMatch(known, /has not been checked against the live Console/);
+  assert.doesNotMatch(known, /so set it/, "the remedy is said once");
 });
 
 test("0.4.1 pull requests: each row is short, and the release pull request is listed last", () => {
@@ -71,8 +72,11 @@ test("0.4.1 notes: no private tool is named in the notes or the Discord text (th
   assert.equal(namesPrivateTool(read("docs/discord/0.4.1.md")), false);
 });
 
-test("0.4.1 Discord text: plain, 20 to 1,500 characters, no link and no bold", () => {
+test("0.4.1 Discord text: plain, 20 to 1,500 characters, no link and no bold; the cave size says it is not yet checked live and the Semgrep line claims nothing of the old job", () => {
   const text = read("docs/discord/0.4.1.md").trim();
+  assert.match(text, /not yet checked on a running page/);
+  assert.match(text, /Semgrep security job now really scans/);
+  assert.doesNotMatch(text, /newer Semgrep/);
   assert.ok(text.length >= 20 && text.length <= 1500, `${text.length} characters`);
   assert.doesNotMatch(text, /https?:\/\/|www\.|\*\*|\]\(/);
 });

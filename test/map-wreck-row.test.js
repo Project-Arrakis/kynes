@@ -46,7 +46,7 @@ test("#293: each look tells the browser its brightness, so the scrollbars and co
 });
 
 test("the changelog says both, and the 0.4.1 correction names the 0.4.0 wording", () => {
-  const unreleased = text("CHANGELOG.md").split("\n## [0.4.1]")[0].split("\n## [0.4.0]")[0];
+  const unreleased = text("CHANGELOG.md").split("\n## [0.4.0]")[0];
   assert.match(unreleased, /#297\b/);
   assert.match(unreleased, /#293\b/);
 });

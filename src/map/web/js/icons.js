@@ -180,6 +180,8 @@ export function paintPlan(kk, skin, look = "desert") {
   let frame = null;
   if (hostile) frame = { color: P.hostile, w: 5, double: false, scale: 0.84 };
   else if (kk === "poi-sietch" && P.mono) frame = { color: P.ring, w: 2.5, double: true, scale: 0.84 };
+  // A fixed wreck is a wreck site, not a fallen ship: a dashed ring round the shipwreck picture, in both skins (#13).
+  else if (kk === "poi-wreck") frame = { color: P.ring, w: 2.5, double: false, dash: [5, 4], scale: 0.84 };
   return { file, style, backing: null, ring: null, ringW: 0, frame, lo: P.backing, hi, levels: true, recolour: P.mono };
 }
 

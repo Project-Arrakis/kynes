@@ -98,7 +98,9 @@ export function createIconPainter({ doc = document } = {}) {
       const f = plan.frame;
       const inner = Math.round(side * f.scale);
       g.drawImage(recoloured(img, inner, plan), (side - inner) / 2, (side - inner) / 2);
+      if (f.dash) g.setLineDash(f.dash.map((n) => n * u));
       ring(g, side, side / 2 - (f.w / 2 + 0.5) * u, f.w * u, f.color);
+      if (f.dash) g.setLineDash([]);
       if (f.double) ring(g, side, side / 2 - (f.w * 2 + 3.5) * u, f.w * u, f.color);
     } else {
       g.drawImage(recoloured(img, side, plan), 0, 0);

@@ -30,6 +30,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Map
 
+- **The overview is calmer with every kind on (#29).** The ring on a danger glyph is lighter (7 to 5 px), so is the ring round a live spice field (2.4 to 1.8 px), and a folded +N marker wears two thin outlines behind its picture, so it reads as a stack of places rather than one ordinary marker. Not changed: six markers a cell (the cap stays; a decision, not a bug), and the size letters of the issue no longer exist.
+
 - **Hazards and other fixed places look the same on every sietch (#232, PR 235).** The groups on the chart were cut on one grid whose width grew with the number of resource rows, so a sietch with 24,000 resource rows merged its Drumsand, Quicksand and Radiation into fewer markers than a sietch with 1,900, although the hazards are the same fixed places on both. The fixed places (dangers, landmarks, spice fields and the rest that is not a resource) now sit on a grid of their own; the resources keep theirs and get what is left of the 350-marker budget. See "Groups on the chart" in `docs/map.md`.
 - **The Polar Sink's storm is a blizzard (#234, PR 243).** The marker (and its filter row and Prescience icon) is snow-white and ice-blue in every look, and the row says "Blizzard" and "The next blizzard on this map". The Deep Desert and the Hagga Basin are unchanged. A link to a sietch of the Polar Sink gets the same words and look as the map itself.
 

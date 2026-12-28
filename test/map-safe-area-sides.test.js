@@ -14,7 +14,14 @@ const phone = css.slice(css.indexOf("@media (max-width: 900px), (max-width: 56.2
 const wide = css.slice(0, css.indexOf("@media"));
 
 // The body of the first rule in `block` whose selector is exactly `sel` (the rules may run over several lines).
-const body = (block, sel) => { const i = block.search(new RegExp(`(^|\\n)\\s*${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{`)); if (i < 0) return null; const j = block.indexOf("{", i); return block.slice(j + 1, block.indexOf("}", j)); };
+const body = (block, sel) => {
+  let at = 0;
+  for (const line of block.split("\n")) {
+    if (line.trimStart().startsWith(`${sel} {`)) { const j = block.indexOf("{", at); return block.slice(j + 1, block.indexOf("}", j)); }
+    at += line.length + 1;
+  }
+  return null;
+};
 
 test("#204 top bar: its items keep the insets on the phone's grid and on the wide bar; its background runs to the edges", () => {
   const w = body(wide, ".bar");

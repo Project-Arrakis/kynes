@@ -14,7 +14,7 @@ export const CATEGORIES = {
   cave: { label: "Caves", short: "Caves", color: "#c9a7ff", landmark: true },
   dungeon: { label: "Dungeons", short: "Dungeons", color: "#ff9a7a", landmark: true },
   sietch: { label: "Sietches", short: "Sietches", color: "#ffd27a", landmark: true },
-  wreck: { label: "Shipwrecks", short: "Shipwrecks", color: "#b8c4cc", landmark: true },
+  wreck: { label: "Wreck sites", short: "Wreck sites", color: "#b8c4cc", landmark: true },
   trading: { label: "Trading & Taxis", short: "Trading", color: "#9be39b", landmark: true },
   fortress: { label: "Fortresses", short: "Fortresses", color: "#ff7a7a", landmark: true },
   aql: { label: "Trial of Aql", short: "Trial of Aql", color: "#ffd27a", landmark: true },

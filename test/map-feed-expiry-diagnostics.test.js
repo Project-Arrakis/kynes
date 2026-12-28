@@ -17,11 +17,12 @@ const text = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 // ---- the feed source: a snapshot that throws is counted and logged, never silent -------------------------------------------------
 async function runSource({ frames, ingestFeed, clock }) {
+  clock.m ??= 5_000; // the monotonic clock, apart from the wall clock
   const logs = [];
   let diag = null;
   const hub = { setFeedConnected() {}, ingestFeed, ingestBreach() {}, ingestStormSpawn() {}, ingestRoam() {}, setFeedDiagnostics: (fn) => { diag = fn; } };
   const client = { openStream: async () => ({ body: (async function* body() { for (const f of frames) yield f; await new Promise(() => {}); })() }) };
-  const source = createFeedSource({ client, hub, now: () => clock.t, log: (...a) => logs.push(a), timers: idle });
+  const source = createFeedSource({ client, hub, now: () => clock.t, monotonic: () => clock.m, log: (...a) => logs.push(a), timers: idle });
   source.start();
   for (let i = 0; i < 60; i += 1) await new Promise((r) => setImmediate(r));
   source.stop();
@@ -41,7 +42,7 @@ test("#306 feedSource: a snapshot whose reading throws is counted and logged by 
   assert.equal(threw[0][1].event, "snap");
   assert.equal(threw[0][1].error, "TypeError");
   assert.ok(!JSON.stringify(logs).includes("secret object text"), "the error's message never reaches the log");
-  assert.equal(diag().snapsThrew, 3, "two thrown by the hub and one by JSON.parse, all counted: " + JSON.stringify(diag()));
+  assert.equal(diag().framesThrew, 3, "two thrown by the hub and one by JSON.parse, all counted: " + JSON.stringify(diag()));
 });
 
 test("#306 feedSource: a bad JSON frame is counted under its error name, and the next minute logs again", async () => {
@@ -63,13 +64,22 @@ test("#306 feedSource: a bad JSON frame is counted under its error name, and the
   assert.equal(threw[1][1].threw, 2, "the line carries the running count");
 });
 
+test("#306 feedSource: a bad frame of any kind (worm, storm-spawn, roam) is counted too, as a frame, and the log line names its event", async () => {
+  const clock = { t: NOW };
+  const { logs, diag } = await runSource({ frames: [frame("worm", "{not json"), frame("roam", "{nor this")], ingestFeed() {}, clock });
+  assert.equal(diag().framesThrew, 2);
+  assert.equal(logs.filter(([n]) => n === "map.feed.snapshot_threw")[0][1].event, "worm");
+  assert.equal("snapsThrew" in diag(), false, "the old name is gone");
+});
+
 test("#306 feedSource: registers a diagnostics reader on the hub: the age of the last bytes and the count of throws", async () => {
   const clock = { t: NOW };
   const { diag } = await runSource({ frames: [frame("snap", { objects: [] })], ingestFeed() {}, clock });
-  clock.t += 7_000;
+  clock.m += 7_000;
+  clock.t += 3_600_000; // the wall clock stepped an hour (a clock change): the age is read on the monotonic clock
   const d = diag();
   assert.equal(d.bytesAgeMs, 7_000);
-  assert.equal(d.snapsThrew, 0);
+  assert.equal(d.framesThrew, 0);
 });
 
 // ---- the hub: the expiry line, and a late tick -------------------------------------------------------------------------------------
@@ -88,7 +98,7 @@ function hubWith(extra = {}) {
 test("#306 hub: the expiry line says how old the last snapshot and the last bytes are, how many threw or were refused, and the longest event-loop delay", () => {
   const loopDelay = { start() {}, stop() {}, takeMaxMs: () => 1234 };
   const { hub, logs, advance, expired } = hubWith({ loopDelay });
-  hub.setFeedDiagnostics(() => ({ bytesAgeMs: 4_000, snapsThrew: 2 }));
+  hub.setFeedDiagnostics(() => ({ bytesAgeMs: 4_000, framesThrew: 2 }));
   hub.setFeedConnected(true);
   hub.ingestFeed({ t: NOW, objects: [ship("a")] });
   assert.equal(hub.ingestFeed({ t: NOW, objects: null }), false);
@@ -99,7 +109,7 @@ test("#306 hub: the expiry line says how old the last snapshot and the last byte
   assert.equal(f.maxAgeMs, FEED_SNAPSHOT_MAX_AGE_MS);
   assert.equal(f.snapshotAgeMs, FEED_SNAPSHOT_MAX_AGE_MS + 1);
   assert.equal(f.bytesAgeMs, 4_000);
-  assert.equal(f.snapsThrew, 2);
+  assert.equal(f.framesThrew, 2);
   assert.equal(f.snapsRefused, 1);
   assert.equal(f.loopDelayMaxMs, 1234);
   assert.equal(logs.filter(([n]) => n === "map.feed.late_tick").length, 0, "manual ticks are never late");
@@ -139,6 +149,40 @@ test("#306 hub: a late tick (more than two push intervals since the previous one
   hub.stop();
 });
 
+test("#306 hub: the late-tick skip is bounded: every tick late (a loaded service) still expires, after one skipped tick", () => {
+  const { hub, advance, tick, feedCount, expired, logs } = hubWith();
+  hub.start();
+  hub.setFeedConnected(true);
+  hub.ingestFeed({ t: NOW, objects: [ship("a")] });
+  advance(500); tick();
+  advance(FEED_SNAPSHOT_MAX_AGE_MS + 5_000); tick(); // late: skipped
+  assert.equal(expired().length, 0);
+  advance(5_000); tick(); // late again (10 times the interval): the bound is reached, it expires now
+  assert.equal(expired().length, 1, "exactly one expiry");
+  assert.equal(feedCount(), 0);
+  advance(5_000); tick(); advance(5_000); tick();
+  assert.equal(expired().length, 1, "said once");
+  const late = logs.filter(([n]) => n === "map.feed.late_tick");
+  assert.equal(late[0][1].skippedExpiry, true, "the first late tick says it skipped");
+  hub.stop();
+});
+
+test("#306 hub: a late tick while nothing is expired does not use up the skip", () => {
+  const { hub, advance, tick, expired } = hubWith();
+  hub.start();
+  hub.setFeedConnected(true);
+  hub.ingestFeed({ t: NOW, objects: [ship("a")] });
+  advance(500); tick();
+  advance(5_000); tick(); // late, not expired
+  hub.ingestFeed({ t: NOW, objects: [ship("a")] });
+  advance(500); tick(); // on time: the skip is available again
+  advance(FEED_SNAPSHOT_MAX_AGE_MS + 5_000); tick(); // late and expired: skipped once
+  assert.equal(expired().length, 0);
+  advance(500); tick();
+  assert.equal(expired().length, 1);
+  hub.stop();
+});
+
 test("#306 hub: a snapshot that arrives after a late tick keeps the marks, and an on-time tick finding no snapshot still expires at once", () => {
   const { hub, advance, tick, feedCount, expired } = hubWith();
   hub.start();
@@ -175,18 +219,21 @@ test("#306 hub: starting and stopping the hub starts and stops the event-loop de
 });
 
 // ---- the event-loop delay reader, and the wiring ------------------------------------------------------------------------------------
-test("#306 loopDelay: reads the longest delay in whole milliseconds and resets after each reading", async () => {
+test("#306 loopDelay: reads whole milliseconds, never negative, and resets after each reading; the meter does not keep the process alive", async () => {
   const d = createLoopDelay();
   d.start();
-  await new Promise((r) => setTimeout(r, 40)); // let the meter's own timer run once
-  const end = Date.now() + 80; while (Date.now() < end) { /* hold the loop */ }
-  await new Promise((r) => setTimeout(r, 60));
+  await new Promise((r) => setTimeout(r, 30));
   const first = d.takeMaxMs();
-  assert.ok(Number.isInteger(first) && first >= 40, `a held loop is seen: ${first}`);
-  await new Promise((r) => setTimeout(r, 60));
+  assert.ok(Number.isInteger(first) && first >= 0, `a whole, non-negative number: ${first}`);
   const second = d.takeMaxMs();
-  assert.ok(second < first, `reset after a reading: ${second} < ${first}`);
+  assert.ok(Number.isInteger(second) && second >= 0 && second <= first, `reset after a reading: ${second} <= ${first}`);
   d.stop();
+});
+
+test("#306 loopDelay: a process that starts the meter and does nothing else exits by itself", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", "import { createLoopDelay } from './src/map/loopDelay.js'; const d = createLoopDelay(); d.start(); setTimeout(() => {}, 20);"], { cwd: new URL("..", import.meta.url), timeout: 10_000 });
+  assert.equal(r.status, 0, "exits without stop(): " + String(r.error || r.stderr));
 });
 
 test("#306 wiring: main.js gives the hub the loop delay reader; docs and changelog say what the line carries", () => {

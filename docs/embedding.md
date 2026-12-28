@@ -39,10 +39,12 @@ The sizes of the layout are variables too. A skin may read them; setting them is
 
 The ids below are in the page (`index.html`) and the classes in its style sheet, and a style sheet of yours may select them. The skin and the mode are classes on `body`.
 
-- `.skin-survey` - the Survey skin (a chart on parchment)
-- `.skin-thumper` - the Thumper skin (a radar)
-- `.lk-dark` - the dark mode of the Survey skin
-- `.lk-light` - the light mode of the Thumper skin
+Every class carries a mark that says where it lives. **(markup)** the class is written in `index.html`; **(script)** the page's own script sets it on an element while a state holds (the skin and mode classes on `body` are set so, a skin of yours selects them but the markup does not carry them all the time); **(markup, script)** both: the markup writes it, and the script also adds it to elements it creates. All of them are defined in the style sheet. An id is always in the markup. The release check reads each class in the file where its mark says it lives.
+
+- `.skin-survey` (markup, script) - the Survey skin (a chart on parchment)
+- `.skin-thumper` (script) - the Thumper skin (a radar)
+- `.lk-dark` (script) - the dark mode of the Survey skin
+- `.lk-light` (script) - the light mode of the Thumper skin
 - `#bar` - the top bar
 - `#dock` - the bottom dock of a phone, with the buttons that open the Atlas and the Prescience card (hidden on a wide window)
 - `#atlas` - the side panel
@@ -64,12 +66,12 @@ The ids below are in the page (`index.html`) and the classes in its style sheet,
 - `#sector-read` - the cell that shows the grid square under the pointer and the places in it
 - `#zoom-read` - the cell that shows how large the map's picture is drawn, in percent
 - `#scale` - the scale bar with its length
-- `.sg-cur` - the cells of the status bar that are hidden on a phone (the position and the square)
-- `.panel` - a floating panel
-- `.btn` - a button
-- `.pill` - a small label
-- `.link` - a button that looks like a link, in the page's style
-- `.muted` - quiet text
+- `.sg-cur` (markup) - the cells of the status bar that are hidden on a phone (the position and the square)
+- `.panel` (markup, script) - a floating panel
+- `.btn` (markup, script) - a button
+- `.pill` (markup) - a small label
+- `.link` (markup, script) - a button that looks like a link, in the page's style
+- `.muted` (markup, script) - quiet text
 
 ## Routes
 

@@ -765,6 +765,26 @@ test("session (review L1): the presented session survives every way a sign-in ca
   assert.ok(e.live(mine), "a failure when the session is made leaves the presented session alone");
 });
 
+test("session (#255): with the store full, signing in again while presenting one of its sessions works (the presented place is the new one's place)", async (t) => {
+  const logs = [];
+  const h = await harness(t, { maxSessions: 1, log: (event, fields) => logs.push({ event, fields }) });
+  const first = await attempt(h, "10.10.0.1", ALICE);
+  assert.equal(first.location, "/?signin=ok");
+  assert.equal(h.auth.activeSessions(), 1, "the store (of one) is full");
+  const login = await begin(h.base, "10.10.0.2");
+  const res = await fetch(`${h.base}/auth/steam/return?${steamQuery(h.base, login.state, ALICE)}`, { redirect: "manual", headers: { "x-test-ip": "10.10.0.2", cookie: `${login.cookie}; ${first.cookie}` } });
+  assert.equal(res.headers.get("location"), "/?signin=ok", "the presented session frees the place the new one takes");
+  const second = pair(res.headers.getSetCookie());
+  assert.equal(h.auth.activeSessions(), 1, "one out, one in");
+  assert.equal(h.auth.session({ headers: { cookie: first.cookie } }), null, "the presented one is gone");
+  assert.ok(h.auth.session({ headers: { cookie: second } }), "the new one works");
+  assert.deepEqual(logs.map((l) => l.fields.reason), [], "nothing was refused");
+  // a visitor who presents nothing (or a session that is not live) still gets store-full: the allowance is for the presented session only
+  assert.equal((await attempt(h, "10.10.0.3", BOB)).location, "/?signin=failed");
+  assert.deepEqual(logs.map((l) => l.fields.reason), ["store-full"]);
+  assert.equal(h.auth.activeSessions(), 1);
+});
+
 test("session (review L2): an account holding five sessions that signs in again presenting one of them loses only that one", async () => {
   const d = direct();
   const cookies = [];

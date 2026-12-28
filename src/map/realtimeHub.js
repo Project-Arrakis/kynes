@@ -356,19 +356,27 @@ export function createRealtimeHub({
 
   // The limit is each sietch's own (#233): one crowded sietch is cut at maxObjects and never takes the room of another. The counts are of one message, and a copy of an id already kept in
   // the message replaces it and is not counted again (unique ids, as before). A partition id is a number of 1 to 999999, so one message can name far more sietches than a map runs: at most
-  // MAX_INSTANCES distinct sietches of one map are held from one message (the first named; the objects of a ninth and later are left out), which bounds a message by the limit of every sietch
-  // a map can run on every map (sietchFence, kept as the last guard of the loops). Returns true when the object is left out; otherwise it is counted.
-  const sietchFence = maxObjects * MAX_INSTANCES * Object.keys(MAPS).length;
-  function withinLimit(counts, mapKey, pt, held, id) {
+  // MAX_INSTANCES distinct sietches of one map are held from one message, and they are the LOWEST ids named (what running() offers too), whatever order the message names them in; the objects of
+  // a ninth and later are left out. The objects that carry no sietch are one more group and are not one of the 8. So a message holds at most maxObjects x (MAX_INSTANCES + 1) x maps objects,
+  // which is why no further fence over the whole message is needed.
+  // keptSietches(pairs) is the set of sietches to hold from [mapKey, partition] pairs (partition null: no sietch).
+  function keptSietches(pairs) {
+    const named = new Map(); // map -> Set of partitions named
+    for (const [mapKey, pt] of pairs) {
+      if (pt === null) continue;
+      if (!named.has(mapKey)) named.set(mapKey, new Set());
+      named.get(mapKey).add(pt);
+    }
+    const keep = new Map();
+    for (const [mapKey, set] of named) keep.set(mapKey, new Set([...set].sort((a, b) => a - b).slice(0, MAX_INSTANCES)));
+    return keep;
+  }
+  // Returns true when the object is left out (a sietch that is not kept, or one over its limit); otherwise it is counted.
+  function withinLimit(counts, keep, mapKey, pt, held, id) {
+    if (pt !== null && !keep.get(mapKey)?.has(pt)) return true;
     if (held.has(id)) return false; // a copy of an id that is already kept replaces it: one object
     const key = `${mapKey}|${pt ?? 0}`;
     const n = counts.get(key) ?? 0;
-    if (n === 0) {
-      const sietchesKey = `#${mapKey}`;
-      const named = counts.get(sietchesKey) ?? 0;
-      if (named >= MAX_INSTANCES) return true;
-      counts.set(sietchesKey, named + 1);
-    }
     if (n + 1 > maxObjects) return true;
     counts.set(key, n + 1);
     return false;
@@ -377,9 +385,10 @@ export function createRealtimeHub({
   function ingestSnap(payload) {
     const sources = Array.isArray(payload?.sources) ? payload.sources : [];
     const next = new Map();
-    let total = 0;
     const perSietch = new Map(); // `${map}|${partition}` -> how many of its objects are kept: each sietch has the limit to itself (#233)
-    for (const o of Array.isArray(payload?.objects) ? payload.objects : []) {
+    const list = Array.isArray(payload?.objects) ? payload.objects : [];
+    const keep = keptSietches(list.map((o) => [mapKeyForRealtime(sources[o?.s]?.map), partitionOf(sources[o?.s]?.partition)]).filter(([m]) => m));
+    for (const o of list) {
       // The poll is the one source of storms and the Coriolis storm: should the stream ever carry them, they are not taken twice (not drawn twice).
       if (!o || !allowed.has(o.k) || POLLED_KINDS.has(o.k)) continue;
       const mapKey = mapKeyForRealtime(sources[o.s]?.map);
@@ -390,8 +399,7 @@ export function createRealtimeHub({
       // The object keeps the partition of its source (#213): it belongs to that instance only. Its id in the index carries the partition too,
       // so two partitions that number alike cannot overwrite each other (K4); the wire keeps the agent's id.
       const pt = partitionOf(sources[o.s]?.partition);
-      if (withinLimit(perSietch, mapKey, pt, next, `s:${pt ?? 0}:${o.i}`)) continue;
-      if (++total > sietchFence) break;
+      if (withinLimit(perSietch, keep, mapKey, pt, next, `s:${pt ?? 0}:${o.i}`)) continue;
       const entry = { i: o.i, k: o.k, c: String(o.c || "").slice(0, 96), m: mapKey, x: round(x), y: round(y), z: round(Number(o.z) || 0) };
       if (pt !== null) entry.pt = pt;
       next.set(`s:${pt ?? 0}:${o.i}`, entry);
@@ -467,6 +475,9 @@ export function createRealtimeHub({
     }
     const next = new Map();
     const perSietch = new Map(); // the feed's objects kept for each sietch of each map: each has the limit to itself (#233)
+    const keep = keptSietches(payload.objects.map((o) => {
+      try { return [mapKeyForFeed(o?.map), badPt(o?.pt) ? null : partitionOf(o?.pt)]; } catch { return [null, null]; } // only the sietches an object names; an object that cannot be read names none
+    }).filter(([m]) => m));
     const frame = new Map(); // the running copies per map, worked out once for this message (delta review N8)
     let skipped = 0; // objects whose reading threw: skipped alone
     let lastError = ""; // the name of the last error that skipped one (#227)
@@ -481,8 +492,7 @@ export function createRealtimeHub({
         if (o.k === "field" ? !FIELD_SIZES.has(c) : !SLUG.test(c)) continue;
         if (badPt(o.pt)) { malformedPt(); continue; }
         const pt = partitionOf(o.pt);
-        if (next.size >= sietchFence) break;
-        if (withinLimit(perSietch, m, pt, next, pt === null ? `f:${o.i}` : `f:${pt}:${o.i}`)) continue;
+        if (withinLimit(perSietch, keep, m, pt, next, pt === null ? `f:${o.i}` : `f:${pt}:${o.i}`)) continue;
         const e = num(o.e);
         const f = num(o.f);
         const obj = {

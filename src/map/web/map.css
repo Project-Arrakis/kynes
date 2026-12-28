@@ -5,6 +5,33 @@
 
 :root { --bar-h: 3.25rem; --dock-h: 0px; --strip-h: 1.75rem; --gap: 12px; --radius: 10px; --tap: 36px; --tool: 32px; --tools-h: calc(var(--tool) + 12px); --side-w: 340px; }
 
+/* The treatment of the map picture (#137): today's steps for each look, as the defaults of the variables an embedding style sheet may change. The page reads them back; with none changed the picture is drawn exactly as before.
+   The names are --map-treat-<look>-<step>-op and -fill; src/map/web/js/look.js holds the same table, and a test keeps the two equal. */
+:root {
+  --map-treat-survey-1-op: saturation;
+  --map-treat-survey-1-fill: hsl(36,22%,52%);
+  --map-treat-survey-2-op: multiply;
+  --map-treat-survey-2-fill: #e3c88d;
+  --map-treat-survey-dark-1-op: saturation;
+  --map-treat-survey-dark-1-fill: hsl(36,22%,52%);
+  --map-treat-survey-dark-2-op: multiply;
+  --map-treat-survey-dark-2-fill: #e3c88d;
+  --map-treat-survey-dark-3-op: multiply;
+  --map-treat-survey-dark-3-fill: #6a5a42;
+  --map-treat-thumper-1-op: saturation;
+  --map-treat-thumper-1-fill: hsl(0,0%,50%);
+  --map-treat-thumper-2-op: multiply;
+  --map-treat-thumper-2-fill: #0e3b2c;
+  --map-treat-thumper-3-op: lighten;
+  --map-treat-thumper-3-fill: #031a12;
+  --map-treat-thumper-light-1-op: saturation;
+  --map-treat-thumper-light-1-fill: hsl(0,0%,50%);
+  --map-treat-thumper-light-2-op: multiply;
+  --map-treat-thumper-light-2-fill: #dff1e8;
+  --map-treat-thumper-light-3-op: lighten;
+  --map-treat-thumper-light-3-fill: #a8cbbb;
+}
+
 .skin-survey {
   --bg: #cdb685; --card: rgba(236, 222, 184, .93); --card-2: rgba(222, 204, 160, .95); --solid: #ecdeb8; --solid-2: #decca0;
   --ink: #2c1f0e; --ink-2: #54401f; --line: rgba(58, 42, 20, .45); --accent: #a85d14; --accent-ink: #fff4d9;
@@ -74,6 +101,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sietch-opt .meta { grid-column: 2; font-size: 0.75rem; color: var(--ink-2); }
 .bar-end { display: flex; align-items: center; gap: 10px; flex: none; } /* the status, Map style and Help keep their size: the sietch button gives way (#218) */
 .pill { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.75rem; white-space: nowrap; background: var(--chip); }
+/* the running version (#106): a small quiet chip, in the look's own variables so all four looks are covered */
+.ver { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.75rem; letter-spacing: .02em; white-space: nowrap; background: var(--chip); color: var(--ink); }
 .pill.live { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 10px var(--glow); }
 .skin-survey .pill.live { color: #7a3f08; }
 .pill.live::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--accent); animation: beat 1.6s infinite; }
@@ -337,6 +366,8 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: minmax(2.75rem, 1fr) minmax(2.75rem, 1fr); gap: 4px 8px; padding: 4px calc(8px + env(safe-area-inset-right, 0px)) 4px calc(8px + env(safe-area-inset-left, 0px)); align-items: center; }
   .brand { grid-area: 1 / 1; }
   .bar-end { display: contents; }
+  #ver { grid-area: 1 / 2; justify-self: end; align-self: center; padding: 2px 6px; letter-spacing: 0; }
+  .bar:has(#ver:not([hidden])) #status { max-width: calc(100% - 4.25rem); } /* the status gives the chip its corner of the row */
   #status { grid-area: 1 / 2; justify-self: start; min-height: 32px; display: inline-flex; align-items: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .look-btn { grid-area: 1 / 3; margin: 1px; min-height: 44px; padding: 0 12px; letter-spacing: .04em; }
   .look { left: calc(var(--gap) + env(safe-area-inset-left, 0px)); right: calc(var(--gap) + env(safe-area-inset-right, 0px)); width: auto; }

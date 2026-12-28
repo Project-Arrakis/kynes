@@ -23,9 +23,10 @@ import { drawBreach } from "./breachDraw.js";
 import { SHIP_PX, shipLook } from "./shipLook.js";
 import { fadeTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
 import { chartNotice } from "./notice.js";
-import { MAP_TREATMENT } from "./look.js";
+import { treatmentFor } from "./look.js";
 import { pickLabelSpot } from "./labelSpot.js";
 import { createStormCloud, loadStormSheets } from "./stormCloud.js";
+import { drawStormArrow } from "./stormArrow.js";
 import { stormDim, stormLook, stormZones } from "./stormZones.js";
 import { SPICE_RING, drawFoldStack } from "./overviewCues.js";
 // The fixed place of each resource kind among the others, for seating two kinds that share a cell.
@@ -110,7 +111,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   const stormSkin = () => (paintOf() === "thumper" ? "thumper" : "survey"); // dark glass storms (the additive glow) only on the dark radar
   const fade = (c) => c.replace(/[\d.]+\)$/, "0)"); // the same colour, clear
 
-  // The picture, treated for the paint once and kept (look.js MAP_TREATMENT says how).
+  // The value of a CSS custom property of the page ("" when there is none, or no style to read), for the picture's treatment.
+  const pageVar = (name) => (typeof getComputedStyle === "function" && document.body ? getComputedStyle(document.body).getPropertyValue(name) : "");
+
+  // The picture, treated for the paint once and kept (look.js MAP_TREATMENT says how, and the page's --map-treat-* variables may change it).
   function background(paintName) {
     const def = store.s.mapDef;
     if (!def?.image) return null;
@@ -124,7 +128,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const g = c.getContext("2d");
     g.imageSmoothingQuality = "high";
     g.drawImage(img, 0, 0, c.width, c.height);
-    for (const step of MAP_TREATMENT[paintName] || MAP_TREATMENT.survey) {
+    for (const step of treatmentFor(paintName, pageVar)) {
       g.globalCompositeOperation = step.op; g.fillStyle = step.fill; g.fillRect(0, 0, c.width, c.height);
     }
     bgCache.set(key, c);
@@ -206,6 +210,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     liveLabels = [];
     const chips = [];
     drawLive(objects, S, perf, wall, storms, reduced, chips);
+    drawStormHeadings(storms);
     if (!view.layers.labels) hoverNames();
     drawMine(S);
     drawEruptions(S, perf, reduced);
@@ -381,6 +386,15 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   let stormCloud = null;
   // The colour of a storm's trail and of its dot when the picture is missing: sand, or on the Polar Sink the white-blue of a blizzard.
   const stormInk = (S) => (stormLook(store.s.mapKey) === "polar" ? (paintOf() === "thumper" ? "rgba(170,225,255,.85)" : "rgba(76,124,168,.95)") : S.sand);
+  // One arrow per storm that has a reported heading (#133), drawn after the marks so it is above the cloud and everything else; it follows the storm's own switch.
+  function drawStormHeadings(storms) {
+    for (const d of storms) {
+      if (!visible(d.item) || typeof d.item.h !== "number") continue;
+      const [sx, sy] = cam.toScreen(d.x, d.y);
+      if (sx < -60 || sy < -60 || sx > cam.w + 60 || sy > cam.h + 60) continue;
+      drawStormArrow(ctx, sx, sy, d.item.h);
+    }
+  }
   function drawStorms(storms, S, perf, reduced) {
     if (view.layers.stormArea === false) { stormCloud?.forget(new Set()); return; }
     if (!stormCloud) {

@@ -35,6 +35,8 @@ The sizes of the layout are variables too. A skin may read them; setting them is
 - `--tap` - the smallest size of a button (36 px, 44 px on a touch screen)
 - `--side-w` - the width of the side panel (the Atlas)
 
+**The treatment of the map picture** is read from variables too. The picture of each map is drawn once per look with a few steps over it (a grey, a tint, a lift); a style sheet can change them. For a look `<paint>` (`survey`, `survey-dark`, `thumper` or `thumper-light`) and a step `<step>` (1, 2, 3, counted from 1), the page reads `--map-treat-<paint>-<step>-fill` (a plain colour: `#rgb`, `#rrggbb`, `rgb()`, `rgba()`, `hsl()` or `hsla()`) and `--map-treat-<paint>-<step>-op` (one of `saturation`, `multiply`, `lighten`, `darken`, `screen`, `overlay`, `color`, `luminosity`, `source-over`, or `none` to drop the step). A value that is not valid, or not set, leaves today's step as it is, so setting nothing changes nothing. A step past the ones the look has needs both its op and its fill; there are at most six. `map.css` defines every step of today's table as the default of its variable (in one block near the top, so the whole table is visible in one place), and the page reads them back, so with nothing changed the picture is drawn exactly as before. Change one on `body` (or on `:root` in a style sheet that loads after `map.css`, such as `/extra.css`). Example, a neutral dark radar: `body.skin-thumper { --map-treat-thumper-2-fill: #2a2a2a; --map-treat-thumper-3-fill: #1a1a1a; }`.
+
 ## Parts of the page
 
 The ids below are in the page (`index.html`) and the classes in its style sheet, and a style sheet of yours may select them. The skin and the mode are classes on `body`.
@@ -54,6 +56,7 @@ Every class carries a mark that says where it lives. **(markup)** the class is w
 - `#rail` - the column on the right that holds the details card
 - `#look` - the Look panel
 - `#look-btn` - the button that opens the Look panel
+- `#ver` - the version chip in the bar: the running version as `v0.4.0`, plain text; hidden when the service reports no plain version
 - `#tabs` - the map tabs (Hagga Basin, Deep Desert and so on)
 - `#sietch` - the sietch button and its list beside the map tabs, shown only when a map runs two or more copies
 - `#q` - the search field
@@ -77,16 +80,17 @@ Every class carries a mark that says where it lives. **(markup)** the class is w
 
 The page calls these, under the base path if one is set. They answer `GET` unless the line says otherwise.
 
-- `GET /api/map/config` - what the page needs to start: the maps and the settings it shows
+- `GET /api/map/config` - what the page needs to start: the maps and the settings it shows, and the running `version`
 - `GET /api/map/data` - the places and live objects of one map; these routes take `map=<map>` (its default sietch) or `map=<map>-<partition>` (one running sietch, see "One map per running sietch" in docs/map.md). A page link `#map=HaggaBasin` keeps working
 - `GET /api/map/plants` - the plant spots of one map
 - `GET /api/map/history` - what a place was before
-- `GET /api/map/status` - what the service knows about its sources
+- `GET /api/map/status` - what the service knows about its sources, and the running `version`
 - `GET /api/map/me` - who is signed in
 - `GET /api/map/owned` - the signed-in player's own bases and vehicles
 - `GET /api/map/stream` - the live stream (server-sent events)
 - `GET /assets/:name` - a map picture (a file of the assets folder)
 - `GET /healthz` - the health check, for a proxy or a monitor
+- `GET /extra.css` - your own style sheet, only when `KYNES_EXTRA_CSS_FILE` is set; otherwise there is no such route
 - `GET /auth/steam/login` - starts the Steam sign-in, when it is switched on
 - `GET /auth/steam/return` - where Steam sends the visitor back
 - `POST /auth/logout` - signs the visitor out
@@ -99,6 +103,7 @@ The settings a site that embeds the map sets. All of them are environment variab
 
 - `KYNES_BASE_PATH` - serve and embed the map under a path prefix of a larger site
 - `KYNES_FRAME_SELF` - let pages of the same origin show the map in a frame
+- `KYNES_EXTRA_CSS_FILE` - one style sheet of your own, served at `/extra.css` and loaded after the map's style sheet
 - `KYNES_HOME_URL` - the address of the "back to home" link
 - `KYNES_PUBLIC_URL` - the public address of the site (for the Steam sign-in)
 - `KYNES_HOST` - the address the service listens on

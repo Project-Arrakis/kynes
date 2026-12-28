@@ -17,6 +17,7 @@ import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown } from "./filters
 import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
 import { afterStop, afterRefused, heldNotice, defaultMovedNotice, focusLeavesSietch, instancesOf, linkMapKey, resolveStart } from "./sietch.js";
+import { versionChip } from "./versionChip.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
@@ -208,8 +209,12 @@ sietchMenu.addEventListener("keydown", (e) => {
 sietchMenu.addEventListener("focusout", (e) => { if (focusLeavesSietch($("sietch"), e.relatedTarget)) setSietchOpen(false); }); // not on a loss with no new target (a phone that gives a tapped button no focus, #230)
 document.addEventListener("pointerdown", (e) => { if (!sietchMenu.hidden && !$("sietch").contains(e.target)) setSietchOpen(false); });
 
+let openedMap = null; // the map the page showed before this call (null: none yet, so a link that carries a search term keeps it)
 async function switchMap(key, { keepView = false, partition = null } = {}) {
   const def = store.s.config.maps.find((m) => m.key === key) || store.s.config.maps[0];
+  // A search term does not follow the visitor to another map (#9): it would hide every mark there. A sietch switch inside one map keeps it.
+  if (openedMap !== null && openedMap !== def.key && view.query) { $("q").value = ""; setQuery(""); }
+  openedMap = def.key;
   for (const b of $("tabs").children) {
     const on = b.id === `tab-${def.key}`;
     b.setAttribute("aria-selected", String(on));
@@ -647,6 +652,7 @@ async function boot() {
     $("status").textContent = "The table could not be lit. Try again shortly."; return;
   }
   const cfg = store.s.config;
+  { const chip = versionChip(cfg.version); const ver = $("ver"); if (chip) { ver.textContent = chip.text; ver.title = chip.title; ver.hidden = false; } } // the running version (#106)
   if (cfg.homeUrl) { const home = $("home"); home.href = cfg.homeUrl; home.hidden = false; }
   renderer = createRenderer({ canvas, cam, store, view, onNeedFrame: () => { dirty = true; } });
   panels = createPanels(app);

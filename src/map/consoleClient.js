@@ -91,10 +91,10 @@ export function createConsoleClient({ baseUrl, apiKey, fetchImpl = globalThis.fe
     },
 
     // Resolves with a Response whose body is the open event stream.
-    async openStream(path, { signal } = {}) {
+    async openStream(path, { signal, query } = {}) {
       let response;
       try {
-        response = await fetchImpl(target(path), { method: "GET", headers: headers("text/event-stream"), redirect: "error", signal });
+        response = await fetchImpl(target(path, query), { method: "GET", headers: headers("text/event-stream"), redirect: "error", signal });
       } catch (error) {
         if (error?.name === "AbortError") throw error;
         throw new ConsoleError(`Console ${path} failed (network).`, { route: path });

@@ -253,7 +253,18 @@ export function createRealtimeHub({
   function objectsOf(mapKey, pt = null) {
     const untagged = untaggedOn(mapKey, pt);
     const out = [];
-    for (const o of index.values()) if (o.m === mapKey && shownOn(o, pt, untagged)) out.push(o);
+    // A view that knows no instance is shown the objects of every sietch of the map: it is bounded to maxObjects of the feed's and maxObjects of the stream's (the two sources each had that limit before
+    // sietches had their own), in the order the hub holds them (the order they arrived). Breaches and roaming worms are their own events and are not counted.
+    const room = pt === null ? { feed: maxObjects, other: maxObjects } : null;
+    for (const o of index.values()) {
+      if (o.m !== mapKey || !shownOn(o, pt, untagged)) continue;
+      if (room && o.k !== "breach" && !o.r) {
+        const side = o.st ? "feed" : "other";
+        if (room[side] <= 0) continue;
+        room[side] -= 1;
+      }
+      out.push(o);
+    }
     return out;
   }
 
@@ -332,15 +343,23 @@ export function createRealtimeHub({
     sendAll("status", status());
   }
 
-  // The limit is each sietch's own (#233): one crowded sietch is cut at maxObjects and never takes the room of another. The counts are of one message. A last fence over
-  // the whole message (the limit of every sietch a map can run, on every map) keeps a message that names sietches without end bounded too. Returns true when the object is over
-  // its sietch's limit (and so is left out); otherwise it is counted.
+  // The limit is each sietch's own (#233): one crowded sietch is cut at maxObjects and never takes the room of another. The counts are of one message, and a copy of an id already kept in
+  // the message replaces it and is not counted again (unique ids, as before). A partition id is a number of 1 to 999999, so one message can name far more sietches than a map runs: at most
+  // MAX_INSTANCES distinct sietches of one map are held from one message (the first named; the objects of a ninth and later are left out), which bounds a message by the limit of every sietch
+  // a map can run on every map (sietchFence, kept as the last guard of the loops). Returns true when the object is left out; otherwise it is counted.
   const sietchFence = maxObjects * MAX_INSTANCES * Object.keys(MAPS).length;
-  function withinLimit(counts, mapKey, pt) {
+  function withinLimit(counts, mapKey, pt, held, id) {
+    if (held.has(id)) return false; // a copy of an id that is already kept replaces it: one object
     const key = `${mapKey}|${pt ?? 0}`;
-    const n = (counts.get(key) ?? 0) + 1;
-    if (n > maxObjects) return true;
-    counts.set(key, n);
+    const n = counts.get(key) ?? 0;
+    if (n === 0) {
+      const sietchesKey = `#${mapKey}`;
+      const named = counts.get(sietchesKey) ?? 0;
+      if (named >= MAX_INSTANCES) return true;
+      counts.set(sietchesKey, named + 1);
+    }
+    if (n + 1 > maxObjects) return true;
+    counts.set(key, n + 1);
     return false;
   }
 
@@ -360,7 +379,7 @@ export function createRealtimeHub({
       // The object keeps the partition of its source (#213): it belongs to that instance only. Its id in the index carries the partition too,
       // so two partitions that number alike cannot overwrite each other (K4); the wire keeps the agent's id.
       const pt = partitionOf(sources[o.s]?.partition);
-      if (withinLimit(perSietch, mapKey, pt)) continue;
+      if (withinLimit(perSietch, mapKey, pt, next, `s:${pt ?? 0}:${o.i}`)) continue;
       if (++total > sietchFence) break;
       const entry = { i: o.i, k: o.k, c: String(o.c || "").slice(0, 96), m: mapKey, x: round(x), y: round(y), z: round(Number(o.z) || 0) };
       if (pt !== null) entry.pt = pt;
@@ -451,7 +470,7 @@ export function createRealtimeHub({
         if (badPt(o.pt)) { malformedPt(); continue; }
         const pt = partitionOf(o.pt);
         if (next.size >= sietchFence) break;
-        if (withinLimit(perSietch, m, pt)) continue;
+        if (withinLimit(perSietch, m, pt, next, pt === null ? `f:${o.i}` : `f:${pt}:${o.i}`)) continue;
         const e = num(o.e);
         const f = num(o.f);
         const obj = {

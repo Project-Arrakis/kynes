@@ -76,6 +76,44 @@ test("a source that says it is not ready still keeps its last storms, and its si
   assert.deepEqual(stormIds(sent), ["p:deepdesert_1.1:1"], "kept for the allowed misses");
 });
 
+// F1 of the independent read: `info[o.s]` took any value as an index, so s = "__proto__" reached Array.prototype and half-built an entry.
+test("a source index that is not a whole number inside the list is no source: the entry is skipped and nothing half-built is stored", () => {
+  for (const bad of ["__proto__", "constructor", "length", "1", -1, 1.5, 99, null, {}, [0]]) {
+    const { hub, sent } = setup();
+    assert.equal(hub.ingestObjects({ sources, objects: [storm(1), storm(7, { s: bad })] }), true, String(bad));
+    hub.tick();
+    const objs = lastSnap(sent).objects;
+    assert.deepEqual(stormIds(sent), ["p:deepdesert_1.1:1"], `s = ${JSON.stringify(bad)}`);
+    assert.ok(objs.every((o) => typeof o.m === "string" && !String(o.i).includes("undefined")), `nothing half-built for s = ${JSON.stringify(bad)}`);
+  }
+});
+
+// F2 of the independent read: before the guard a failed poll kept every storm for the allowed misses; an unreadable entry or source must not drop a HELD storm at once either.
+test("a held storm whose entry turns unreadable is kept for the allowed misses, then goes; a storm that is gone stays gone after the same grace", () => {
+  const { hub, sent } = setup();
+  hub.ingestObjects({ sources, objects: [storm(1), storm(2)] });
+  hub.tick();
+  assert.deepEqual(stormIds(sent), ["p:deepdesert_1.1:1", "p:deepdesert_1.1:2"]);
+  hub.ingestObjects({ sources, objects: [storm(1, { c: bomb }), storm(2)] });
+  hub.tick();
+  assert.deepEqual(stormIds(sent), ["p:deepdesert_1.1:1", "p:deepdesert_1.1:2"], "kept after one unreadable poll");
+  hub.ingestObjects({ sources, objects: [storm(1, { c: bomb }), storm(2)] });
+  hub.tick();
+  assert.deepEqual(stormIds(sent), ["p:deepdesert_1.1:1", "p:deepdesert_1.1:2"], "kept after two");
+  hub.ingestObjects({ sources, objects: [storm(1, { c: bomb }), storm(2)] });
+  hub.tick();
+  assert.deepEqual(stormIds(sent), ["p:deepdesert_1.1:2"], "gone after the third, as for a source that is not ready");
+});
+
+test("a held storm whose source turns unreadable gets the same grace", () => {
+  const { hub, sent } = setup();
+  hub.ingestObjects({ sources, objects: [storm(1)] });
+  hub.tick();
+  hub.ingestObjects({ sources: [{ map: bomb, partition: 1 }, sources[1]], objects: [storm(1)] });
+  hub.tick();
+  assert.deepEqual(stormIds(sent), ["p:deepdesert_1.1:1"], "kept after one poll with an unreadable source");
+});
+
 test("docs: the known issue is gone and the changelog says it", () => {
   assert.doesNotMatch(text("docs/KNOWN-ISSUES.md"), /\(#275\)/);
   assert.match(text("CHANGELOG.md").split("\n## [0.4.0]")[0], /#275\b/);

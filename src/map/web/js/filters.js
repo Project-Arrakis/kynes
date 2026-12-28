@@ -30,7 +30,7 @@ export function buildTree({ items = [], live = [], off = new Set(), mapKey = nul
   const addRow = (groupKey, key, label, sample) => {
     const g = groups.get(groupKey);
     let r = g.rows.get(key);
-    if (!r) { r = { key, label, group: groupKey, n: 0, v: 0, sp: 0, sample: null }; if (key === INACTIVE_ROW[0]) { r.option = true; r.tip = "Spice fields that are not blooming, drawn like the others. Each follows its size row above. Off to start with."; } if (CAVE_SIZE_KEYS.has(key)) { r.option = true; r.tip = "Show or hide the caves of this size. The size is the game's exploration marker class for the cave, matched to the place by name. A cave with no size is always shown."; } if (groupKey === "resource") r.tip = resourceTip(key.replace(/^res-/, "")); g.rows.set(key, r); rows.set(key, r); }
+    if (!r) { r = { key, label, group: groupKey, n: 0, v: 0, sp: 0, sample: null }; if (key === INACTIVE_ROW[0]) { r.option = true; r.tip = "Spice fields that are not blooming, drawn like the others. Each follows its size row above. Off to start with."; } if (CAVE_SIZE_KEYS.has(key)) { r.option = true; r.tip = `Show or hide the caves of this size.${key === "cave-large" ? " Large caves (the game's size class) are drawn with a larger picture." : ""} The size is the game's exploration marker class for the cave, matched to the place by name. A cave with no size is always shown.`; } if (groupKey === "resource") r.tip = resourceTip(key.replace(/^res-/, "")); g.rows.set(key, r); rows.set(key, r); }
     if (sample && !r.sample) r.sample = sample;
     return r;
   };

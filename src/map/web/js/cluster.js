@@ -44,8 +44,13 @@ export const groupMaxPx = (z = 1) => fieldPx("large", z);
 export const groupPx = (size, n, z = 1) => Math.min(groupMaxPx(z), Math.round(size * groupScale(n)));
 // Groups are told apart by kind. A spice field is never grouped (there are a few hundred, each a landmark of its own size class), so
 // every one has a key of its own and is drawn where it is.
+// A cave of the game's large size class (#124) is drawn LARGE_CAVE_PLUS px larger than an ordinary cave at the same zoom (a landmark gets 6). It has a group of its own, so
+// a group is all large or all ordinary and one picture size fits it; the kind, the picture and the filter row are the same as for any cave.
+export const LARGE_CAVE_PLUS = 8;
+export const bigCave = (item) => item?.cs === "cave-large";
 export const groupKey = (item) => {
   const kk = item.kk || item.cat || "";
+  if (bigCave(item)) return `${kk}|large`;
   return item.group === "spice" && item.uid ? `${kk}|${item.uid}` : kk;
 };
 
@@ -99,7 +104,7 @@ export function fanOffset(slot, slots, gap = 22, maxR = Infinity) {
 // The mark the page keeps for a drawn group (what a hover card, a click and the keyboard stepper read). `sub` is the size of a spice group.
 export function groupMark(g) {
   const first = g.items[0];
-  return { cluster: true, kk: g.kk, n: g.shown ?? g.n, sp: g.sp, sub: g.sub || "", label: first.kindLabel || first.title, group: first.group, items: g.items };
+  return { cluster: true, kk: g.kk, n: g.shown ?? g.n, sp: g.sp, sub: g.sub || "", big: !!g.big, label: first.kindLabel || first.title, group: first.group, items: g.items };
 }
 
 export function buildClusters(items, cell) {
@@ -117,7 +122,7 @@ export function buildClusters(items, cell) {
     if (!cells) byKind.set(gk, (cells = new Map()));
     const key = cx * 4194304 + cy; // cx, cy are whole numbers well inside +-2,000,000, so this is unique
     let g = cells.get(key);
-    if (!g) cells.set(key, (g = { kk, sub: item.group === "spice" ? item.sub || "" : "", n: 0, sp: 0, x: 0, y: 0, items: [], cell: key, slot: 0, slots: 1, mx: 0, my: 0, fold: false }));
+    if (!g) cells.set(key, (g = { kk, sub: item.group === "spice" ? item.sub || "" : "", big: bigCave(item), n: 0, sp: 0, x: 0, y: 0, items: [], cell: key, slot: 0, slots: 1, mx: 0, my: 0, fold: false }));
     g.n += 1; g.x += item.x; g.y += item.y; g.items.push(item);
     if (item.spent) g.sp += 1;
   }
@@ -138,7 +143,7 @@ export const MAX_MARKERS = 350;
 // and what does not fit of the rest (the smallest groups, spice first kept) is folded into ONE plate that says "+N". The groups of
 // a cell with two or more places sit on a ring round their common centre; a lone place sits where it is.
 // Returns { marks, markers }: the groups to draw (the folded plates are { fold: true, kk: "fold", n, sp, kinds, x, y }).
-const cmpKey = (a, b) => { const x = `${a.kk}|${a.sub}`; const y = `${b.kk}|${b.sub}`; return x < y ? -1 : x > y ? 1 : 0; };
+const cmpKey = (a, b) => { const x = `${a.kk}|${a.sub}|${a.big ? 1 : 0}`; const y = `${b.kk}|${b.sub}|${b.big ? 1 : 0}`; return x < y ? -1 : x > y ? 1 : 0; };
 export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, own = () => false, priority = () => 1 } = {}) {
   const byCell = new Map();
   for (const g of groups) {

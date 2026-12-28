@@ -134,7 +134,7 @@ const rowOf = (tree, key) => tree.live.flatMap((l) => l.rows).find((r) => r.key 
 
 test("rows: nothing switched off changes no row, and the row is not marked", () => {
   const tree = buildTree({ mapKey: "HaggaBasin", live });
-  assert.equal(rowOf(tree, "live-worm").n, 2);
+  assert.equal(rowOf(tree, "live-worm").n, 1, "the row counts worms; a breach mound is not a worm in the count, as before");
   assert.equal(rowOf(tree, "live-storm").n, 2);
   assert.equal(rowOf(tree, "live-ship").n, 3);
   for (const key of ["live-worm", "live-storm", "live-ship"]) assert.ok(!rowOf(tree, key).switchedOff, key);
@@ -150,7 +150,7 @@ test("rows: a switched-off dynamic is not counted, its row says so in words, and
     assert.equal(liveCountText(row).count, "switched off here");
     assert.match(liveCountText(row).title, /switched off/i);
   }
-  assert.equal(rowOf(tree, "live-worm").n, 2, "worms are still on and counted");
+  assert.equal(rowOf(tree, "live-worm").n, 1, "worms are still on and counted");
   assert.ok(!rowOf(tree, "live-worm").switchedOff);
   assert.notEqual(liveCountText(rowOf(tree, "live-worm")).count, "switched off here");
 });

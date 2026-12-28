@@ -97,7 +97,7 @@ function chart(items, { z, centre, skin = "thumper", grid = true, pointer = null
   cam.setBounds(BOUNDS);
   cam.resize(W, H, { l: 0, t: 0, r: 0, b: 0 });
   const store = {
-    s: { config: {}, mapDef: { key: "DeepDesert", label: "The Deep Desert", bounds: BOUNDS, grid: true, image: "dd.png" }, items, byUid: new Map(items.map((i) => [i.uid, i])), live: new Map(), loadedStaticOnce: true, noStatic: false, scrub: null, followTrails: new Map() },
+    s: { config: {}, mapDef: { key: "DeepDesert", label: "The Deep Desert", bounds: BOUNDS, grid: true, image: "dd.png" }, items, byUid: new Map(items.map((i) => [i.uid, i])), live: new Map(), loadedStaticOnce: true, noStatic: false, followTrails: new Map() },
     drawable: () => [], serverNow: () => Date.now()
   };
   const view = { skin, reduced: true, layers: { counts: false, labels: false, grid, picture: true, trails: false, rings: false, stormArea: false, iceShelf: false }, off: new Set(), tokens: [], hoverKind: null, hoverUid: null, selectedUid: null, mine: [], origin: null, focus: null };

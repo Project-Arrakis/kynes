@@ -227,7 +227,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     const gen = s.gen;
     s.es?.close();
     clearInterval(s.poll); clearInterval(s.framer);
-    Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, scrub: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, stormSpawn: null });
+    Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, stormSpawn: null });
     emit("map", s);
     connect(gen);
     await Promise.allSettled([

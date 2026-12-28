@@ -197,7 +197,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     // The storm's cloud is the ground the static marks stand on, and a mark in it is drawn at a fifth of its strength (stormFade): so what the visitor sees of it is
     // that fifth. (Drawn over the marks instead, the cloud, near opaque at its centre, would leave a mark about 1 percent of its contrast, not a fifth; #98.)
     drawStorms(storms, S, perf, reduced);
-    if (view.layers.trails) drawTrails(objects, S);
+    if (view.layers.trails) drawTrails(objects, S, wall);
 
     drawn = [];
     drawStatic(S, perf, storms, reduced);
@@ -411,7 +411,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   // Paths behind worms and storms: faint, thin, fading with age, and capped. One picked or hovered worm keeps its path
   // strong while the others dim. Objects followed on purpose keep their whole path, ramped along its length.
-  function drawTrails(objects, S) {
+  function drawTrails(objects, S, wall) {
     const shown = [];
     for (const d of objects) {
       const history = d.item.cat === "worm" || d.item.cat === "storm";

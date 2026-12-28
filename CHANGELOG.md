@@ -9,8 +9,14 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 #### Map
 
 - **Large caves are drawn larger (#124).** A cave of the game's large size class (the Cave size rows, from the places file's sizes, #288) is drawn with a larger picture than an ordinary cave at the same zoom (8 px more; a group of large caves is never wider than a Large spice field). Ordinary caves and caves with no size are unchanged, and the switches keep their names; the row's tooltip says "Large caves (the game's size class)". The page speaks of size only: what the class says about the loot is not known. A page file change (`cluster.js`, `render.js`, `filters.js`).
+- **Also use on... for a saved filter (#302).** Next to Save as and Delete, the button lists the other maps; Copy saves the picked filter under the same name on each chosen map (a filter of that name there is replaced, the newest twelve are kept) and says where it went. Kept in the browser, nothing is sent.
+- **Info buttons on the option rows (#303).** Each row under Map display, and the default-for-this-map row, has an **i** button that opens the row's explanation under it (the tooltip's words, now also for touch and screen readers). The button never flips the switch and the note stays open while the panel refreshes.
 
 ### Fixed
+
+#### Map
+
+- **The Saved filters area was empty (#304).** Its list, Save as, Delete and default switch were drawn only after a filter had been picked, which could not happen, so no filter could be saved or picked, in every release since 0.1.0. The area is now drawn when a map opens.
 
 #### Release and checks
 

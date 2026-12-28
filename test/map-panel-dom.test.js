@@ -94,16 +94,17 @@ fakePage();
 const { createPanels } = await import("../src/map/web/js/panels.js");
 
 const BOUNDS = { minX: -1270000, maxX: 1168400, minY: -1270000, maxY: 1168400 };
-function mount({ mapKey = "HaggaBasin", items = [], live = [] } = {}) {
+const MAPS = [{ key: "HaggaBasin", label: "Hagga Basin" }, { key: "DeepDesert", label: "The Deep Desert" }, { key: "PolarCap", label: "Polar Sink" }];
+function mount({ mapKey = "HaggaBasin", items = [], live = [], maps = MAPS } = {}) {
   fakePage();
-  const s = { items, live: new Map(live.map((o) => [o.uid || o.id, o])), mapKey, mapDef: { key: mapKey, label: mapKey, bounds: BOUNDS }, status: { connected: true, objects: live.length }, nextCycleAt: null, resourcesOmitted: 0, loadedStaticOnce: true, feedLive: true };
+  const s = { config: { maps }, items, live: new Map(live.map((o) => [o.uid || o.id, o])), mapKey, mapDef: { key: mapKey, label: mapKey, bounds: BOUNDS }, status: { connected: true, objects: live.length }, nextCycleAt: null, resourcesOmitted: 0, loadedStaticOnce: true, feedLive: true };
   const view = { off: new Set(), open: new Set(["live", "creatures", "weather", "ships", "spice"]), layers: {}, tokens: [], hoverKind: null, pendingOnly: null };
   const store = { s, livePos: (o) => [o.x, o.y], serverNow: () => 1_000_000 };
   const app = { store, view, cam: { cx: 0, cy: 0 }, filtersChanged() {}, invalidate() {}, selectItem() {}, flyTo() {}, select() {} };
   const panels = createPanels(app);
   panels.refreshLayers(true);
   panels.refreshPrescience();
-  return { panels, $: (id) => document.getElementById(id) };
+  return { panels, s, $: (id) => document.getElementById(id) };
 }
 const ship = (st, i) => Object.assign(classifyLive({ i: `f:ship:${i}`, k: "ship", c: "smallshipwreck", x: 1000 * i, y: 2000, z: 0 }), { st, x: 1000 * i, y: 2000 });
 const place = (type, subtype, i) => classifyStatic({ id: `${subtype}-${i}`, type, subtype, name: subtype, x: 100 * i, y: 200, z: 0 });
@@ -174,4 +175,121 @@ test("Prescience: the ship rows wear the live-ship picture, the one the map draw
   }
   assert.equal(iconFile("live-ship"), "smallshipwreck.png");
   assert.ok(shipRows.some((li) => /Ship waiting to land/.test(li.textContent)));
+});
+
+// ---- saved filters and info buttons (#302, #303, #304) ---------------------------------------------------------------------------------
+const memory = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), m }; };
+const fire = (el, type, extra = {}) => { for (const f of el.listeners[type] || []) f({ target: el, preventDefault() {}, stopPropagation() {}, ...extra }); };
+const buttons = (root) => root.querySelectorAll("button");
+const buttonNamed = (root, text) => buttons(root).find((b) => b.textContent === text);
+const withStorage = (store, fn) => { globalThis.window = { localStorage: store }; try { return fn(); } finally { delete globalThis.window; } };
+const seedSet = (store, mapKey, name, off) => store.setItem(`kynes.sets.v1.${mapKey}`, JSON.stringify({ list: [{ name, off, opts: { grid: false } }], def: null }));
+
+test("#304: the Saved filters area is drawn when a map opens: the list, Save as, Delete and the default switch", () => {
+  withStorage(memory(), () => {
+    const { panels, $ } = mount();
+    panels.openMap("HaggaBasin", null);
+    const sets = $("sets");
+    assert.ok(sets.querySelector("select"), "the list of saved filters");
+    assert.equal(sets.querySelector("select").children[0].textContent, "No saved filters yet");
+    assert.ok(buttonNamed(sets, "Save as…"), "Save as");
+    const del = buttonNamed(sets, "Delete");
+    assert.ok(del && del.getAttribute("disabled") !== null, "Delete waits for a pick");
+    assert.ok(sets.querySelectorAll("input").find((i) => i.getAttribute("aria-label") === "Default for this map"), "the default switch");
+  });
+});
+
+test("#304: a saved filter of a map is in the list when that map opens, and not on another map", () => {
+  const store = memory();
+  seedSet(store, "HaggaBasin", "Mine", ["res-basalt"]);
+  withStorage(store, () => {
+    // as the page does it: panels.openMap runs before the store knows the new map (s.mapKey is still the old one)
+    const { panels, $ } = mount({ mapKey: "DeepDesert" });
+    panels.openMap("HaggaBasin", null);
+    assert.deepEqual($("sets").querySelector("select").children.map((o) => o.textContent), ["Saved filters", "Mine"], "the opening map's filters, not the previous map's");
+    panels.openMap("DeepDesert", null);
+    assert.deepEqual($("sets").querySelector("select").children.map((o) => o.textContent), ["No saved filters yet"]);
+  });
+});
+
+test("#302: Also use on...: waits for a picked filter, lists the other maps, copies to the chosen ones and says where", () => {
+  const store = memory();
+  seedSet(store, "HaggaBasin", "Mine", ["res-basalt"]);
+  withStorage(store, () => {
+    const { panels, $ } = mount();
+    panels.openMap("HaggaBasin", null);
+    const first = buttonNamed($("sets"), "Also use on…");
+    assert.ok(first, "the button is there");
+    assert.ok(first.getAttribute("disabled") !== null, "disabled until a filter is picked");
+    const sel = $("sets").querySelector("select");
+    fire(sel, "change", { target: { value: "Mine" } });
+    const btn = buttonNamed($("sets"), "Also use on…");
+    assert.equal(btn.getAttribute("disabled"), null, "enabled once one is picked");
+    assert.equal(btn.getAttribute("aria-expanded"), "false");
+    fire(btn, "click");
+    const row = $("sets").querySelector(".copyrow");
+    assert.ok(row && row.getAttribute("hidden") === null, "the map list opens");
+    const names = row.querySelectorAll("label").map((l) => l.querySelector("span.name").textContent);
+    assert.deepEqual(names, ["The Deep Desert", "Polar Sink"], "the other maps by their labels, never the open one");
+    const boxes = row.querySelectorAll('input[type="checkbox"]');
+    assert.equal(boxes.length, 2);
+    // nothing chosen: Copy does nothing
+    fire(buttonNamed(row, "Copy"), "click");
+    assert.equal(store.getItem("kynes.sets.v1.DeepDesert"), null);
+    boxes[0].checked = true; fire(boxes[0], "change");
+    fire(buttonNamed($("sets").querySelector(".copyrow"), "Copy"), "click");
+    const dd = JSON.parse(store.getItem("kynes.sets.v1.DeepDesert"));
+    assert.deepEqual(dd.list.map((x) => x.name), ["Mine"]);
+    assert.deepEqual(dd.list[0].off, ["res-basalt"]);
+    assert.equal(store.getItem("kynes.sets.v1.PolarCap"), null, "an unchosen map is not written");
+    assert.match($("sets").querySelector(".copymsg").textContent, /^Copied to The Deep Desert\.$/);
+    assert.equal($("sets").querySelector(".copymsg").getAttribute("role"), "status");
+  });
+});
+
+const infoRows = ($) => $("display").querySelectorAll("label").filter((l) => l.querySelector("button.info"));
+test("#303: every option row has an info button that opens the row's words under it, without flipping the switch", () => {
+  withStorage(memory(), () => {
+    const { panels, $ } = mount({ mapKey: "PolarCap" });
+    panels.openMap("PolarCap", null);
+    const labels = $("display").querySelectorAll("label");
+    assert.ok(labels.length >= 7, "the option rows are drawn");
+    assert.equal(infoRows($).length, labels.length, "each option row has the button");
+    for (const label of infoRows($)) {
+      const name = label.querySelector("span.name").kids[0].textContent; // the row's name, without a quiet line under it
+      const btn = label.querySelector("button.info");
+      assert.equal(btn.getAttribute("type"), "button");
+      assert.equal(btn.getAttribute("aria-label"), `About ${name}`);
+      assert.equal(btn.getAttribute("aria-expanded"), "false");
+      const note = document.getElementById(btn.getAttribute("aria-controls"));
+      assert.ok(note, `${name}: the note the button controls exists`);
+      assert.ok(note.getAttribute("hidden") !== null, `${name}: closed to start`);
+      assert.equal(note.textContent, label.title, `${name}: the note says what the tooltip says`);
+      assert.ok(note.textContent.length > 10);
+    }
+    const label = infoRows($)[0];
+    const box = label.querySelector('input[type="checkbox"]');
+    const was = label.querySelector('input[type="checkbox"]').getAttribute("checked");
+    fire(label.querySelector("button.info"), "click");
+    const after = infoRows($)[0];
+    const btn = after.querySelector("button.info");
+    assert.equal(btn.getAttribute("aria-expanded"), "true");
+    assert.equal(document.getElementById(btn.getAttribute("aria-controls")).getAttribute("hidden"), null, "the note is showing");
+    assert.equal(after.querySelector('input[type="checkbox"]').getAttribute("checked"), was, "the switch did not move");
+    assert.ok(box, "row has its switch");
+    panels.refreshLayers(true);
+    assert.equal(infoRows($)[0].querySelector("button.info").getAttribute("aria-expanded"), "true", "the open note survives the panel refreshing");
+    fire(infoRows($)[0].querySelector("button.info"), "click");
+    assert.equal(infoRows($)[0].querySelector("button.info").getAttribute("aria-expanded"), "false");
+  });
+});
+
+test("#303: the default-for-this-map row has the button too", () => {
+  withStorage(memory(), () => {
+    const { panels, $ } = mount();
+    panels.openMap("HaggaBasin", null);
+    const row = $("sets").querySelector("label.setsdef");
+    assert.ok(row.querySelector("button.info"), "info button on the default row");
+    assert.equal(row.querySelector("button.info").getAttribute("aria-label"), "About Default for this map");
+  });
 });

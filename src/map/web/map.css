@@ -236,6 +236,17 @@ input.tsw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px;
 .sets .setsdef { display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; }
 .sets .setsdef .name { flex: 1; }
 .sets .note { margin: 0; font-size: 0.75rem; color: var(--ink-2); }
+.sets .copyrow { display: flex; flex-direction: column; gap: 4px; padding: 4px 0; }
+.sets .copyrow[hidden], .info-note[hidden] { display: none; }
+.sets .copyrow > label { display: flex; align-items: center; gap: 8px; padding: 3px 6px; min-height: 30px; font-size: 0.8125rem; background: var(--chip); border-radius: 8px; cursor: pointer; }
+.sets .copyrow > label .name { flex: 1; min-width: 0; }
+.sets .copymsg:empty { display: none; }
+/* the "i" button on an option row (#303): small to look at, 36px to press, never inside the switch's own target */
+button.info { position: relative; flex: none; box-sizing: border-box; width: 24px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: var(--ink-2); font: italic 0.75rem/1 serif; cursor: pointer; }
+button.info::before { content: ""; position: absolute; inset: -6px; }
+button.info:hover, button.info[aria-expanded="true"] { border-color: var(--accent); color: var(--ink); }
+button.info:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.info-note { margin: 0 0 4px 6px; padding: 2px 8px 4px; font-size: 0.75rem; line-height: 1.35; color: var(--ink-2); border-left: 2px solid var(--line); }
 .btn { background: var(--chip); border: 1px solid var(--line); border-radius: 8px; padding: 5px 11px; min-height: var(--tap); }
 .btn:hover { border-color: var(--accent); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }

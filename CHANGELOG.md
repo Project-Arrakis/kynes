@@ -10,6 +10,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **A search term no longer follows you to another map (#9).** Typed on one map, the term hid every mark that did not match; on the next map the chart looked empty and nothing said why. Switching to another map now clears the search box and the term (and the `q` of the page link). A link that opens with a search keeps it, and switching sietch on the same map keeps it too.
 
+#### Service
+
+- **The age of the feed's last snapshot no longer follows the wall clock (#241).** The 60-second rule that withdraws the feed's marks now measures the age with a monotonic clock, so a step of the server's time (a correction, a machine waking up) can no longer withdraw the marks early or keep them longer. The wall clock still stamps the data. The rule, its 60 seconds and its log line are unchanged; nothing to set.
+
 ## [0.3.8] - 2026-12-28
 
 ### Added

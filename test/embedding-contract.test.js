@@ -275,7 +275,7 @@ test("a class is checked against the file where it lives: the markup, the page's
   assert.deepEqual(bad({ css: files.css.replaceAll(".lk-light", ".lk-day") }), ["part .lk-light is not in map.css"]);
   assert.deepEqual(bad({ css: files.css.replaceAll(".sg-cur", ".sg-now") }), ["part .sg-cur is not in map.css"]);
   // a class that is in no script and no markup but whose rule stays is caught in both kinds
-  assert.deepEqual(contractMissing({ ...items, parts: [".gone"] }, { ...files, css: `${files.css}\n.gone { color: red; }` }, { ".gone": ["markup", "script"] }), ["part .gone is not in index.html", "part .gone is not set by the page's script"]);
+  assert.deepEqual(contractMissing({ ...items, parts: [".zz-nowhere"] }, { ...files, css: `${files.css}\n.zz-nowhere { color: red; }` }, { ".zz-nowhere": ["markup", "script"] }), ["part .zz-nowhere is not in index.html", "part .zz-nowhere is not set by the page's script"]);
 });
 
 test("a class in the markup is read from a class attribute, a class in the script from a string, not from a comment or a longer name (#150)", () => {

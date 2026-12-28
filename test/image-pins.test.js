@@ -34,7 +34,7 @@ test("workflows: every container or service image names a tag and a sha256 diges
 });
 
 test("the Semgrep workflow still runs in a container, and its image is the one pinned", () => {
-  assert.match(read(".github/workflows/semgrep.yml"), /container:\s*\n\s+image: semgrep\/semgrep:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}/);
+  assert.match(read(".github/workflows/semgrep.yml"), /container:\s*\n(\s+#.*\n)*\s+image: semgrep\/semgrep:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}/);
 });
 
 test("dependabot: the docker ecosystem watches the Dockerfile (weekly or monthly, with the same cooldown as the others)", () => {

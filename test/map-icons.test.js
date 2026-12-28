@@ -1195,7 +1195,7 @@ test("counts: the chart carries no number plates by default; Show counts is a di
   assert.equal(back.opts.counts, true);
   assert.equal(decodeFilters((k) => ({ f: "c", opt: "grid" })[k] ?? null).opts.counts, false);
   const panels = text("src/map/web/js/panels.js");
-  assert.match(panels, /"Show counts"[\s\S]{0,200}view\.layers\.counts/, "a switch in Map display");
+  assert.match(panels, /"Show counts"[\s\S]{0,600}view\.layers\.counts/, "a switch in Map display (the row's words sit between the name and the switch since the info button, #303)");
   assert.match(text("src/map/web/js/render.js"), /!top && !view\.layers\.counts\) return/, "the plates are skipped unless it is on");
 });
 

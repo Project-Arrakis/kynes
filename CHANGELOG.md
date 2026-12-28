@@ -4,11 +4,23 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+#### Release and checks
+
+- **The image pin test sees every way an image can be named, and the Semgrep job is pinned to a runner image (#252).** The test now reads `image:`, the short and flow forms of `container:`, `uses: docker://` and `docker run`/`pull`/`create` in a script (an image built by the job itself from the Dockerfile is the one exception) and says in a comment what it does not cover; a test of the reader itself keeps it from passing by finding nothing. The Semgrep workflow runs on `ubuntu-24.04` like the other workflows (its job name is unchanged; note that no status check is enforced on `main` yet, so the name is not a required status today). The release steps in `docs/RELEASING.md` ask for a look at the Semgrep image version at each release.
+
 ### Fixed
+
+#### Sign-in
+
+- **A sign-in that presents a live session is no longer refused because the session store is full (#255).** The full-store check ran before Steam was asked and did not count the presented session, so the allowance for it in the code could never apply. It now does: the presented session's place is the new one's place. A visitor who presents nothing is still refused when the store is full and nobody is pushed out. The accepted limits of the per-visitor Steam budget are now written in `docs/deploy.md`.
 
 #### Service
 
 - **A proxy on the same machine is limited per visitor by the static budget (#8).** A connection from loopback or from the machine's own address stays exempt from `KYNES_STATIC_RATE` only when the request carries no trusted client-address header value. A same-host proxy or tunnel names its visitor in `KYNES_CLIENT_IP_HEADER` (with `KYNES_CLIENT_IP_HEADER_OVERWRITTEN=1`), so it is now limited under that address; a health check from the same machine sends none and stays exempt. The header can only remove the exemption, never grant one. Operators who run a same-host proxy and relied on the old exemption should check their budget (default 600 a minute per visitor). **Take care with a chain** (a tunnel into a local web server that sets the header from its own peer): the header then holds the previous hop, `127.0.0.1`, and all visitors share ONE budget of 600 a minute (about six page loads a minute each); make the header carry the real visitor's address, or raise `KYNES_STATIC_RATE`. A proxy on another host is unchanged. Only the static budget has this exemption; the API and sign-in limits are untouched.
+
+- **A rejected object no longer takes one of the 8 sietch places (#247).** With more than 8 sietches on one map in one message, the 8 held are picked from the objects that are kept; before, one junk object (a wrong kind, a bad place or state) on a low sietch id took a place and pushed a real sietch out. The stream's pre-pass now reads each entry under the same guard as the feed's: an entry or source whose reading throws is skipped alone (the rest of the snapshot is used) and one `map.stream.object_unreadable` line a minute carries the count and the error's name, never the entry's text. No visible change with 8 sietches or fewer. No setting changes.
 
 - **The age of the feed's last snapshot no longer follows the wall clock (#241).** The 60-second rule that withdraws the feed's marks now measures the age with a monotonic clock, so a step of the server's time (a correction, a machine waking up) can no longer withdraw the marks early or keep them longer. The wall clock still stamps the data. The rule, its 60 seconds and its log line are unchanged; nothing to set.
 

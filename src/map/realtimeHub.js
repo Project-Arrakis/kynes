@@ -113,6 +113,7 @@ export function createRealtimeHub({
   let lastRejectLog = -Infinity;
   let lastSnapshotRefusedLog = -Infinity;
   let lastObjectSkippedLog = -Infinity;
+  let lastStreamSkippedLog = -Infinity;
   const stormSpawns = new Map(); // map key -> ms of the newest sandstorm spawn request the feed reported (an estimate of the next one is the page's, see web/js/stormSpawn.js)
   const history = createHistory({ minutes: historyMinutes });
   const index = new Map(); // id -> object (a Console stream object's id is "s:<partition>:<agent id>", see ingestSnap)
@@ -384,27 +385,45 @@ export function createRealtimeHub({
     return false;
   }
 
+  // What one entry of the stream names, or null when it is not an object this hub keeps. The pre-pass that picks the sietches and the loop that keeps the objects both ask this one
+  // function, so an object that is left out never takes one of the 8 places of a sietch (#247). A value that throws on conversion throws here: the callers guard it.
+  function streamNamed(o, sources) {
+    // The poll is the one source of storms and the Coriolis storm: should the stream ever carry them, they are not taken twice (not drawn twice).
+    if (!o || !allowed.has(o.k) || POLLED_KINDS.has(o.k)) return null;
+    const mapKey = mapKeyForRealtime(sources[o.s]?.map);
+    if (!mapKey) return null;
+    const x = Number(o.x);
+    const y = Number(o.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || o.i === undefined || o.i === null || typeof o.i === "object") return null;
+    // Every field the entry is kept with is read HERE, so an entry that throws when read (JSON can carry {"toString":1}) throws before it can name a sietch (#247).
+    const c = String(o.c || "").slice(0, 96);
+    const z = Number(o.z) || 0;
+    // The object keeps the partition of its source (#213): it belongs to that instance only.
+    return { mapKey, x, y, z, c, pt: partitionOf(sources[o.s]?.partition) };
+  }
+
   function ingestSnap(payload) {
     const sources = Array.isArray(payload?.sources) ? payload.sources : [];
     const next = new Map();
     const perSietch = new Map(); // `${map}|${partition}` -> how many of its objects are kept: each sietch has the limit to itself (#233)
     const list = Array.isArray(payload?.objects) ? payload.objects : [];
-    const keep = keptSietches(list.map((o) => [mapKeyForRealtime(sources[o?.s]?.map), partitionOf(sources[o?.s]?.partition)]).filter(([m]) => m));
+    // Only the sietches an object that will be kept names; an entry whose reading throws names none (the same guard as the feed's, #247).
+    const keep = keptSietches(list.map((o) => {
+      try { const n = streamNamed(o, sources); return n ? [n.mapKey, n.pt] : [null, null]; } catch { return [null, null]; }
+    }).filter(([m]) => m));
+    let skipped = 0; // entries whose reading threw: skipped alone, the rest of the snapshot is used
+    let lastError = "";
     for (const o of list) {
-      // The poll is the one source of storms and the Coriolis storm: should the stream ever carry them, they are not taken twice (not drawn twice).
-      if (!o || !allowed.has(o.k) || POLLED_KINDS.has(o.k)) continue;
-      const mapKey = mapKeyForRealtime(sources[o.s]?.map);
-      if (!mapKey) continue;
-      const x = Number(o.x);
-      const y = Number(o.y);
-      if (!Number.isFinite(x) || !Number.isFinite(y) || o.i === undefined || o.i === null || typeof o.i === "object") continue;
-      // The object keeps the partition of its source (#213): it belongs to that instance only. Its id in the index carries the partition too,
-      // so two partitions that number alike cannot overwrite each other (K4); the wire keeps the agent's id.
-      const pt = partitionOf(sources[o.s]?.partition);
-      if (withinLimit(perSietch, keep, mapKey, pt, next, `s:${pt ?? 0}:${o.i}`)) continue;
-      const entry = { i: o.i, k: o.k, c: String(o.c || "").slice(0, 96), m: mapKey, x: round(x), y: round(y), z: round(Number(o.z) || 0) };
-      if (pt !== null) entry.pt = pt;
-      next.set(`s:${pt ?? 0}:${o.i}`, entry);
+      try {
+        const n = streamNamed(o, sources);
+        if (!n) continue;
+        const { mapKey, x, y, z, c, pt } = n;
+        // Its id in the index carries the partition too, so two partitions that number alike cannot overwrite each other (K4); the wire keeps the agent's id.
+        if (withinLimit(perSietch, keep, mapKey, pt, next, `s:${pt ?? 0}:${o.i}`)) continue;
+        const entry = { i: o.i, k: o.k, c, m: mapKey, x: round(x), y: round(y), z: round(z) };
+        if (pt !== null) entry.pt = pt;
+        next.set(`s:${pt ?? 0}:${o.i}`, entry);
+      } catch (err) { skipped += 1; lastError = errorName(err); } // the error's name only: its message may carry the entry's text
     }
     // Which maps' membership changed (an object came, went, or changed map)?
     for (const [id, o] of next) if (index.get(id)?.m !== o.m || !index.has(id)) membership.add(o.m);
@@ -420,12 +439,15 @@ export function createRealtimeHub({
     for (const [id, o] of index) if (o.r && consoleWormMaps.has(o.m)) { index.delete(id); dirty.delete(id); membership.add(o.m); }
     const byMap = new Map();
     sources.forEach((s) => {
-      const key = mapKeyForRealtime(s?.map);
-      if (!key) return;
-      const list = byMap.get(key) || [];
-      list.push({ partition: partitionOf(s?.partition) ?? 0, ready: Boolean(s.ready), n: Number(s.n) || 0 });
-      byMap.set(key, list);
+      try { // a source whose reading throws is skipped alone, like an object (#247)
+        const key = mapKeyForRealtime(s?.map);
+        if (!key) return;
+        const list = byMap.get(key) || [];
+        list.push({ partition: partitionOf(s?.partition) ?? 0, ready: Boolean(s.ready), n: Number(s.n) || 0 });
+        byMap.set(key, list);
+      } catch (err) { skipped += 1; lastError = errorName(err); }
     });
+    if (skipped > 0) { const t1 = now(); if (t1 - lastStreamSkippedLog >= 60_000) { lastStreamSkippedLog = t1; log("map.stream.object_unreadable", { skipped, error: lastError, note: "a stream entry whose reading threw was skipped; the rest of the snapshot was used" }); } }
     sourcesByMap = byMap;
     for (const type of Object.keys(MAPS)) defaultPartition(type); // the copies seen running, and the default copy, are remembered as they arrive (review M1, M3)
     for (const key of byMap.keys()) membership.add(key);
@@ -468,6 +490,18 @@ export function createRealtimeHub({
   // A number as the feed means it: a number, or a string of one. Anything else (an object, a list, null, true) is not a number, and is never coerced: String() and
   // Number() throw on an object whose toString is not a function.
   const num = (v) => (typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN);
+  // What one object of the feed names (its map, place and class), or null when it is not an object this hub keeps (everything checked before its sietch tag). The pre-pass that picks the
+  // sietches and the loop that keeps the objects both ask this one function (#247). A value that throws on conversion throws here: the callers guard it.
+  function feedNamed(o) {
+    if (!o || typeof o !== "object" || !feedAllowed.has(o.k) || !Object.hasOwn(FEED_STATES, o.k) || !FEED_STATES[o.k].includes(o.st)) return null;
+    const m = mapKeyForFeed(o.map);
+    const x = num(o.x);
+    const y = num(o.y);
+    if (!m || !Number.isFinite(x) || !Number.isFinite(y) || typeof o.i !== "string" || o.i.length < 1 || o.i.length > 64) return null;
+    const c = typeof o.c === "string" ? o.c.toLowerCase() : "";
+    if (o.k === "field" ? !FIELD_SIZES.has(c) : !SLUG.test(c)) return null;
+    return { m, x, y, c };
+  }
   function ingestFeed(payload) {
     if (!payload || typeof payload !== "object" || !Array.isArray(payload.objects)) {
       feedRefused += 1;
@@ -478,20 +512,16 @@ export function createRealtimeHub({
     const next = new Map();
     const perSietch = new Map(); // the feed's objects kept for each sietch of each map: each has the limit to itself (#233)
     const keep = keptSietches(payload.objects.map((o) => {
-      try { return [mapKeyForFeed(o?.map), badPt(o?.pt) ? null : partitionOf(o?.pt)]; } catch { return [null, null]; } // only the sietches an object names; an object that cannot be read names none
+      try { const n = feedNamed(o); return n && !badPt(o.pt) ? [n.m, partitionOf(o.pt)] : [null, null]; } catch { return [null, null]; } // only the sietches an object that will be kept names (#247); an object that cannot be read names none
     }).filter(([m]) => m));
     const frame = new Map(); // the running copies per map, worked out once for this message (delta review N8)
     let skipped = 0; // objects whose reading threw: skipped alone
     let lastError = ""; // the name of the last error that skipped one (#227)
     for (const o of payload.objects) {
       try { // one object can never end the frame: whatever a value turns out to be, the object alone is skipped (#210)
-        if (!o || typeof o !== "object" || !feedAllowed.has(o.k) || !Object.hasOwn(FEED_STATES, o.k) || !FEED_STATES[o.k].includes(o.st)) continue;
-        const m = mapKeyForFeed(o.map);
-        const x = num(o.x);
-        const y = num(o.y);
-        if (!m || !Number.isFinite(x) || !Number.isFinite(y) || typeof o.i !== "string" || o.i.length < 1 || o.i.length > 64) continue;
-        const c = typeof o.c === "string" ? o.c.toLowerCase() : "";
-        if (o.k === "field" ? !FIELD_SIZES.has(c) : !SLUG.test(c)) continue;
+        const n = feedNamed(o);
+        if (!n) continue;
+        const { m, x, y, c } = n;
         if (badPt(o.pt)) { malformedPt(); continue; }
         const pt = partitionOf(o.pt);
         if (withinLimit(perSietch, keep, m, pt, next, pt === null ? `f:${o.i}` : `f:${pt}:${o.i}`)) continue;

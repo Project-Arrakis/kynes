@@ -109,6 +109,15 @@ export const PAINT = Object.freeze({
   "thumper-light": Object.freeze({ backing: "#f2fbf7", ink: "#075a3d", ring: "#0a7d52", hostile: "#9a4406", mono: true })
 });
 
+// The storm's marker on the Polar Sink (#234): snow-white and ice-blue, the colours of its cloud (render.js), never sand. The same glyph and the same thick ring of a danger as the desert storm's;
+// only the paint changes. One entry per skin of PAINT: the disc, the glyph on it and the rim.
+export const ICE_PAINT = Object.freeze({
+  survey: Object.freeze({ backing: "#eef6ff", ink: "#1f4f7a", ring: "#4c7ca8" }),
+  thumper: Object.freeze({ backing: "#021a2a", ink: "#aae1ff", ring: "#aae1ff" }),
+  "survey-dark": Object.freeze({ backing: "#1b2b3f", ink: "#eef6ff", ring: "#aae1ff" }),
+  "thumper-light": Object.freeze({ backing: "#eef8ff", ink: "#0b4a7a", ring: "#2b7fbf" })
+});
+
 export function hexRgb(hex) {
   const n = Number.parseInt(String(hex).replace("#", ""), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
@@ -154,12 +163,16 @@ export function remap(data, lo, hi, { levels = false } = {}) {
 // How one picture is painted for one skin: the plan the painter follows (pure, so a test can check it).
 // A danger is not told by its colour alone: it gets a thick ring (a glyph) or a ring round the badge, a shape cue that survives
 // colour blindness. In Thumper the Sietch, which shares its glyph with the Cave, gets a double thin ring.
-export function paintPlan(kk, skin) {
+export function paintPlan(kk, skin, look = "desert") {
   const file = iconFile(kk);
   if (!file) return null;
   const P = PAINT[skin] || PAINT.survey;
   const style = styleOf(file);
   const hostile = isHostile(kk);
+  if (kk === "live-storm" && look === "polar" && style === "glyph") { // the blizzard of the Polar Sink (#234)
+    const ice = ICE_PAINT[Object.hasOwn(ICE_PAINT, skin) ? skin : "survey"];
+    return { file, style, backing: ice.backing, ring: ice.ring, ringW: 7, frame: null, lo: ice.backing, hi: ice.ink, levels: false, recolour: true };
+  }
   const hi = hostile && P.mono ? P.hostile : P.ink;
   const ring = hostile ? P.hostile : P.ring;
   if (style === "glyph") return { file, style, backing: P.backing, ring, ringW: hostile ? 7 : 4, frame: null, lo: P.backing, hi, levels: false, recolour: true };

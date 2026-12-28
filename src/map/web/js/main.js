@@ -10,6 +10,7 @@ import { compassWord, sectorForWorldPoint } from "./place.js";
 import { cursorText, sectorTally, sectorText, zoomPercent } from "./strip.js";
 import { icons } from "./iconPaint.js";
 import { hintMayShow } from "./hint.js";
+import { stormLook } from "./stormZones.js";
 import { describeMark, markIconKind } from "./describe.js";
 import { createStepper } from "./stepper.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown } from "./filters.js";
@@ -217,6 +218,7 @@ async function switchMap(key, { keepView = false, partition = null } = {}) {
   view.selectedUid = null; view.followUid = null; panels?.showDossier(null);
   // This map's own filters: the page link (first load only), its default saved filter, what this browser remembered.
   panels.openMap(def.key, pendingFilters); pendingFilters = null;
+  icons().setLook(stormLook(def.key)); // the Polar Sink draws its storm as a blizzard (#234)
   cam.setBounds(def.bounds);
   if (!keepView) cam.fit();
   warnedStopped = false;

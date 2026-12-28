@@ -3,6 +3,7 @@
 // Not here, on purpose: a field running out (its life is not settled), a time for a ship landing or a bloom ending (neither is measured), ore returning (no timer), a worm (a breach is not forecast).
 import { stormWindow, stormWindowText } from "./stormSpawn.js";
 import { bubbleShort } from "./bubbling.js";
+import { stormWords } from "./stormZones.js";
 
 export const PRESC_MAX = 8;
 
@@ -23,11 +24,12 @@ export function leftText(ms) {
 // stream is down (the list would be a frozen snapshot) or overdue by more than a minute; a field without a place.
 export const MAX_AHEAD_MS = 7 * 86400_000;
 export const GRACE_MS = 60_000;
-export function prescienceRows({ nextCycleAt, items = [], now, coriolis = true, connected = true, stormSpawnAt = null, feedLive = false }) {
+export function prescienceRows({ nextCycleAt, items = [], now, coriolis = true, connected = true, stormSpawnAt = null, feedLive = false, mapKey = null }) {
   const rows = [];
   // The next ordinary sandstorm: only from a spawn request the feed reported, only while the feed is live, and only while the claim still holds (stormWindow says nothing once it is long past).
   const win = feedLive && stormSpawnAt !== null ? stormWindow(stormSpawnAt, now) : null;
-  if (win) rows.push({ key: "storm", kind: "storm", name: "Sandstorm", left: win.minMs, text: stormWindowText(win), title: "The next sandstorm on this map. An estimate: the game has asked for one about an hour after the last, so the window is counted from the last one." });
+  const polar = stormWords(mapKey); // the Polar Sink calls its storm a blizzard (#234)
+  if (win) rows.push({ key: "storm", kind: "storm", name: polar ? polar.title : "Sandstorm", left: win.minMs, text: stormWindowText(win), title: `The next ${polar ? polar.title.toLowerCase() : "sandstorm"} on this map. An estimate: the game has asked for one about an hour after the last, so the window is counted from the last one.` });
   const cycle = nextCycleAt ? Date.parse(nextCycleAt) : NaN;
   if (coriolis && Number.isFinite(cycle) && cycle - now > 0 && cycle - now <= MAX_AHEAD_MS) {
     rows.push({ key: "coriolis", kind: "coriolis", name: "Coriolis storm", left: cycle - now, title: "The next Coriolis storm." });

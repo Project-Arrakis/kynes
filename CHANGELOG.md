@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+#### Map
+
+- **The overview is calmer with every kind on (#29).** The ring on a danger glyph is lighter (7 to 5 px), so is the ring round a live spice field (2.4 to 1.8 px), and a folded +N marker wears two thin outlines behind its picture, so it reads as a stack of places rather than one ordinary marker. Not changed: six markers a cell (the cap stays; a decision, not a bug), and the size letters of the issue no longer exist.
+
 ### Fixed
 
 #### Service
@@ -29,8 +35,6 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **Upgrading from 0.3.7 (read before you update).** One restart of the map service. There is no schema, stored-format or key change and no setting is required, but two behaviours change. (1) With sign-in on behind a proxy or tunnel and no `KYNES_CLIENT_IP_HEADER`, all visitors now count as one and share five Steam calls a minute (before: all 60), so a few failed returns block every sign-in; the service logs a warning at start, and setting the header (with `KYNES_CLIENT_IP_HEADER_OVERWRITTEN=1`) gives each visitor their own share. (2) `KYNES_MAX_OBJECTS` (5000, unchanged) was one limit for each message across all maps; it is now a limit for each sietch of each map. The Console's stream names the sietch of each object, so there each sietch has its own 5,000. The feed stream this service opens is the unsplit one, so the feed's objects carry no sietch and count as one group of 5,000 for each map: the feed's limit goes from 5,000 for all maps together to 5,000 for each map, and the split per sietch reaches the feed's objects only once the feed sends sietch tags (see Known issues, #213). Memory can grow to the limit times the sietches (8 at most) of each map. New optional settings: the four `KYNES_DYNAMIC_*` switches (default on). No order of update with the feed is needed for this release: this service reads the feed as it did; the feed's own update order is in the feed's notes. Rollback is the previous release; the limit then goes back to one limit for each message across all maps.
 
 #### Map
-
-- **The overview is calmer with every kind on (#29).** The ring on a danger glyph is lighter (7 to 5 px), so is the ring round a live spice field (2.4 to 1.8 px), and a folded +N marker wears two thin outlines behind its picture, so it reads as a stack of places rather than one ordinary marker. Not changed: six markers a cell (the cap stays; a decision, not a bug), and the size letters of the issue no longer exist.
 
 - **Hazards and other fixed places look the same on every sietch (#232, PR 235).** The groups on the chart were cut on one grid whose width grew with the number of resource rows, so a sietch with 24,000 resource rows merged its Drumsand, Quicksand and Radiation into fewer markers than a sietch with 1,900, although the hazards are the same fixed places on both. The fixed places (dangers, landmarks, spice fields and the rest that is not a resource) now sit on a grid of their own; the resources keep theirs and get what is left of the 350-marker budget. See "Groups on the chart" in `docs/map.md`.
 - **The Polar Sink's storm is a blizzard (#234, PR 243).** The marker (and its filter row and Prescience icon) is snow-white and ice-blue in every look, and the row says "Blizzard" and "The next blizzard on this map". The Deep Desert and the Hagga Basin are unchanged. A link to a sietch of the Polar Sink gets the same words and look as the map itself.

@@ -8,6 +8,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Map
 
+- **Two pairs of kinds that share one picture are told apart by a ring (#24).** The pentashield key and the secret door draw the same game picture, and so do the exploration objective and the Trial of Aql. The secret door and the Trial of Aql now wear one solid ring in both looks. The hover card and the filter row still name each kind. No new picture was needed.
 - **In Thumper each kind of place has its own ring (#15).** The radar look draws every mark in one phosphor colour, so a cave, a sietch, a testing station and a wreck could be mistaken for one another at overview zoom. Each now has a ring signature (cave none, sietch two rings, testing station one ring, buried station a dotted ring, wreck site a dashed ring), a shape cue that survives colour blindness; an enemy base keeps its amber ring. Survey is unchanged.
 - **A fixed shipwreck no longer looks like a fallen ship (#13).** The game has two kinds of ship: wrecks that stay, and ships that fall for a while. The fixed ones are now called **Wreck sites** in the left panel and wear a dashed ring round the shipwreck picture, in both themes; the live row still says **Fallen ship** and keeps its glyph and state ring. Searching for "shipwreck", "wreck" or "ship" still finds them. The remaining-time hint for a fallen ship still waits for data the feed does not send. Scrap wreckage nodes are not part of this and are unchanged.
 

@@ -180,6 +180,8 @@ export function paintPlan(kk, skin, look = "desert") {
   let frame = null;
   if (hostile) frame = { color: P.hostile, w: 5, double: false, scale: 0.84 };
   else if (kk === "poi-sietch" && P.mono) frame = { color: P.ring, w: 2.5, double: true, scale: 0.84 };
+  // Two pairs of kinds share one game picture (#24): the second of each pair wears one solid ring, in both skins, so the pair can be told apart by shape.
+  else if (kk === "obj-secretdoor" || kk === "poi-aql") frame = { color: P.ring, w: 2.5, double: false, scale: 0.84 };
   // In Thumper every place is one phosphor colour, so each point-of-interest group has a ring signature of its own (#15): the cave none, the Sietch two rings, a testing station one
   // solid ring, a buried station a dotted one (and the wreck site, below, a dashed one). Survey keeps its group colours.
   else if (P.mono && kk === "poi-station") frame = { color: P.ring, w: 2.5, double: false, scale: 0.84 };

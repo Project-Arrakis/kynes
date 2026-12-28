@@ -41,6 +41,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **The release workflow's candidate gate is stricter (#145, PR 245).** A final release looks its candidate up in the list of every release, so a missing candidate, a failed lookup and a draft candidate each get their own message; the gate runs before the draft release of the final is created, so a stopped run leaves no draft behind; the tag check reads the tag's commit into a variable first, and a failed lookup or an empty verified commit stops the step. No change for a release that passes every check.
 - **The release check of the embedding list reads each class where it lives (#150, PR 246).** `docs/embedding.md` marks each listed class as (markup), (script) or (markup, script); a class that the script sets is no longer looked for in the markup, and a class dropped while its rule stays is found. A new test runs the release check on a scratch repository whose page lost an item. No listed name changed.
+- **Two GitHub Actions are bumped, still pinned by commit (PR 254).** `actions/setup-node` goes from v7.1.0 to v7.2.0 (CI and the release workflow) and `actions/create-github-app-token` from v3.4.0 to v3.5.0 (the release workflow's notification step). Each stays pinned to its full commit id. No change to what a release does.
 - **The two container images are pinned by digest (#194, PR 251).** The runtime base image (`node:22.24.0-slim`, which is what `22-slim` pointed at) and the Semgrep job container (version 1.189.0, which had no tag) are named by tag and sha256 digest, so a moved tag cannot change what is built or scanned. Dependabot's docker ecosystem now proposes new digests for the Dockerfile; the Semgrep job image is bumped by hand. A test fails if a `FROM` or workflow `image:` loses its digest.
 
 #### Docs
@@ -115,6 +116,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 | 250 | One switch per live dynamic (worms, storms, ships, fields), all on by default (#208) |
 | 251 | Pin the two container images by digest and let Dependabot watch the Dockerfile (#194) |
 | 253 | Design note for the player map (Steam sign-in), docs only; refs #179 |
+| 254 | ci: bump the github-actions group with 2 updates |
 | 257 | Release 0.3.8: version, changelog section, Discord text, known issues (#256) |
 
 ## [0.3.7] - 2026-12-26

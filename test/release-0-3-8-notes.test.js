@@ -49,7 +49,7 @@ test("0.3.8 notes: the operators' upgrade entry names every new setting, the rel
 test("0.3.8 pull requests: the table has a real row for each pull request since v0.3.7, and the release pull request (257) is listed after the others", () => {
   const table = section.slice(section.indexOf("### Pull requests in this release"));
   const rows = table.split("\n").filter((l) => /^\| \d+ \|/.test(l)).map((l) => Number(l.split("|")[1]));
-  assert.deepEqual(rows, [231, 235, 236, 237, 238, 239, 242, 243, 244, 245, 246, 248, 249, 250, 251, 253, 257]);
+  assert.deepEqual(rows, [231, 235, 236, 237, 238, 239, 242, 243, 244, 245, 246, 248, 249, 250, 251, 253, 254, 257]);
 });
 
 test("0.3.8 notes: no private tool is named in the notes or the Discord text (the same words the release check refuses)", () => {

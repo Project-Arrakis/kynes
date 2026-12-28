@@ -4,6 +4,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+## [0.4.0] - 2026-12-28
+
 ### Added
 
 #### Operators
@@ -28,9 +30,17 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Changed
 
+#### Operators
+
+- **Upgrading from 0.3.8 (read before you update).** One restart of the map service. There is no schema, stored-format or key change and no setting is required. Four behaviours change. (1) A same-host proxy or tunnel that names its visitor in `KYNES_CLIENT_IP_HEADER` (with `KYNES_CLIENT_IP_HEADER_OVERWRITTEN=1`) is now limited per visitor by `KYNES_STATIC_RATE` (600 a minute) instead of being exempt; a health check from the same machine that sends no header stays exempt (#8). If that header holds only the previous hop (`127.0.0.1`), all visitors share one budget: make it carry the visitor's address or raise `KYNES_STATIC_RATE`. (2) The Hagga Basin's storms are drawn about a third narrower, and the Polar Sink's storms have their own shapes; the Deep Desert is unchanged (#113, #115). (3) A sign-in that presents a live session is no longer refused when the session store is full (#255); a visitor who presents nothing is still refused. (4) The service makes one more read of the Console, once a minute: `/api/map/markers`, with the key it already uses, for the one field `coriolisLayout` (#20). A Console that does not answer leaves the layout as it was for 15 minutes and then unknown; when `KYNES_DD_LAYOUT` is set it is used and the Console is not asked. New optional settings: `KYNES_FEED_SPLIT` (off by default: with it unset the feed request is what it was; switch the feed's own partition switches on first and this one last) and `KYNES_EXTRA_CSS_FILE` (unset by default; a missing, oversized or non-text file stops the service at start). New optional input of `scripts/places-from-export.js`: `--sizes FILE`. The page snapshot gains two additive keys, `feedStale` (present only when true) and `version` (also in `/api/map/status` and `/api/map/config`); an older page ignores them. Rollback is the previous release: nothing stored changes, and it ignores the new settings.
+
 #### Map
 
 - **A fixed shipwreck no longer looks like a fallen ship (#13).** The game has two kinds of ship: wrecks that stay, and ships that fall for a while. The fixed ones are now called **Wreck sites** in the left panel and wear a dashed ring round the shipwreck picture, in both themes; the live row still says **Fallen ship** and keeps its glyph and state ring. Searching for "shipwreck", "wreck" or "ship" still finds them. The remaining-time hint for a fallen ship still waits for data the feed does not send. Scrap wreckage nodes are not part of this and are unchanged.
+
+#### Embedding
+
+- **Embedding contract:** this minor release adds to the list in `docs/embedding.md`; nothing listed is removed, renamed or changed in meaning. Added: the route `GET /extra.css` and the setting `KYNES_EXTRA_CSS_FILE` (#137); the style-sheet inputs `--map-treat-<paint>-<step>-fill` and `-op` for the treatment of the map picture (#137); and the part `#ver`, the version chip in the bar (#106). The page snapshot's new keys `feedStale` and `version` are additive.
 
 #### Release and checks
 
@@ -59,6 +69,61 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **A rejected object no longer takes one of the 8 sietch places (#247).** With more than 8 sietches on one map in one message, the 8 held are picked from the objects that are kept; before, one junk object (a wrong kind, a bad place or state) on a low sietch id took a place and pushed a real sietch out. The stream's pre-pass now reads each entry under the same guard as the feed's: an entry or source whose reading throws is skipped alone (the rest of the snapshot is used) and one `map.stream.object_unreadable` line a minute carries the count and the error's name, never the entry's text. No visible change with 8 sietches or fewer. No setting changes.
 
 - **The age of the feed's last snapshot no longer follows the wall clock (#241).** The 60-second rule that withdraws the feed's marks now measures the age with a monotonic clock, so a step of the server's time (a correction, a machine waking up) can no longer withdraw the marks early or keep them longer. The wall clock still stamps the data. The rule, its 60 seconds and its log line are unchanged; nothing to set.
+
+### Known issues
+
+- **Plants are plant spots, and plants standing now are not known** (#81). The feed reader lists every place the game put a plant; whether a plant is on a place now (or was picked and has not grown back) is not in the memory it reads, so the map cannot tell. Plant counts are counts of plant spots, not of plants. For ore and scrap the map does tell live from farmed.
+- **Resource markers look sparse on the Hagga Basin and the Deep Desert** (#81). The feed reader's list is capped at 25,000 rows per map and plants go first, so a large share of the plants is not drawn. The page says how many ("Plants thinned: N not drawn" under Resources). Ore and scrap are kept whole when the list is complete.
+- **The Polar Sink is missing some resource nodes that are in the game** (#93). The status says where each map's list comes from (#112). Its live list is not in use, so the page shows the Console's own list for that map; Glacial Ice and Plant Fiber are the furthest short.
+- **Some Trial of Aql caves may still be filed as plain Sietches** (#70). The Trial of Aql has its own entry, but the caves and Sietch Ta'lab only move there once the optional fixed-places file is made again from the game export (see "Fixed places from the game's files" in `docs/map.md`).
+- **Cave size shows only when the places file carries sizes** (#124). The size is the game's exploration marker size class matched to the place by name; until the fixed-places file is made again with a size file (`--sizes`, see "Fixed places from the game's files" in `docs/map.md`) no "Cave size" switch shows, and a cave with no size is always shown. The Deep Desert has no size data.
+- **Each live source shows only on a server whose feed has the matching source switched on.** The sandstorm window needs the feed's log source; roaming worms, spice fields about to erupt and fallen ships need its memory source. Where a source is off, the map shows no row or mark for it and says nothing is missing; the status of the map names the feed kinds it accepts.
+- **The next sandstorm is an estimate.** The window counts the game's own gap (55 to 65 minutes) from the last spawn request the feed reported for a map; the page says "about" for the first phase. A map the feed reports no request for shows no row.
+- **The Deep Desert layout comes from the Console's `coriolisLayout` and has not been checked against the live Console** (#20). It is read once a minute; until the Console answers (or while it says it does not know) the layout-specific places and picture are none. A page opened before a Coriolis storm keeps the old picture until it is reloaded.
+- **After the Console itself restarts, it may report no Deep Desert layout until that map's server next starts** (#283). The map then drops its layout-specific places and picture once its 15 minutes of grace are over; setting `KYNES_DD_LAYOUT` to the current layout covers the gap.
+- **A spice field's eruption time is shown only when the feed measured it.** Without one the row says "soon" and the page shows no countdown or time left for the field; the Alerts strip (the soonest field about to erupt) does not show either; the page never says when an erupted field ends.
+- **A fallen ship has a state and nothing more.** The feed sends no landing time, so the page shows a ship as "falling", "waiting" (to land) or "landed", with the fall's progress when the feed sends it, and never says when it will land or leave.
+- **A feed reader built before the fix of 2026-12-26 can send a snapshot with a null list in one case, which the map now refuses instead of clearing (release order).** A reader of that kind publishes an empty snapshot as `null` when every object had a bad partition; this version refuses that message and the last real marks stay until the reader is updated. Update the map to this version before, or with, such a reader.
+- **The feed's values are read by their type, a little stricter than before** (#210). A snapshot object whose coordinates are null, true, an empty text or a list, or whose map name or size/class (c) is not a text, is now skipped (they used to read as 0 or 1, a word or a joined text), and a field's remaining share (f) that is null, true or empty reads as unknown instead of 0 or 1. The real feed reader never sends these.
+- **On a map with two or more running sietches, the feed's live objects are shown on the default sietch only** (#213). The feed reads one game server process per map and does not say which sietch it read, so its spice field states, fallen ships, roaming worms, worm breaches, sandstorm windows and live resource state are shown on the map's default sietch, noted "from one sietch, not named yet" (they may be another sietch's), and on no other sietch, where the page says "not available per sietch yet". The Console's worms, storms and blooming spice fields are shown per sietch. Once a map has run two sietches at the same time it stays "two" until the Console's list shows one (a Console without the list: until the service restarts, even when a sietch was removed for good). This ends when the feed tags its objects with their sietch: an operator can opt in with `KYNES_FEED_SPLIT=1` (off by default, #273) once the feed's own partition switches are on. The feed's resource lists are not split yet, so they stay on the default sietch either way.
+- **On a map with two or more sietches, a map-type link keeps its sietch for up to 10 minutes after it stops** (#213). The page shows nothing live meanwhile, rather than another sietch's world under the same link; the other sietches stay on the picker. The switch after 10 minutes, and back, is said once on the page.
+- **Every copy of a map shares the same fixed places** (#213). Points of interest and static spice places come from the Console's rows for the map type, so each sietch of a map shows the same ones. The Deep Desert layout is also one value for all Deep Desert copies.
+- **That the Console's stream and its sietch list use the same partition numbers is believed, not checked** (#213). Only the fake Console has run two copies of a map so far. A stream partition that the Console's list does not have is not counted as a sietch and is logged once (`map.instance.not_listed`); if a real Console numbered the two differently, that would show.
+- **A proxy in front of the map that lets through only the map type keys refuses every sietch but the default one** (#213). Before a server runs two copies of a map behind such a proxy, it must also let through `<map>-<partition>` (for example `HaggaBasin-37`) on the map routes; until it does, a link to another sietch is answered by the proxy with 404. A map with one copy is not affected, and a link that names the map type alone keeps working.
+- **A bloom's card shows no time left until the feed sends the bloom's end** (#180). The row is there in the page; the feed sends no bloom end today, so no card shows it yet.
+- **Each sietch has its own object limit, so memory can grow to the limit times the sietches of each map** (#233). The feed's objects carry no sietch (the feed stream is the unsplit one), so for the feed the limit is 5,000 for each map, not for each sietch, until the feed sends sietch tags (#213). A message that names more than 8 sietches of one map is held for the 8 lowest ids.
+- **Storm zone sizes are the game's own recorded values, not our own measurements** (#110). Each map has its own table (the Hagga Basin and the Polar Sink are not scaled copies of the Deep Desert), taken from the maintainers' recordings of the game's own storm zones; none has been cross-checked by Kynes against crossing times in the game's logs (#110 stays open for that). Not shown, because they are not sizes: a storm's speed, life and the gaps between storms. The cloud's drift is scaled for 50 m/s on every map; the Polar Sink's storm moves slower, so its drift looks faster than the storm moves.
+- **A storm cloud made for each new look is not done.** On the dark Survey and the light Thumper the storm cloud is the Survey cloud in its own dust colour. Storms and blizzards have not been checked on a live storm together with the two newer looks.
+- **The Trial of Aql and the exploration objective share one picture** (#24).
+- **A large phone with a notch held wide (over 900 px) uses the wide layout, whose side panels do not keep the side insets** (#204). The top bar, the first-visit card, the sheets and the dock of the phone layout do keep them; the Atlas, the right-hand panel, the Alerts strip and the tab of the Atlas lie at the window's edges there. A 932 by 430 window with a simulated notch was run once and not fixed. At 640 by 360 with a notch and 150 percent text, the first-visit card has to be scrolled to show its buttons.
+- **The Steam allowance per visitor can still be used up by a few addresses** (#255). One visitor (an address or an IPv6 /64) may spend five of the 60 calls a minute and an IPv6 /48 fifteen, so four /48 prefixes or twelve IPv4 addresses can still use all 60 and refuse everyone else's sign-in for that minute; a campus or carrier /48 shares its fifteen. Addresses such as Teredo or hex-mapped IPv4 collapse to one key. Without `KYNES_CLIENT_IP_HEADER` everyone behind a proxy is one visitor (the service warns at start).
+- **Switching a live dynamic off hides it on the page; it does not stop the data** (#208). The service still receives the live data (the worms from the Console's stream and the feed, the storms from the Console's poll, the ships and fields from the feed) and sends it to the page, which drops what is switched off on arrival; it is a display control, not a privacy control.
+- **Sign-in is still off on the public map, so no player sees their own places there** (#179). The sign-in code and its tests are in the service, but switching it on for players needs the player-map work first, including a keyed hash of the player's id shared with the Console. Where an operator does switch it on, the update to 0.3.2 signs everyone out once and every restart signs everyone out.
+- **The page has not been tried on a real phone or in a browser other than Chromium.** Narrow windows are checked in a headless Chromium at sizes down to 320 px wide and at 100, 125 and 150 percent text size, and phones held wide with a simulated notch; touch, a real notch, a phone's own fonts, Safari, Firefox and a screen reader have not been tried. The names a screen reader would read are checked from Chromium's accessibility tree only.
+- **The layout check and the bottom bar check are not part of CI** (#204). `scripts/map-layout-check.py` and `scripts/map-bar-check.py` are run by hand before a release; a change that breaks a window size or the bottom bar is not caught by the automatic checks.
+
+### Pull requests in this release
+
+| PR | What |
+| --- | --- |
+| 258 | Sign-in: a presented live session counts for nothing against a full session store (#255) |
+| 259 | Sietch places: a rejected object takes none, and a stream entry that cannot be read is skipped alone (#247) |
+| 260 | Feed snapshot age: measured with a monotonic clock (#241) |
+| 261 | Image pins: every form is checked, the Semgrep job runs on a pinned runner image (#252) |
+| 262 | Storms: a heading arrow on the marker, from the reported heading (#133) |
+| 263 | Search: switching to another map clears the term (#9) |
+| 264 | Wreck sites: a fixed shipwreck has its own name and a dashed ring (#13) |
+| 268 | Static budget: loopback is exempt only without a trusted client-address header (#8) |
+| 269 | Page: say when the feed's live fields and ships are paused (#240) |
+| 270 | Header: the running version as a chip (#106) |
+| 271 | Optional extra stylesheet for an embedding site: KYNES_EXTRA_CSS_FILE (#137, part 1) |
+| 272 | The map picture's treatment is read from CSS variables (#137, part 2) |
+| 274 | Feed: opt in to the stream split by sietch with KYNES_FEED_SPLIT, default off (#273, part 1) |
+| 276 | Storm zones: one recorded table per map; Hagga across factor corrected, Polar Sink has its own sizes (#113, #115) |
+| 277 | Read the live Deep Desert layout from the Console; KYNES_DD_LAYOUT stays as an override (#20) |
+| 281 | Cave size from an optional sidecar, and Cave size switches (#124) |
+| 282 | Docs: design note for the left navigation (#59 steps 1 and 2) |
+| 285 | Release 0.4.0: version, changelog section, Discord text, known issues (#284) |
 
 ## [0.3.8] - 2026-12-28
 

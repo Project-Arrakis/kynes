@@ -115,6 +115,7 @@ export function createRealtimeHub({
   let lastSnapshotRefusedLog = -Infinity;
   let lastObjectSkippedLog = -Infinity;
   let lastStreamSkippedLog = -Infinity;
+  let lastPolledSkippedLog = -Infinity;
   const stormSpawns = new Map(); // map key -> ms of the newest sandstorm spawn request the feed reported (an estimate of the next one is the page's, see web/js/stormSpawn.js)
   const history = createHistory({ minutes: historyMinutes });
   const index = new Map(); // id -> object (a Console stream object's id is "s:<partition>:<agent id>", see ingestSnap)
@@ -580,25 +581,38 @@ export function createRealtimeHub({
   function ingestObjects(payload) {
     if (!payload || typeof payload !== "object" || !Array.isArray(payload.objects) || !Array.isArray(payload.sources)) return false;
     const sources = payload.sources;
-    const sourceKey = (s) => { const src = sources[s]; return src && typeof src === "object" ? `${src.map}.${src.partition ?? s}` : null; };
-    const notReady = new Set(sources.map((src, s) => (src && src.ready === false ? sourceKey(s) : null)).filter(Boolean));
+    // The same guard as the stream's snapshot and the feed's (#247, #210, #275): a source or an entry whose reading throws (a value that cannot be converted) is skipped alone, counted,
+    // and logged once a minute with the error's name only; the rest of the answer is used, so one bad value is not a failed poll that drops every storm after the allowed misses.
+    let skipped = 0;
+    let lastError = "";
+    // Each source is read once, and only here: its key, its map, its partition and whether it is ready. A source that cannot be read is null, and its objects go with it.
+    const info = sources.map((src, s) => {
+      try {
+        if (!src || typeof src !== "object") return null;
+        return { key: `${src.map}.${src.partition ?? s}`, map: mapKeyForRealtime(src.map), pt: partitionOf(src.partition), ready: src.ready !== false };
+      } catch (err) { skipped += 1; lastError = errorName(err); return null; }
+    });
+    const notReady = new Set(info.filter((si) => si && !si.ready).map((si) => si.key));
     const next = new Map();
     for (const o of payload.objects) {
-      if (!o || !POLLED_KINDS.has(o.k) || !allowed.has(o.k)) continue;
-      const sk = sourceKey(o.s);
-      if (sk === null || notReady.has(sk)) continue;
-      const m = mapKeyForRealtime(sources[o.s]?.map);
-      const x = Number(o.x);
-      const y = Number(o.y);
-      if (!m || !Number.isFinite(x) || !Number.isFinite(y) || o.i === undefined || o.i === null || String(o.i).length > 64) continue;
-      if (next.size >= MAX_POLLED) break;
-      const h = headingOf(o);
-      const entry = { i: `p:${sk}:${o.i}`, src: sk, k: o.k, c: String(o.c || "").slice(0, 96), m, x: round(x), y: round(y), z: round(Number(o.z) || 0), p: true };
-      if (h !== undefined) entry.h = h;
-      const pt = partitionOf(sources[o.s]?.partition);
-      if (pt !== null) entry.pt = pt;
-      next.set(entry.i, entry);
+      try {
+        if (!o || !POLLED_KINDS.has(o.k) || !allowed.has(o.k)) continue;
+        // The source index is a whole number inside the list and nothing else: `info["__proto__"]` would reach Array.prototype and half-build an entry (review of #275).
+        const si = Number.isInteger(o.s) && o.s >= 0 && o.s < info.length ? info[o.s] : null;
+        if (!si || notReady.has(si.key)) continue;
+        const m = si.map;
+        const x = Number(o.x);
+        const y = Number(o.y);
+        if (!m || !Number.isFinite(x) || !Number.isFinite(y) || o.i === undefined || o.i === null || String(o.i).length > 64) continue;
+        if (next.size >= MAX_POLLED) break;
+        const h = headingOf(o);
+        const entry = { i: `p:${si.key}:${o.i}`, src: si.key, k: o.k, c: String(o.c || "").slice(0, 96), m, x: round(x), y: round(y), z: round(Number(o.z) || 0), p: true };
+        if (h !== undefined) entry.h = h;
+        if (si.pt !== null) entry.pt = si.pt;
+        next.set(entry.i, entry); // set only when every field was read: an entry is taken whole or not at all
+      } catch (err) { skipped += 1; lastError = errorName(err); } // the error's name only: its message may carry the entry's text
     }
+    if (skipped > 0) { const t1 = now(); if (t1 - lastPolledSkippedLog >= 60_000) { lastPolledSkippedLog = t1; log("map.polled.object_unreadable", { skipped, error: lastError, note: "a polled source or object whose reading threw was skipped; the rest of the answer was used" }); } }
     for (const [id, o] of next) {
       const old = index.get(id);
       // `sh` is the heading the viewers were last TOLD (a snapshot); a slow drift is compared with that, so it can never pile up unseen.
@@ -608,16 +622,15 @@ export function createRealtimeHub({
     }
     for (const [id, o] of [...index]) {
       if (!o.p || next.has(id)) continue;
-      if (notReady.has(o.src) && (o.pm || 0) + 1 < POLLED_MISSES) { o.pm = (o.pm || 0) + 1; continue; }
+      // A held storm that is missing keeps its place for the allowed misses when its source says not ready, and also when a source or an entry of this answer could not be read (it may be that one): the same grace a failed poll had.
+      if ((notReady.has(o.src) || skipped > 0) && (o.pm || 0) + 1 < POLLED_MISSES) { o.pm = (o.pm || 0) + 1; continue; }
       membership.add(o.m); index.delete(id); dirty.delete(id);
     }
     for (const [id, o] of next) index.set(id, o);
     const polled = new Map();
-    for (const src of sources) {
-      const type = mapKeyForRealtime(src?.map);
-      const pt = partitionOf(src?.partition);
-      if (!type || pt === null || src.ready === false) continue;
-      polled.set(type, [...(polled.get(type) || []), pt]);
+    for (const si of info) {
+      if (!si || !si.map || si.pt === null || !si.ready) continue;
+      polled.set(si.map, [...(polled.get(si.map) || []), si.pt]);
     }
     polledSources = polled;
     for (const type of Object.keys(MAPS)) defaultPartition(type);

@@ -72,13 +72,22 @@ export function reasonFor(error) {
 export const UNTAGGED_ON_MULTI = "default";
 // How long a map-type view keeps its default copy while that copy is down, rather than switching to another world (review M3).
 export const DEFAULT_GRACE_MS = 10 * 60_000;
+// The feed sends a full snapshot at least every 10 s (a live-mode server repeats an unchanged one every 10 s, a memory-mode one every 2 s). A feed that stays connected but sends none that the service accepts for this long (only refused ones, #210) has its fields and ships
+// withdrawn: the bytes still arrive, so the link's own watchdog is satisfied and would keep old marks for ever (#226). A breach or a roaming worm is its own event and is not affected.
+export const FEED_SNAPSHOT_MAX_AGE_MS = 60_000;
+
+// The name of a thrown value for a log line, and nothing else of it (its message may carry the object's text). Total: a thrown null or undefined, a value with no name, and an error whose
+// `name` is itself a getter that throws all give "unknown" (a catch that threw would end the frame the catch exists to protect).
+function errorName(err) {
+  try { return typeof err?.name === "string" && err.name ? err.name.slice(0, 40) : "unknown"; } catch { return "unknown"; }
+}
 
 export function createRealtimeHub({
   client,
   allowedKinds,
   feedKinds = [],
   pushHz = 2,
-  maxObjects = 5000,
+  maxObjects = 5000, // the limit of each sietch (instance) of a map, the same for every one, not one limit added over all of them (#233); objects that carry no sietch count as one
   historyMinutes = 60,
   now = Date.now,
   log = () => {},
@@ -97,6 +106,8 @@ export function createRealtimeHub({
   let feedConnected = false;
   let feedReason = feedAllowed.size ? "starting" : "off";
   let feedAt = 0;
+  let feedSnapAt = 0; // when the feed's last accepted snapshot arrived (0: none held), for FEED_SNAPSHOT_MAX_AGE_MS
+  let snapshotExpiredLogged = false;
   let lastRejectLog = -Infinity;
   let lastSnapshotRefusedLog = -Infinity;
   let lastObjectSkippedLog = -Infinity;
@@ -253,7 +264,18 @@ export function createRealtimeHub({
   function objectsOf(mapKey, pt = null) {
     const untagged = untaggedOn(mapKey, pt);
     const out = [];
-    for (const o of index.values()) if (o.m === mapKey && shownOn(o, pt, untagged)) out.push(o);
+    // A view that knows no instance is shown the objects of every sietch of the map: it is bounded to maxObjects of the feed's and maxObjects of the stream's (the two sources each had that limit before
+    // sietches had their own), in the order the hub holds them (the order they arrived). Breaches and roaming worms are their own events and are not counted.
+    const room = pt === null ? { feed: maxObjects, other: maxObjects } : null;
+    for (const o of index.values()) {
+      if (o.m !== mapKey || !shownOn(o, pt, untagged)) continue;
+      if (room && o.k !== "breach" && !o.r) {
+        const side = o.st ? "feed" : "other";
+        if (room[side] <= 0) continue;
+        room[side] -= 1;
+      }
+      out.push(o);
+    }
     return out;
   }
 
@@ -332,11 +354,41 @@ export function createRealtimeHub({
     sendAll("status", status());
   }
 
+  // The limit is each sietch's own (#233): one crowded sietch is cut at maxObjects and never takes the room of another. The counts are of one message, and a copy of an id already kept in
+  // the message replaces it and is not counted again (unique ids, as before). A partition id is a number of 1 to 999999, so one message can name far more sietches than a map runs: at most
+  // MAX_INSTANCES distinct sietches of one map are held from one message, and they are the LOWEST ids named (what running() offers too), whatever order the message names them in; the objects of
+  // a ninth and later are left out. The objects that carry no sietch are one more group and are not one of the 8. So a message holds at most maxObjects x (MAX_INSTANCES + 1) x maps objects,
+  // which is why no further fence over the whole message is needed.
+  // keptSietches(pairs) is the set of sietches to hold from [mapKey, partition] pairs (partition null: no sietch).
+  function keptSietches(pairs) {
+    const named = new Map(); // map -> Set of partitions named
+    for (const [mapKey, pt] of pairs) {
+      if (pt === null) continue;
+      if (!named.has(mapKey)) named.set(mapKey, new Set());
+      named.get(mapKey).add(pt);
+    }
+    const keep = new Map();
+    for (const [mapKey, set] of named) keep.set(mapKey, new Set([...set].sort((a, b) => a - b).slice(0, MAX_INSTANCES)));
+    return keep;
+  }
+  // Returns true when the object is left out (a sietch that is not kept, or one over its limit); otherwise it is counted.
+  function withinLimit(counts, keep, mapKey, pt, held, id) {
+    if (pt !== null && !keep.get(mapKey)?.has(pt)) return true;
+    if (held.has(id)) return false; // a copy of an id that is already kept replaces it: one object
+    const key = `${mapKey}|${pt ?? 0}`;
+    const n = counts.get(key) ?? 0;
+    if (n + 1 > maxObjects) return true;
+    counts.set(key, n + 1);
+    return false;
+  }
+
   function ingestSnap(payload) {
     const sources = Array.isArray(payload?.sources) ? payload.sources : [];
     const next = new Map();
-    let total = 0;
-    for (const o of Array.isArray(payload?.objects) ? payload.objects : []) {
+    const perSietch = new Map(); // `${map}|${partition}` -> how many of its objects are kept: each sietch has the limit to itself (#233)
+    const list = Array.isArray(payload?.objects) ? payload.objects : [];
+    const keep = keptSietches(list.map((o) => [mapKeyForRealtime(sources[o?.s]?.map), partitionOf(sources[o?.s]?.partition)]).filter(([m]) => m));
+    for (const o of list) {
       // The poll is the one source of storms and the Coriolis storm: should the stream ever carry them, they are not taken twice (not drawn twice).
       if (!o || !allowed.has(o.k) || POLLED_KINDS.has(o.k)) continue;
       const mapKey = mapKeyForRealtime(sources[o.s]?.map);
@@ -344,10 +396,10 @@ export function createRealtimeHub({
       const x = Number(o.x);
       const y = Number(o.y);
       if (!Number.isFinite(x) || !Number.isFinite(y) || o.i === undefined || o.i === null || typeof o.i === "object") continue;
-      if (++total > maxObjects) break;
       // The object keeps the partition of its source (#213): it belongs to that instance only. Its id in the index carries the partition too,
       // so two partitions that number alike cannot overwrite each other (K4); the wire keeps the agent's id.
       const pt = partitionOf(sources[o.s]?.partition);
+      if (withinLimit(perSietch, keep, mapKey, pt, next, `s:${pt ?? 0}:${o.i}`)) continue;
       const entry = { i: o.i, k: o.k, c: String(o.c || "").slice(0, 96), m: mapKey, x: round(x), y: round(y), z: round(Number(o.z) || 0) };
       if (pt !== null) entry.pt = pt;
       next.set(`s:${pt ?? 0}:${o.i}`, entry);
@@ -422,8 +474,13 @@ export function createRealtimeHub({
       return false;
     }
     const next = new Map();
+    const perSietch = new Map(); // the feed's objects kept for each sietch of each map: each has the limit to itself (#233)
+    const keep = keptSietches(payload.objects.map((o) => {
+      try { return [mapKeyForFeed(o?.map), badPt(o?.pt) ? null : partitionOf(o?.pt)]; } catch { return [null, null]; } // only the sietches an object names; an object that cannot be read names none
+    }).filter(([m]) => m));
     const frame = new Map(); // the running copies per map, worked out once for this message (delta review N8)
     let skipped = 0; // objects whose reading threw: skipped alone
+    let lastError = ""; // the name of the last error that skipped one (#227)
     for (const o of payload.objects) {
       try { // one object can never end the frame: whatever a value turns out to be, the object alone is skipped (#210)
         if (!o || typeof o !== "object" || !feedAllowed.has(o.k) || !Object.hasOwn(FEED_STATES, o.k) || !FEED_STATES[o.k].includes(o.st)) continue;
@@ -433,7 +490,9 @@ export function createRealtimeHub({
         if (!m || !Number.isFinite(x) || !Number.isFinite(y) || typeof o.i !== "string" || o.i.length < 1 || o.i.length > 64) continue;
         const c = typeof o.c === "string" ? o.c.toLowerCase() : "";
         if (o.k === "field" ? !FIELD_SIZES.has(c) : !SLUG.test(c)) continue;
-        if (next.size >= maxObjects) break;
+        if (badPt(o.pt)) { malformedPt(); continue; }
+        const pt = partitionOf(o.pt);
+        if (withinLimit(perSietch, keep, m, pt, next, pt === null ? `f:${o.i}` : `f:${pt}:${o.i}`)) continue;
         const e = num(o.e);
         const f = num(o.f);
         const obj = {
@@ -448,13 +507,11 @@ export function createRealtimeHub({
         if (fp !== null) obj.fp = fp;
         // The feed's instance tag `pt` (optional, additive): an object that carries one is shown on that instance only. Its id carries it too,
         // because a field's id is its place and the same field exists in every copy of the map (the wire keeps the feed's id: a view shows one instance).
-        if (badPt(o.pt)) { malformedPt(); continue; }
-        const pt = partitionOf(o.pt);
         if (pt !== null) { obj.pt = pt; checkPt(m, pt, frame); }
         next.set(pt === null ? obj.i : `f:${pt}:${o.i}`, obj);
-      } catch { skipped += 1; }
+      } catch (err) { skipped += 1; lastError = errorName(err); } // the error's name only (#227): its message may carry the object's text
     }
-    if (skipped > 0) { const t1 = now(); if (t1 - lastObjectSkippedLog >= 60_000) { lastObjectSkippedLog = t1; log("map.feed.object_unreadable", { skipped, note: "a feed object whose reading threw was skipped; the rest of the snapshot was used" }); } }
+    if (skipped > 0) { const t1 = now(); if (t1 - lastObjectSkippedLog >= 60_000) { lastObjectSkippedLog = t1; log("map.feed.object_unreadable", { skipped, error: lastError, note: "a feed object whose reading threw was skipped; the rest of the snapshot was used" }); } }
     for (const [id, o] of next) {
       const old = index.get(id);
       if (!old || old.m !== o.m || old.pt !== o.pt || old.st !== o.st || old.e !== o.e || old.f !== o.f || old.fp !== o.fp || old.x !== o.x || old.y !== o.y) membership.add(o.m);
@@ -464,6 +521,8 @@ export function createRealtimeHub({
     dropOwned(true);
     for (const [id, o] of next) index.set(id, o);
     feedAt = t;
+    feedSnapAt = t;
+    snapshotExpiredLogged = false;
     setFeedConnected(true);
     return true;
   }
@@ -545,7 +604,7 @@ export function createRealtimeHub({
     if (feedConnected === next && (next || feedReason === why)) return;
     feedConnected = next;
     feedReason = next ? "ok" : why || "network";
-    if (!next) dropOwned(true, true);
+    if (!next) { dropOwned(true, true); feedSnapAt = 0; }
     sendAll("status", status());
   }
 
@@ -676,6 +735,12 @@ export function createRealtimeHub({
     const t = now();
     pruneBreaches(t);
     pruneRoaming(t);
+    // #226: no snapshot accepted for too long while the link stays up: the fields and ships are withdrawn (once; a new accepted snapshot brings them back)
+    if (feedSnapAt > 0 && t - feedSnapAt > FEED_SNAPSHOT_MAX_AGE_MS) {
+      feedSnapAt = 0;
+      dropOwned(true);
+      if (!snapshotExpiredLogged) { snapshotExpiredLogged = true; log("map.feed.snapshot_expired", { maxAgeMs: FEED_SNAPSHOT_MAX_AGE_MS, note: "no snapshot was accepted for this long while the feed stayed connected; its fields and ships were withdrawn until one is" }); }
+    }
     // A map whose list of instances (or their names) changed gets a fresh snapshot: the page's picker follows.
     for (const key of Object.keys(MAPS)) {
       const sig = JSON.stringify(instances(key));

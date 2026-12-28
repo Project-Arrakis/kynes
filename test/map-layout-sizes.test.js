@@ -99,3 +99,14 @@ test("layout check: a phone layout fails when the sietch button does not fill it
   assert.match(check, /it does not fill its row/);
   assert.match(check, /getComputedStyle\(bar\)\.display === 'grid'/, "only the grid (phone) layout is held to it");
 });
+
+// The first-visit card never hides the zoom card (#201): at 320 px wide with 150 % text the card sat under a two-line Alerts strip and covered the zoom card until "Got it".
+test("#201 the layout check compares the first-visit card with the zoom card, and the page bounds the card's column above it", () => {
+  assert.match(check, /\("tools", "hint"\)/, "the pair is in the list the check measures in every state");
+  assert.match(check, /first-run card is a transient note: it is checked against the Alerts strip and the zoom card/, "the check's own description says so");
+  const phone = css.slice(css.indexOf("@media (max-width: 900px), (max-width: 56.25em) {"), css.indexOf("/* A short window (a phone held wide"));
+  const notes = /\.map-notes \{([^}]*max-height[^}]*)\}/.exec(phone);
+  assert.ok(notes, "the phone's column of notes");
+  assert.match(notes[1], /max-height: calc\(100% - var\(--bar-h\) - var\(--gap\) - var\(--dock-h\) - var\(--strip-h\) - var\(--tools-h\)/, "the column stops above the zoom card: the bar, the dock, the status bar and the card are taken off the window's height");
+  assert.match(phone, /\.map-notes > \.hint \{[^}]*min-height: 0;[^}]*overflow-y: auto/, "squeezed, the card scrolls inside its box: the Alerts strip keeps its height");
+});

@@ -129,18 +129,47 @@ test("feed source #210: a snapshot with a roam object and a later snapshot witho
 // JSON can give an object with an own, non-callable toString: String() and Number() of it throw a TypeError. Every field is read without coercing a value of
 // the wrong type, and one object can never end the frame.
 const WEIRD = { "an object with a toString that is not a function": { toString: 1 }, "an object with toString and valueOf that are not functions": { toString: 1, valueOf: 1 }, "a null prototype object": Object.assign(Object.create(null), { a: 1 }), "an array": [1, 2], "an array holding an object": [{ toString: 1 }], null: null, "a boolean": true };
-for (const field of ["map", "c", "x", "y", "z", "e", "f", "p", "i", "pt", "st", "k"]) {
+// What becomes of the odd object itself (#227): a wrong type in the map, class, place, id, state, kind or partition tag skips it; a wrong type in the height, the eruption time, the
+// remaining share or the fall progress keeps it and leaves that value out. A `null` partition tag is no tag (kept).
+const SKIPPED_KEYS = ["map", "c", "x", "y", "i", "st", "k"];
+const KEPT_KEYS = ["z", "e", "f", "p"];
+for (const key of ["map", "c", "x", "y", "z", "e", "f", "p", "i", "pt", "st", "k"]) {
   for (const [what, value] of Object.entries(WEIRD)) {
-    test(`feed ingest #210 M1: ${field} set to ${what}: no throw, the good ship in the same snapshot is kept`, () => {
+    test(`feed ingest #210 M1: ${key} set to ${what}: no throw, the good ship in the same snapshot is kept`, () => {
       const { hub, feedObjects } = hubWith();
-      const odd = { ...ship("odd"), [field]: value };
-      assert.doesNotThrow(() => hub.ingestFeed({ t: NOW, objects: [ship("good1"), odd, field === "k" ? ship("x") : ship("odd2", "falling", { [field]: value }), ship("good2", "landed")] }));
+      const odd = { ...ship("odd"), [key]: value };
+      assert.doesNotThrow(() => hub.ingestFeed({ t: NOW, objects: [ship("good1"), odd, key === "k" ? ship("x") : ship("odd2", "falling", { [key]: value }), ship("good2", "landed")] }));
       const kept = ids(feedObjects());
-      assert.ok(kept.includes("f:good1") && kept.includes("f:good2"), `${field}: ${kept.join(",")}`);
-      if (["map", "c", "x", "y"].includes(field)) assert.ok(!kept.includes("f:odd"), `${field} of the wrong type skips the object`);
+      assert.ok(kept.includes("f:good1") && kept.includes("f:good2"), `${key}: ${kept.join(",")}`);
+      if (SKIPPED_KEYS.includes(key)) assert.ok(!kept.includes("f:odd"), `${key} of the wrong type skips the object`);
+      if (KEPT_KEYS.includes(key)) assert.ok(kept.includes("f:odd"), `${key} of the wrong type keeps the object and leaves the value out`);
+      if (key === "pt") assert.equal(kept.includes("f:odd"), value === null, "a null tag is no tag; any other wrong tag skips the object");
     });
   }
 }
+
+// #227: `f` (the yield left) that is null, true or an empty text is not a number: the object is kept and the share reads -1 (unknown), never 0.
+test("feed ingest #227: a bloom field with f null, true, an empty text or a list reads f -1; a number is kept", () => {
+  const { hub, feedObjects } = hubWith();
+  const odd = [null, true, "", " ", [], {}].map((f, n) => field(`n${n}`, "bloom", { f }));
+  hub.ingestFeed({ t: NOW, objects: [...odd, field("ok", "bloom", { f: 0.5 }), field("zero", "bloom", { f: 0 })] });
+  const byId = new Map(feedObjects().map((o) => [o.i, o]));
+  for (let n = 0; n < odd.length; n += 1) assert.equal(byId.get(`f:n${n}`)?.f, -1, `f of ${JSON.stringify(odd[n].f)} reads -1`);
+  assert.equal(byId.get("f:ok").f, 0.5);
+  assert.equal(byId.get("f:zero").f, 0, "a real zero stays 0");
+});
+
+// #227: the log line of a skipped object names the kind of error (its name, never its message: a message may carry the object's text).
+test("feed ingest #227: map.feed.object_unreadable names the error's type and never its message", () => {
+  const { hub, logs } = hubWith();
+  const getter = Object.defineProperty({ i: "g", map: "HaggaBasin", c: "x", x: 1, y: 2, st: "falling" }, "k", { get() { throw new RangeError("secret-text-in-the-message"); } });
+  hub.ingestFeed({ t: NOW, objects: [ship("good"), getter] });
+  const line = logs.find(([n]) => n === "map.feed.object_unreadable");
+  assert.ok(line, "it is logged");
+  assert.equal(line[1].skipped, 1);
+  assert.equal(line[1].error, "RangeError", "the error's name is there");
+  assert.ok(!JSON.stringify(line).includes("secret-text-in-the-message"), "its message is not");
+});
 
 test("feed ingest #210 M1: one object can never end the frame, whatever it does when it is read (a getter that throws)", () => {
   const { hub, logs, feedObjects } = hubWith();
@@ -163,4 +192,20 @@ test("feed source #210 M1: a frame with a toString-less object next to a good sh
   for (let i = 0; i < 80; i += 1) await new Promise((r) => setImmediate(r));
   assert.deepEqual(ids(feedObjects()), ["f:good"]);
   source.stop();
+});
+
+// L8 of the review: the catch that names the error is total. A thrown null or undefined, a thrown value whose name is a getter that throws, a name that is not text or is very long never end the
+// frame; the object alone is skipped and the line says "unknown" (or the name cut to 40 characters).
+test("feed ingest #227: whatever an object throws when it is read, the frame goes on and the line names it safely", () => {
+  const thrower = (what) => Object.defineProperty({ i: "g", map: "HaggaBasin", c: "x", x: 1, y: 2, st: "falling" }, "k", { get() { throw what(); } });
+  const badName = () => Object.defineProperty({}, "name", { get() { throw new Error("name getter"); } });
+  const cases = [[() => null, "unknown"], [() => undefined, "unknown"], [badName, "unknown"], [() => ({ name: 5 }), "unknown"], [() => ({ name: "" }), "unknown"], [() => ({ name: "E".repeat(100) }), "E".repeat(40)], [() => "a string", "unknown"]];
+  for (const [what, want] of cases) {
+    const { hub, logs, feedObjects } = hubWith();
+    assert.doesNotThrow(() => hub.ingestFeed({ t: NOW, objects: [ship("good1"), thrower(what), ship("good2")] }));
+    assert.deepEqual(ids(feedObjects()), ["f:good1", "f:good2"], `the good objects stay (${want})`);
+    const line = logs.find(([n]) => n === "map.feed.object_unreadable");
+    assert.ok(line, "it is logged");
+    assert.equal(line[1].error, want);
+  }
 });

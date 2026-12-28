@@ -35,7 +35,6 @@ As of 2026-12-26 (version 0.3.7).
 
 ## Phones and narrow windows
 
-- **On a 320 px phone at 150 percent text, the first-visit card hides the zoom card while the Alerts strip shows** (#201). The card now sits under the strip, and under a strip of two lines it covers the zoom card until "Got it" is pressed or the map is dragged or tapped. First visit only: the card goes away on the first drag or tap. The layout check does not compare the card with the zoom card.
 - **On a phone with a notch held wide, the top bar, the Alerts strip, the first-visit card and the open sheets still use no side safe-area inset** (#204). The status bar and the zoom card keep clear of the notch; a notch at the left edge can still cover the edge of the others. At 640 by 360 with a notch and 150 percent text, the first-visit card has to be scrolled to show its buttons.
 
 ## Sign-in and checks

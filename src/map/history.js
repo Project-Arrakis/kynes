@@ -1,8 +1,8 @@
 // history.js -- a rolling record of where the things that matter have been,
-// so the page can scrub backwards (the replay bar). In memory only: it resets
+// so the page can draw the trails of worms and storms and time a breach. In memory only: it resets
 // when the service restarts, and the page says so.
 //
-// Only the few objects worth replaying are kept (worms, storms, breaches); hundreds of
+// Only the few objects worth keeping are kept (worms, storms, breaches); hundreds of
 // NPCs would cost memory and tell nobody anything.
 
 // `maxKeys`: rings kept at once. A ring is per running instance (#213) and Deep Desert instances come and go with new partition ids every week, so
@@ -26,7 +26,7 @@ export function createHistory({ minutes = 60, intervalMs = 5000, kinds = ["worm"
         frames.set(mapKey, (ring = []));
       }
       const o = [];
-      // A breach also carries its state, so a replay can draw it as it was.
+      // A breach also carries its state, so the page can time it from the first frame that showed the state.
       for (const obj of objects) if (keep.has(obj.k)) o.push(obj.k === "breach" ? [obj.i, obj.k, Math.round(obj.x), Math.round(obj.y), obj.st] : [obj.i, obj.k, Math.round(obj.x), Math.round(obj.y)]);
       ring.push({ t, o });
       if (ring.length > capacity) ring.splice(0, ring.length - capacity);

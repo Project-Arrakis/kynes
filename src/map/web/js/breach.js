@@ -1,6 +1,6 @@
 // breach.js -- the one place that knows what a worm breach is. Pure functions,
 // no DOM: the server (feed validator) and the browser (drawing,
-// dossier, replay) share this file, so the two cannot disagree.
+// dossier) share this file, so the two cannot disagree.
 //
 // A breach has a lifecycle and nothing else: breaching, has breached, gone.
 // The page never learns why a worm acts, whom or what it is after, or when it

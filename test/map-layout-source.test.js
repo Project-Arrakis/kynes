@@ -187,7 +187,7 @@ test("docs: the restart remedy is named, the row says the setting once, the expi
   const map = text("docs/map.md");
   const row = map.split("\n").find((l) => l.startsWith("| `KYNES_DD_LAYOUT`"));
   assert.ok(row);
-  assert.equal(row.split("with `deep-desert-L<NN>.webp` in the assets folder").length - 1, 1, "said once");
+  assert.equal(row.split("`deep-desert-L<NN>.webp` in the assets folder").length - 1, 1, "said once");
   assert.match(map, /restart[^\n]*`KYNES_DD_LAYOUT`|`KYNES_DD_LAYOUT`[^\n]*restart/i);
   assert.match(map, /map\.dd_layout_expired/);
   assert.match(text("CHANGELOG.md").split("\n## [0.3.8]")[0], /#283\b/);

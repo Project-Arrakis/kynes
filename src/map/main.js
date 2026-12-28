@@ -5,6 +5,7 @@
 import { loadMapConfig, MapConfigError, signInAddressWarning } from "./config.js";
 import { createConsoleClient } from "./consoleClient.js";
 import { createFeedSource } from "./feedSource.js";
+import { createLayoutSource } from "./layoutSource.js";
 import { createObjectsSource } from "./objectsSource.js";
 import { createResourceSource } from "./resourceSource.js";
 import { createRealtimeHub } from "./realtimeHub.js";
@@ -32,7 +33,7 @@ if (config.deprecatedSettings.length) logWarn("map.deprecated_settings", { note:
 if (config.shadowedSettings.length) logWarn("map.shadowed_settings", { note: "both names are set; the KYNES_* value is used and the MENTAT_MAP_* one is ignored", names: config.shadowedSettings });
 { const note = signInAddressWarning(config); if (note) logWarn("map.signin_no_client_ip_header", { note }); }
 if (config.defaultInstanceIgnored) logInfo("map.default_instance_ignored", { note: "an entry of KYNES_DEFAULT_INSTANCE is not <map>-<partition id> (one per map); it is left out" });
-if (config.ddLayoutIgnored) logInfo("map.dd_layout_ignored", { note: "KYNES_DD_LAYOUT is not a whole number from 0 to 11; the flat Deep Desert picture stays" });
+if (config.ddLayoutIgnored) logInfo("map.dd_layout_ignored", { note: "KYNES_DD_LAYOUT is not a whole number from 0 to 11; it is ignored and the Console's layout is used" });
 
 // A pinned link uses TLS 1.3 and trusts only the certificate the operator pinned; an unpinned one uses plain fetch.
 const consoleFetch = config.consolePins ? createPinnedFetch(config.consolePins) : undefined;
@@ -40,6 +41,8 @@ const client = createConsoleClient({ baseUrl: config.consoleUrl, apiKey: config.
 const log = (event, fields) => logInfo(event, fields);
 // The names of each map's running instances (sietches), from the Console's partition list (maps:read), polled every minute (#213).
 const instanceNames = createInstanceNames({ client, log });
+// The live Deep Desert layout (#20): the Console's `coriolisLayout`, or KYNES_DD_LAYOUT when that is set.
+const layoutSource = createLayoutSource({ client, override: config.ddLayout, log });
 const hub = createRealtimeHub({
   client, allowedKinds: config.publicKinds, feedKinds: config.feed?.kinds || [], pushHz: config.pushHz, maxObjects: config.maxObjects, log,
   defaultInstances: config.defaultInstances, names: instanceNames
@@ -50,20 +53,21 @@ const resources = config.feed
   : null;
 const store = createStaticStore({
   client, publicTypes: config.publicTypes, log,
-  places: createPlacesLoader(config.placesFile, { log }), layout: () => config.ddLayout, resources
+  places: createPlacesLoader(config.placesFile, { log }), layout: () => layoutSource.current(), resources
 });
 // Sign-in is off unless all three settings are present (see docs/map.md "Sign-in").
 const auth = config.signIn ? createAuth({ publicUrl: config.signIn.publicUrl, secret: config.signIn.secret, ttlMs: config.signIn.sessionHours * 3_600_000, notBefore: config.signIn.notBefore, basePath: config.basePath }) : null;
 const owned = config.signIn
   ? createOwnedSource({ client: createConsoleClient({ baseUrl: config.consoleUrl, apiKey: config.signIn.ownedKey, fetchImpl: consoleFetch }) })
   : null;
-const app = createMapApp({ config, hub, store, auth, owned });
+const app = createMapApp({ config, hub, store, auth, owned, layout: () => layoutSource.current() });
 
 const server = app.listen(config.port, config.host, () => {
   logInfo("map.listening", { host: config.host, port: config.port, kinds: config.publicKinds, feed: Boolean(config.feed), signIn: Boolean(config.signIn), assets: Boolean(config.assetsDir) });
 });
 hub.start();
 instanceNames.start();
+layoutSource.start();
 const feedSource = config.feed
   ? createFeedSource({ client: createConsoleClient({ baseUrl: config.feed.url, apiKey: config.feed.token, fetchImpl: config.feed.pins ? createPinnedFetch(config.feed.pins) : undefined }), hub, split: config.feed.split, log })
   : null;
@@ -76,6 +80,7 @@ function shutdown() {
   feedSource?.stop();
   objectsSource.stop();
   instanceNames.stop();
+  layoutSource.stop();
   hub.stop();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();

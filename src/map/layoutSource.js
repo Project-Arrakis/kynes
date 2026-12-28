@@ -1,0 +1,70 @@
+// layoutSource.js -- which Deep Desert layout is live (#20).
+//
+// The game picks one of twelve Deep Desert layouts for each Coriolis cycle. The Console reports it as `coriolisLayout` (a whole number 0 to 11, `null` when it does not
+// know) on GET /api/map/markers, with the key this service already uses for the other map routes (no new credential). Only that one field is read; the rest of the answer is
+// never copied or logged. Anything that is not a whole number from 0 to 11 is "unknown", and while the layout is unknown the page shows nothing layout-specific.
+//
+// KYNES_DD_LAYOUT stays as a manual override: when it is set, it is the layout and the Console is not asked at all.
+//
+// Polled every minute, read with a size cap and If-None-Match. A failed read keeps the last layout for a grace time (a Console hiccup must not flip the picture), then shows none.
+// One log line for each change of layout (the number only) and one for a run of failed reads (the status only).
+//
+// NOT CHECKED against the live Console when this was written: the field is read as docs/map.md describes it.
+
+const POLL_MS = 60_000;
+const GRACE_MS = 15 * 60_000;
+const MAX_BYTES = 8_000_000;
+export const LAYOUT_POLL_MS = POLL_MS;
+export const LAYOUT_GRACE_MS = GRACE_MS;
+export const DD_LAYOUTS = 12;
+
+export const readLayout = (value) => (typeof value === "number" && Number.isInteger(value) && value >= 0 && value < DD_LAYOUTS ? value : null);
+
+export function createLayoutSource({ client, override = null, now = Date.now, log = () => {}, timers = { setInterval, clearInterval }, intervalMs = POLL_MS }) {
+  const pinned = readLayout(override);
+  let value = null; // the Console's last good answer
+  let at = 0; // when it was last confirmed
+  let etag = "";
+  let failing = false;
+  let timer = null;
+
+  function set(next) {
+    if (next !== value) {
+      log("map.dd_layout_changed", { layout: next, from: value });
+      value = next;
+    }
+  }
+
+  async function refresh() {
+    if (pinned !== null) return true;
+    try {
+      const r = await client.getJsonConditional("/api/map/markers", undefined, { etag, maxBytes: MAX_BYTES });
+      if (r.notModified) {
+        at = now();
+      } else {
+        const body = r.body;
+        const got = body && typeof body === "object" && !Array.isArray(body) ? readLayout(body.coriolisLayout) : null;
+        etag = r.etag || "";
+        at = now();
+        set(got);
+      }
+      failing = false;
+      return true;
+    } catch (error) {
+      if (!failing) log("map.dd_layout_unreadable", { status: error?.status || 0 });
+      failing = true;
+      return false;
+    }
+  }
+
+  return {
+    refresh,
+    // The layout to use now: the override, else the Console's, while it was confirmed within the grace time; null is unknown.
+    current() {
+      if (pinned !== null) return pinned;
+      return value !== null && now() - at <= GRACE_MS ? value : null;
+    },
+    start() { if (timer || pinned !== null) return; void refresh(); timer = timers.setInterval(() => { void refresh(); }, intervalMs); },
+    stop() { if (timer) timers.clearInterval(timer); timer = null; }
+  };
+}

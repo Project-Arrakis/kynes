@@ -9,6 +9,7 @@ import { createLayoutSource } from "./layoutSource.js";
 import { createObjectsSource } from "./objectsSource.js";
 import { createResourceSource } from "./resourceSource.js";
 import { createRealtimeHub } from "./realtimeHub.js";
+import { createLoopDelay } from "./loopDelay.js";
 import { createInstanceNames } from "./instances.js";
 import { createStaticStore, createPlacesLoader } from "./staticStore.js";
 import { createMapApp } from "./server.js";
@@ -44,7 +45,7 @@ const instanceNames = createInstanceNames({ client, log });
 // The live Deep Desert layout (#20): the Console's `coriolisLayout`, or KYNES_DD_LAYOUT when that is set.
 const layoutSource = createLayoutSource({ client, override: config.ddLayout, log });
 const hub = createRealtimeHub({
-  client, allowedKinds: config.publicKinds, feedKinds: config.feed?.kinds || [], pushHz: config.pushHz, maxObjects: config.maxObjects, log,
+  client, allowedKinds: config.publicKinds, feedKinds: config.feed?.kinds || [], pushHz: config.pushHz, maxObjects: config.maxObjects, log, loopDelay: createLoopDelay(),
   defaultInstances: config.defaultInstances, names: instanceNames
 });
 // The feed's live resource list (ore, scrap, plants), asked for on demand with a short time limit so a slow feed never holds the page up.

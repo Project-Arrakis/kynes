@@ -72,6 +72,15 @@ export function reasonFor(error) {
 export const UNTAGGED_ON_MULTI = "default";
 // How long a map-type view keeps its default copy while that copy is down, rather than switching to another world (review M3).
 export const DEFAULT_GRACE_MS = 10 * 60_000;
+// The feed sends a full snapshot at least every 10 s (a live-mode server repeats an unchanged one every 10 s, a memory-mode one every 2 s). A feed that stays connected but sends none that the service accepts for this long (only refused ones, #210) has its fields and ships
+// withdrawn: the bytes still arrive, so the link's own watchdog is satisfied and would keep old marks for ever (#226). A breach or a roaming worm is its own event and is not affected.
+export const FEED_SNAPSHOT_MAX_AGE_MS = 60_000;
+
+// The name of a thrown value for a log line, and nothing else of it (its message may carry the object's text). Total: a thrown null or undefined, a value with no name, and an error whose
+// `name` is itself a getter that throws all give "unknown" (a catch that threw would end the frame the catch exists to protect).
+function errorName(err) {
+  try { return typeof err?.name === "string" && err.name ? err.name.slice(0, 40) : "unknown"; } catch { return "unknown"; }
+}
 
 export function createRealtimeHub({
   client,
@@ -97,6 +106,8 @@ export function createRealtimeHub({
   let feedConnected = false;
   let feedReason = feedAllowed.size ? "starting" : "off";
   let feedAt = 0;
+  let feedSnapAt = 0; // when the feed's last accepted snapshot arrived (0: none held), for FEED_SNAPSHOT_MAX_AGE_MS
+  let snapshotExpiredLogged = false;
   let lastRejectLog = -Infinity;
   let lastSnapshotRefusedLog = -Infinity;
   let lastObjectSkippedLog = -Infinity;
@@ -424,6 +435,7 @@ export function createRealtimeHub({
     const next = new Map();
     const frame = new Map(); // the running copies per map, worked out once for this message (delta review N8)
     let skipped = 0; // objects whose reading threw: skipped alone
+    let lastError = ""; // the name of the last error that skipped one (#227)
     for (const o of payload.objects) {
       try { // one object can never end the frame: whatever a value turns out to be, the object alone is skipped (#210)
         if (!o || typeof o !== "object" || !feedAllowed.has(o.k) || !Object.hasOwn(FEED_STATES, o.k) || !FEED_STATES[o.k].includes(o.st)) continue;
@@ -451,9 +463,9 @@ export function createRealtimeHub({
         const pt = partitionOf(o.pt);
         if (pt !== null) { obj.pt = pt; checkPt(m, pt, frame); }
         next.set(pt === null ? obj.i : `f:${pt}:${o.i}`, obj);
-      } catch { skipped += 1; }
+      } catch (err) { skipped += 1; lastError = errorName(err); } // the error's name only (#227): its message may carry the object's text
     }
-    if (skipped > 0) { const t1 = now(); if (t1 - lastObjectSkippedLog >= 60_000) { lastObjectSkippedLog = t1; log("map.feed.object_unreadable", { skipped, note: "a feed object whose reading threw was skipped; the rest of the snapshot was used" }); } }
+    if (skipped > 0) { const t1 = now(); if (t1 - lastObjectSkippedLog >= 60_000) { lastObjectSkippedLog = t1; log("map.feed.object_unreadable", { skipped, error: lastError, note: "a feed object whose reading threw was skipped; the rest of the snapshot was used" }); } }
     for (const [id, o] of next) {
       const old = index.get(id);
       if (!old || old.m !== o.m || old.pt !== o.pt || old.st !== o.st || old.e !== o.e || old.f !== o.f || old.fp !== o.fp || old.x !== o.x || old.y !== o.y) membership.add(o.m);
@@ -463,6 +475,8 @@ export function createRealtimeHub({
     dropOwned(true);
     for (const [id, o] of next) index.set(id, o);
     feedAt = t;
+    feedSnapAt = t;
+    snapshotExpiredLogged = false;
     setFeedConnected(true);
     return true;
   }
@@ -544,7 +558,7 @@ export function createRealtimeHub({
     if (feedConnected === next && (next || feedReason === why)) return;
     feedConnected = next;
     feedReason = next ? "ok" : why || "network";
-    if (!next) dropOwned(true, true);
+    if (!next) { dropOwned(true, true); feedSnapAt = 0; }
     sendAll("status", status());
   }
 
@@ -675,6 +689,12 @@ export function createRealtimeHub({
     const t = now();
     pruneBreaches(t);
     pruneRoaming(t);
+    // #226: no snapshot accepted for too long while the link stays up: the fields and ships are withdrawn (once; a new accepted snapshot brings them back)
+    if (feedSnapAt > 0 && t - feedSnapAt > FEED_SNAPSHOT_MAX_AGE_MS) {
+      feedSnapAt = 0;
+      dropOwned(true);
+      if (!snapshotExpiredLogged) { snapshotExpiredLogged = true; log("map.feed.snapshot_expired", { maxAgeMs: FEED_SNAPSHOT_MAX_AGE_MS, note: "no snapshot was accepted for this long while the feed stayed connected; its fields and ships were withdrawn until one is" }); }
+    }
     // A map whose list of instances (or their names) changed gets a fresh snapshot: the page's picker follows.
     for (const key of Object.keys(MAPS)) {
       const sig = JSON.stringify(instances(key));

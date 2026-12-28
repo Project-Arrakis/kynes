@@ -4,7 +4,11 @@
 // falls back to today's single list and says so, at most once a minute.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 import { ConsoleError } from "../src/map/consoleClient.js";
 import {
@@ -278,11 +282,11 @@ test("#273 store: each sietch shows its own list, and the list asked for one is 
 
 test("#273 store (#312): one Console list that keeps failing while the other is held does not make every sietch look wait for a new attempt", async () => {
   let t = T0;
-  let slow = false;
+  let hang = false;
   const feed = feedClient(byPt({ 1: [ore("a1")] }));
   const resources = createResourceSource({ client: feed, now: () => t, split: true });
   const client = { getJson: async (path) => {
-    if (slow) await new Promise((r) => setTimeout(r, 300));
+    if (hang) await new Promise(() => {}); // a Console call that never returns
     if (path === "/api/map/spice") throw new ConsoleError("down", { status: 503, route: path });
     return { rows: [{ id: "c1", type: "ore", subtype: "IronOre", x: 10, y: 10 }] };
   } };
@@ -290,15 +294,11 @@ test("#273 store (#312): one Console list that keeps failing while the other is 
   const first = await store.get("HaggaBasin", { partition: 1, ...TWO }); // places load, fields never do: the first look waits, as it does without the setting
   assert.ok(first.rows.length > 0);
   await store.get("HaggaBasin", {}); // the map's own entry has its first look too (it waits once for the plain list)
-  slow = true;
+  hang = true;
   t += 1_000;
-  const start = Date.now();
-  const again = await store.get("HaggaBasin", { partition: 1, ...TWO });
-  assert.ok(again.rows.length > 0);
-  assert.ok(Date.now() - start < 150, `answered at once from the view it holds (took ${Date.now() - start} ms), as the map's own entry does`);
-  const plainStart = Date.now();
-  await store.get("HaggaBasin", {});
-  assert.ok(Date.now() - plainStart < 150, "and so does the map's own entry");
+  const resolves = (p) => Promise.race([p.then(() => true), new Promise((r) => setImmediate(() => setImmediate(() => r(false))))]);
+  assert.equal(await resolves(store.get("HaggaBasin", { partition: 1, ...TWO })), true, "a sietch look answers at once from the view it holds");
+  assert.equal(await resolves(store.get("HaggaBasin", {})), true, "and so does the map's own entry");
 });
 
 test("#273 store (#312): a places refresh asked for by the map's own entry and by a sietch at once is one Console ask", async () => {
@@ -327,6 +327,31 @@ test("#273 store (#312): a places refresh asked for by the map's own entry and b
   assert.equal(consoleAsks.filter((p) => p === "/api/map/spice").length, 1, "one fields ask");
 });
 
+test("#273 store (#316): a look at the map's own entry that joins a sietch's places refresh still gets the plain list refreshed once it is due", async () => {
+  let t = T0;
+  let gate = null;
+  const feed = feedClient(byPt({ 1: [ore("a1")], untagged: [ore("u1")] }));
+  const resources = createResourceSource({ client: feed, now: () => t, split: true });
+  const client = { getJson: async (path) => {
+    if (gate) await gate;
+    return path === "/api/map/poi" ? { rows: [{ id: "c1", type: "ore", subtype: "IronOre", x: 10, y: 10 }] } : { rows: [] };
+  } };
+  const store = createStaticStore({ client, publicTypes: TYPES, now: () => t, resources });
+  await store.get("HaggaBasin", { partition: 1, ...TWO });
+  await store.get("HaggaBasin", {}); // the plain list is asked for once
+  const plainAsks = () => feed.asks.filter((a) => a.query.pt === undefined).length;
+  assert.equal(plainAsks(), 1);
+  t += POI_TTL_MS + 1; // places, fields and the plain list are all due
+  let release;
+  gate = new Promise((r) => { release = r; });
+  const sietch = store.get("HaggaBasin", { partition: 1, ...TWO }); // starts the refresh that does not ask the feed
+  const plain = store.get("HaggaBasin", {}); // joins it
+  release();
+  await Promise.all([sietch, plain]);
+  for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r));
+  assert.equal(plainAsks(), 2, "the plain list was asked for again, after the places refresh");
+});
+
 test("#273 store (#312): a sietch pushed out of the kept copies and looked at again within 30 seconds says why 'none', not 'held'; 'held' only while the feed is held back", async () => {
   const lists = {};
   for (const pt of [1, 2, 3, 4, 5]) lists[pt] = [ore(`a${pt}`)];
@@ -341,6 +366,16 @@ test("#273 store (#312): a sietch pushed out of the kept copies and looked at ag
 
 test("#273 changelog (#312): the follow-up has its line under Unreleased", () => {
   assert.match(text("CHANGELOG.md").split("\n## [0.4.2]")[0], /#312\b/);
+});
+
+test("#273 provenance (#316): the committed recorder, run on this tree, makes the committed file again (the 0.4.2 answers are the setting-off answers)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "kynes-rec-"));
+  try {
+    const out = join(dir, "answers.json");
+    execFileSync(process.execPath, [fileURLToPath(new URL("../scripts/record-resource-answers.mjs", import.meta.url)), "--src", fileURLToPath(new URL("..", import.meta.url)), "--out", out, "--label", "v0.4.2 (f7ec52a)"], { stdio: "pipe" });
+    assert.equal(readFileSync(out, "utf8"), text("test/fixtures/resource-answers-0.4.2.json"));
+    assert.equal(spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/record-resource-answers.mjs", import.meta.url))], { stdio: "pipe" }).status, 2, "without its arguments it says how to use it and stops");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("#273 provenance (#312): the recorded 0.4.2 answers can be made again from the tag by the committed recorder, and the recorded file says what it covers", () => {

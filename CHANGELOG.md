@@ -133,6 +133,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 | 277 | Read the live Deep Desert layout from the Console; KYNES_DD_LAYOUT stays as an override (#20) |
 | 281 | Cave size from an optional sidecar, and Cave size switches (#124) |
 | 282 | Docs: design note for the left navigation (#59 steps 1 and 2) |
+| 286 | Layout source: log the expiry of the grace, name the remedy, fix the doubled clause (#283) |
 | 285 | Release 0.4.0: version, changelog section, Discord text, known issues (#284) |
 
 ## [0.3.8] - 2026-12-28

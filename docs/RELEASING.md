@@ -17,7 +17,7 @@ This repository follows the organization's release requirement, Requirement 34: 
 |---|---|
 | `package.json`, `package-lock.json` | The target version (both version fields of the lockfile). |
 | `scripts/release-check.js` | The tag check and the pre-tag check, the release notes from `CHANGELOG.md`, the check-run gate, and the lookup of the candidate behind a final. Standard library only; it changes nothing. |
-| `.github/workflows/release.yml` | On a `v*` tag (or run by hand with an existing tag): verify, then create or resume the release as a draft, fill the notes, promote assets for a final, publish; then, for a final that this run published, announce it on Discord. |
+| `.github/workflows/release.yml` | On a `v*` tag (or run by hand with an existing tag): verify, then for a final check the accepted candidate (the promotion gate; no draft of the final exists before it passes), create or resume the release as a draft, fill the notes, publish; then, for a final that this run published, announce it on Discord. |
 | `test/release-check.test.js` | The tests of the script. |
 | `scripts/discord-announce.js` | The release news for Discord (see "Release news on Discord" below). Standard library only. |
 | `test/discord-announce.test.js` | The tests of that script (no network: the post takes an injected fetch). |

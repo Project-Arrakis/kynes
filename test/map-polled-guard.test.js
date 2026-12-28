@@ -84,7 +84,7 @@ test("a source index that is not a whole number inside the list is no source: th
     hub.tick();
     const objs = lastSnap(sent).objects;
     assert.deepEqual(stormIds(sent), ["p:deepdesert_1.1:1"], `s = ${JSON.stringify(bad)}`);
-    assert.ok(objs.every((o) => typeof o.m === "string" && !String(o.i).includes("undefined")), `nothing half-built for s = ${JSON.stringify(bad)}`);
+    assert.ok(objs.length === 1 && objs.every((o) => typeof o.i === "string" && !o.i.includes("undefined")), `nothing half-built for s = ${JSON.stringify(bad)}`);
   }
 });
 

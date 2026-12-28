@@ -6,7 +6,8 @@
 #     -v ./secrets/kynes_api_key:/run/secrets/kynes_api_key:ro -v ./assets:/assets:ro kynes
 #
 # The key file and the pictures are mounted at run time (see deploy/docker-compose.example.yml).
-FROM node:22-slim
+# Pinned by digest (#194): a moved tag cannot change what is built. Dependabot (docker) proposes the next digest; keep the tag, change only what a review reads.
+FROM node:22.24.0-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
 
 ENV NODE_ENV=production \
     KYNES_HOST=0.0.0.0 \

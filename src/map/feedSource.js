@@ -13,15 +13,15 @@ const STALE_AFTER_MS = 45_000;
 const BACKOFF_MIN_MS = 2_000;
 const BACKOFF_MAX_MS = 60_000;
 
-export function createFeedSource({ client, hub, split = false, now = Date.now, log = () => {}, timers = { setInterval, clearInterval, setTimeout } }) {
+export function createFeedSource({ client, hub, split = false, now = Date.now, monotonic = () => performance.now(), log = () => {}, timers = { setInterval, clearInterval, setTimeout } }) {
   let stopped = true;
   let abort = null;
   let wake = null;
   // What the expiry's log line needs to say about this source (#306): when bytes last arrived, and how many messages threw while they were read.
-  let lastBytesAt = null;
-  let snapsThrew = 0;
+  let lastBytesAt = null; // on the monotonic clock, like the hub's snapshot age
+  let framesThrew = 0; // frames of any kind (snap, worm, storm-spawn, roam) whose reading threw
   let lastThrewLog = -Infinity;
-  hub.setFeedDiagnostics?.(() => ({ bytesAgeMs: lastBytesAt === null ? null : now() - lastBytesAt, snapsThrew }));
+  hub.setFeedDiagnostics?.(() => ({ bytesAgeMs: lastBytesAt === null ? null : monotonic() - lastBytesAt, framesThrew }));
 
   async function run() {
     let backoff = BACKOFF_MIN_MS;
@@ -45,11 +45,11 @@ export function createFeedSource({ client, hub, split = false, now = Date.now, l
             else if (event === "roam") hub.ingestRoam(JSON.parse(data));
           } catch (error) {
             // A bad frame is skipped, not fatal, but never silent (#306): counted, and said by the error's name only (its message may carry the data), at most once a minute.
-            snapsThrew += 1;
+            framesThrew += 1;
             const t = now();
-            if (t - lastThrewLog >= 60_000) { lastThrewLog = t; log("map.feed.snapshot_threw", { event, error: error?.name || "Error", threw: snapsThrew }); }
+            if (t - lastThrewLog >= 60_000) { lastThrewLog = t; log("map.feed.snapshot_threw", { event, error: error?.name || "Error", threw: framesThrew }); }
           }
-        }, () => { lastBytes = now(); lastBytesAt = lastBytes; });
+        }, () => { lastBytes = now(); lastBytesAt = monotonic(); });
         watchdog = timers.setInterval(() => { if (now() - lastBytes > STALE_AFTER_MS) abort?.abort(); }, 5_000);
         for await (const chunk of response.body) parser.push(decoder.decode(chunk, { stream: true }));
         hub.setFeedConnected(false, "network");

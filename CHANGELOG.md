@@ -16,7 +16,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Service
 
-- **The feed snapshot expiry says why, and a late tick cannot cause it (#306).** `map.feed.snapshot_expired` now also carries the age of the last accepted snapshot and of the last bytes, the count of messages that threw or were refused, and the longest event-loop delay; a message that throws is counted and logged (`map.feed.snapshot_threw`, error name only, at most once a minute) instead of skipped in silence; a tick that finds itself late (over two push intervals) expires nothing and logs `map.feed.late_tick`, the next on-time tick decides. Diagnostics only: what a visitor sees does not change, except that a stalled loop no longer withdraws the feed's marks in the tick that follows the stall. No setting, no stored-format change.
+- **The feed snapshot expiry says why, and a late tick cannot cause it (#306).** `map.feed.snapshot_expired` now also carries the age of the last accepted snapshot and of the last bytes, the count of feed messages that threw and of snapshots refused, and the longest event-loop delay; a message that throws is counted and logged (`map.feed.snapshot_threw`, error name only, at most once a minute) instead of skipped in silence; a tick that finds itself late (over two push intervals) skips the expiry once and logs `map.feed.late_tick`, the next tick decides (the skip is bounded: a service whose every tick is late still expires, one tick later). Diagnostics only: what a visitor sees does not change, except that a stalled loop no longer withdraws the feed's marks in the one tick that follows the stall. No setting, no stored-format change.
 
 ### Fixed
 

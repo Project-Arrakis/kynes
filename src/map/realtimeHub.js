@@ -111,11 +111,12 @@ export function createRealtimeHub({
   const ageClock = monotonic ?? (now === Date.now ? () => performance.now() : now);
   let feedSnapAt = null; // the monotonic time of the feed's last accepted snapshot (null: none held), for FEED_SNAPSHOT_MAX_AGE_MS
   let snapshotExpiredLogged = false;
-  let feedDiag = null; // the feed source's reader of what the expiry line says about it (#306): () => ({ bytesAgeMs, snapsThrew })
+  let feedDiag = null; // the feed source's reader of what the expiry line says about it (#306): () => ({ bytesAgeMs, framesThrew })
   const tickMs = Math.round(1000 / pushHz);
   let ticking = false; // true only between start() and stop(): a tick driven by hand (the tests) is never judged late
   let lastTickMono = null;
   let lastLateTickLog = -Infinity;
+  let lateSkipped = false; // the skip is used once: a service whose every tick is late still expires the feed's objects, one tick later
   let feedStale = false; // #240: the feed is connected but its snapshot expired (#226); the snapshot to the page says so (`feedStale`), so the page can tell it from an empty map
   let lastRejectLog = -Infinity;
   let lastSnapshotRefusedLog = -Infinity;
@@ -801,11 +802,13 @@ export function createRealtimeHub({
     pruneRoaming(t);
     // #226: no snapshot accepted for too long while the link stays up: the fields and ships are withdrawn (once; a new accepted snapshot brings them back)
     const expired = feedSnapAt !== null && mono - feedSnapAt > FEED_SNAPSHOT_MAX_AGE_MS;
+    const skip = expired && late && !lateSkipped;
+    lateSkipped = skip;
     if (late && mono - lastLateTickLog >= 60_000) {
       lastLateTickLog = mono;
-      log("map.feed.late_tick", { gapMs: Math.round(gapMs), tickMs, snapshotAgeMs: feedSnapAt === null ? null : Math.round(mono - feedSnapAt), skippedExpiry: expired, note: "the previous tick was over two intervals ago, so the event loop was away; a late tick does not expire the feed's objects" });
+      log("map.feed.late_tick", { gapMs: Math.round(gapMs), tickMs, snapshotAgeMs: feedSnapAt === null ? null : Math.round(mono - feedSnapAt), skippedExpiry: skip, note: "the previous tick was over two intervals ago, so the event loop was away; a late tick does not expire the feed's objects" });
     }
-    if (expired && !late) {
+    if (expired && !skip) {
       const snapshotAgeMs = Math.round(mono - feedSnapAt);
       feedSnapAt = null;
       feedStale = true;
@@ -815,7 +818,7 @@ export function createRealtimeHub({
         snapshotExpiredLogged = true;
         let diag = null; try { diag = feedDiag ? feedDiag() : null; } catch { /* the reader is only for the line */ }
         let loopDelayMaxMs = null; try { loopDelayMaxMs = loopDelay ? loopDelay.takeMaxMs() : null; } catch { /* likewise */ }
-        log("map.feed.snapshot_expired", { maxAgeMs: FEED_SNAPSHOT_MAX_AGE_MS, snapshotAgeMs, bytesAgeMs: diag?.bytesAgeMs ?? null, snapsThrew: diag?.snapsThrew ?? null, snapsRefused: feedRefused, loopDelayMaxMs, note: "no snapshot was accepted for this long while the feed stayed connected; its fields and ships were withdrawn until one is" });
+        log("map.feed.snapshot_expired", { maxAgeMs: FEED_SNAPSHOT_MAX_AGE_MS, snapshotAgeMs, bytesAgeMs: diag?.bytesAgeMs ?? null, framesThrew: diag?.framesThrew ?? null, snapsRefused: feedRefused, loopDelayMaxMs, note: "no snapshot was accepted for this long while the feed stayed connected; its fields and ships were withdrawn until one is" });
       }
     }
     // A map whose list of instances (or their names) changed gets a fresh snapshot: the page's picker follows.

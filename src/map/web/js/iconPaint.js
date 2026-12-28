@@ -19,6 +19,7 @@ export function createIconPainter({ doc = document } = {}) {
   const bitmaps = new Map(); // `${kk}|${skin}|${side}` -> canvas
   const listeners = new Set();
   let skin = "survey";
+  let look = "desert"; // the map's look (#234): "polar" paints the storm as a blizzard
   let pending = false;
 
   // Every load or failure repaints, but once per frame however many pictures arrive together (about 70 on a first visit).
@@ -76,7 +77,7 @@ export function createIconPainter({ doc = document } = {}) {
   }
 
   function paint(kk, forSkin, side) {
-    const plan = paintPlan(kk, forSkin);
+    const plan = paintPlan(kk, forSkin, look);
     if (!plan) return null;
     const img = image(plan.file);
     if (!img) return null;
@@ -147,6 +148,13 @@ export function createIconPainter({ doc = document } = {}) {
   return {
     setSkin(next) {
       skin = PAINT[next] ? next : "survey";
+      bitmaps.clear();
+      this.repaint();
+    },
+    setLook(next) {
+      const want = next === "polar" ? "polar" : "desert";
+      if (want === look) return;
+      look = want;
       bitmaps.clear();
       this.repaint();
     },

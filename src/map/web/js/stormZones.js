@@ -84,8 +84,10 @@ export const STORM_WORDS = Object.freeze({
     synonyms: "storm blizzard whiteout white-out snow weather" // what a search for it matches
   })
 });
-export const stormWords = (mapKey) => STORM_WORDS[mapKey] || null;
-export const stormLook = (mapKey) => STORM_WORDS[mapKey]?.look || "desert";
+// A sietch key ("PolarCap-37") is the same map type as its type key (#234).
+const typeOf = (mapKey) => (typeof mapKey === "string" ? mapKey.replace(/-\d+$/, "") : mapKey);
+export const stormWords = (mapKey) => (Object.hasOwn(STORM_WORDS, typeOf(mapKey)) ? STORM_WORDS[typeOf(mapKey)] : null);
+export const stormLook = (mapKey) => stormWords(mapKey)?.look || "desert";
 // What the Size line of a storm says: nothing about whether a size is measured (the storm itself is the indicator). Without a heading the zones cannot be laid
 // along its path, and a circle of the radius setting is drawn: that line is about the drawing and stays. With a heading the Deep Desert and the Hagga Basin say
 // whose sizes they are; the Polar Sink has no line, because no storm size has been recorded there.

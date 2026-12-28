@@ -195,7 +195,7 @@ test("#304: the Saved filters area is drawn when a map opens: the list, Save as,
     assert.ok(buttonNamed(sets, "Save as…"), "Save as");
     const del = buttonNamed(sets, "Delete");
     assert.ok(del && del.getAttribute("disabled") !== null, "Delete waits for a pick");
-    assert.ok(sets.querySelector('input[aria-label="Default for this map"]'), "the default switch");
+    assert.ok(sets.querySelectorAll("input").find((i) => i.getAttribute("aria-label") === "Default for this map"), "the default switch");
   });
 });
 
@@ -256,7 +256,7 @@ test("#303: every option row has an info button that opens the row's words under
     assert.ok(labels.length >= 7, "the option rows are drawn");
     assert.equal(infoRows($).length, labels.length, "each option row has the button");
     for (const label of infoRows($)) {
-      const name = label.querySelector("span.name").textContent;
+      const name = label.querySelector("span.name").kids[0].textContent; // the row's name, without a quiet line under it
       const btn = label.querySelector("button.info");
       assert.equal(btn.getAttribute("type"), "button");
       assert.equal(btn.getAttribute("aria-label"), `About ${name}`);

@@ -278,6 +278,20 @@ export function carryIntoOnly(only, base, off) {
   return next;
 }
 export function stateOfSet(set) { return { off: new Set(set.off), opts: cleanOpts(set.opts) }; }
+// Copy one saved filter to other maps (#302): the same name on each chosen map, replacing a filter of that name there, the newest twelve kept as when saving.
+// The source map, a key that is not a map key and a repeat are skipped; a name the source does not hold writes nothing. Returns the map keys written.
+export function copySetToMaps(storage, fromKey, name, toKeys) {
+  if (!storage || !MAP_KEY.test(fromKey || "")) return [];
+  const source = loadSets(storage, fromKey).list.find((x) => x.name === name);
+  if (!source) return [];
+  const done = [];
+  for (const key of toKeys || []) {
+    if (key === fromKey || done.includes(key) || !MAP_KEY.test(key || "")) continue;
+    saveSets(storage, key, withSet(loadSets(storage, key), source.name, stateOfSet(source)));
+    done.push(key);
+  }
+  return done;
+}
 
 // Which state a map opens with: the link, else the map's default saved filter, else what the browser remembered, else the default view.
 export function openingState({ link, sets, remembered }) {

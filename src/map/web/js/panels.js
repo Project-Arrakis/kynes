@@ -11,7 +11,7 @@ import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { shareOf } from "./shipLook.js";
 import { iconFile } from "./icons.js";
-import { allKinds, buildTree, carryIntoOnly, hideAll, liveCountText, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
+import { allKinds, buildTree, carryIntoOnly, copySetToMaps, hideAll, liveCountText, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
 import { roamWords } from "./roam.js";
@@ -90,6 +90,8 @@ export function createPanels(app) {
   let tree = buildTree({});
   let treeSig = "";
   let pickedSet = "";
+  let copyOpen = false, copyChosen = new Set(), copyMsg = ""; // the "Also use on..." list (#302)
+  const infoOpen = new Set(); // option rows whose explanation is showing (#303); not remembered
 
   // What changed in the filters: draw again, remember it for this map, and put it in the page link.
   function changed({ rebuild = true } = {}) {
@@ -125,8 +127,10 @@ export function createPanels(app) {
     view.open = new Set(remembered?.open || DEFAULT_OPEN);
     view.hoverKind = null;
     pickedSet = "";
+    copyOpen = false; copyChosen = new Set(); copyMsg = ""; // #302: the copy list starts closed on each map
     treeSig = "";
     syncFolds();
+    refreshSets(); // #304: the Saved filters area is drawn when a map opens (it was drawn only after a filter was picked, so it was always empty)
     // a short link not yet resolved (pendingOnly) must not overwrite what the browser remembered: refreshLayers saves once it is resolved
     if (opening.from === "link" && !view.pendingOnly) saveRemembered(storage, key, { off: view.off, opts: view.layers }, view.open);
   }
@@ -309,17 +313,26 @@ export function createPanels(app) {
   }
 
   // ---- Map display ------------------------------------------------------------------------
+  // An option row with its info button (#303). The row's words stay as the tooltip for a pointer; the "i" button shows the same words in a note under the row, for
+  // touch and screen readers. The button sits inside the label but is a button, so pressing it never flips the switch. Returns [row, note].
+  function infoRow(key, text, title, redraw, control, cls, extra) {
+    const id = `info-${key}`;
+    const open = infoOpen.has(id);
+    const btn = h("button", { type: "button", class: "info", "aria-label": `About ${text}`, "aria-expanded": open ? "true" : "false", "aria-controls": id,
+      onclick: (e) => { e.preventDefault(); e.stopPropagation(); if (infoOpen.has(id)) infoOpen.delete(id); else infoOpen.add(id); redraw(); } }, "i");
+    return [h("label", { title, class: cls || false }, h("span", { class: "name" }, text, extra), btn, control), h("p", { class: "info-note", id, role: "note", hidden: !open }, title)];
+  }
   function refreshDisplay() {
     const rows = [];
-    const opt = (key, text, title) => h("label", { title }, h("span", { class: "name" }, text), h("input", { type: "checkbox", class: "tsw", checked: view.layers[key] !== false, onchange: (e) => { view.layers[key] = e.target.checked; changed({ rebuild: false }); } }));
+    const opt = (key, text, title) => infoRow(key, text, title, refreshDisplay, h("input", { type: "checkbox", class: "tsw", checked: view.layers[key] !== false, onchange: (e) => { view.layers[key] = e.target.checked; changed({ rebuild: false }); } }));
     rows.push(opt("picture", "Terrain picture", "The map's picture. Off draws the places on a plain chart."));
     if (def()?.grid) rows.push(opt("grid", "Sector grid", "The lettered sector grid of the Deep Desert."));
     if (def()?.overlays?.iceShelf) rows.push(opt("iceShelf", "Ice shelf", "The ice shelf picture over the polar map."));
     rows.push(opt("trails", "Trails", "The paths worms and storms have taken."), opt("rings", "Seismic rings", "The rings around a worm."), opt("labels", "Labels", "Names of places beside their markers once you zoom in: landmarks and caves first, other places a little closer. Groups and resource nodes are not named. Off to start: a name always shows on hover or select."));
-    rows.push(h("label", { title: "A number on every group and place of the chart. Off, the count is in the hover card, the tap message and the screen-reader text, and the size of a picture says how rich it is.", class: "pref" }, h("span", { class: "name" }, "Show counts"), h("input", { type: "checkbox", class: "tsw", checked: Boolean(view.layers.counts), onchange: (e) => { view.layers.counts = e.target.checked; changed({ rebuild: false }); app.invalidate(); } })));
-    rows.push(h("label", { title: "Pointing at a row in the list rings its markers on the map and dims the rest.", class: "pref" }, h("span", { class: "name" }, "Highlight on hover"), h("input", { type: "checkbox", class: "tsw", checked: Boolean(view.layers.hover), onchange: (e) => { view.layers.hover = e.target.checked; if (!e.target.checked) view.hoverKind = null; changed({ rebuild: false }); app.invalidate(); } })));
-    rows.push(h("label", { class: "disabled", title: "Needs the resource feed (not published yet)" }, h("span", { class: "name" }, "Resource density", h("span", { class: "sub-note" }, "arrives with the resource feed")), h("input", { type: "checkbox", class: "tsw", disabled: true, "aria-label": "Resource density (not available yet)" })));
-    $("display").replaceChildren(...rows);
+    rows.push(infoRow("counts", "Show counts", "A number on every group and place of the chart. Off, the count is in the hover card, the tap message and the screen-reader text, and the size of a picture says how rich it is.", refreshDisplay, h("input", { type: "checkbox", class: "tsw", checked: Boolean(view.layers.counts), onchange: (e) => { view.layers.counts = e.target.checked; changed({ rebuild: false }); app.invalidate(); } }), "pref"));
+    rows.push(infoRow("hover", "Highlight on hover", "Pointing at a row in the list rings its markers on the map and dims the rest.", refreshDisplay, h("input", { type: "checkbox", class: "tsw", checked: Boolean(view.layers.hover), onchange: (e) => { view.layers.hover = e.target.checked; if (!e.target.checked) view.hoverKind = null; changed({ rebuild: false }); app.invalidate(); } }), "pref"));
+    rows.push(infoRow("density", "Resource density", "Needs the resource feed (not published yet)", refreshDisplay, h("input", { type: "checkbox", class: "tsw", disabled: true, "aria-label": "Resource density (not available yet)" }), "disabled", h("span", { class: "sub-note" }, "arrives with the resource feed")));
+    $("display").replaceChildren(...rows.flat());
   }
 
   // ---- Saved filters ---------------------------------------------------------------------------
@@ -335,8 +348,25 @@ export function createPanels(app) {
     const saveBtn = h("button", { type: "button", class: "btn", onclick: () => { nameRow.hidden = false; name.focus(); } }, "Save asâ€¦");
     const del = h("button", { type: "button", class: "btn", disabled: !pickedSet, title: pickedSet ? `Delete ${pickedSet}` : "Pick a saved filter first", onclick: () => { saveSets(storage, mapKey(), withoutSet(data, pickedSet)); pickedSet = ""; refreshSets(); } }, "Delete");
     const def = h("input", { type: "checkbox", class: "tsw", disabled: !pickedSet, checked: Boolean(pickedSet) && data.def === pickedSet, "aria-label": "Default for this map", onchange: (e) => { saveSets(storage, mapKey(), { list: data.list, def: e.target.checked ? pickedSet : null }); refreshSets(); } });
-    $("sets").replaceChildren(h("div", { class: "setsrow" }, pick, saveBtn, del), nameRow,
-      h("label", { class: "setsdef", title: pickedSet ? "This map opens with the picked filter" : "Pick a saved filter first" }, h("span", { class: "name" }, "Default for this map"), def),
+    // "Also use on..." (#302): copy the picked filter to other maps, by the map list the service sent.
+    const others = (s.config?.maps || []).filter((m) => m.key !== mapKey());
+    const showCopy = Boolean(pickedSet) && copyOpen;
+    const copyBtn = h("button", { type: "button", class: "btn", disabled: !pickedSet || !others.length, "aria-expanded": showCopy ? "true" : "false", "aria-controls": "copyrow",
+      title: !others.length ? "There is no other map" : pickedSet ? "Copy this filter to other maps" : "Pick a saved filter first",
+      onclick: () => { copyOpen = !copyOpen; copyMsg = ""; refreshSets(); } }, "Also use on…");
+    const copyRow = h("div", { class: "copyrow", id: "copyrow", hidden: !showCopy },
+      others.map((m) => h("label", {}, h("span", { class: "name" }, m.label || m.key),
+        h("input", { type: "checkbox", class: "tsw", checked: copyChosen.has(m.key), onchange: (e) => { if (e.target.checked) copyChosen.add(m.key); else copyChosen.delete(m.key); } }))),
+      h("button", { type: "button", class: "btn", onclick: () => {
+        const keys = others.map((m) => m.key).filter((k) => copyChosen.has(k));
+        if (!keys.length || !pickedSet) return;
+        const done = copySetToMaps(storage, mapKey(), pickedSet, keys);
+        copyMsg = done.length ? `Copied to ${others.filter((m) => done.includes(m.key)).map((m) => m.label || m.key).join(", ")}.` : "Nothing was copied.";
+        copyChosen = new Set(); copyOpen = false; refreshSets();
+      } }, "Copy"));
+    $("sets").replaceChildren(h("div", { class: "setsrow" }, pick, saveBtn, del, copyBtn), nameRow, copyRow,
+      h("p", { class: "note copymsg", role: "status" }, copyMsg),
+      ...infoRow("setdef", "Default for this map", "This map opens with the picked filter. Pick a saved filter first.", refreshSets, def, "setsdef"),
       h("p", { class: "note" }, "Kept in this browser, for this map only."));
   }
 

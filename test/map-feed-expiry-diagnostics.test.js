@@ -241,5 +241,5 @@ test("#306 wiring: main.js gives the hub the loop delay reader; docs and changel
   assert.match(text("docs/map.md"), /snapshotAgeMs/);
   assert.match(text("docs/map.md"), /map\.feed\.snapshot_threw/);
   assert.match(text("docs/map.md"), /map\.feed\.late_tick/);
-  assert.match(text("CHANGELOG.md").split("\n## [")[0], /#306/);
+  assert.match(text("CHANGELOG.md").split("\n## [0.4.1]")[0], /#306/);
 });

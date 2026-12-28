@@ -6,7 +6,7 @@ import { classifyLive, classifyStatic } from "../src/map/web/js/names.js";
 import { BETA_HIDDEN, CANONICAL, DEFAULT_OFF, EMPTY_WORDS, GROUPS, KIND_KEY, LIVE_LAYERS, staticKind } from "../src/map/web/js/kinds.js";
 import {
   OPT_DEFAULTS, allKinds, buildTree, decodeFilters, defaultState, encodeFilters, hideAll, itemShown, loadRemembered, loadSets, openingState,
-  rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, stateOfSet, switchState, toggleKeys, withSet, withoutSet
+  copySetToMaps, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, stateOfSet, switchState, toggleKeys, withSet, withoutSet
 } from "../src/map/web/js/filters.js";
 
 const text = (name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
@@ -284,4 +284,44 @@ test("page: the filter panel is a module of its own with no DOM and no network",
     assert.ok(!/document\.|window\.|fetch\(|localStorage\./.test(src), `${f} touches the page`);
   }
   assert.ok(staticKind("ore", "azurite", "x").key.startsWith("res-"));
+});
+
+// ---- copy a saved filter to other maps (#302) -----------------------------------------------------------------------------------
+test("copySetToMaps: the named filter lands under the same name on each chosen map, the source and other filters are untouched", () => {
+  const st = new Map();
+  const store = { getItem: (k) => (st.has(k) ? st.get(k) : null), setItem: (k, v) => st.set(k, String(v)), removeItem: (k) => st.delete(k) };
+  const state = { off: new Set(["res-basalt", "poi-cave"]), opts: { ...OPT_DEFAULTS, grid: false, labels: true } };
+  saveSets(store, "HaggaBasin", { list: withSet({ list: [], def: null }, "Mine", state).list, def: "Mine" });
+  saveSets(store, "DeepDesert", { list: withSet({ list: [], def: null }, "Other", defaultState()).list, def: "Other" });
+  const done = copySetToMaps(store, "HaggaBasin", "Mine", ["DeepDesert", "PolarCap", "HaggaBasin", "../x", "DeepDesert"]);
+  assert.deepEqual(done, ["DeepDesert", "PolarCap"], "the source map, a bad key and a repeat are not written");
+  const dd = loadSets(store, "DeepDesert");
+  assert.deepEqual(dd.list.map((x) => x.name), ["Other", "Mine"], "the target's own filter stays");
+  assert.equal(dd.def, "Other", "a target's default stays as it was");
+  const copy = dd.list.find((x) => x.name === "Mine");
+  assert.deepEqual([...copy.off].sort(), ["poi-cave", "res-basalt"]);
+  assert.equal(copy.opts.grid, false); assert.equal(copy.opts.labels, true);
+  assert.equal(loadSets(store, "PolarCap").list[0].name, "Mine");
+  assert.equal(loadSets(store, "HaggaBasin").list.length, 1, "the source is not changed");
+  assert.equal(loadSets(store, "HaggaBasin").def, "Mine");
+});
+
+test("copySetToMaps: a filter of that name on the target is replaced, the newest twelve are kept, an unknown name writes nothing", () => {
+  const st = new Map();
+  const store = { getItem: (k) => (st.has(k) ? st.get(k) : null), setItem: (k, v) => st.set(k, String(v)), removeItem: (k) => st.delete(k) };
+  const a = { off: new Set(["a-1"]), opts: { ...OPT_DEFAULTS } }; const b = { off: new Set(["b-2"]), opts: { ...OPT_DEFAULTS } };
+  saveSets(store, "HaggaBasin", withSet({ list: [], def: null }, "Mine", a));
+  let target = { list: [], def: null };
+  for (let i = 0; i < 12; i += 1) target = withSet(target, `t${i}`, b);
+  target = withSet(target, "Mine", b);
+  saveSets(store, "DeepDesert", target);
+  copySetToMaps(store, "HaggaBasin", "Mine", ["DeepDesert"]);
+  const dd = loadSets(store, "DeepDesert");
+  assert.equal(dd.list.length, 12, "never more than twelve");
+  assert.equal(dd.list.filter((x) => x.name === "Mine").length, 1, "replaced, not doubled");
+  assert.deepEqual([...stateOfSet(dd.list.find((x) => x.name === "Mine")).off], ["a-1"], "the copy carries the source's kinds");
+  const before = st.get("kynes.sets.v1.PolarCap");
+  assert.deepEqual(copySetToMaps(store, "HaggaBasin", "No such", ["PolarCap"]), []);
+  assert.deepEqual(copySetToMaps(null, "HaggaBasin", "Mine", ["PolarCap"]), []);
+  assert.equal(st.get("kynes.sets.v1.PolarCap"), before, "nothing written");
 });

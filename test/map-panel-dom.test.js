@@ -203,10 +203,10 @@ test("#304: a saved filter of a map is in the list when that map opens, and not 
   const store = memory();
   seedSet(store, "HaggaBasin", "Mine", ["res-basalt"]);
   withStorage(store, () => {
-    const { panels, s, $ } = mount();
+    // as the page does it: panels.openMap runs before the store knows the new map (s.mapKey is still the old one)
+    const { panels, $ } = mount({ mapKey: "DeepDesert" });
     panels.openMap("HaggaBasin", null);
-    assert.deepEqual($("sets").querySelector("select").children.map((o) => o.textContent), ["Saved filters", "Mine"]);
-    s.mapKey = "DeepDesert";
+    assert.deepEqual($("sets").querySelector("select").children.map((o) => o.textContent), ["Saved filters", "Mine"], "the opening map's filters, not the previous map's");
     panels.openMap("DeepDesert", null);
     assert.deepEqual($("sets").querySelector("select").children.map((o) => o.textContent), ["No saved filters yet"]);
   });

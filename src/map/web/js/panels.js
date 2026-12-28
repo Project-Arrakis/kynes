@@ -130,7 +130,7 @@ export function createPanels(app) {
     copyOpen = false; copyChosen = new Set(); copyMsg = ""; // #302: the copy list starts closed on each map
     treeSig = "";
     syncFolds();
-    refreshSets(); // #304: the Saved filters area is drawn when a map opens (it was drawn only after a filter was picked, so it was always empty)
+    refreshSets(key); // #304: the Saved filters area is drawn when a map opens (it was drawn only after a filter was picked, so it was always empty). The page calls this before the store knows the new map, so the key comes from here
     // a short link not yet resolved (pendingOnly) must not overwrite what the browser remembered: refreshLayers saves once it is resolved
     if (opening.from === "link" && !view.pendingOnly) saveRemembered(storage, key, { off: view.off, opts: view.layers }, view.open);
   }
@@ -336,8 +336,8 @@ export function createPanels(app) {
   }
 
   // ---- Saved filters ---------------------------------------------------------------------------
-  function refreshSets() {
-    const data = loadSets(storage, mapKey());
+  function refreshSets(forKey = mapKey()) {
+    const data = loadSets(storage, forKey);
     const pick = h("select", { "aria-label": "Saved filters", onchange: (e) => { pickedSet = e.target.value; const set = data.list.find((x) => x.name === pickedSet); if (set) setState(stateOfSet(set)); else refreshSets(); } },
       h("option", { value: "" }, data.list.length ? "Saved filters" : "No saved filters yet"),
       ...data.list.map((x) => h("option", { value: x.name, selected: x.name === pickedSet }, x.name + (data.def === x.name ? " (default)" : ""))));
@@ -349,7 +349,7 @@ export function createPanels(app) {
     const del = h("button", { type: "button", class: "btn", disabled: !pickedSet, title: pickedSet ? `Delete ${pickedSet}` : "Pick a saved filter first", onclick: () => { saveSets(storage, mapKey(), withoutSet(data, pickedSet)); pickedSet = ""; refreshSets(); } }, "Delete");
     const def = h("input", { type: "checkbox", class: "tsw", disabled: !pickedSet, checked: Boolean(pickedSet) && data.def === pickedSet, "aria-label": "Default for this map", onchange: (e) => { saveSets(storage, mapKey(), { list: data.list, def: e.target.checked ? pickedSet : null }); refreshSets(); } });
     // "Also use on..." (#302): copy the picked filter to other maps, by the map list the service sent.
-    const others = (s.config?.maps || []).filter((m) => m.key !== mapKey());
+    const others = (s.config?.maps || []).filter((m) => m.key !== forKey);
     const showCopy = Boolean(pickedSet) && copyOpen;
     const copyBtn = h("button", { type: "button", class: "btn", disabled: !pickedSet || !others.length, "aria-expanded": showCopy ? "true" : "false", "aria-controls": "copyrow",
       title: !others.length ? "There is no other map" : pickedSet ? "Copy this filter to other maps" : "Pick a saved filter first",

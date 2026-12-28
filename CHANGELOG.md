@@ -3,6 +3,7 @@
 All notable changes to Kynes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
+- Hazards and other fixed places look the same on every sietch (#232): the groups on the chart were cut on one grid whose width grew with the number of resource rows, so a sietch with 24,000 resource rows merged its Drumsand, Quicksand and Radiation into fewer markers than a sietch with 1,900, although the hazards are the same fixed places on both. The fixed places (dangers, landmarks, spice fields and the rest that is not a resource) now sit on a grid of their own, settled from themselves alone; the resources keep their grid and get what is left of the 350-marker budget. A sietch's resource count no longer moves anything but its resource groups. See `docs/map.md` ("Groups on the chart").
 - Sietch list on a phone (#230): the list of sietches lay under the first-visit card and the Map style panel (it is a child of the top bar, so its own layer counted only inside the bar's), and a tap on the second sietch landed on the card. The top bar is now above them while the list is open. The list also no longer closes on a focus loss with no new target, which is what a browser that gives a tapped button no focus (iOS Safari among them) reports as a tap starts. Looked at in a narrow window of a desktop browser; not tried on a real phone.
 
 ## [0.3.7] - 2026-12-26

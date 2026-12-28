@@ -1295,3 +1295,45 @@ test("icons (Polar Sink): ice and chromium wreckage carry the game's own marker 
   assert.equal(iconFile("res-glacialice"), "glacialice.webp"); assert.equal(iconFile("res-irradiatedparts"), "irradiatedparts.webp");
   for (const k of ["res-corefragment", "res-poorice"]) { assert.equal(iconFile(k), null, k); assert.ok(PLAIN_KINDS[k], `${k} states why it is plain`); }
 });
+
+// ---- issue 232: the fixed places are laid out the same on every sietch ------------------------------------------------------------------------
+test("budget: the hazards and other fixed places are drawn the same whether a sietch has 1,900 resource rows or 24,000", () => {
+  let seed = 11;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const at = () => ({ x: -1200000 + rnd() * 2300000, y: -1200000 + rnd() * 2300000 });
+  const kinds = ["res-azurite", "res-basalt", "res-bauxite", "res-dolomite", "res-erythrite", "res-jasmium", "res-magnetite", "res-rhyolite", "res-stravidium", "res-titanium"];
+  const ore = (n) => Array.from({ length: n }, (_, i) => ({ uid: `o${i}`, kk: kinds[i % 10], kindLabel: "Ore", cat: "ore", group: "resource", ...at() }));
+  const fixed = [
+    ...Array.from({ length: 40 }, (_, i) => ({ uid: `h:d${i}`, kk: "hazard-hazarddrumsand", kindLabel: "Drumsand", cat: "hazard", group: "hazard", ...at() })),
+    ...Array.from({ length: 6 }, (_, i) => ({ uid: `h:q${i}`, kk: "hazard-hazardquicksand", kindLabel: "Quicksand", cat: "hazard", group: "hazard", ...at() })),
+    ...Array.from({ length: 5 }, (_, i) => ({ uid: `h:r${i}`, kk: "hazard-hazardradiation", kindLabel: "Radiation", cat: "hazard", group: "hazard", ...at() }))
+  ];
+  const few = ore(1920);
+  const many = ore(24000);
+  const isFixed = (s) => !String(s.kk ?? s.item?.kk ?? "").startsWith("res-");
+  for (const z of [0.8, 1, 1.4, 2.2]) {
+    const a = chartAt([...fixed, ...few], { z, centre: [0, 0] });
+    const b = chartAt([...fixed, ...many], { z, centre: [0, 0] });
+    const ma = a.renderer.stops(Infinity).filter(isFixed).map((s) => `${s.kk ?? s.item?.kk}:${s.n ?? 1}:${Math.round(s.sx)},${Math.round(s.sy)}`).sort();
+    const mb = b.renderer.stops(Infinity).filter(isFixed).map((s) => `${s.kk ?? s.item?.kk}:${s.n ?? 1}:${Math.round(s.sx)},${Math.round(s.sy)}`).sort();
+    assert.ok(ma.length > 0, `z=${z}: hazards are drawn`);
+    assert.deepEqual(mb, ma, `z=${z}: the same hazard markers on both sietches (resource cell ${a.renderer.cellWidth()} vs ${b.renderer.cellWidth()})`);
+  }
+});
+
+test("budget: the cache lays the resources out at their cell and everything else at the fixed cell, and a lone width is the old single grid", () => {
+  const layout = { cap: CELL_CAP, exempt: (kk) => kk.startsWith("hazard-"), own: (kk) => kk.startsWith("res-") };
+  const items = [
+    { uid: "a", kk: "res-azurite", group: "resource", x: 10, y: 10 }, { uid: "b", kk: "res-azurite", group: "resource", x: 5000, y: 10 },
+    { uid: "h1", kk: "hazard-hazarddrumsand", group: "hazard", x: 10, y: 10 }, { uid: "h2", kk: "hazard-hazarddrumsand", group: "hazard", x: 5000, y: 10 }
+  ];
+  const cache = createClusterCache(CLUSTER_STEPS, layout);
+  const one = cache.get(items, "s", 65536);
+  assert.equal(one.marks.filter((m) => m.kk === "res-azurite")[0].n, 2, "one grid: both ore nodes in one group");
+  assert.equal(one.marks.filter((m) => m.kk.startsWith("hazard-"))[0].n, 2);
+  const two = cache.get(items, "s", 65536, 1024);
+  assert.equal(two.marks.filter((m) => m.kk === "res-azurite").length, 1, "the resources keep their wide cell");
+  assert.equal(two.marks.filter((m) => m.kk.startsWith("hazard-")).length, 2, "the hazards are split on the narrow fixed cell");
+  assert.equal(two.markers, two.marks.length);
+  assert.equal(cache.get(items, "s", 65536, 65536), one, "a fixed cell equal to the cell is the same single step");
+});

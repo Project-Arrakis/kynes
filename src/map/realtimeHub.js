@@ -78,7 +78,7 @@ export function createRealtimeHub({
   allowedKinds,
   feedKinds = [],
   pushHz = 2,
-  maxObjects = 5000,
+  maxObjects = 5000, // the limit of each sietch (instance) of a map, the same for every one, not one limit added over all of them (#233); objects that carry no sietch count as one
   historyMinutes = 60,
   now = Date.now,
   log = () => {},
@@ -332,10 +332,23 @@ export function createRealtimeHub({
     sendAll("status", status());
   }
 
+  // The limit is each sietch's own (#233): one crowded sietch is cut at maxObjects and never takes the room of another. The counts are of one message. A last fence over
+  // the whole message (the limit of every sietch a map can run, on every map) keeps a message that names sietches without end bounded too. Returns true when the object is over
+  // its sietch's limit (and so is left out); otherwise it is counted.
+  const sietchFence = maxObjects * MAX_INSTANCES * Object.keys(MAPS).length;
+  function withinLimit(counts, mapKey, pt) {
+    const key = `${mapKey}|${pt ?? 0}`;
+    const n = (counts.get(key) ?? 0) + 1;
+    if (n > maxObjects) return true;
+    counts.set(key, n);
+    return false;
+  }
+
   function ingestSnap(payload) {
     const sources = Array.isArray(payload?.sources) ? payload.sources : [];
     const next = new Map();
     let total = 0;
+    const perSietch = new Map(); // `${map}|${partition}` -> how many of its objects are kept: each sietch has the limit to itself (#233)
     for (const o of Array.isArray(payload?.objects) ? payload.objects : []) {
       // The poll is the one source of storms and the Coriolis storm: should the stream ever carry them, they are not taken twice (not drawn twice).
       if (!o || !allowed.has(o.k) || POLLED_KINDS.has(o.k)) continue;
@@ -344,10 +357,11 @@ export function createRealtimeHub({
       const x = Number(o.x);
       const y = Number(o.y);
       if (!Number.isFinite(x) || !Number.isFinite(y) || o.i === undefined || o.i === null || typeof o.i === "object") continue;
-      if (++total > maxObjects) break;
       // The object keeps the partition of its source (#213): it belongs to that instance only. Its id in the index carries the partition too,
       // so two partitions that number alike cannot overwrite each other (K4); the wire keeps the agent's id.
       const pt = partitionOf(sources[o.s]?.partition);
+      if (withinLimit(perSietch, mapKey, pt)) continue;
+      if (++total > sietchFence) break;
       const entry = { i: o.i, k: o.k, c: String(o.c || "").slice(0, 96), m: mapKey, x: round(x), y: round(y), z: round(Number(o.z) || 0) };
       if (pt !== null) entry.pt = pt;
       next.set(`s:${pt ?? 0}:${o.i}`, entry);
@@ -422,6 +436,7 @@ export function createRealtimeHub({
       return false;
     }
     const next = new Map();
+    const perSietch = new Map(); // the feed's objects kept for each sietch of each map: each has the limit to itself (#233)
     const frame = new Map(); // the running copies per map, worked out once for this message (delta review N8)
     let skipped = 0; // objects whose reading threw: skipped alone
     for (const o of payload.objects) {
@@ -433,7 +448,10 @@ export function createRealtimeHub({
         if (!m || !Number.isFinite(x) || !Number.isFinite(y) || typeof o.i !== "string" || o.i.length < 1 || o.i.length > 64) continue;
         const c = typeof o.c === "string" ? o.c.toLowerCase() : "";
         if (o.k === "field" ? !FIELD_SIZES.has(c) : !SLUG.test(c)) continue;
-        if (next.size >= maxObjects) break;
+        if (badPt(o.pt)) { malformedPt(); continue; }
+        const pt = partitionOf(o.pt);
+        if (next.size >= sietchFence) break;
+        if (withinLimit(perSietch, m, pt)) continue;
         const e = num(o.e);
         const f = num(o.f);
         const obj = {
@@ -447,8 +465,6 @@ export function createRealtimeHub({
         if (fp !== null) obj.fp = fp;
         // The feed's instance tag `pt` (optional, additive): an object that carries one is shown on that instance only. Its id carries it too,
         // because a field's id is its place and the same field exists in every copy of the map (the wire keeps the feed's id: a view shows one instance).
-        if (badPt(o.pt)) { malformedPt(); continue; }
-        const pt = partitionOf(o.pt);
         if (pt !== null) { obj.pt = pt; checkPt(m, pt, frame); }
         next.set(pt === null ? obj.i : `f:${pt}:${o.i}`, obj);
       } catch { skipped += 1; }

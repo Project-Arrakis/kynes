@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+#### Map
+
+- **The cave size of the places file now reaches the page (#288, #124).** The Console serves the caves itself, and the places file's cave rows were dropped as duplicates of them, with their `caveSize`, so no cave showed a size and the "Cave size" switches never appeared. Before a duplicate is dropped, its size is now copied onto the nearest Console cave of the same kind within 90 map units: that one field, never another, never over a size the Console's row has. Nothing changes without sizes in the places file. Not checked on a running page yet.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

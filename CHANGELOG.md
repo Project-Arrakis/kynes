@@ -74,6 +74,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
+#### Release and checks
+
+- **The `semgrep/ci` job now scans, and fails when it cannot (#292).** It ran `semgrep ci`, which needs an app token this repository does not have: the log said so, nothing was scanned and the job passed. It runs `semgrep scan` with the rule sets of the organisation's shared scan (`p/default`, `p/secrets`) and `--error`, so a finding of ERROR or WARNING severity fails it, and a scan that cannot run (a rule set that cannot be loaded) fails by itself. No secret is needed. `--strict` is not used because it also fails on Semgrep's own syntax warnings for the shell inside the workflow files, which are not findings. A test pins the command.
+
 #### Map
 
 - **Storm zone sizes are the recorded ones on every map (#113, #115).** The Hagga Basin's storms were drawn about a third too wide: the across factor was taken as 0.81 of the Deep Desert's, and the maintainers' recordings of the game's own storm zones give 0.60 (the along factor, 0.67, was right). They are corrected. The Polar Sink no longer borrows the Hagga Basin's sizes: it has its own recorded shapes (not a scaled copy of the Deep Desert's). The Deep Desert is unchanged. All three maps are now calibrated: the storm card's Size line and the extent note say "calibrated sizes" on each, and the estimate flag is gone. The cloud's drift is still scaled for 50 m/s on every map; a storm's speed, life and the gaps between storms are not shipped.

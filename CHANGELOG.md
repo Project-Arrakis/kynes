@@ -115,6 +115,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 | 250 | One switch per live dynamic (worms, storms, ships, fields), all on by default (#208) |
 | 251 | Pin the two container images by digest and let Dependabot watch the Dockerfile (#194) |
 | 253 | Design note for the player map (Steam sign-in), docs only; refs #179 |
+| 257 | Release 0.3.8: version, changelog section, Discord text, known issues (#256) |
 
 ## [0.3.7] - 2026-12-26
 

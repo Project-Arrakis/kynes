@@ -85,7 +85,7 @@ test("0.4.2 Discord text: plain, 20 to 1,500 characters, no link and no bold; it
   const text = read("docs/discord/0.4.2.md").trim();
   assert.match(text, /Saved filters section of the left panel was empty in every earlier version/);
   assert.match(text, /bump the pin/);
-  assert.match(text, /where the places file carries cave sizes/);
+  assert.match(text, /[Ww]here the server's places file carries cave sizes/);
   assert.match(text, /is also reachable by touch \(not tried on a real phone or with a screen reader\)/);
   assert.doesNotMatch(text, /on a phone\b/);
   assert.ok(text.length >= 20 && text.length <= 1500, `${text.length} characters`);

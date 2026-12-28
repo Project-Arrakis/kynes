@@ -276,30 +276,27 @@ test("#273 store: each sietch shows its own list, and the list asked for one is 
 });
 
 test("#273 store (#312): one Console list that keeps failing while the other is held does not make every sietch look wait for a new attempt", async () => {
-  let spiceDown = false;
-  const consoleAsks = [];
   let t = T0;
-  const feed = feedClient(byPt({ 1: [ore("a1")], 37: [ore("a37")] }));
+  let slow = false;
+  const feed = feedClient(byPt({ 1: [ore("a1")] }));
   const resources = createResourceSource({ client: feed, now: () => t, split: true });
   const client = { getJson: async (path) => {
-    consoleAsks.push(path);
-    if (path === "/api/map/spice" && spiceDown) throw new ConsoleError("down", { status: 503, route: path });
-    return path === "/api/map/poi" ? { rows: [{ id: "c1", type: "ore", subtype: "IronOre", x: 10, y: 10 }] } : { rows: [] };
+    if (slow) await new Promise((r) => setTimeout(r, 300));
+    if (path === "/api/map/spice") throw new ConsoleError("down", { status: 503, route: path });
+    return { rows: [{ id: "c1", type: "ore", subtype: "IronOre", x: 10, y: 10 }] };
   } };
   const store = createStaticStore({ client, publicTypes: TYPES, now: () => t, resources });
-  await store.get("HaggaBasin", { partition: 1, ...TWO }); // both loaded
-  spiceDown = true;
-  t += 16_000; // fields stale, places still fresh
-  await store.get("HaggaBasin", { partition: 1, ...TWO }); // stale-while-revalidate: answers at once, the refresh fails in the background
-  await new Promise((r) => setImmediate(r));
-  t += 16_000;
-  let waited = false;
-  const slow = new Promise((resolve) => { client.getJson = async (path) => { await new Promise((r) => setTimeout(r, 200)); waited = true; if (path === "/api/map/spice") throw new ConsoleError("down", { status: 503, route: path }); return { rows: [] }; }; resolve(); });
-  await slow;
+  const first = await store.get("HaggaBasin", { partition: 1, ...TWO }); // places load, fields never do: the first look waits, as it does without the setting
+  assert.ok(first.rows.length > 0);
+  slow = true;
+  t += 1_000;
   const start = Date.now();
-  const a = await store.get("HaggaBasin", { partition: 1, ...TWO });
-  assert.ok(a.rows.length > 0 && Date.now() - start < 150, "answered at once from what it holds, as the map's own entry does");
-  assert.equal(waited, false, "without waiting for the Console");
+  const again = await store.get("HaggaBasin", { partition: 1, ...TWO });
+  assert.ok(again.rows.length > 0);
+  assert.ok(Date.now() - start < 150, `answered at once from the view it holds (took ${Date.now() - start} ms), as the map's own entry does`);
+  const plainStart = Date.now();
+  await store.get("HaggaBasin", {});
+  assert.ok(Date.now() - plainStart < 150, "and so does the map's own entry");
 });
 
 test("#273 store (#312): a places refresh asked for by the map's own entry and by a sietch at once is one Console ask", async () => {

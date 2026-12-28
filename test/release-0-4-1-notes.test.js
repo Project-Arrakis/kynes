@@ -33,7 +33,7 @@ test("0.4.1 notes: the upgrade entry says what changes for a running site, that 
   const at = section.indexOf("**Upgrading from 0.4.0");
   assert.ok(at > 0, "the upgrade entry is there");
   const entry = section.slice(at, section.indexOf("\n", at));
-  for (const name of ["--sizes", "#288", "#275", "KYNES_DD_LAYOUT", "Semgrep", "#297", "#293", "which said fixed shipwrecks are called Wreck sites"]) assert.ok(entry.includes(name), name);
+  for (const name of ["--sizes", "#288", "#275", "KYNES_DD_LAYOUT", "Semgrep", "#297", "#293", "which said fixed shipwrecks are called Wreck sites", "what the 0.4.0 notes said is true from this release", "bump its pin to 0.4.1"]) assert.ok(entry.includes(name), name);
   assert.match(entry, /There is no schema, stored-format or key change and no setting is required/);
   assert.match(entry, /Rollback is the previous release: nothing stored changes/);
 });

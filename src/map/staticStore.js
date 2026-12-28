@@ -204,8 +204,14 @@ const ALSO_SERVED_AS = Object.freeze({ EnemyOutpost: ["ExplorationPointOfInteres
 // the same spot is dropped and the place is drawn as what it is (the Trial of Aql), not filed under Sietch.
 const REPLACES = Object.freeze({ AqlTrialCave: ["Sietch"], AqlSietchTalab: ["Sietch"] });
 
+const CAVE_SIZE_WORDS = new Set(["small", "medium", "large"]);
+
+// The places file's row is a duplicate of a Console row (the Console serves the caves) and is dropped, but its cave size is the one thing the Console does not have (#124, #288):
+// that one field is copied onto the nearest Console row of the same kind within SAME_PLACE_UU, never over a size the row has, never any other field. The Console's row is copied
+// (the input list is the cached Console list and must not change).
 export function mergePlaces(consoleRows, placeRows) {
   let out = [...consoleRows];
+  const sized = new Map(); // a Console row -> its copy that carries the size
   for (const p of placeRows) {
     const gone = REPLACES[p.subtype];
     if (gone) out = out.filter((r) => !(r.type === p.type && gone.includes(r.subtype) && Math.hypot(r.x - p.x, r.y - p.y) <= SAME_PLACE_UU));
@@ -220,6 +226,18 @@ export function mergePlaces(consoleRows, placeRows) {
     const keys = [`${p.type}|${p.subtype}`, ...(ALSO_SERVED_AS[p.subtype] || []).map((s) => `poi|${s}`)];
     const dup = keys.some((k) => (byKind.get(k) || []).some((r) => Math.hypot(r.x - p.x, r.y - p.y) <= SAME_PLACE_UU));
     if (!dup) out.push(p);
+    else if (p.subtype === "Cave" && CAVE_SIZE_WORDS.has(p.caveSize)) {
+      let near = null;
+      let best = Infinity;
+      for (const r of byKind.get(`${p.type}|${p.subtype}`) || []) {
+        const d = Math.hypot(r.x - p.x, r.y - p.y);
+        if (d <= SAME_PLACE_UU && d < best) { best = d; near = r; }
+      }
+      if (near && !near.caveSize && !sized.has(near)) {
+        const at = out.indexOf(near);
+        if (at >= 0) { const copy = { ...near, caveSize: p.caveSize }; sized.set(near, copy); out[at] = copy; }
+      }
+    }
   }
   return out;
 }

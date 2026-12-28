@@ -51,7 +51,7 @@ SAFE_ITEMS = """() => { const out = []; const vis = (e) => { const cs = getCompu
   add('the top bar item', '#bar .brand, #tabs button, #status, #look-btn, #help-btn, #sietch-btn, #auth > *');
   add('the Alerts strip', '#alerts .alert'); add('the first-visit card', '#hint'); add('the Map style panel', '.look');
   add('the dock button', '#dock .mobile-nav button');
-  for (const p of document.querySelectorAll('.panel')) if (vis(p)) for (const c of p.children) if (vis(c)) { const r = c.getBoundingClientRect(); out.push(['the open sheet "' + (p.id || p.className) + '", its part "' + lab(c) + '"', r.left, r.right]); }
+  for (const p of document.querySelectorAll('.panel')) if (vis(p)) for (const c of p.children) if (vis(c)) { const r = c.getBoundingClientRect(); const cs = getComputedStyle(c); out.push(['the open sheet "' + (p.id || p.className) + '", its part "' + lab(c) + '"', r.left + parseFloat(cs.paddingLeft), r.right - parseFloat(cs.paddingRight)]); } // a part that carries its own padding (the Prescience sheet's head and list) is measured at its content
   return out; }"""
 TEXT_PX = [16, 20, 24]  # the browser's default font size: 100 %, 125 %, 150 %
 STATES = [("default", []), ("sietch-open", ["sietch"]), ("sietch-long-name", ["longname"]), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"]), ("dossier-open", ["dossier"]), ("atlas-sheet-open", ["atlas"]), ("hint-shown", ["hint"])]

@@ -150,7 +150,7 @@ function isServable(path, root) {
   }
 }
 
-export function createMapApp({ config, hub, store, auth = null, owned = null, now = Date.now, log = (event, fields) => logWarn(event, fields), dataCacheSlots }) {
+export function createMapApp({ config, hub, store, auth = null, owned = null, layout = () => config.ddLayout ?? null, now = Date.now, log = (event, fields) => logWarn(event, fields), dataCacheSlots }) {
   const secHeaders = securityHeaders(Boolean(config.frameSelf)); // the policy for this service: frame-ancestors 'self' only with KYNES_FRAME_SELF=1 (#119)
   // Everything is registered on `app`, a router. Without a path prefix (KYNES_BASE_PATH) it is mounted at the root, exactly as before. With one it is
   // mounted at the prefix and only there: the router sees paths without the prefix, so no route, limit or check below knows the prefix exists, and a
@@ -303,7 +303,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     const icons = Object.fromEntries([...files].filter((f) => !/^(hagga-basin|deep-desert|polar-sink)/.test(f)).map((f) => [f.replace(/\.[^.]+$/, "").toLowerCase(), f]));
     res.json({
       version: VERSION, // the build's own (#106): the page's version chip shows it
-      maps: MAP_KEYS.map((key) => mapEntry(MAPS[key], files, config.ddLayout ?? null)),
+      maps: MAP_KEYS.map((key) => mapEntry(MAPS[key], files, layout() ?? null)),
       icons,
       kinds: [...config.publicKinds, ...(config.feed?.kinds || [])],
       types: config.publicTypes,

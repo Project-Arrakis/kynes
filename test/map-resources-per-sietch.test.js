@@ -275,6 +275,85 @@ test("#273 store: each sietch shows its own list, and the list asked for one is 
   assert.deepEqual(oreIds(await store.get("HaggaBasin", { partition: 1, ...TWO })), ["ra1"]);
 });
 
+test("#273 store (#312): one Console list that keeps failing while the other is held does not make every sietch look wait for a new attempt", async () => {
+  let spiceDown = false;
+  const consoleAsks = [];
+  let t = T0;
+  const feed = feedClient(byPt({ 1: [ore("a1")], 37: [ore("a37")] }));
+  const resources = createResourceSource({ client: feed, now: () => t, split: true });
+  const client = { getJson: async (path) => {
+    consoleAsks.push(path);
+    if (path === "/api/map/spice" && spiceDown) throw new ConsoleError("down", { status: 503, route: path });
+    return path === "/api/map/poi" ? { rows: [{ id: "c1", type: "ore", subtype: "IronOre", x: 10, y: 10 }] } : { rows: [] };
+  } };
+  const store = createStaticStore({ client, publicTypes: TYPES, now: () => t, resources });
+  await store.get("HaggaBasin", { partition: 1, ...TWO }); // both loaded
+  spiceDown = true;
+  t += 16_000; // fields stale, places still fresh
+  await store.get("HaggaBasin", { partition: 1, ...TWO }); // stale-while-revalidate: answers at once, the refresh fails in the background
+  await new Promise((r) => setImmediate(r));
+  t += 16_000;
+  let waited = false;
+  const slow = new Promise((resolve) => { client.getJson = async (path) => { await new Promise((r) => setTimeout(r, 200)); waited = true; if (path === "/api/map/spice") throw new ConsoleError("down", { status: 503, route: path }); return { rows: [] }; }; resolve(); });
+  await slow;
+  const start = Date.now();
+  const a = await store.get("HaggaBasin", { partition: 1, ...TWO });
+  assert.ok(a.rows.length > 0 && Date.now() - start < 150, "answered at once from what it holds, as the map's own entry does");
+  assert.equal(waited, false, "without waiting for the Console");
+});
+
+test("#273 store (#312): a places refresh asked for by the map's own entry and by a sietch at once is one Console ask", async () => {
+  const consoleAsks = [];
+  let t = T0;
+  let gate = null;
+  const feed = feedClient(byPt({ 1: [ore("a1")] }));
+  const resources = createResourceSource({ client: feed, now: () => t, split: true });
+  const client = { getJson: async (path) => {
+    consoleAsks.push(path);
+    if (gate) await gate;
+    return path === "/api/map/poi" ? { rows: [{ id: "c1", type: "ore", subtype: "IronOre", x: 10, y: 10 }] } : { rows: [] };
+  } };
+  const store = createStaticStore({ client, publicTypes: TYPES, now: () => t, resources });
+  await store.get("HaggaBasin", { partition: 1, ...TWO });
+  await store.get("HaggaBasin", {});
+  t += POI_TTL_MS + 1;
+  consoleAsks.length = 0;
+  let release;
+  gate = new Promise((r) => { release = r; });
+  const plain = store.get("HaggaBasin", {});
+  const sietch = store.get("HaggaBasin", { partition: 1, ...TWO });
+  release();
+  await Promise.all([plain, sietch]);
+  assert.equal(consoleAsks.filter((p) => p === "/api/map/poi").length, 1, "one places ask");
+  assert.equal(consoleAsks.filter((p) => p === "/api/map/spice").length, 1, "one fields ask");
+});
+
+test("#273 store (#312): a sietch pushed out of the kept copies and looked at again within 30 seconds says why 'none', not 'held'; 'held' only while the feed is held back", async () => {
+  const lists = {};
+  for (const pt of [1, 2, 3, 4, 5]) lists[pt] = [ore(`a${pt}`)];
+  const { store, logs, advance } = storeWith({ serve: byPt(lists) });
+  for (const pt of [1, 2, 3, 4, 5]) await store.get("HaggaBasin", { partition: pt, ...TWO });
+  advance(1_000);
+  await store.get("HaggaBasin", { partition: 1, ...TWO }); // pushed out by the fifth, asked for less than 30 s ago
+  const said = logs.filter(([n, f]) => n === "map.resources.sietch_fallback" && f.partition === 1);
+  assert.equal(said.length, 1);
+  assert.equal(said[0][1].why, "none", JSON.stringify(said[0][1]));
+});
+
+test("#273 provenance (#312): the recorded 0.4.2 answers can be made again from the tag by the committed recorder, and the recorded file says what it covers", () => {
+  const recorded = JSON.parse(text("test/fixtures/resource-answers-0.4.2.json"));
+  assert.match(recorded.recordedFrom, /^v0\.4\.2 \(f7ec52a\)/);
+  const script = text("scripts/record-resource-answers.mjs");
+  assert.match(script, /--src/);
+  assert.match(script, /--out/);
+  assert.match(script, /--label/);
+  const helper = text("test/helpers/resource-answers.js");
+  assert.match(helper, /git archive v0\.4\.2/);
+  assert.match(helper, /first load only/i);
+  assert.match(helper, /freshness cadences/);
+  assert.match(text("scripts/README.md"), /record-resource-answers\.mjs/);
+});
+
 test("#273 store: five sietches looked at in turn, ten times over, ask the Console once for places and once for fields, and the feed for the plain list at most once", async () => {
   const lists = {};
   for (const pt of [1, 2, 3, 4, 5]) lists[pt] = [ore(`a${pt}`)];

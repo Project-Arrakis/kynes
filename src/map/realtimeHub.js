@@ -110,6 +110,7 @@ export function createRealtimeHub({
   const ageClock = monotonic ?? (now === Date.now ? () => performance.now() : now);
   let feedSnapAt = null; // the monotonic time of the feed's last accepted snapshot (null: none held), for FEED_SNAPSHOT_MAX_AGE_MS
   let snapshotExpiredLogged = false;
+  let feedStale = false; // #240: the feed is connected but its snapshot expired (#226); the snapshot to the page says so (`feedStale`), so the page can tell it from an empty map
   let lastRejectLog = -Infinity;
   let lastSnapshotRefusedLog = -Infinity;
   let lastObjectSkippedLog = -Infinity;
@@ -327,6 +328,8 @@ export function createRealtimeHub({
       sources: pt === null ? sources : sources.filter((s) => s.partition === pt),
       live: connected,
       feed: feedConnected,
+      // #240, additive: present (true) only while the feed is connected but no snapshot has been accepted for FEED_SNAPSHOT_MAX_AGE_MS, so its fields and ships are withdrawn.
+      ...(feedConnected && feedStale ? { feedStale: true } : {}),
       // The server's own clock, so a countdown is right on a browser whose clock is off.
       serverT: now(),
       // When the game last asked for a sandstorm on this instance (ms), or null: the page counts its window from it. A request that names no
@@ -555,6 +558,7 @@ export function createRealtimeHub({
     feedAt = t;
     feedSnapAt = ageClock();
     snapshotExpiredLogged = false;
+    if (feedStale) { feedStale = false; for (const key of Object.keys(MAPS)) membership.add(key); } // an empty accepted snapshot changes no object, so say it by a fresh snapshot
     setFeedConnected(true);
     return true;
   }
@@ -636,7 +640,10 @@ export function createRealtimeHub({
     if (feedConnected === next && (next || feedReason === why)) return;
     feedConnected = next;
     feedReason = next ? "ok" : why || "network";
-    if (!next) { dropOwned(true, true); feedSnapAt = null; }
+    if (!next) {
+      dropOwned(true, true); feedSnapAt = null;
+      if (feedStale) { feedStale = false; for (const key of Object.keys(MAPS)) membership.add(key); } // a different state now (the link is down): the page drops the "paused" line
+    }
     sendAll("status", status());
   }
 
@@ -770,6 +777,8 @@ export function createRealtimeHub({
     // #226: no snapshot accepted for too long while the link stays up: the fields and ships are withdrawn (once; a new accepted snapshot brings them back)
     if (feedSnapAt !== null && ageClock() - feedSnapAt > FEED_SNAPSHOT_MAX_AGE_MS) {
       feedSnapAt = null;
+      feedStale = true;
+      for (const key of Object.keys(MAPS)) membership.add(key); // viewers already connected get a fresh snapshot carrying `feedStale`
       dropOwned(true);
       if (!snapshotExpiredLogged) { snapshotExpiredLogged = true; log("map.feed.snapshot_expired", { maxAgeMs: FEED_SNAPSHOT_MAX_AGE_MS, note: "no snapshot was accepted for this long while the feed stayed connected; its fields and ships were withdrawn until one is" }); }
     }

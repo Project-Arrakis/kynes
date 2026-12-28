@@ -23,7 +23,7 @@ import { drawBreach } from "./breachDraw.js";
 import { SHIP_PX, shipLook } from "./shipLook.js";
 import { fadeTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
 import { chartNotice } from "./notice.js";
-import { MAP_TREATMENT } from "./look.js";
+import { treatmentFor } from "./look.js";
 import { pickLabelSpot } from "./labelSpot.js";
 import { createStormCloud, loadStormSheets } from "./stormCloud.js";
 import { stormDim, stormLook, stormZones } from "./stormZones.js";
@@ -123,7 +123,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const g = c.getContext("2d");
     g.imageSmoothingQuality = "high";
     g.drawImage(img, 0, 0, c.width, c.height);
-    for (const step of MAP_TREATMENT[paintName] || MAP_TREATMENT.survey) {
+    for (const step of treatmentFor(paintName, (name) => getComputedStyle(document.body).getPropertyValue(name))) {
       g.globalCompositeOperation = step.op; g.fillStyle = step.fill; g.fillRect(0, 0, c.width, c.height);
     }
     bgCache.set(key, c);

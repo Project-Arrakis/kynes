@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+#### Map
+
+- **The treatment of the map picture can be set from a style sheet (#137).** The steps drawn over each map's picture for the four looks are read from the page's CSS variables `--map-treat-<paint>-<step>-fill` and `-op`, with today's steps as the defaults; invalid or unset values change nothing. An embedding site can make the picture neutral dark with its own style sheet. Embedding: new inputs, described in `docs/embedding.md`.
+
 ### Fixed
 
 #### Service

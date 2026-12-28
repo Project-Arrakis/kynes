@@ -50,7 +50,7 @@ const hub = createRealtimeHub({
 });
 // The feed's live resource list (ore, scrap, plants), asked for on demand with a short time limit so a slow feed never holds the page up.
 const resources = config.feed
-  ? createResourceSource({ client: createConsoleClient({ baseUrl: config.feed.url, apiKey: config.feed.token, fetchImpl: config.feed.pins ? createPinnedFetch(config.feed.pins) : undefined, timeoutMs: 6000 }), log })
+  ? createResourceSource({ client: createConsoleClient({ baseUrl: config.feed.url, apiKey: config.feed.token, fetchImpl: config.feed.pins ? createPinnedFetch(config.feed.pins) : undefined, timeoutMs: 6000 }), log, split: config.feed.split })
   : null;
 const store = createStaticStore({
   client, publicTypes: config.publicTypes, log,

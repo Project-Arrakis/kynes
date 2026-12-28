@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+#### Service
+
+- **`KYNES_FEED_SPLIT` also splits the resource lists: each sietch shows its own ore, scrap and plants (#273, part 2).** With the setting on (it is off by default and changes nothing until you turn it on, after the feed's own switches), the list for the sietch a visitor looks at is asked for as `/feed/v1/resources?map=<key>&pt=<n>`, and the answer must say it is of that sietch, so one sietch's list is never shown on another. At most four sietch lists are kept in all, each bounded to 40,000 rows and 8 MiB (kynes-feed#134). When the feed does not serve it (404, an untagged or other-tagged answer, over the bounds, a timeout) the map's single list answers exactly as with the setting off, `map.resources.sietch_fallback` says so at most once a minute for each sietch, and `/api/map/status` lists each sietch's list state. Service only: no page file changes, so a pinned embed needs no new pin. With the setting off nothing is asked with `pt` and every answer is byte for byte what it was. The known limit "the feed's resource lists are of the default sietch only" ends with this, for a server whose feed serves `pt`.
+
 ## [0.4.2] - 2026-12-28
 
 ### Added

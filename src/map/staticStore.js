@@ -42,6 +42,8 @@ export function sanitizeRow(row, publicTypes) {
   const confidence = str(row.confidence, 24);
   // The step of a journey a place belongs to (the Trial of Aql): a small whole number, anything else is dropped.
   if (Number.isInteger(row.journeyStep) && row.journeyStep >= 1 && row.journeyStep <= 99) out.journeyStep = row.journeyStep;
+  // The size class of a cave (small, medium or large), set by the operator's sidecar when the places file was made (#124): exactly one of those words, or nothing.
+  if (row.caveSize === "small" || row.caveSize === "medium" || row.caveSize === "large") out.caveSize = row.caveSize;
   if (name) out.name = name;
   if (subtype) out.subtype = subtype;
   if (label) out.subtypeLabel = label;

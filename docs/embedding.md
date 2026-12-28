@@ -54,6 +54,7 @@ Every class carries a mark that says where it lives. **(markup)** the class is w
 - `#rail` - the column on the right that holds the details card
 - `#look` - the Look panel
 - `#look-btn` - the button that opens the Look panel
+- `#ver` - the version chip in the bar: the running version as `v0.4.0`, plain text; hidden when the service reports no plain version
 - `#tabs` - the map tabs (Hagga Basin, Deep Desert and so on)
 - `#sietch` - the sietch button and its list beside the map tabs, shown only when a map runs two or more copies
 - `#q` - the search field
@@ -77,16 +78,17 @@ Every class carries a mark that says where it lives. **(markup)** the class is w
 
 The page calls these, under the base path if one is set. They answer `GET` unless the line says otherwise.
 
-- `GET /api/map/config` - what the page needs to start: the maps and the settings it shows
+- `GET /api/map/config` - what the page needs to start: the maps and the settings it shows, and the running `version`
 - `GET /api/map/data` - the places and live objects of one map; these routes take `map=<map>` (its default sietch) or `map=<map>-<partition>` (one running sietch, see "One map per running sietch" in docs/map.md). A page link `#map=HaggaBasin` keeps working
 - `GET /api/map/plants` - the plant spots of one map
 - `GET /api/map/history` - what a place was before
-- `GET /api/map/status` - what the service knows about its sources
+- `GET /api/map/status` - what the service knows about its sources, and the running `version`
 - `GET /api/map/me` - who is signed in
 - `GET /api/map/owned` - the signed-in player's own bases and vehicles
 - `GET /api/map/stream` - the live stream (server-sent events)
 - `GET /assets/:name` - a map picture (a file of the assets folder)
 - `GET /healthz` - the health check, for a proxy or a monitor
+- `GET /extra.css` - your own style sheet, only when `KYNES_EXTRA_CSS_FILE` is set; otherwise there is no such route
 - `GET /auth/steam/login` - starts the Steam sign-in, when it is switched on
 - `GET /auth/steam/return` - where Steam sends the visitor back
 - `POST /auth/logout` - signs the visitor out
@@ -99,6 +101,7 @@ The settings a site that embeds the map sets. All of them are environment variab
 
 - `KYNES_BASE_PATH` - serve and embed the map under a path prefix of a larger site
 - `KYNES_FRAME_SELF` - let pages of the same origin show the map in a frame
+- `KYNES_EXTRA_CSS_FILE` - one style sheet of your own, served at `/extra.css` and loaded after the map's style sheet
 - `KYNES_HOME_URL` - the address of the "back to home" link
 - `KYNES_PUBLIC_URL` - the public address of the site (for the Steam sign-in)
 - `KYNES_HOST` - the address the service listens on

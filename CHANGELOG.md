@@ -10,7 +10,13 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **`KYNES_FEED_SPLIT`: opt in to the feed's partition tags, stream first (see the issue "Opt in to the feed's partition tags").** With `KYNES_FEED_SPLIT=1` the feed reader opens the feed's stream as `/feed/v1/stream?split=partition`, so the feed tags each object with its sietch and each sietch shows its own worms, storms, fields and ships. Off by default: with it unset the request and the page are exactly what they were. Switch the feed's own partition switches on first and this one last; against a feed that was not switched on it is harmless (the stream is the plain one and its objects stay on the default sietch). The feed's resource lists are not split yet, so the known limit below still holds for them.
 
+- **`KYNES_EXTRA_CSS_FILE`: one extra style sheet for an embedding site (#137).** The path is checked at start because the file is served to everyone: the name must end in `.css`, it must be a regular file of at most 64 KiB (judged before it is read, and read with that bound), and it must not be the same file as any other `KYNES_*_FILE` setting (key, token, certificate), by real path. The setting names a local file (UTF-8 text, at most 64 KiB, read at start). The service serves it at `/extra.css` (under the base path if one is set) and the page loads it right after `map.css`; the content security policy is not loosened (`style-src 'self'`). Unset, the page, its routes and the policy are exactly what they were. A missing, oversized or non-text file stops the service at start. Embedding: a new setting and a new route `/extra.css`.
+
 #### Map
+
+- **The header shows the running version (#106).** A small chip at the end of the bar says `v<version>` (plain text, not a link, because the page can be embedded). The number is the build's own and is also reported as `version` by `/api/map/status` and `/api/map/config`. It shows in all four looks and on a phone. Embedding: a new part `#ver` (see `docs/embedding.md`).
+
+- **The page says when the feed's live fields and ships are paused (#240).** When the feed stays connected but no snapshot has been accepted for 60 seconds (#226), the fields and ships are withdrawn as before, and now the page snapshot carries the additive boolean `feedStale: true` (absent otherwise, and from an older server) and the Live layers group says: "Live fields and ships are paused: waiting for fresh data from the feed." The line goes with the next accepted snapshot. A page from before this change ignores the key.
 
 - **A storm shows which way it is heading (#133).** A small arrow on the storm's marker points the way the game reports the storm is heading (its yaw), on the Deep Desert, the Hagga Basin and the Polar Sink (the blizzard), and on a Coriolis storm. It is a light line with a dark outline so it reads in both themes and on every skin, the same size at every zoom, drawn above the cloud and the marks, and it is not a pointer target: hover and click still pick the storm. A storm whose heading is not reported has no arrow. This takes over the job of the compass card, which was removed in 0.3.x.
 
@@ -23,6 +29,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 ### Fixed
 
 #### Map
+
+- **Storm zone sizes are the recorded ones on every map (#113, #115).** The Hagga Basin's storms were drawn about a third too wide: the across factor was taken as 0.81 of the Deep Desert's, and the maintainers' recordings of the game's own storm zones give 0.60 (the along factor, 0.67, was right). They are corrected. The Polar Sink no longer borrows the Hagga Basin's sizes: it has its own recorded shapes (not a scaled copy of the Deep Desert's). The Deep Desert is unchanged. All three maps are now calibrated: the storm card's Size line and the extent note say "calibrated sizes" on each, and the estimate flag is gone. The cloud's drift is still scaled for 50 m/s on every map; a storm's speed, life and the gaps between storms are not shipped.
 
 - **A search term no longer follows you to another map (#9).** Typed on one map, the term hid every mark that did not match; on the next map the chart looked empty and nothing said why. Switching to another map now clears the search box and the term (and the `q` of the page link). A link that opens with a search keeps it, and switching sietch on the same map keeps it too.
 

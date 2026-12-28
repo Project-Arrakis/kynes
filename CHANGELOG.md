@@ -4,6 +4,18 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+#### Map
+
+- **Another map's places are read in the background (#328).** A couple of seconds after the first map is up, the page reads the other maps' place lists (about 0.65 MB compressed on a large install), so a first switch to them is instant. Not on a connection that asks to save data, on 2G or 3G, or on a device with little memory.
+
+### Fixed
+
+#### Map
+
+- **A map switch no longer shows a half-loaded map (#328).** The map says "Loading <map>" until its places and its live objects are in, then shows markers, filter rows and the forecast together; after six seconds it shows what it has. A map seen in the last ten minutes opens at once and is read again behind.
+
 ## [0.4.3] - 2026-12-28
 
 ### Added

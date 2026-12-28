@@ -209,6 +209,26 @@ sietchMenu.addEventListener("keydown", (e) => {
 sietchMenu.addEventListener("focusout", (e) => { if (focusLeavesSietch($("sietch"), e.relatedTarget)) setSietchOpen(false); }); // not on a loss with no new target (a phone that gives a tapped button no focus, #230)
 document.addEventListener("pointerdown", (e) => { if (!sietchMenu.hidden && !$("sietch").contains(e.target)) setSietchOpen(false); });
 
+// #328: a map not read yet says so, rather than showing itself half loaded.
+function paintLoading() {
+  const s = store.s;
+  const box = $("map-loading");
+  const late = s.ready && !s.loadedStaticOnce && !s.noStatic; // the time limit passed: the live layers are shown, the places are still coming
+  const text = !s.ready ? `Loading ${s.mapDef?.label || "the map"}…` : late ? "Places are still loading…" : "";
+  box.hidden = text === "";
+  if (box.textContent !== text) box.textContent = text;
+}
+
+// #328: once a map is up, the other maps' places are read quietly, so their first switch is instant; not where data or memory is short.
+let prefetched = false;
+function prefetchSoon() {
+  const line = navigator.connection;
+  const dear = Boolean(line?.saveData) || /^(slow-2g|2g|3g)$/.test(line?.effectiveType || "") || navigator.deviceMemory < 4;
+  if (prefetched || dear) return;
+  prefetched = true;
+  setTimeout(() => { void store.prefetch(); }, 2000);
+}
+
 let openedMap = null; // the map the page showed before this call (null: none yet, so a link that carries a search term keeps it)
 async function switchMap(key, { keepView = false, partition = null } = {}) {
   const def = store.s.config.maps.find((m) => m.key === key) || store.s.config.maps[0];
@@ -230,6 +250,7 @@ async function switchMap(key, { keepView = false, partition = null } = {}) {
   const opening = store.openMap(def.key, partition);
   refreshSietch();
   panels.refreshAll();
+  paintLoading();
   if (!def.image && !app.warnedNoArt) { app.warnedNoArt = true; app.toast("Map pictures are not installed on this server. Showing places on a blank chart."); }
   dirty = true;
   await opening;
@@ -672,8 +693,9 @@ async function boot() {
   if (keep) { cam.cx = hs.x; cam.cy = hs.y; cam.zoom = cam.fitZoom * hs.z; cam.zoom = Math.min(cam.maxZoom, Math.max(cam.minZoom, cam.zoom)); cam.fitted = false; }
   pendingSel = hs.sel; pendingFilters = hs.filters;
 
+  store.on("ready", () => { paintLoading(); panels.refreshAll(); dirty = true; prefetchSoon(); });
   store.on("static", () => {
-    panels.refreshResults(); panels.refreshLayers(); dirty = true;
+    paintLoading(); panels.refreshResults(); panels.refreshLayers(); dirty = true;
     if (pendingSel && store.s.byUid.has(pendingSel)) { const item = store.s.byUid.get(pendingSel); pendingSel = null; app.selectItem(item); }
   });
   let liveTimer = null;

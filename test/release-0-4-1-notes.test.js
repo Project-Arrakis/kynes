@@ -33,7 +33,7 @@ test("0.4.1 notes: the upgrade entry says what changes for a running site, that 
   const at = section.indexOf("**Upgrading from 0.4.0");
   assert.ok(at > 0, "the upgrade entry is there");
   const entry = section.slice(at, section.indexOf("\n", at));
-  for (const name of ["--sizes", "#288", "#275", "KYNES_DD_LAYOUT", "Semgrep"]) assert.ok(entry.includes(name), name);
+  for (const name of ["--sizes", "#288", "#275", "KYNES_DD_LAYOUT", "Semgrep", "#297", "#293", "which said fixed shipwrecks are called Wreck sites"]) assert.ok(entry.includes(name), name);
   assert.match(entry, /There is no schema, stored-format or key change and no setting is required/);
   assert.match(entry, /Rollback is the previous release: nothing stored changes/);
 });
@@ -43,6 +43,8 @@ test("0.4.1 notes: the fixes name their issues, and the polled objects fix names
   assert.match(section, /One unreadable value in the Console's polled storms no longer fails the whole poll \(#275\)/);
   assert.match(section, /`map\.polled\.object_unreadable`/);
   assert.match(section, /never the entry's text/);
+  assert.match(section, /Fixed shipwrecks are now called Wreck sites in the left panel, as the 0\.4\.0 notes said \(#297, #13\)/);
+  assert.match(section, /The filter list no longer shows a sideways scrollbar, and the dark looks draw dark scrollbars \(#293\)/);
   assert.match(section, /The Semgrep image is 1\.190\.0 \(#287\)/);
   assert.match(section, /The `semgrep\/ci` job now scans, and fails when it cannot \(#292\)/);
 });
@@ -62,7 +64,7 @@ test("0.4.1 pull requests: each row is short, and the release pull request is li
   const rows = table.split("\n").filter((l) => /^\| \d+ \|/.test(l));
   const numbers = rows.map((l) => Number(l.split("|")[1]));
   const others = numbers.slice(0, -1);
-  assert.deepEqual(others, [289, 290, 291, 296], "every pull request since v0.4.0, in order, the release pull request apart");
+  assert.deepEqual(others, [289, 290, 291, 296, 299], "every pull request since v0.4.0, in order, the release pull request apart");
   assert.equal(numbers[numbers.length - 1], 295, "the release pull request is the last row");
   for (const r of rows) assert.ok(r.split("|")[2].trim().length <= 160, r);
 });

@@ -35,7 +35,7 @@ As of 2026-12-26 (version 0.3.7).
 
 ## Phones and narrow windows
 
-- **On a phone with a notch held wide, the top bar, the Alerts strip, the first-visit card and the open sheets still use no side safe-area inset** (#204). The status bar and the zoom card keep clear of the notch; a notch at the left edge can still cover the edge of the others. At 640 by 360 with a notch and 150 percent text, the first-visit card has to be scrolled to show its buttons.
+- **A large phone with a notch held wide (over 900 px) uses the wide layout, whose side panels do not keep the side insets** (#204). The top bar, the first-visit card, the sheets and the dock of the phone layout do keep them; the Atlas, the right-hand panel, the Alerts strip and the tab of the Atlas lie at the window's edges there. A 932 by 430 window with a simulated notch was run once and not fixed. At 640 by 360 with a notch and 150 percent text, the first-visit card has to be scrolled to show its buttons.
 
 ## Sign-in and checks
 

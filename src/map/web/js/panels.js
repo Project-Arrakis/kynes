@@ -353,7 +353,7 @@ export function createPanels(app) {
     const showCopy = Boolean(pickedSet) && copyOpen;
     const copyBtn = h("button", { type: "button", class: "btn", disabled: !pickedSet || !others.length, "aria-expanded": showCopy ? "true" : "false", "aria-controls": "copyrow",
       title: !others.length ? "There is no other map" : pickedSet ? "Copy this filter to other maps" : "Pick a saved filter first",
-      onclick: () => { copyOpen = !copyOpen; copyMsg = ""; refreshSets(); } }, "Also use on…");
+      onclick: () => { copyOpen = !copyOpen; copyMsg = ""; refreshSets(); } }, "Also use onâ€¦");
     const copyRow = h("div", { class: "copyrow", id: "copyrow", hidden: !showCopy },
       others.map((m) => h("label", {}, h("span", { class: "name" }, m.label || m.key),
         h("input", { type: "checkbox", class: "tsw", checked: copyChosen.has(m.key), onchange: (e) => { if (e.target.checked) copyChosen.add(m.key); else copyChosen.delete(m.key); } }))),

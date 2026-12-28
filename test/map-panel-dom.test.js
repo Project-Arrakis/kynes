@@ -192,7 +192,7 @@ test("#304: the Saved filters area is drawn when a map opens: the list, Save as,
     const sets = $("sets");
     assert.ok(sets.querySelector("select"), "the list of saved filters");
     assert.equal(sets.querySelector("select").children[0].textContent, "No saved filters yet");
-    assert.ok(buttonNamed(sets, "Save as…"), "Save as");
+    assert.ok(buttonNamed(sets, "Save asâ€¦"), "Save as");
     const del = buttonNamed(sets, "Delete");
     assert.ok(del && del.getAttribute("disabled") !== null, "Delete waits for a pick");
     assert.ok(sets.querySelectorAll("input").find((i) => i.getAttribute("aria-label") === "Default for this map"), "the default switch");
@@ -218,12 +218,12 @@ test("#302: Also use on...: waits for a picked filter, lists the other maps, cop
   withStorage(store, () => {
     const { panels, $ } = mount();
     panels.openMap("HaggaBasin", null);
-    const first = buttonNamed($("sets"), "Also use on…");
+    const first = buttonNamed($("sets"), "Also use onâ€¦");
     assert.ok(first, "the button is there");
     assert.ok(first.getAttribute("disabled") !== null, "disabled until a filter is picked");
     const sel = $("sets").querySelector("select");
     fire(sel, "change", { target: { value: "Mine" } });
-    const btn = buttonNamed($("sets"), "Also use on…");
+    const btn = buttonNamed($("sets"), "Also use onâ€¦");
     assert.equal(btn.getAttribute("disabled"), null, "enabled once one is picked");
     assert.equal(btn.getAttribute("aria-expanded"), "false");
     fire(btn, "click");

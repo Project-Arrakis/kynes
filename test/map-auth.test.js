@@ -785,6 +785,54 @@ test("session (#255): with the store full, signing in again while presenting one
   assert.equal(h.auth.activeSessions(), 1);
 });
 
+// ---- #255 review (Low): the full-store allowance belongs to a LIVE presented session only, and to one sign-in only
+
+const CAROL = "76561190000000003";
+
+test("session (#255 review a): a full store, presenting a TAMPERED cookie of a live session: store-full, and the real session stays", async () => {
+  const d = direct({ maxSessions: 1 });
+  const mine = d.cookieOf(await d.auth.finishLogin(d.reqFor(ALICE), "10.20.0.1"));
+  assert.ok(d.live(mine));
+  const tampered = `${mine.slice(0, -1)}${mine.endsWith("A") ? "B" : "A"}`;
+  assert.notEqual(tampered, mine);
+  assert.equal(await reasonOf(d.auth.finishLogin(d.reqFor(BOB, { presented: tampered }), "10.20.0.2")), "store-full");
+  assert.equal(d.auth.activeSessions(), 1);
+  assert.ok(d.live(mine), "a forged cookie ended nobody's session");
+  const unknown = `${"x".repeat(43)}.${mine.split(".")[1]}`;
+  assert.equal(await reasonOf(d.auth.finishLogin(d.reqFor(BOB, { presented: unknown }), "10.20.0.3")), "store-full", "an unknown id gets nothing either");
+  assert.ok(d.live(mine));
+});
+
+test("session (#255 review b): a full store, presenting an EXPIRED session: store-full (an expired place is not an allowance)", async () => {
+  const d = direct({ maxSessions: 2 });
+  const old = d.cookieOf(await d.auth.finishLogin(d.reqFor(ALICE), "10.21.0.1"));
+  d.clock.t += 11 * 3_600_000;
+  const second = d.cookieOf(await d.auth.finishLogin(d.reqFor(BOB), "10.21.0.2"));
+  d.clock.t += 2 * 3_600_000; // the first is now past its 12 hours, the second is not
+  assert.equal(d.live(old), false, "the presented session has expired");
+  const third = d.cookieOf(await d.auth.finishLogin(d.reqFor(CAROL), "10.21.0.3"));
+  assert.ok(d.live(second) && d.live(third));
+  assert.equal(d.auth.activeSessions(), 2, "the store is full of live sessions");
+  assert.equal(await reasonOf(d.auth.finishLogin(d.reqFor(ALICE, { presented: old }), "10.21.0.4")), "store-full");
+  assert.equal(d.auth.activeSessions(), 2);
+  assert.ok(d.live(second) && d.live(third), "nobody else was ended for it");
+});
+
+test("session (#255 review c): two returns presenting the same session at a full store: exactly one is signed in, the other is store-full", async () => {
+  const d = direct({ maxSessions: 1 });
+  const mine = d.cookieOf(await d.auth.finishLogin(d.reqFor(ALICE), "10.22.0.1"));
+  const results = await Promise.allSettled([
+    d.auth.finishLogin(d.reqFor(ALICE, { presented: mine }), "10.22.0.2"),
+    d.auth.finishLogin(d.reqFor(ALICE, { presented: mine }), "10.22.0.3")
+  ]);
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1, "one return took the presented place");
+  const refused = results.filter((r) => r.status === "rejected");
+  assert.equal(refused.length, 1);
+  assert.equal(refused[0].reason.reason, "store-full");
+  assert.equal(d.auth.activeSessions(), 1, "one out, one in: the store never held more than its one");
+  assert.equal(d.live(mine), false, "the presented session ended with the sign-in that took its place");
+});
+
 test("session (review L2): an account holding five sessions that signs in again presenting one of them loses only that one", async () => {
   const d = direct();
   const cookies = [];

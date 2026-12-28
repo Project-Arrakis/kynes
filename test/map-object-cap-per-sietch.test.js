@@ -237,3 +237,14 @@ test("the stream: an entry whose reading throws is skipped alone, the rest of th
   assert.equal(line.fields.error, "TypeError");
   assert.ok(!JSON.stringify(logs).includes("SOURCE-TEXT"), "nothing of the entry's text is logged");
 });
+
+// #247 review F2: an entry whose class or height cannot be read (JSON can carry {"toString":1}) is skipped, and it must not have named its sietch first.
+test("the stream: entries that throw when read name no sietch (nine sietches, the first holds only such entries)", () => {
+  const hub = hubOf({ maxObjects: 10 });
+  const sources = Array.from({ length: 9 }, (_, n) => ({ map: "Survival_1", partition: n + 1, ready: true }));
+  const objects = [{ s: 0, i: 1, k: "worm", c: { toString: 1 }, x: 1, y: 1 }, { s: 0, i: 2, k: "worm", c: "x", x: 1, y: 1, z: { toString: 1, valueOf: 1 } }];
+  for (let s = 1; s < 9; s += 1) for (let n = 0; n < 3; n += 1) objects.push(worm(s, 1000 * s + n));
+  assert.doesNotThrow(() => hub.ingest({ event: "snap", data: JSON.stringify({ sources, objects }) }));
+  assert.equal(hub.status().objects, 24, "the eight sietches that hold readable objects are all held, the ninth included");
+  assert.equal(viewerOf(hub, 9)().length, 3);
+});

@@ -19,24 +19,24 @@ export function leftText(ms) {
   return `${Math.floor(hours / 24)} d ${hours % 24} h`;
 }
 
-// { nextCycleAt (ISO text or null), items (the map's places), now (ms), coriolis (false on a map that has no Coriolis storm: the Polar Sink), connected (false while the stream is down) } -> rows, soonest first.
+// { nextCycleAt (ISO text or null), items (the map's places), now (ms), coriolis (false on a map that has no Coriolis storm: the Polar Sink), connected (false while the stream is down), off (the dynamics switched off, from dynamics.js: "storms" drops both storm rows, "ships" the ship rows, "fields" the spice rows) } -> rows, soonest first.
 // A row: { key, kind, name, left (ms or null), x, y (when it has a place), title }. Rows the page cannot stand behind are left out: a cycle time that is past or more than a week away; a spice field while the
 // stream is down (the list would be a frozen snapshot) or overdue by more than a minute; a field without a place.
 export const MAX_AHEAD_MS = 7 * 86400_000;
 export const GRACE_MS = 60_000;
-export function prescienceRows({ nextCycleAt, items = [], now, coriolis = true, connected = true, stormSpawnAt = null, feedLive = false, mapKey = null }) {
+export function prescienceRows({ nextCycleAt, items = [], now, coriolis = true, connected = true, stormSpawnAt = null, feedLive = false, mapKey = null, off = new Set() }) {
   const rows = [];
   // The next ordinary sandstorm: only from a spawn request the feed reported, only while the feed is live, and only while the claim still holds (stormWindow says nothing once it is long past).
   const win = feedLive && stormSpawnAt !== null ? stormWindow(stormSpawnAt, now) : null;
   const polar = stormWords(mapKey); // the Polar Sink calls its storm a blizzard (#234)
-  if (win) rows.push({ key: "storm", kind: "storm", name: polar ? polar.title : "Sandstorm", left: win.minMs, text: stormWindowText(win), title: `The next ${polar ? polar.title.toLowerCase() : "sandstorm"} on this map. An estimate: the game has asked for one about an hour after the last, so the window is counted from the last one.` });
+  if (win && !off.has("storms")) rows.push({ key: "storm", kind: "storm", name: polar ? polar.title : "Sandstorm", left: win.minMs, text: stormWindowText(win), title: `The next ${polar ? polar.title.toLowerCase() : "sandstorm"} on this map. An estimate: the game has asked for one about an hour after the last, so the window is counted from the last one.` });
   const cycle = nextCycleAt ? Date.parse(nextCycleAt) : NaN;
-  if (coriolis && Number.isFinite(cycle) && cycle - now > 0 && cycle - now <= MAX_AHEAD_MS) {
+  if (coriolis && !off.has("storms") && Number.isFinite(cycle) && cycle - now > 0 && cycle - now <= MAX_AHEAD_MS) {
     rows.push({ key: "coriolis", kind: "coriolis", name: "Coriolis storm", left: cycle - now, title: "The next Coriolis storm." });
   }
   if (connected) {
     for (const item of items) {
-      if (item.cat !== "field" || item.st !== "pre") continue;
+      if (item.cat !== "field" || item.st !== "pre" || off.has("fields")) continue;
       if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
       const left = item.e ? item.e - now : null;
       if (left !== null && left < -GRACE_MS) continue;
@@ -49,7 +49,7 @@ export function prescienceRows({ nextCycleAt, items = [], now, coriolis = true, 
       landed: { name: "Ship landed", text: "on the ground", title: "A fallen ship is on the ground. Press to take the map there." }
     };
     for (const item of items) {
-      const words = item.cat === "ship" && Object.hasOwn(SHIP_ROW, item.st) ? SHIP_ROW[item.st] : null;
+      const words = item.cat === "ship" && !off.has("ships") && Object.hasOwn(SHIP_ROW, item.st) ? SHIP_ROW[item.st] : null;
       if (!words) continue;
       if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
       rows.push({ key: `ship-${item.uid ?? `${item.x},${item.y}`}`, kind: "ship", name: words.name, left: null, text: words.text, x: item.x, y: item.y, title: words.title });

@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+#### Map
+
+- **Trails are smooth curves (#327).** The paths behind sandworms, storms and followed objects now bend through every reported position instead of joining them with straight pieces. Nothing is drawn past the newest position. Page files only: nothing to set.
+
 ## [0.4.3] - 2026-12-28
 
 ### Added

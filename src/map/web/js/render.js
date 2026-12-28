@@ -21,7 +21,7 @@ import { breachLook, breachLabel } from "./breach.js";
 import { bubbleLabelShown, bubbleShort } from "./bubbling.js";
 import { drawBreach } from "./breachDraw.js";
 import { SHIP_PX, shipLook } from "./shipLook.js";
-import { fadeTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
+import { fadeTrail, smoothTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
 import { chartNotice } from "./notice.js";
 import { treatmentFor } from "./look.js";
 import { pickLabelSpot } from "./labelSpot.js";
@@ -446,15 +446,14 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const focus = !dimming ? "none" : d.item.uid === pick ? "on" : "off";
       ctx.strokeStyle = d.item.cat === "storm" ? stormInk(S) : S.worm;
       ctx.setLineDash(worm || !history ? [] : [4, 5]);
-      let [px, py] = cam.toScreen(pts[0].x, pts[0].y);
+      const on = pts.map((p) => cam.toScreen(p.x, p.y));
+      const bends = smoothTrail(on); // a smooth path through every reported position (#327), one piece for each step
       for (let i = 1; i < pts.length; i += 1) {
-        const [sx, sy] = cam.toScreen(pts[i].x, pts[i].y);
         const { alpha, width } = trailStroke(pts[i].k, { worm, focus });
         if (alpha >= 0.02) {
           ctx.globalAlpha = alpha; ctx.lineWidth = width;
-          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(sx, sy); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(on[i - 1][0], on[i - 1][1]); ctx.bezierCurveTo(...bends[i - 1], on[i][0], on[i][1]); ctx.stroke();
         }
-        px = sx; py = sy;
       }
     }
     ctx.restore();

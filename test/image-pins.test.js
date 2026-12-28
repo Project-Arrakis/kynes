@@ -21,8 +21,10 @@ test("Dockerfile: every FROM names an image by tag and sha256 digest", () => {
 
 // Every way a workflow can name an image (#252): `image:` (a job container's or a service's block form), `container: <image>` (the short form), `container: { image: <image> }`
 // (the flow form), `uses: docker://<image>`, and `docker run|pull|create ... <image>` in a script. An image built by the same job from this repository's Dockerfile (`kynes:<sha>`) is
-// local and not pulled. NOT covered, so that nobody believes it is: an image named through a variable or an expression (`${{ ... }}`), a `docker compose` file, and images that an
-// action pulls inside its own code (those are the action's pin, which a full-SHA `uses:` already gives).
+// local and not pulled. NOT covered, so that nobody believes it is: an image named through a variable or an expression (`${{ ... }}`); a service in the flow form (`db: { image: postgres:16 }`);
+// an `image:` value on the next line, or a quoted "image" key; a second `docker run` on the same line, `docker container run`, `docker compose` and podman; `COPY --from=<image>`
+// and Dockerfiles other than the root one; `--build-arg` and `--cache-from` images; and images that an action pulls inside its own code (those are the action's pin,
+// which a full-SHA `uses:` already gives).
 const RUN_FLAGS_WITH_VALUE = new Set(["-e", "--env", "--name", "-p", "--publish", "--tmpfs", "-v", "--volume", "--network", "--net", "-u", "--user", "-w", "--workdir", "--entrypoint", "--env-file", "--mount", "--platform", "--pull", "--cap-add", "--cap-drop", "--memory", "-m", "--cpus", "--add-host", "-h", "--hostname", "--label", "-l"]);
 export function imageRefs(text) {
   const refs = [];

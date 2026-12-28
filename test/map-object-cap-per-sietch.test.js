@@ -192,3 +192,59 @@ test("the stream: a position event for an object the snapshot left out changes n
   const moved = sent.filter(([e]) => e === "pos").flatMap(([, p]) => p.d.map((d) => d[0]));
   assert.ok(!moved.includes(5008), "no delta names it");
 });
+
+// #247: a sietch is picked by the objects that are kept. An object that is left out (wrong kind, bad position, bad state) names no sietch, so junk on a low id never takes one of the 8 places.
+test("the stream: junk objects on the lowest sietch do not take one of the 8 places (nine sietches, the first holds only junk)", () => {
+  const hub = hubOf({ maxObjects: 10 });
+  const sources = Array.from({ length: 9 }, (_, n) => ({ map: "Survival_1", partition: n + 1, ready: true }));
+  const objects = [{ s: 0, i: 1, k: "nonsense", c: "x", x: 1, y: 1 }, { s: 0, i: 2, k: "worm", c: "x", x: "far", y: 1 }];
+  for (let s = 1; s < 9; s += 1) for (let n = 0; n < 3; n += 1) objects.push(worm(s, 1000 * s + n));
+  hub.ingest({ event: "snap", data: JSON.stringify({ sources, objects }) });
+  assert.equal(hub.status().objects, 24, "the eight sietches that hold real objects are all held, the ninth included");
+  assert.equal(viewerOf(hub, 9)().length, 3);
+});
+
+test("the feed: junk objects on the lowest sietch do not take one of the 8 places (nine sietches, the first holds only junk)", () => {
+  const hub = hubOf({ maxObjects: 10 });
+  const objects = [field("field:0,1", 1, { st: "nonsense" }), field("field:1,1", 1, { x: "far" }), field("field:2,1", 1, { k: "nonsense" })];
+  for (let pt = 2; pt <= 9; pt += 1) for (let n = 0; n < 3; n += 1) objects.push(field(`field:${n},${pt}`, pt));
+  assert.equal(hub.ingestFeed({ t: NOW, objects }), true);
+  assert.equal(hub.status().objects, 24, "the eight sietches that hold real objects are all held, the ninth included");
+  assert.equal(viewerOf(hub, 9)().filter((o) => typeof o.i === "string" && o.i.startsWith("f:")).length, 3);
+});
+
+test("the feed: a bad sietch tag on the lowest sietch does not take a place either, and is still reported as malformed", () => {
+  const logs = [];
+  const hub = hubOf({ maxObjects: 10, log: (event) => logs.push(event) });
+  const objects = [field("field:0,1", 7000000)];
+  for (let pt = 2; pt <= 10; pt += 1) objects.push(field(`field:0,${pt}`, pt));
+  hub.ingestFeed({ t: NOW, objects });
+  assert.equal(hub.status().objects, 8, "the bad tag names no sietch; eight valid ones are held");
+  assert.ok(logs.includes("map.feed.pt_malformed"), "the malformed tag is still reported");
+});
+
+// #247: the stream pre-pass is guarded like the feed's: an entry whose reading throws (a source whose map is an object with its own toString: JSON can carry that) is skipped alone.
+test("the stream: an entry whose reading throws is skipped alone, the rest of the snapshot is used, and the log says only the error's name", () => {
+  const logs = [];
+  const hub = hubOf({ log: (event, fields) => logs.push({ event, fields }) });
+  const sources = [{ map: { toString: 1, secret: "SOURCE-TEXT" }, partition: 1, ready: true }, { map: "Survival_1", partition: 37, ready: true }];
+  const objects = [worm(0, 1), worm(1, 2), worm(1, 3)];
+  assert.doesNotThrow(() => hub.ingest({ event: "snap", data: JSON.stringify({ sources, objects }) }));
+  assert.equal(hub.status().objects, 2, "the two readable objects are kept");
+  const line = logs.find((l) => l.event === "map.stream.object_unreadable");
+  assert.ok(line, "one line says so");
+  assert.equal(line.fields.skipped, 2, "the one entry and the one source that could not be read");
+  assert.equal(line.fields.error, "TypeError");
+  assert.ok(!JSON.stringify(logs).includes("SOURCE-TEXT"), "nothing of the entry's text is logged");
+});
+
+// #247 review F2: an entry whose class or height cannot be read (JSON can carry {"toString":1}) is skipped, and it must not have named its sietch first.
+test("the stream: entries that throw when read name no sietch (nine sietches, the first holds only such entries)", () => {
+  const hub = hubOf({ maxObjects: 10 });
+  const sources = Array.from({ length: 9 }, (_, n) => ({ map: "Survival_1", partition: n + 1, ready: true }));
+  const objects = [{ s: 0, i: 1, k: "worm", c: { toString: 1 }, x: 1, y: 1 }, { s: 0, i: 2, k: "worm", c: "x", x: 1, y: 1, z: { toString: 1, valueOf: 1 } }];
+  for (let s = 1; s < 9; s += 1) for (let n = 0; n < 3; n += 1) objects.push(worm(s, 1000 * s + n));
+  assert.doesNotThrow(() => hub.ingest({ event: "snap", data: JSON.stringify({ sources, objects }) }));
+  assert.equal(hub.status().objects, 24, "the eight sietches that hold readable objects are all held, the ninth included");
+  assert.equal(viewerOf(hub, 9)().length, 3);
+});

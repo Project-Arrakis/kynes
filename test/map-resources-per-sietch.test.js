@@ -12,6 +12,7 @@ import {
   RESOURCE_PT_MAX_ROWS, RESOURCE_PT_MAX_BYTES, RESOURCE_PT_COPIES, RESOURCE_PT_OFF_MS
 } from "../src/map/resourceSource.js";
 import { createStaticStore } from "../src/map/staticStore.js";
+import { recordAnswers } from "./helpers/resource-answers.js";
 
 const text = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const T0 = 1_796_618_507_000;
@@ -95,6 +96,24 @@ test("#273 source: an answer too large for the byte ceiling is refused and says 
 });
 
 // ---- the source: answers that do not belong to the sietch asked for ----------------------------------------------------------
+test("#273 source: the tag is checked before the size: an older feed that ignores pt and sends its plain list, however big, holds tagged asks back", async () => {
+  const big = Array.from({ length: RESOURCE_PT_MAX_ROWS + 1 }, (_, i) => ore(`n${i}`));
+  const rows = sourceWith((q) => ({ map: q.map, rows: big, complete: true }));
+  await rows.source.ensure("HaggaBasin", 37);
+  assert.equal(rows.source.inspect("HaggaBasin", 37).reason, "untagged answer");
+  assert.equal(rows.source.perSietchAvailable("HaggaBasin"), false, "40,001 rows without a tag: held");
+  const bytes = sourceWith(() => { throw new ConsoleError("big", { reason: "too large", route: "/feed/v1/resources" }); });
+  await bytes.source.ensure("HaggaBasin", 37);
+  assert.equal(bytes.source.perSietchAvailable("HaggaBasin"), false, "too large on a tagged ask: held, so a feed that ignores pt is not downloaded from every 30 seconds");
+  bytes.advance(RESOURCE_PT_OFF_MS + 1);
+  assert.equal(bytes.source.perSietchAvailable("HaggaBasin"), true);
+  // a tagged list that is over the row limit is the feed's own list of that sietch: not held (it serves pt)
+  const own = sourceWith((q) => ({ map: q.map, pt: q.pt, rows: big, complete: true }));
+  await own.source.ensure("HaggaBasin", 37);
+  assert.equal(own.source.inspect("HaggaBasin", 37).reason, "too many rows");
+  assert.equal(own.source.perSietchAvailable("HaggaBasin"), true);
+});
+
 test("#273 source: an answer tagged with another sietch is refused, so one sietch's list is never kept for another", async () => {
   const { source } = sourceWith((q) => ({ map: q.map, pt: 1, rows: [ore("wrong")], complete: true }));
   await source.ensure("HaggaBasin", 37);
@@ -228,13 +247,14 @@ function storeWith({ serve, split = true, extra = {} }) {
   const logs = [];
   const feed = feedClient(serve);
   const resources = createResourceSource({ client: feed, now: () => t, log: (...a) => logs.push(a), split });
+  const consoleAsks = [];
   const client = {
-    getJson: async (path) => (path === "/api/map/poi"
+    getJson: async (path) => (consoleAsks.push(path), path === "/api/map/poi"
       ? { rows: [{ id: "c1", type: "ore", subtype: "IronOre", x: 10, y: 10 }] }
       : { rows: [{ id: "a1", type: "spice_active", subtype: "large", x: 1, y: 1, partition_id: 1 }, { id: "a2", type: "spice_active", subtype: "large", x: 2, y: 2, partition_id: 37 }] })
   };
   const store = createStaticStore({ client, publicTypes: TYPES, now: () => t, log: (...a) => logs.push(a), resources, ...extra });
-  return { store, resources, feed, logs, advance: (ms) => { t += ms; } };
+  return { store, resources, feed, logs, consoleAsks, advance: (ms) => { t += ms; } };
 }
 const oreIds = (answer) => answer.rows.filter((r) => r.type === "ore").map((r) => r.id).sort();
 const TWO = { multi: true, untagged: false };
@@ -255,6 +275,29 @@ test("#273 store: each sietch shows its own list, and the list asked for one is 
   assert.deepEqual(oreIds(await store.get("HaggaBasin", { partition: 1, ...TWO })), ["ra1"]);
 });
 
+test("#273 store: five sietches looked at in turn, ten times over, ask the Console once for places and once for fields, and never for the plain feed list", async () => {
+  const lists = {};
+  for (const pt of [1, 2, 3, 4, 5]) lists[pt] = [ore(`a${pt}`)];
+  const { store, consoleAsks, feed, advance } = storeWith({ serve: byPt(lists) });
+  for (let round = 0; round < 10; round += 1) { for (const pt of [1, 2, 3, 4, 5]) await store.get("HaggaBasin", { partition: pt, ...TWO }); advance(1_000); }
+  assert.equal(consoleAsks.filter((p) => p === "/api/map/poi").length, 1, "one places ask");
+  assert.equal(consoleAsks.filter((p) => p === "/api/map/spice").length, 1, "one fields ask");
+  assert.ok(feed.asks.every((a) => a.query.pt !== undefined), "no plain list asked for while the sietch lists are served");
+});
+
+test("#273 store: a new sietch entry builds on the map's places and fields: it makes no Console ask, and a refresh of them reaches every sietch", async () => {
+  const { store, consoleAsks, advance } = storeWith({ serve: byPt({ 1: [ore("a1")], 37: [ore("a37")] }) });
+  await store.get("HaggaBasin", { partition: 1, ...TWO });
+  const before = consoleAsks.length;
+  await store.get("HaggaBasin", { partition: 37, ...TWO });
+  assert.equal(consoleAsks.length, before, "the second sietch asks the Console nothing");
+  advance(6 * 60_000); // past the places freshness: the next look refreshes them once
+  await store.get("HaggaBasin", { partition: 1, ...TWO });
+  await new Promise((r) => setImmediate(r));
+  await store.get("HaggaBasin", { partition: 37, ...TWO });
+  assert.equal(consoleAsks.filter((p) => p === "/api/map/poi").length, 2);
+});
+
 test("#273 store: only the sietch somebody looks at is asked for, and the plain list is not asked for at all while the sietch lists are served", async () => {
   const { store, feed } = storeWith({ serve: byPt({ 1: [ore("a1")], 37: [ore("a37")] }) });
   await store.get("HaggaBasin", { partition: 37, ...TWO });
@@ -268,27 +311,22 @@ test("#273 store: a map with no sietch named (partition null) is asked for as be
   assert.deepEqual(oreIds(all), ["ru1"]);
 });
 
-test("#273 store: with the setting off the asks and the answers are exactly what they were: no pt on any ask, and the same bytes", async () => {
-  const serve = byPt({ untagged: [ore("u1")], 37: [ore("a37")] });
-  const off = storeWith({ serve, split: false });
-  // what the store answered before this change: a resource source that knows nothing of sietches
-  const plain = (() => {
-    const feed = feedClient(serve);
-    const logs = [];
-    const inner = createResourceSource({ client: feed, now: () => T0, log: (...a) => logs.push(a) });
-    const resources = { due: (k) => inner.due(k), ensure: (k) => inner.ensure(k), peek: (k) => inner.peek(k), inspect: (k) => inner.inspect(k) };
-    const client = { getJson: async (path) => (path === "/api/map/poi" ? { rows: [{ id: "c1", type: "ore", subtype: "IronOre", x: 10, y: 10 }] } : { rows: [{ id: "a1", type: "spice_active", subtype: "large", x: 1, y: 1, partition_id: 1 }, { id: "a2", type: "spice_active", subtype: "large", x: 2, y: 2, partition_id: 37 }] }) };
-    return { store: createStaticStore({ client, publicTypes: TYPES, now: () => T0, resources }), feed };
-  })();
-  for (const opts of [{}, { partition: 1, untagged: true }, { partition: 37, ...TWO }, { partition: 1, ...TWO }, { plants: "area", partition: 37, ...TWO }]) {
-    const a = await off.store.get("HaggaBasin", opts);
-    const b = await plain.store.get("HaggaBasin", opts);
-    assert.equal(JSON.stringify(a), JSON.stringify(b), JSON.stringify(opts));
+test("#273 store: with the setting off the answers are exactly the recorded answers of 0.4.2 (main f7ec52a), and no ask carries pt", async () => {
+  const recorded = JSON.parse(text("test/fixtures/resource-answers-0.4.2.json"));
+  for (const mode of ["plain", "down"]) {
+    const now = await recordAnswers({ createStaticStore, createResourceSource, feedMode: mode });
+    assert.equal(JSON.stringify(now), JSON.stringify(recorded[mode]), `${mode}: the same bytes as the version before this change`);
+    for (const ask of now.asks) assert.deepEqual(ask.query, { map: "HaggaBasin" }, "never a pt");
   }
-  assert.ok(off.feed.asks.length >= 1);
-  for (const ask of off.feed.asks) assert.deepEqual(ask.query, { map: "HaggaBasin" }, "never a pt");
-  assert.deepEqual(off.feed.asks.map((a) => a.query), plain.feed.asks.map((a) => a.query));
-  assert.deepEqual(off.store.resourceStates(), plain.store.resourceStates(), "the status says nothing new either");
+  // and the same with the setting off given explicitly, and a feed that would serve pt
+  const asks = [];
+  const feed = { getJsonConditional: async (path, query) => { asks.push({ ...query }); return { body: { map: query.map, pt: query.pt, rows: [ore("x")], complete: true }, etag: '"v"' }; } };
+  const resources = createResourceSource({ client: feed, now: () => T0, split: false });
+  const client = { getJson: async (path) => (path === "/api/map/poi" ? { rows: [] } : { rows: [] }) };
+  const store = createStaticStore({ client, publicTypes: TYPES, now: () => T0, resources });
+  await store.get("HaggaBasin", { partition: 37, ...TWO });
+  assert.deepEqual(asks, [{ map: "HaggaBasin" }]);
+  assert.equal("sietches" in store.resourceStates().HaggaBasin, false);
 });
 
 test("#273 store: the feed does not serve pt (404): the sietch gets what it got before, from the single list, and the fallback is said once a minute", async () => {
@@ -309,6 +347,34 @@ test("#273 store: the feed does not serve pt (404): the sietch gets what it got 
   on.advance(61_000);
   await on.store.get("HaggaBasin", { partition: 37, ...TWO });
   assert.equal(on.logs.filter(([n]) => n === "map.resources.sietch_fallback").length, 2, "said again a minute later");
+});
+
+test("#273 store: when the hold starts the sietch lists are let go with it (memory), and the fallback is still said with the reason held", async () => {
+  let n404 = false;
+  const serve = (q) => { if (q.pt === undefined) return { map: q.map, rows: [ore("u1")], complete: true }; if (n404 && q.pt === 37) throw new ConsoleError("404", { status: 404 }); return { map: q.map, pt: q.pt, rows: [ore(`a${q.pt}`)], complete: true }; };
+  const { store, resources, logs, advance } = storeWith({ serve });
+  await store.get("HaggaBasin", { partition: 1, ...TWO });
+  assert.ok(resources.peek("HaggaBasin", 1).copy);
+  n404 = true;
+  await store.get("HaggaBasin", { partition: 37, ...TWO }); // the feed turns out not to serve it: held
+  await store.get("HaggaBasin", { partition: 1, ...TWO }); // next look: the held state lets every sietch's list go
+  assert.equal(resources.peek("HaggaBasin", 1).copy, null, "the source's copy went with the store's entry");
+  assert.equal("sietches" in store.resourceStates().HaggaBasin, false);
+  advance(61_000);
+  await store.get("HaggaBasin", { partition: 1, ...TWO });
+  const said = logs.filter(([name]) => name === "map.resources.sietch_fallback");
+  assert.ok(said.length >= 2 && said.at(-1)[1].why === "held", JSON.stringify(said.map((s) => s[1])));
+});
+
+test("#273 store: the fallback log keeps at most 64 sietches in mind", async () => {
+  const { store, logs } = storeWith({ serve: () => { throw new ConsoleError("down", {}); } });
+  for (let pt = 1; pt <= 70; pt += 1) await store.get("HaggaBasin", { partition: pt, ...TWO });
+  const before = logs.filter(([n]) => n === "map.resources.sietch_fallback").length;
+  assert.equal(before, 70);
+  await store.get("HaggaBasin", { partition: 1, ...TWO }); // the oldest was forgotten: said again within the minute
+  assert.equal(logs.filter(([n]) => n === "map.resources.sietch_fallback").length, 71);
+  await store.get("HaggaBasin", { partition: 70, ...TWO }); // a recent one is still remembered
+  assert.equal(logs.filter(([n]) => n === "map.resources.sietch_fallback").length, 71);
 });
 
 test("#273 store: every way a tagged list can fail falls back to the single list: untagged, other tag, too many rows, too large, a feed that is down", async () => {
@@ -385,4 +451,10 @@ test("#273 wiring: main.js gives the resource source the setting; the docs and t
   assert.match(doc, /both the Cave row and its size row are on/);
   assert.match(text("CHANGELOG.md").split("\n## [0.4.2]")[0], /#273/);
   assert.match(text(".env.example"), /^# KYNES_FEED_SPLIT=/m);
+  assert.match(doc, /404, an untagged list or another tag, for the whole map/);
+  assert.match(doc, /503/);
+  assert.match(doc, /may fall back for 30 seconds/);
+  assert.match(doc, /a cave with no size shows whenever the Cave row is on/);
+  assert.doesNotMatch(doc, /a cave with no size is always shown/);
+  assert.match(text("docs/KNOWN-ISSUES.md"), /with `KYNES_FEED_SPLIT` on and a feed that serves `pt`/);
 });

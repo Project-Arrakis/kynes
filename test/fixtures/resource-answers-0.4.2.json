@@ -1,0 +1,704 @@
+{
+ "recordedFrom": "main f7ec52a (0.4.2)",
+ "plain": {
+  "asks": [
+   {
+    "path": "/feed/v1/resources",
+    "query": {
+     "map": "HaggaBasin"
+    }
+   }
+  ],
+  "answers": [
+   {
+    "opts": {},
+    "answer": {
+     "rows": [
+      {
+       "id": "c3",
+       "type": "poi",
+       "x": 100,
+       "y": 100,
+       "name": "Cave",
+       "subtype": "Cave"
+      },
+      {
+       "id": "ru1",
+       "type": "ore",
+       "x": 20,
+       "y": 20,
+       "z": 0,
+       "subtype": "IronOre",
+       "state": "live"
+      },
+      {
+       "id": "ru2",
+       "type": "ore",
+       "x": 40,
+       "y": 40,
+       "z": 0,
+       "subtype": "IronOre",
+       "spent": true,
+       "state": "farmed"
+      },
+      {
+       "id": "rp1",
+       "type": "flora",
+       "x": 5000,
+       "y": 5000,
+       "z": 0,
+       "subtype": "Saguaro",
+       "state": "possible"
+      },
+      {
+       "id": "rp2",
+       "type": "flora",
+       "x": 6000,
+       "y": 6000,
+       "z": 0,
+       "subtype": "Saguaro",
+       "state": "possible"
+      },
+      {
+       "id": "a1",
+       "type": "spice_active",
+       "x": 1,
+       "y": 1,
+       "subtype": "large",
+       "pt": 1
+      },
+      {
+       "id": "a2",
+       "type": "spice_active",
+       "x": 2,
+       "y": 2,
+       "subtype": "large",
+       "pt": 37
+      }
+     ],
+     "etag": "\"91489466b1f120e8\"",
+     "plantsByArea": null,
+     "seed": null,
+     "nextCycleAt": null,
+     "resources": "live",
+     "omitted": 0,
+     "stale": false
+    }
+   },
+   {
+    "opts": {
+     "plants": "area"
+    },
+    "answer": {
+     "rows": [
+      {
+       "id": "c3",
+       "type": "poi",
+       "x": 100,
+       "y": 100,
+       "name": "Cave",
+       "subtype": "Cave"
+      },
+      {
+       "id": "ru1",
+       "type": "ore",
+       "x": 20,
+       "y": 20,
+       "z": 0,
+       "subtype": "IronOre",
+       "state": "live"
+      },
+      {
+       "id": "ru2",
+       "type": "ore",
+       "x": 40,
+       "y": 40,
+       "z": 0,
+       "subtype": "IronOre",
+       "spent": true,
+       "state": "farmed"
+      },
+      {
+       "id": "a1",
+       "type": "spice_active",
+       "x": 1,
+       "y": 1,
+       "subtype": "large",
+       "pt": 1
+      },
+      {
+       "id": "a2",
+       "type": "spice_active",
+       "x": 2,
+       "y": 2,
+       "subtype": "large",
+       "pt": 37
+      }
+     ],
+     "etag": "\"ca72d987e6cbfe23\"",
+     "plantsByArea": {
+      "count": 2,
+      "tag": "34c88bfdb7811b90",
+      "frame": {
+       "minX": -456752.21,
+       "maxX": 354547.46,
+       "minY": -450630.14,
+       "maxY": 353821.95
+      },
+      "state": "possible"
+     },
+     "seed": null,
+     "nextCycleAt": null,
+     "resources": "live",
+     "omitted": 0,
+     "stale": false
+    }
+   },
+   {
+    "opts": {
+     "partition": 1,
+     "untagged": true
+    },
+    "answer": {
+     "rows": [
+      {
+       "id": "c3",
+       "type": "poi",
+       "x": 100,
+       "y": 100,
+       "name": "Cave",
+       "subtype": "Cave"
+      },
+      {
+       "id": "ru1",
+       "type": "ore",
+       "x": 20,
+       "y": 20,
+       "z": 0,
+       "subtype": "IronOre",
+       "state": "live"
+      },
+      {
+       "id": "ru2",
+       "type": "ore",
+       "x": 40,
+       "y": 40,
+       "z": 0,
+       "subtype": "IronOre",
+       "spent": true,
+       "state": "farmed"
+      },
+      {
+       "id": "rp1",
+       "type": "flora",
+       "x": 5000,
+       "y": 5000,
+       "z": 0,
+       "subtype": "Saguaro",
+       "state": "possible"
+      },
+      {
+       "id": "rp2",
+       "type": "flora",
+       "x": 6000,
+       "y": 6000,
+       "z": 0,
+       "subtype": "Saguaro",
+       "state": "possible"
+      },
+      {
+       "id": "a1",
+       "type": "spice_active",
+       "x": 1,
+       "y": 1,
+       "subtype": "large",
+       "pt": 1
+      }
+     ],
+     "etag": "\"c71113d44d91dfff\"",
+     "plantsByArea": null,
+     "seed": null,
+     "nextCycleAt": null,
+     "resources": "live",
+     "omitted": 0,
+     "stale": false
+    }
+   },
+   {
+    "opts": {
+     "partition": 37,
+     "untagged": false,
+     "multi": true
+    },
+    "answer": {
+     "rows": [
+      {
+       "id": "c1",
+       "type": "ore",
+       "x": 10,
+       "y": 10,
+       "subtype": "IronOre"
+      },
+      {
+       "id": "c2",
+       "type": "flora",
+       "x": 11,
+       "y": 11,
+       "subtype": "Saguaro"
+      },
+      {
+       "id": "c3",
+       "type": "poi",
+       "x": 100,
+       "y": 100,
+       "name": "Cave",
+       "subtype": "Cave"
+      },
+      {
+       "id": "a2",
+       "type": "spice_active",
+       "x": 2,
+       "y": 2,
+       "subtype": "large",
+       "pt": 37
+      }
+     ],
+     "etag": "\"d030b4d42af026fc\"",
+     "plantsByArea": null,
+     "seed": null,
+     "nextCycleAt": null,
+     "resources": null,
+     "omitted": 0,
+     "stale": false,
+     "resourcesHere": "not-per-sietch"
+    }
+   },
+   {
+    "opts": {
+     "partition": 1,
+     "untagged": false,
+     "multi": true
+    },
+    "answer": {
+     "rows": [
+      {
+       "id": "c1",
+       "type": "ore",
+       "x": 10,
+       "y": 10,
+       "subtype": "IronOre"
+      },
+      {
+       "id": "c2",
+       "type": "flora",
+       "x": 11,
+       "y": 11,
+       "subtype": "Saguaro"
+      },
+      {
+       "id": "c3",
+       "type": "poi",
+       "x": 100,
+       "y": 100,
+       "name": "Cave",
+       "subtype": "Cave"
+      },
+      {
+       "id": "a1",
+       "type": "spice_active",
+       "x": 1,
+       "y": 1,
+       "subtype": "large",
+       "pt": 1
+      }
+     ],
+     "etag": "\"6ebe5822a184c8f7\"",
+     "plantsByArea": null,
+     "seed": null,
+     "nextCycleAt": null,
+     "resources": null,
+     "omitted": 0,
+     "stale": false,
+     "resourcesHere": "not-per-sietch"
+    }
+   },
+   {
+    "opts": {
+     "plants": "area",
+     "partition": 37,
+     "untagged": false,
+     "multi": true
+    },
+    "answer": {
+     "rows": [
+      {
+       "id": "c1",
+       "type": "ore",
+       "x": 10,
+       "y": 10,
+       "subtype": "IronOre"
+      },
+      {
+       "id": "c2",
+       "type": "flora",
+       "x": 11,
+       "y": 11,
+       "subtype": "Saguaro"
+      },
+      {
+       "id": "c3",
+       "type": "poi",
+       "x": 100,
+       "y": 100,
+       "name": "Cave",
+       "subtype": "Cave"
+      },
+      {
+       "id": "a2",
+       "type": "spice_active",
+       "x": 2,
+       "y": 2,
+       "subtype": "large",
+       "pt": 37
+      }
+     ],
+     "etag": "\"d030b4d42af026fc\"",
+     "plantsByArea": null,
+     "seed": null,
+     "nextCycleAt": null,
+     "resources": null,
+     "omitted": 0,
+     "stale": false,
+     "resourcesHere": "not-per-sietch"
+    }
+   }
+  ],
+  "plants": {
+   "tag": "34c88bfdb7811b90",
+   "count": 2
+  },
+  "states": {
+   "state": "live",
+   "used": true,
+   "complete": true,
+   "ageSeconds": 0,
+   "rows": 4,
+   "omitted": 0
+  }
+ },
+ "down": {
+  "asks": [
+   {
+    "path": "/feed/v1/resources",
+    "query": {
+     "map": "HaggaBasin"
+    }
+   }
+  ],
+  "answers": [
+   {
+    "opts": {},
+    "answer": {
+     "rows": [
+      {
+       "id": "c1",
+       "type": "ore",
+       "x": 10,
+       "y": 10,
+       "subtype": "IronOre"
+      },
+      {
+       "id": "c2",
+       "type": "flora",
+       "x": 11,
+       "y": 11,
+       "subtype": "Saguaro"
+      },
+      {
+       "id": "c3",
+       "type": "poi",
+       "x": 100,
+       "y": 100,
+       "name": "Cave",
+       "subtype": "Cave"
+      },
+      {
+       "id": "a1",
+       "type": "spice_active",
+       "x": 1,
+       "y": 1,
+       "subtype": "large",
+       "pt": 1
+      },
+      {
+       "id": "a2",
+       "type": "spice_active",
+       "x": 2,
+       "y": 2,
+       "subtype": "large",
+       "pt": 37
+      }
+     ],
+     "etag": "\"c0ced75256fc5b78\"",
+     "plantsByArea": null,
+     "seed": null,
+     "nextCycleAt": null,
+     "resources": null,
+     "omitted": 0,
+     "stale": false
+    }
+   },
+   {
+    "opts": {
+     "plants": "area"
+    },
+    "answer": {
+     "rows": [
+      {
+       "id": "c1",
+       "type": "ore",
+       "x": 10,
+       "y": 10,
+       "subtype": "IronOre"
+      },
+      {
+       "id": "c2",
+       "type": "flora",
+       "x": 11,
+       "y": 11,
+       "subtype": "Saguaro"
+      },
+      {
+       "id": "c3",
+       "type": "poi",
+       "x": 100,
+       "y": 100,
+       "name": "Cave",
+       "subtype": "Cave"
+      },
+      {
+       "id": "a1",
+       "type": "spice_active",
+       "x": 1,
+       "y": 1,
+       "subtype": "large",
+       "pt": 1
+      },
+      {
+       "id": "a2",
+       "type": "spice_active",
+       "x": 2,
+       "y": 2,
+       "subtype": "large",
+       "pt": 37
+      }
+     ],
+     "etag": "\"c0ced75256fc5b78\"",
+     "plantsByArea": null,
+     "seed": null,
+     "nextCycleAt": null,
+     "resources": null,
+     "omitted": 0,
+     "stale": false
+    }
+   },
+   {
+    "opts": {
+     "partition": 1,
+     "untagged": true
+    },
+    "answer": {
+     "rows": [
+      {
+       "id": "c1",
+       "type": "ore",
+       "x": 10,
+       "y": 10,
+       "subtype": "IronOre"
+      },
+      {
+       "id": "c2",
+       "type": "flora",
+       "x": 11,
+       "y": 11,
+       "subtype": "Saguaro"
+      },
+      {
+       "id": "c3",
+       "type": "poi",
+       "x": 100,
+       "y": 100,
+       "name": "Cave",
+       "subtype": "Cave"
+      },
+      {
+       "id": "a1",
+       "type": "spice_active",
+       "x": 1,
+       "y": 1,
+       "subtype": "large",
+       "pt": 1
+      }
+     ],
+     "etag": "\"8cdb9f8df201ed1b\"",
+     "plantsByArea": null,
+     "seed": null,
+     "nextCycleAt": null,
+     "resources": null,
+     "omitted": 0,
+     "stale": false
+    }
+   },
+   {
+    "opts": {
+     "partition": 37,
+     "untagged": false,
+     "multi": true
+    },
+    "answer": {
+     "rows": [
+      {
+       "id": "c1",
+       "type": "ore",
+       "x": 10,
+       "y": 10,
+       "subtype": "IronOre"
+      },
+      {
+       "id": "c2",
+       "type": "flora",
+       "x": 11,
+       "y": 11,
+       "subtype": "Saguaro"
+      },
+      {
+       "id": "c3",
+       "type": "poi",
+       "x": 100,
+       "y": 100,
+       "name": "Cave",
+       "subtype": "Cave"
+      },
+      {
+       "id": "a2",
+       "type": "spice_active",
+       "x": 2,
+       "y": 2,
+       "subtype": "large",
+       "pt": 37
+      }
+     ],
+     "etag": "\"d8ed9e74a54a194f\"",
+     "plantsByArea": null,
+     "seed": null,
+     "nextCycleAt": null,
+     "resources": null,
+     "omitted": 0,
+     "stale": false
+    }
+   },
+   {
+    "opts": {
+     "partition": 1,
+     "untagged": false,
+     "multi": true
+    },
+    "answer": {
+     "rows": [
+      {
+       "id": "c1",
+       "type": "ore",
+       "x": 10,
+       "y": 10,
+       "subtype": "IronOre"
+      },
+      {
+       "id": "c2",
+       "type": "flora",
+       "x": 11,
+       "y": 11,
+       "subtype": "Saguaro"
+      },
+      {
+       "id": "c3",
+       "type": "poi",
+       "x": 100,
+       "y": 100,
+       "name": "Cave",
+       "subtype": "Cave"
+      },
+      {
+       "id": "a1",
+       "type": "spice_active",
+       "x": 1,
+       "y": 1,
+       "subtype": "large",
+       "pt": 1
+      }
+     ],
+     "etag": "\"8cdb9f8df201ed1b\"",
+     "plantsByArea": null,
+     "seed": null,
+     "nextCycleAt": null,
+     "resources": null,
+     "omitted": 0,
+     "stale": false
+    }
+   },
+   {
+    "opts": {
+     "plants": "area",
+     "partition": 37,
+     "untagged": false,
+     "multi": true
+    },
+    "answer": {
+     "rows": [
+      {
+       "id": "c1",
+       "type": "ore",
+       "x": 10,
+       "y": 10,
+       "subtype": "IronOre"
+      },
+      {
+       "id": "c2",
+       "type": "flora",
+       "x": 11,
+       "y": 11,
+       "subtype": "Saguaro"
+      },
+      {
+       "id": "c3",
+       "type": "poi",
+       "x": 100,
+       "y": 100,
+       "name": "Cave",
+       "subtype": "Cave"
+      },
+      {
+       "id": "a2",
+       "type": "spice_active",
+       "x": 2,
+       "y": 2,
+       "subtype": "large",
+       "pt": 37
+      }
+     ],
+     "etag": "\"d8ed9e74a54a194f\"",
+     "plantsByArea": null,
+     "seed": null,
+     "nextCycleAt": null,
+     "resources": null,
+     "omitted": 0,
+     "stale": false
+    }
+   }
+  ],
+  "plants": null,
+  "states": {
+   "state": "not ready",
+   "status": 503
+  }
+ }
+}

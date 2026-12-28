@@ -76,7 +76,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Release and checks
 
-- **The `semgrep/ci` job now scans, and fails when it cannot (#292).** It ran `semgrep ci`, which needs an app token this repository does not have: the log said so, nothing was scanned and the job passed. It runs `semgrep scan` with the rule sets of the organisation's shared scan (`p/default`, `p/secrets`), `--error` for a finding of ERROR or WARNING severity and `--strict` so that a scan that cannot run fails the job. No secret is needed. A test pins the command.
+- **The `semgrep/ci` job now scans, and fails when it cannot (#292).** It ran `semgrep ci`, which needs an app token this repository does not have: the log said so, nothing was scanned and the job passed. It runs `semgrep scan` with the rule sets of the organisation's shared scan (`p/default`, `p/secrets`) and `--error`, so a finding of ERROR or WARNING severity fails it, and a scan that cannot run (a rule set that cannot be loaded) fails by itself. No secret is needed. `--strict` is not used because it also fails on Semgrep's own syntax warnings for the shell inside the workflow files, which are not findings. A test pins the command.
 
 #### Map
 

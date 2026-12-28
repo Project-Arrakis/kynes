@@ -1,5 +1,5 @@
 // #292: the `semgrep/ci` job was green without scanning: `semgrep ci` needs an app token this repository does not have, said so in its log, and exited 0.
-// The job now runs `semgrep scan` with the rule sets named here, and a scan that cannot run (or finds anything of ERROR or WARNING severity) fails it.
+// The job now runs `semgrep scan` with the rule sets named here, and a finding of ERROR or WARNING severity fails it; a scan that cannot run exits non-zero by itself (proved by a control run, see the pull request).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -16,7 +16,7 @@ test("the semgrep job scans: it runs `semgrep scan` with the rule sets, and no s
 
 test("a scan that cannot run, or that finds something, fails the job", () => {
   const scan = runLines.find((l) => /\bsemgrep scan\b/.test(l)) || "";
-  for (const flag of ["--error", "--strict", "--severity ERROR", "--severity WARNING"]) assert.ok(scan.includes(flag), flag);
+  for (const flag of ["--error", "--severity ERROR", "--severity WARNING"]) assert.ok(scan.includes(flag), flag);
   assert.doesNotMatch(wf, /continue-on-error/);
   assert.doesNotMatch(scan, /\|\|\s*true|;\s*true\b/);
 });

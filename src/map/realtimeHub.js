@@ -90,6 +90,7 @@ export function createRealtimeHub({
   maxObjects = 5000, // the limit of each sietch (instance) of a map, the same for every one, not one limit added over all of them (#233); objects that carry no sietch count as one
   historyMinutes = 60,
   now = Date.now,
+  monotonic = null, // a clock that never steps, in ms (default: performance.now() when `now` is the default wall clock, else `now` itself): the age of the feed's last snapshot only (#241)
   log = () => {},
   timers = { setInterval, clearInterval, setTimeout, clearTimeout },
   // Running instances (sietches, #213): the operator's default per map type ({ HaggaBasin: 37 }) and the Console's partition list
@@ -106,7 +107,8 @@ export function createRealtimeHub({
   let feedConnected = false;
   let feedReason = feedAllowed.size ? "starting" : "off";
   let feedAt = 0;
-  let feedSnapAt = 0; // when the feed's last accepted snapshot arrived (0: none held), for FEED_SNAPSHOT_MAX_AGE_MS
+  const ageClock = monotonic ?? (now === Date.now ? () => performance.now() : now);
+  let feedSnapAt = null; // the monotonic time of the feed's last accepted snapshot (null: none held), for FEED_SNAPSHOT_MAX_AGE_MS
   let snapshotExpiredLogged = false;
   let lastRejectLog = -Infinity;
   let lastSnapshotRefusedLog = -Infinity;
@@ -548,7 +550,7 @@ export function createRealtimeHub({
     dropOwned(true);
     for (const [id, o] of next) index.set(id, o);
     feedAt = t;
-    feedSnapAt = t;
+    feedSnapAt = ageClock();
     snapshotExpiredLogged = false;
     setFeedConnected(true);
     return true;
@@ -631,7 +633,7 @@ export function createRealtimeHub({
     if (feedConnected === next && (next || feedReason === why)) return;
     feedConnected = next;
     feedReason = next ? "ok" : why || "network";
-    if (!next) { dropOwned(true, true); feedSnapAt = 0; }
+    if (!next) { dropOwned(true, true); feedSnapAt = null; }
     sendAll("status", status());
   }
 
@@ -763,8 +765,8 @@ export function createRealtimeHub({
     pruneBreaches(t);
     pruneRoaming(t);
     // #226: no snapshot accepted for too long while the link stays up: the fields and ships are withdrawn (once; a new accepted snapshot brings them back)
-    if (feedSnapAt > 0 && t - feedSnapAt > FEED_SNAPSHOT_MAX_AGE_MS) {
-      feedSnapAt = 0;
+    if (feedSnapAt !== null && ageClock() - feedSnapAt > FEED_SNAPSHOT_MAX_AGE_MS) {
+      feedSnapAt = null;
       dropOwned(true);
       if (!snapshotExpiredLogged) { snapshotExpiredLogged = true; log("map.feed.snapshot_expired", { maxAgeMs: FEED_SNAPSHOT_MAX_AGE_MS, note: "no snapshot was accepted for this long while the feed stayed connected; its fields and ships were withdrawn until one is" }); }
     }

@@ -35,6 +35,8 @@ The sizes of the layout are variables too. A skin may read them; setting them is
 - `--tap` - the smallest size of a button (36 px, 44 px on a touch screen)
 - `--side-w` - the width of the side panel (the Atlas)
 
+**The treatment of the map picture** is read from variables too. The picture of each map is drawn once per look with a few steps over it (a grey, a tint, a lift); a style sheet can change them. For a look `<paint>` (`survey`, `survey-dark`, `thumper` or `thumper-light`) and a step `<step>` (1, 2, 3, counted from 1), the page reads `--map-treat-<paint>-<step>-fill` (a plain colour: `#rgb`, `#rrggbb`, `rgb()`, `rgba()`, `hsl()` or `hsla()`) and `--map-treat-<paint>-<step>-op` (one of `saturation`, `multiply`, `lighten`, `darken`, `screen`, `overlay`, `color`, `luminosity`, `source-over`, or `none` to drop the step). A value that is not valid, or not set, leaves today's step as it is, so setting nothing changes nothing. A step past the ones the look has needs both its op and its fill; there are at most six. `map.css` defines every step of today's table as the default of its variable (in one block near the top, so the whole table is visible in one place), and the page reads them back, so with nothing changed the picture is drawn exactly as before. Change one on `body` (or on `:root` in a style sheet that loads after `map.css`, such as `/extra.css`). Example, a neutral dark radar: `body.skin-thumper { --map-treat-thumper-2-fill: #2a2a2a; --map-treat-thumper-3-fill: #1a1a1a; }`.
+
 ## Parts of the page
 
 The ids below are in the page (`index.html`) and the classes in its style sheet, and a style sheet of yours may select them. The skin and the mode are classes on `body`.

@@ -3,6 +3,7 @@
 All notable changes to Kynes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
+- Object limit per sietch (#233): `KYNES_MAX_OBJECTS` (5000 by default) was one limit for everything the stream and the feed bring in, so with two or more sietches on a map their objects shared it and a crowded sietch could hide another's. Each sietch (each running copy of a map) now has the limit to itself, the same for every sietch, and the limits are not added into one: a crowded sietch is cut at the limit, another keeps all of its objects. Objects that carry no sietch count as one, so a map with one sietch is cut where it was. Memory can now grow to the limit times the sietches (8 at most) of each map; a message that names sietches without end is still bounded by a fence of the limit times 8 times the number of maps. The number is unchanged (5000); it is one setting. No other change. See `docs/map.md`.
 - Sietch list on a phone (#230): the list of sietches lay under the first-visit card and the Map style panel (it is a child of the top bar, so its own layer counted only inside the bar's), and a tap on the second sietch landed on the card. The top bar is now above them while the list is open. The list also no longer closes on a focus loss with no new target, which is what a browser that gives a tapped button no focus (iOS Safari among them) reports as a tap starts. Looked at in a narrow window of a desktop browser; not tried on a real phone.
 
 ## [0.3.7] - 2026-12-26

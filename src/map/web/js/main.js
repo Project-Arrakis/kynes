@@ -15,7 +15,7 @@ import { createStepper } from "./stepper.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
-import { afterStop, afterRefused, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, resolveStart } from "./sietch.js";
+import { afterStop, afterRefused, heldNotice, defaultMovedNotice, focusLeavesSietch, instancesOf, linkMapKey, resolveStart } from "./sietch.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
@@ -204,7 +204,7 @@ sietchMenu.addEventListener("keydown", (e) => {
   if (go === undefined || !opts.length) return;
   e.preventDefault(); opts[(go + opts.length) % opts.length].focus();
 });
-sietchMenu.addEventListener("focusout", (e) => { if (!$("sietch").contains(e.relatedTarget)) setSietchOpen(false); });
+sietchMenu.addEventListener("focusout", (e) => { if (focusLeavesSietch($("sietch"), e.relatedTarget)) setSietchOpen(false); }); // not on a loss with no new target (a phone that gives a tapped button no focus, #230)
 document.addEventListener("pointerdown", (e) => { if (!sietchMenu.hidden && !$("sietch").contains(e.target)) setSietchOpen(false); });
 
 async function switchMap(key, { keepView = false, partition = null } = {}) {

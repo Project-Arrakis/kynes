@@ -3,6 +3,7 @@
 All notable changes to Kynes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
+- Sietch list on a phone (#230): the list of sietches lay under the first-visit card and the Map style panel (it is a child of the top bar, so its own layer counted only inside the bar's), and a tap on the second sietch landed on the card. The top bar is now above them while the list is open. The list also no longer closes on a focus loss with no new target, which is what a browser that gives a tapped button no focus (iOS Safari among them) reports as a tap starts. Looked at in a narrow window of a desktop browser; not tried on a real phone.
 
 ## [0.3.7] - 2026-12-26
 

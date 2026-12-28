@@ -106,3 +106,8 @@ export function feedNotes({ untaggedHere = true, multi = false, resourcesHere = 
   const resources = resourcesHere === "not-per-sietch" ? RESOURCES_NOT_PER_SIETCH : resourcesHere === "from-one-sietch" ? RESOURCES_FROM_ONE_SIETCH : null;
   return { live, resources };
 }
+
+// Does a focus loss in the sietch list mean the list is left (#230)? Only when focus moved to something outside the sietch box. A loss with no new target is
+// not that: a browser that does not give a tapped button focus (iOS Safari among them) reports exactly that as a tap starts, and closing then would hide the entry
+// before the tap reaches it. A tap outside the box and Escape close the list by their own handlers.
+export const focusLeavesSietch = (box, related) => related != null && !box.contains(related);

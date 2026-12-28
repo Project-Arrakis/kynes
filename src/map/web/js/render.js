@@ -28,6 +28,7 @@ import { pickLabelSpot } from "./labelSpot.js";
 import { createStormCloud, loadStormSheets } from "./stormCloud.js";
 import { drawStormArrow } from "./stormArrow.js";
 import { stormDim, stormLook, stormZones } from "./stormZones.js";
+import { SPICE_RING, drawFoldStack } from "./overviewCues.js";
 // The fixed place of each resource kind among the others, for seating two kinds that share a cell.
 const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
 
@@ -724,6 +725,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
             const on = hoverHas(g.topKk);
             // the plate wears the picture of the largest kind it holds, at a single place's size, with the +N on its corner
             ctx.globalAlpha = on ? 1 : 0.16;
+            drawFoldStack(ctx, sx, sy, size, S);
             const fr = drawMark(g.topKk, sx, sy, size, level.dots);
             ctx.globalAlpha = 1;
             addPlate(`+${badgeText(g.shown)}`, 0, sx, sy, size, false, on ? 1 : 0.16, true);
@@ -873,7 +875,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     // amber means a danger in Thumper, so a spice event there is phosphor-bright, not amber
     const colour = view.skin === "thumper" ? S.accent : CATEGORIES.field.color;
     ctx.save();
-    ctx.lineWidth = 2.4; ctx.strokeStyle = colour;
+    ctx.lineWidth = SPICE_RING.width; ctx.strokeStyle = colour;
     if (item.st === "pre") {
       const left = item.e ? Math.max(0, item.e - store.serverNow()) : null;
       const frac = left === null ? 0 : 1 - Math.min(1, left / 302000);

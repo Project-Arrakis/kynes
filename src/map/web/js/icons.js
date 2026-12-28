@@ -175,7 +175,7 @@ export function paintPlan(kk, skin, look = "desert") {
   }
   const hi = hostile && P.mono ? P.hostile : P.ink;
   const ring = hostile ? P.hostile : P.ring;
-  if (style === "glyph") return { file, style, backing: P.backing, ring, ringW: hostile ? 7 : 4, frame: null, lo: P.backing, hi, levels: false, recolour: true };
+  if (style === "glyph") return { file, style, backing: P.backing, ring, ringW: hostile ? 5 : 4, frame: null, lo: P.backing, hi, levels: false, recolour: true };
   // a badge: Survey keeps its colours; Thumper makes it one colour
   let frame = null;
   if (hostile) frame = { color: P.hostile, w: 5, double: false, scale: 0.84 };

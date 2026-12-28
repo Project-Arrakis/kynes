@@ -101,7 +101,8 @@ export function staticKind(cat, sub, title) {
       return m ? row(`res-${m}`, "resource", resourceName(m)) : row(`res-${s || "plant"}`, "resource", title);
     }
     case "station": return s.startsWith("buried") ? row("poi-buriedstation", "poi", "Buried Testing Station") : row("poi-station", "poi", title);
-    case "cave": case "dungeon": case "sietch": case "wreck": return row(`poi-${cat}`, "poi", title);
+    case "cave": case "dungeon": case "sietch": return row(`poi-${cat}`, "poi", title);
+    case "wreck": return row("poi-wreck", "poi", "Wreck sites"); // the row says what the notes say (#297); the place keeps the game's own title, "Shipwreck", on its card and in the search
     case "aql": return row("poi-aql", "poi", "Trial of Aql");
     case "landing": return row("trade-landing", "trade", "Overmap landing");
     case "fortress": case "enemy": return row(`enemy-${s || cat}`, "enemy", title);

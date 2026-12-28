@@ -18,6 +18,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Map
 
+- **Fixed shipwrecks are now called Wreck sites in the left panel, as the 0.4.0 notes said (#297, #13).** The 0.4.0 notes said so, but the row of Points of interest still read "Shipwreck" (the place's own title); "Wreck sites" showed only on the second line of a search result and in the overview counts. The row now says Wreck sites; its key, its picture and a saved filter are unchanged, and the place keeps the game's own title, Shipwreck, on its card and in the search.
+
+- **The filter list no longer shows a sideways scrollbar, and the dark looks draw dark scrollbars (#293).** The list is a vertical scroller with `overflow: auto`, and a 1 px rounding overflow grew a horizontal bar along its bottom edge. It now scrolls only up and down. Each look also tells the browser its brightness (`color-scheme`: light for Survey light and Thumper light, dark for Survey dark and Thumper dark), so scrollbars and unstyled controls match the look instead of drawing the browser's light default. Not checked in a browser that draws classic (non-overlay) scrollbars other than the in-app one it was seen in.
+
 - **The cave size of the places file now reaches the page (#288, #124).** The Console serves the caves itself, and the places file's cave rows were dropped as duplicates of them, with their `caveSize`, so no cave showed a size and the "Cave size" switches never appeared. Before a duplicate is dropped, its size is now copied onto the nearest Console cave of the same kind within 90 map units: that one field, never another, never over a size the Console's row has. Nothing changes without sizes in the places file. Not checked on a running page yet.
 
 ## [0.4.0] - 2026-12-28

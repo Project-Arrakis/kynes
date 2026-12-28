@@ -49,7 +49,7 @@ Kynes is public and its players read the release page, so the notes of a release
 
 Nothing below is run by this repository's automation except the workflow after the tag is pushed. `<FULL_SHA>` is the full 40-digit commit id of the merged release PR.
 
-1. **Release PR** (branch `release/X.Y.Z`, own issue; the notes in the shape above, `docs/discord/X.Y.Z.md`, and `docs/KNOWN-ISSUES.md` brought up to date): set `package.json` and `package-lock.json` to `X.Y.Z` (`npm version X.Y.Z --no-git-tag-version`); in `CHANGELOG.md` move the entries under `## [X.Y.Z] - date` (the PR's merge date; the final does not change the file) and keep `## Unreleased` above it; link the evidence. The three audit layers of Requirement 20 apply to it as to any change. Merge it.
+1. **Release PR** (branch `release/X.Y.Z`, own issue; the notes in the shape above, `docs/discord/X.Y.Z.md`, and `docs/KNOWN-ISSUES.md` brought up to date): set `package.json` and `package-lock.json` to `X.Y.Z` (`npm version X.Y.Z --no-git-tag-version`); check the version of the Semgrep image in `.github/workflows/semgrep.yml` against the newest Semgrep release (Dependabot cannot read a workflow container, so it is a hand edit: take the digest of the new tag from the registry, in its own PR, never in the release PR) and write the version you saw in the PR; in `CHANGELOG.md` move the entries under `## [X.Y.Z] - date` (the PR's merge date; the final does not change the file) and keep `## Unreleased` above it; link the evidence. The three audit layers of Requirement 20 apply to it as to any change. Merge it.
 2. **Pre-tag check**, on the merged commit, before any tag exists:
 
    ```

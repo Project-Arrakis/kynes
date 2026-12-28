@@ -137,6 +137,6 @@ test("wiring and docs: main.js builds the source from the setting and the Consol
   assert.match(main, /layoutSource\.start\(\)/);
   assert.match(main, /layoutSource\.stop\(\)/);
   assert.match(text("docs/map.md"), /`coriolisLayout`[^\n]*(read|reads|reading)/);
-  assert.match(text("docs/map.md"), /not checked against the live Console|has not been checked against the live Console/);
+  assert.match(text("docs/map.md"), /not checked against the live Console/i);
   assert.match(text("CHANGELOG.md").split("## [0.3.8]")[0], /#20\b/);
 });

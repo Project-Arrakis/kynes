@@ -8,7 +8,7 @@
 import { resourceName, resourceTip } from "./resources.js";
 import { stormWords } from "./stormZones.js";
 import { DYNAMICS, dynamicOfCat } from "./dynamics.js";
-import { BETA_HIDDEN, CANONICAL, canonicalFor, DEFAULT_OFF, EMPTY_WORDS, GROUPS, INACTIVE_ROW, KIND_KEY, LIVE_LAYERS, SIZE_LABEL, SPICE_SIZES, STATE_ONLY, spiceSizeKey } from "./kinds.js";
+import { BETA_HIDDEN, CANONICAL, CAVE_SIZES, CAVE_SIZE_KEYS, canonicalFor, DEFAULT_OFF, EMPTY_WORDS, GROUPS, INACTIVE_ROW, KIND_KEY, LIVE_LAYERS, SIZE_LABEL, SPICE_SIZES, STATE_ONLY, spiceSizeKey } from "./kinds.js";
 
 export const OPT_DEFAULTS = Object.freeze({ grid: true, trails: true, rings: true, labels: false, iceShelf: true, picture: true, hover: false, stormArea: true, lightning: false, counts: false });
 export const OPT_KEYS = Object.freeze(Object.keys(OPT_DEFAULTS));
@@ -20,7 +20,7 @@ const alpha = (a, b) => a.label.localeCompare(b.label, undefined, { numeric: tru
 export const defaultState = () => ({ off: new Set(DEFAULT_OFF), opts: { ...OPT_DEFAULTS } });
 
 // The kind keys that switch an item off: the size row of a spice field (`sz`) and its own kind (`kk`; the spice state kinds of an older link filter nothing).
-export const offKeys = (item, off) => [item.sz, item.kk && !STATE_ONLY.has(item.kk) ? item.kk : ""].filter((k) => k && off.has(k));
+export const offKeys = (item, off) => [item.sz, item.cs, item.kk && !STATE_ONLY.has(item.kk) ? item.kk : ""].filter((k) => k && off.has(k));
 
 // ---- the tree -------------------------------------------------------------------------------------------------
 // items: the static places; live: the live objects (any array of items). Returns the live layers and the category groups.
@@ -30,7 +30,7 @@ export function buildTree({ items = [], live = [], off = new Set(), mapKey = nul
   const addRow = (groupKey, key, label, sample) => {
     const g = groups.get(groupKey);
     let r = g.rows.get(key);
-    if (!r) { r = { key, label, group: groupKey, n: 0, v: 0, sp: 0, sample: null }; if (key === INACTIVE_ROW[0]) { r.option = true; r.tip = "Spice fields that are not blooming, drawn like the others. Each follows its size row above. Off to start with."; } if (groupKey === "resource") r.tip = resourceTip(key.replace(/^res-/, "")); g.rows.set(key, r); rows.set(key, r); }
+    if (!r) { r = { key, label, group: groupKey, n: 0, v: 0, sp: 0, sample: null }; if (key === INACTIVE_ROW[0]) { r.option = true; r.tip = "Spice fields that are not blooming, drawn like the others. Each follows its size row above. Off to start with."; } if (CAVE_SIZE_KEYS.has(key)) { r.option = true; r.tip = "Show or hide the caves of this size. The size is the game's exploration marker class for the cave, matched to the place by name. A cave with no size is always shown."; } if (groupKey === "resource") r.tip = resourceTip(key.replace(/^res-/, "")); g.rows.set(key, r); rows.set(key, r); }
     if (sample && !r.sample) r.sample = sample;
     return r;
   };
@@ -43,6 +43,12 @@ export function buildTree({ items = [], live = [], off = new Set(), mapKey = nul
     row.n += 1;
     if (!offKeys(item, off).length) row.v += 1;
     if (item.spent) row.sp += 1;
+    if (item.cs) {
+      // a cave with a size is counted in its Caves row and, as an option, in its Cave size row (shown only when some cave has a size; not part of the group total)
+      const opt = addRow("poi", item.cs, CAVE_SIZES.find(([k]) => k === item.cs)?.[1] || item.cs, null);
+      opt.n += 1;
+      if (!offKeys(item, off).length) opt.v += 1;
+    }
     if (item.kk === INACTIVE_ROW[0]) {
       // the box counts an idle field as shown only when nothing hides it: its size row too, not just the box
       const box = addRow("spice", INACTIVE_ROW[0], INACTIVE_ROW[1], null);

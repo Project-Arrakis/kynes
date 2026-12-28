@@ -215,7 +215,8 @@ export function createAuth({ publicUrl, secret, ttlMs = 12 * 3_600_000, notBefor
     // again when the session is made).
     if (now() < notBefore) throw new AuthError("not-before");
     sweepSessions();
-    if (sessions.size >= maxSessions) throw new AuthError("store-full");
+    // The session the browser presents (if live) ends with the new one and its place is the new one's place (createSession), so it does not count here (#255).
+    if (sessions.size - (session(req) ? 1 : 0) >= maxSessions) throw new AuthError("store-full");
     usedNonces.set(nonce, now() + 2 * NONCE_WINDOW_MS);
     // A global ceiling on calls to Steam, whoever asks: this service must not get its own address throttled there.
     // Within it, one visitor's share: the list holds at most 60 entries, so counting a visitor's own is cheap and nothing here can grow.

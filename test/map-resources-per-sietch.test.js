@@ -364,6 +364,10 @@ test("#273 store (#312): a sietch pushed out of the kept copies and looked at ag
   assert.equal(said[0][1].why, "none", JSON.stringify(said[0][1]));
 });
 
+test("#273 changelog (#316): the plain list refresh has its line under Unreleased", () => {
+  assert.match(text("CHANGELOG.md").split("\n## [0.4.2]")[0], /#316\b/);
+});
+
 test("#273 changelog (#312): the follow-up has its line under Unreleased", () => {
   assert.match(text("CHANGELOG.md").split("\n## [0.4.2]")[0], /#312\b/);
 });

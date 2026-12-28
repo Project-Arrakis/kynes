@@ -65,9 +65,10 @@ test("feedStale: a feed that is not connected is a different state: no stale fla
   assert.equal("feedStale" in snap(), false, "a reconnect starts clean until a snapshot expires again");
 });
 
-test("the page note: one line, the words decided, and it wins over the sietch notes while the feed is stale", () => {
+test("the page note: one line, the words decided; it wins over \"from one sietch\" but NOT over \"not available per sietch\" (nothing from the feed is shown on that sietch)", () => {
   assert.equal(FEED_STALE, "Live fields and ships are paused: waiting for fresh data from the feed.");
-  assert.deepEqual(feedNotes({ feedStale: true, feedLayers: true, untaggedHere: false, multi: true }), { live: FEED_STALE, resources: null });
+  assert.deepEqual(feedNotes({ feedStale: true, feedLayers: true, untaggedHere: true, multi: true }), { live: FEED_STALE, resources: null });
+  assert.equal(feedNotes({ feedStale: true, feedLayers: true, untaggedHere: false, multi: true }).live, NOT_PER_SIETCH, "on a sietch the feed does not serve, \"paused\" would be a false hope");
   assert.equal(feedNotes({ feedStale: true, feedLayers: false }).live, null, "a map with no feed layers has nothing paused");
   assert.equal(feedNotes({ feedStale: false, feedLayers: true, untaggedHere: false }).live, NOT_PER_SIETCH, "the sietch notes are unchanged when not stale");
   assert.equal(feedNotes({ feedLayers: true, multi: true }).live, FROM_ONE_SIETCH);
@@ -77,8 +78,9 @@ test("the page keeps the flag from the snapshot, only while the feed is connecte
   const store = text("src/map/web/js/store.js");
   assert.match(store, /s\.feedStale = p\.feedStale === true && Boolean\(p\.feed\)/);
   const panels = text("src/map/web/js/panels.js");
-  assert.match(panels, /feedStale: s\.feedStale/);
-  assert.match(panels, /notes\(\)\.live, notes\(\)\.resources\]\);/, "the note is part of the render signature, so a flip redraws");
+  assert.match(panels, /const notes = \(\) => feedNotes\(\{[^}]*feedStale: s\.feedStale/, "the panel hands the flag to feedNotes (fails on the base, which did not)");
+  // the render signature already holds the note's text (notes().live), so a flip redraws; this is the existing behaviour the new note relies on
+  assert.match(panels, /notes\(\)\.live, notes\(\)\.resources\]/);
 });
 
 test("docs: the wire key, the page line and the known-issues line is gone", () => {

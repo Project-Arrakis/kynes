@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+#### Operators
+
+- **The Deep Desert layout is read from the Console (#20).** The service reads `coriolisLayout` (a whole number 0 to 11; `null` or anything else is unknown) from the Console's `/api/map/markers` once a minute, with the key it already uses (no new credential; only that field is read, with a size cap and If-None-Match), so nobody has to change `KYNES_DD_LAYOUT` after each Coriolis storm. While the layout is unknown the page shows nothing layout-specific, as before. If a read fails the last layout is kept for 15 minutes and then dropped. A change is logged as `map.dd_layout_changed` (the layout number only). `KYNES_DD_LAYOUT` stays as a manual override: when it is set, the Console is not asked. **Not checked against the live Console** (the field is read as the docs describe it). A page opened before a storm keeps the old picture until it is reloaded. Upgrade: nothing to set; an operator who set `KYNES_DD_LAYOUT` keeps that number until they unset it.
+
 ### Changed
 
 #### Release and checks

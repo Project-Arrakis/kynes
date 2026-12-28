@@ -497,8 +497,9 @@ export function createRealtimeHub({
         const f = num(o.f);
         const obj = {
           i: `f:${o.i}`, k: o.k, c, m, x: round(x), y: round(y), z: round(num(o.z) || 0), st: o.st,
-          // Only a bubbling field has a time (the feed's measured eruption); an erupted field and a ship carry none: an end or a landing time would be a guess, and for a ship one derived from who is near.
-          e: o.st === "pre" && Number.isFinite(e) && e > 0 ? round(e) : 0,
+          // A bubbling field has a time (the feed's measured eruption); a bloom has one only when the feed sends its end (#180: it sends none today, kynes-feed#85 waits for a check on a server) and it is
+          // not flour; a settled field and a ship carry none: a time would be a guess, and for a ship one derived from who is near.
+          e: (o.st === "pre" || (o.st === "bloom" && c !== "flour")) && Number.isFinite(e) && e > 0 ? round(e) : 0,
           f: Number.isFinite(f) ? Math.round(Math.min(1, Math.max(0, f)) * 1000) / 1000 : -1
         };
         // A falling ship's fall progress `p` (#207): a number strictly between 0 and 1, kept to two decimals; on any other object, or out of range, there is none.

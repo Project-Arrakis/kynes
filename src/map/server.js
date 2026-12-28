@@ -296,6 +296,8 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
       pushHz: config.pushHz,
       stormRadiusUu: config.stormRadiusUu,
       wormRingUu: config.wormRingUu,
+      // #208, additive: which live dynamics this deployment shows. A page of an older build ignores it; a config without it is everything on.
+      dynamics: { worms: true, storms: true, ships: true, fields: true, ...(config.dynamics || {}) },
       historyMinutes: 60,
       homeUrl: config.homeUrl || "",
       // #213, additive: each map's running instances (sietches) in partition order: { key, partition, name, named, default }. The name is the

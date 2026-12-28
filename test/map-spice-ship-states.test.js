@@ -39,12 +39,12 @@ test("ships: no time is carried, whatever the feed sends (a landing time would b
   for (const o of objects().filter((x) => x.k === "ship")) assert.equal(o.e, 0, `${o.st} has no time`);
 });
 
-test("fields: an erupted field never carries an end time; a bubbling field keeps the time the feed measured", () => {
+test("fields: a bubbling field keeps the time the feed measured; a bloom keeps its end only when the feed sends one (#180, a time left is never made up here)", () => {
   const { hub, objects } = hubWith();
   hub.ingestFeed({ objects: [field("p", "pre", { e: NOW + 4 * MIN }), field("b", "bloom", { e: NOW + 3 * MIN, f: 0.62 })] });
   const byState = Object.fromEntries(objects().filter((o) => o.k === "field").map((o) => [o.st, o]));
   assert.equal(byState.pre.e, NOW + 4 * MIN);
-  assert.equal(byState.bloom.e, 0, "no bloom end");
+  assert.equal(byState.bloom.e, NOW + 3 * MIN, "a bloom end the feed sent is kept (test/map-bloom-time-left.test.js: without one it has none)");
   assert.equal(byState.bloom.f, 0.62, "the yield left is a measurement and stays");
 });
 

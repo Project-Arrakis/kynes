@@ -18,17 +18,13 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
-#### Service
-
-- **One unreadable value in the Console's polled storms no longer fails the whole poll (#275).** The polled objects (storms and the Coriolis storm) are now read under the same guard as the stream's snapshot and the feed's: a source or an entry whose value cannot be read is skipped alone, and the rest of the answer is used. Before, one such value (only a Console bug could send it) counted the poll as failed and, after the allowed misses, dropped every polled storm on every sietch. A storm already held whose entry or source turns unreadable keeps its place for the same three polls a source that is not ready keeps, then goes. One log line a minute at most, `map.polled.object_unreadable` (the number skipped and the error's name; never the entry's text). Nothing to set.
-
 #### Map
 
 - **The cave size of the places file now reaches the page (#288, #124).** The Console serves the caves itself, and the places file's cave rows were dropped as duplicates of them, with their `caveSize`, so no cave showed a size and the "Cave size" switches never appeared. Before a duplicate is dropped, its size is now copied onto the nearest Console cave of the same kind within 90 map units: that one field, never another, never over a size the Console's row has. Nothing changes without sizes in the places file. Not checked on a running page yet.
 
 #### Service
 
-- **One unreadable value in the Console's polled storms no longer fails the whole poll (#275).** The polled objects (storms and the Coriolis storm) are now read under the same guard as the stream's snapshot and the feed's: a source or an entry whose value cannot be read is skipped alone, and the rest of the answer is used. Before, one such value (only a Console bug could send it) counted the poll as failed and, after the allowed misses, dropped every polled storm on every sietch. One log line a minute at most, `map.polled.object_unreadable` (the number skipped and the error's name; never the entry's text). Nothing to set.
+- **One unreadable value in the Console's polled storms no longer fails the whole poll (#275).** The polled objects (storms and the Coriolis storm) are now read under the same guard as the stream's snapshot and the feed's: a source or an entry whose value cannot be read is skipped alone, and the rest of the answer is used. Before, one such value (only a Console bug could send it) counted the poll as failed and, after the allowed misses, dropped every polled storm on every sietch. A storm already held whose entry or source turns unreadable keeps its place for the same three polls a source that is not ready keeps, then goes. One log line a minute at most, `map.polled.object_unreadable` (the number skipped and the error's name; never the entry's text). Nothing to set.
 
 ### Known issues
 

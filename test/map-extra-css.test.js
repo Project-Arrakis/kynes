@@ -3,11 +3,11 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_PUBLIC_KINDS, loadMapConfig, MapConfigError } from "../src/map/config.js";
+import { DEFAULT_PUBLIC_KINDS, EXTRA_CSS_MAX_BYTES, loadMapConfig, MapConfigError, readExtraCss } from "../src/map/config.js";
 import { createMapApp } from "../src/map/server.js";
 import { SETTING_NAMES } from "../src/map/env.js";
 
@@ -116,4 +116,73 @@ test("docs and example file: the setting is described, listed for embedders and 
   assert.match(text("docs/embedding.md"), /^- `KYNES_EXTRA_CSS_FILE` - /m);
   assert.match(text(".env.example"), /^# KYNES_EXTRA_CSS_FILE=/m);
   assert.match(text("CHANGELOG.md").split("## [0.3.8]")[0], /#137\b/);
+});
+
+// ---- independent read (M1, M2, L1)
+
+const never = () => { throw new Error("must not be called"); };
+const stubIo = (stat, read = never, realpath = (p) => p) => ({ stat: () => stat, realpath, read });
+
+test("M1: the size is judged BEFORE the file is read: a FIFO or a device (not a regular file) and a huge file are refused with no read at all", () => {
+  assert.throws(() => readExtraCss("/x/theme.css", { io: stubIo({ isFile: () => false, size: 0 }) }), (e) => e instanceof MapConfigError && /regular file/.test(e.message) && !e.message.includes("/x/"));
+  assert.throws(() => readExtraCss("/x/theme.css", { io: stubIo({ isFile: () => true, size: 10 * 2 ** 30 }) }), (e) => e instanceof MapConfigError && /too large/.test(e.message));
+});
+
+test("M1: at most the limit plus one byte is ever requested from the open file, whatever the file claims; one byte over is refused", () => {
+  const asked = [];
+  const io = stubIo({ isFile: () => true, size: 10 }, (path, max) => { asked.push(max); return Buffer.from("a{}\n"); });
+  assert.equal(readExtraCss("/x/theme.css", { io }).text, "a{}\n");
+  assert.deepEqual(asked, [EXTRA_CSS_MAX_BYTES + 1], "the reader is told the bound");
+  const grown = stubIo({ isFile: () => true, size: 10 }, () => Buffer.alloc(EXTRA_CSS_MAX_BYTES + 1, 0x61)); // the file grew after the stat
+  assert.throws(() => readExtraCss("/x/theme.css", { io: grown }), (e) => e instanceof MapConfigError && /too large/.test(e.message));
+  const exact = stubIo({ isFile: () => true, size: EXTRA_CSS_MAX_BYTES }, () => Buffer.alloc(EXTRA_CSS_MAX_BYTES, 0x61));
+  assert.equal(readExtraCss("/x/theme.css", { io: exact }).text.length, EXTRA_CSS_MAX_BYTES, "exactly the limit is allowed");
+});
+
+test("M2: the name must end in .css (a key or token file is never served by mistake)", () => {
+  for (const name of ["key", "token.txt", "theme.css.bak", "theme"]) {
+    const f = join(tmp(), name); writeFileSync(f, "a{}");
+    assert.throws(() => loadMapConfig(ENV({ KYNES_EXTRA_CSS_FILE: f })), (e) => e instanceof MapConfigError && /\.css/.test(e.message) && /KYNES_EXTRA_CSS_FILE/.test(e.message) && !e.message.includes(f), name);
+  }
+});
+
+test("M2: a path that is the same file as any other configured *_FILE setting is refused at start, by realpath (a symlink does not get round it), naming the setting and not the path", (t) => {
+  const dir = tmp();
+  const keyCss = join(dir, "key.css"); writeFileSync(keyCss, "dak_00000000_fake");
+  for (const [name, extra] of [["KYNES_API_KEY_FILE", { KYNES_API_KEY_FILE: keyCss }], ["KYNES_FEED_TOKEN_FILE", { KYNES_FEED_URL: "http://127.0.0.1:8099", KYNES_FEED_TOKEN_FILE: keyCss }]]) {
+    assert.throws(() => loadMapConfig({ ...ENV(), ...extra, KYNES_EXTRA_CSS_FILE: keyCss }), (e) => e instanceof MapConfigError && e.message.includes(name) && e.message.includes("KYNES_EXTRA_CSS_FILE") && !e.message.includes(keyCss), name);
+  }
+  const link = join(dir, "theme.css");
+  try { symlinkSync(keyCss, link); } catch { t.diagnostic("symlinks are not available here: the symlink case is not run"); return; }
+  assert.throws(() => loadMapConfig({ ...ENV(), KYNES_API_KEY_FILE: keyCss, KYNES_EXTRA_CSS_FILE: link }), (e) => e instanceof MapConfigError && e.message.includes("KYNES_API_KEY_FILE") && !e.message.includes(link), "through a symlink");
+});
+
+test("L1: a UTF-8 byte-order mark is accepted and not served as text; an empty file is allowed and served empty; CRLF is served as it is", async () => {
+  const bom = loadMapConfig(ENV({ KYNES_EXTRA_CSS_FILE: cssFile(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(CSS)])) })).extraCss;
+  assert.equal(bom.text, CSS, "the mark is not part of the text");
+  const empty = loadMapConfig(ENV({ KYNES_EXTRA_CSS_FILE: cssFile("") })).extraCss;
+  assert.equal(empty.text, "");
+  const crlf = loadMapConfig(ENV({ KYNES_EXTRA_CSS_FILE: cssFile(":root {\r\n  --a: 1;\r\n}\r\n") })).extraCss;
+  assert.equal(crlf.text, ":root {\r\n  --a: 1;\r\n}\r\n", "line endings are kept as they are");
+  const s = await serve({ extraCss: empty });
+  try { const r = await s.get("/extra.css"); assert.equal(r.status, 200); assert.equal(r.text, ""); } finally { s.stop(); }
+});
+
+test("L1: /extra.css is inside the static budget (a visitor over it gets 429 with Retry-After)", async () => {
+  const cfg = loadMapConfig(ENV({ KYNES_EXTRA_CSS_FILE: cssFile(CSS) }));
+  const assetsDir = tmp();
+  const config = { publicKinds: DEFAULT_PUBLIC_KINDS, feed: null, publicTypes: ["ore"], pushHz: 2, stormRadiusUu: 1, wormRingUu: 1, homeUrl: "", assetsDir, maxViewers: 2, maxViewersPerIp: 1, clientIpHeader: "", staticRate: 10, extraCss: cfg.extraCss };
+  const app = createMapApp({ config, hub: { status: () => ({ ok: true }) }, store: {}, now: () => 100_000 });
+  const server = createServer((req, res) => { Object.defineProperty(req.socket, "remoteAddress", { value: "203.0.113.7", configurable: true }); Object.defineProperty(req.socket, "localAddress", { value: "10.0.0.5", configurable: true }); app(req, res); });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const get = () => new Promise((resolve, reject) => { const r = request({ host: "127.0.0.1", port, path: "/extra.css" }, (res) => { res.resume(); res.on("end", () => resolve({ status: res.statusCode, retry: res.headers["retry-after"] })); }); r.on("error", reject); r.end(); });
+  try {
+    const seen = [];
+    for (let i = 0; i < 12; i += 1) seen.push(await get());
+    assert.equal(seen.filter((r) => r.status === 200).length, 10);
+    const over = seen.find((r) => r.status === 429);
+    assert.ok(over, "the 11th request is refused");
+    assert.equal(over.retry, "30");
+  } finally { server.closeAllConnections?.(); server.close(); }
 });

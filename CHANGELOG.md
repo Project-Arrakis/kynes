@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+#### Map
+
+- **Large caves are drawn larger (#124).** A cave of the game's large size class (the Cave size rows, from the places file's sizes, #288) is drawn with a larger picture than an ordinary cave at the same zoom, never wider than a Large spice field. Ordinary caves and caves with no size are unchanged, and the switches keep their names; the row's tooltip says "Large caves (the game's size class)". The page speaks of size only: what the class says about the loot is not known. A page file change (`cluster.js`, `render.js`, `filters.js`).
+
 ## [0.4.1] - 2026-12-28
 
 ### Changed

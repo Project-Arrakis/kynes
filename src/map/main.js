@@ -69,7 +69,7 @@ hub.start();
 instanceNames.start();
 layoutSource.start();
 const feedSource = config.feed
-  ? createFeedSource({ client: createConsoleClient({ baseUrl: config.feed.url, apiKey: config.feed.token, fetchImpl: config.feed.pins ? createPinnedFetch(config.feed.pins) : undefined }), hub, log })
+  ? createFeedSource({ client: createConsoleClient({ baseUrl: config.feed.url, apiKey: config.feed.token, fetchImpl: config.feed.pins ? createPinnedFetch(config.feed.pins) : undefined }), hub, split: config.feed.split, log })
   : null;
 feedSource?.start();
 // The Console's objects route carries what its live stream does not: storms and the Coriolis storm.

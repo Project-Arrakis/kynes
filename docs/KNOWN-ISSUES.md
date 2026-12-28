@@ -28,7 +28,7 @@ As of 2026-12-28 (version 0.3.8).
 - **A proxy in front of the map that lets through only the map type keys refuses every sietch but the default one** (#213). Before a server runs two copies of a map behind such a proxy, it must also let through `<map>-<partition>` (for example `HaggaBasin-37`) on the map routes; until it does, a link to another sietch is answered by the proxy with 404. A map with one copy is not affected, and a link that names the map type alone keeps working.
 
 - **A bloom's card shows no time left until the feed sends the bloom's end** (#180). The row is there in the page; the feed sends no bloom end today, so no card shows it yet.
-- **Each sietch has its own object limit, so memory can grow to the limit times the sietches of each map** (#233). The feed's objects carry no sietch (the feed stream is the unsplit one), so for the feed the limit is 5,000 for each map, not for each sietch, until the feed sends sietch tags (#213). A message that names more than 8 sietches of one map is held for the 8 lowest ids. Past 8 sietches a rejected object (wrong kind, bad position) on a low id can still take a slot, and the stream's first pass has no guard for an unreadable entry (#247).
+- **Each sietch has its own object limit, so memory can grow to the limit times the sietches of each map** (#233). The feed's objects carry no sietch (the feed stream is the unsplit one), so for the feed the limit is 5,000 for each map, not for each sietch, until the feed sends sietch tags (#213). A message that names more than 8 sietches of one map is held for the 8 lowest ids.
 
 ## Looks and storms
 

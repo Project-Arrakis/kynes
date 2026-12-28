@@ -395,8 +395,11 @@ export function createRealtimeHub({
     const x = Number(o.x);
     const y = Number(o.y);
     if (!Number.isFinite(x) || !Number.isFinite(y) || o.i === undefined || o.i === null || typeof o.i === "object") return null;
+    // Every field the entry is kept with is read HERE, so an entry that throws when read (JSON can carry {"toString":1}) throws before it can name a sietch (#247).
+    const c = String(o.c || "").slice(0, 96);
+    const z = Number(o.z) || 0;
     // The object keeps the partition of its source (#213): it belongs to that instance only.
-    return { mapKey, x, y, pt: partitionOf(sources[o.s]?.partition) };
+    return { mapKey, x, y, z, c, pt: partitionOf(sources[o.s]?.partition) };
   }
 
   function ingestSnap(payload) {
@@ -414,10 +417,10 @@ export function createRealtimeHub({
       try {
         const n = streamNamed(o, sources);
         if (!n) continue;
-        const { mapKey, x, y, pt } = n;
+        const { mapKey, x, y, z, c, pt } = n;
         // Its id in the index carries the partition too, so two partitions that number alike cannot overwrite each other (K4); the wire keeps the agent's id.
         if (withinLimit(perSietch, keep, mapKey, pt, next, `s:${pt ?? 0}:${o.i}`)) continue;
-        const entry = { i: o.i, k: o.k, c: String(o.c || "").slice(0, 96), m: mapKey, x: round(x), y: round(y), z: round(Number(o.z) || 0) };
+        const entry = { i: o.i, k: o.k, c, m: mapKey, x: round(x), y: round(y), z: round(z) };
         if (pt !== null) entry.pt = pt;
         next.set(`s:${pt ?? 0}:${o.i}`, entry);
       } catch (err) { skipped += 1; lastError = errorName(err); } // the error's name only: its message may carry the entry's text

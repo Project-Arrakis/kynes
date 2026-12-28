@@ -470,8 +470,11 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     if (!fresh) {
       const run = e.inflight || (e.inflight = refresh(key, e).finally(() => { e.inflight = null; }));
       // Stale-while-revalidate: only a first-ever load makes the visitor wait (and the first look after the places were read for a sietch only: the plain list was not asked for then).
-      if (!e.view || !e.feedTried) await run;
-      else run.catch(() => {});
+      if (!e.view || !e.feedTried) {
+        await run;
+        // a refresh that only read the places and fields (a sietch's, loadBase) ran first: the plain list has not been asked for yet, and the first look waits for it once
+        if (!e.feedTried) await (e.inflight || (e.inflight = refresh(key, e).finally(() => { e.inflight = null; })));
+      } else run.catch(() => {});
     }
     return answer(e, opts);
   }
@@ -482,8 +485,10 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     const m = entryFor(key);
     const fresh = m.poi && m.spice && now() - m.poi.at < POI_TTL_MS && now() - m.spice.at < SPICE_TTL_MS;
     if (fresh) return m;
-    const run = m.baseInflight || (m.baseInflight = refresh(key, m, { feed: false }).finally(() => { m.baseInflight = null; }));
-    if (!m.poi || !m.spice) await run;
+    // the same in-flight refresh as the map's own entry (one Console ask for a list, whoever wants it)
+    const run = m.inflight || (m.inflight = refresh(key, m, { feed: false }).finally(() => { m.inflight = null; }));
+    // like the map's own entry: only a first-ever load makes the visitor wait; a list that keeps failing while the other is held does not hold every look back
+    if (!m.view) await run;
     else run.catch(() => {});
     return m;
   }
@@ -518,7 +523,8 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     fallbackSaid.set(k, t);
     while (fallbackSaid.size > 64) fallbackSaid.delete(fallbackSaid.keys().next().value); // a few sietches ever run; the cap keeps a stream of odd ones from growing it
     const st = resources.inspect?.(key, partition) || { state: "none" };
-    const why = st.state === "none" ? "held" : st.state === "live" || st.state === "stale" ? "empty" : st.state;
+    // "held": the feed was found not to serve `pt` (nothing is asked for a while); "none": there is no copy of this sietch's list (not asked for yet, or pushed out and asked for less than 30 seconds ago)
+    const why = st.state === "none" ? (resources.perSietchAvailable?.(key) === false ? "held" : "none") : st.state === "live" || st.state === "stale" ? "empty" : st.state;
     log("map.resources.sietch_fallback", { map: key, partition, why, ...(st.reason ? { reason: st.reason } : {}) });
   }
 

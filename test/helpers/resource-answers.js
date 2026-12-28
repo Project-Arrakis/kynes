@@ -1,5 +1,8 @@
 // Records the store's answers for a fixed feed and Console, so a later version can be checked against what an earlier one answered (#273, the setting off must be byte for byte).
-// `make` builds the pieces from the constructors it is given (the version under test, or the recorded one), `serve` is the fake feed.
+// The constructors are given by the caller: the version under test, or an earlier one (scripts/record-resource-answers.mjs loads them from another checkout).
+// To make test/fixtures/resource-answers-0.4.2.json again from the tag: `git archive v0.4.2 src | tar -x -C <empty directory>`, then
+// `node scripts/record-resource-answers.mjs --src <that directory> --out test/fixtures/resource-answers-0.4.2.json --label "v0.4.2 (f7ec52a)"`.
+// What it covers: the first load only (every look at one fixed moment, a feed that answers, or one that is down) -- not the freshness cadences, the stale path or a refresh.
 const T0 = 1_796_618_507_000;
 const ore = (id, x = 20, y = 20, sp = 0) => ({ i: id, t: "ore", s: "IronOre", x, y, z: 0, sp });
 const flora = (id, x, y) => ({ i: id, t: "flora", s: "Saguaro", x, y, z: 0, sp: 0 });

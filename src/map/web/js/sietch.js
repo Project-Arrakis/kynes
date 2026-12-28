@@ -72,6 +72,8 @@ export function defaultPartition(cfg, type) {
 export const NOT_PER_SIETCH = "Live spice fields, ship crashes and roaming worms are not available per sietch yet: the feed does not yet say which sietch they are in.";
 export const RESOURCES_NOT_PER_SIETCH = "Live resource state is not available per sietch yet: the places are shown, without which nodes are spent.";
 // The operator's interim rule (2026-12-24): on a map with two or more copies, what the feed reports is shown on the default copy only, noted so.
+// #240: the feed is connected but no snapshot has been accepted for a minute, so its fields and ships are withdrawn: say that, not nothing.
+export const FEED_STALE = "Live fields and ships are paused: waiting for fresh data from the feed.";
 export const FROM_ONE_SIETCH = "Live spice fields, ship crashes and roaming worms: from one sietch, not named yet.";
 export const RESOURCES_FROM_ONE_SIETCH = "Live resource state: from one sietch, not named yet.";
 
@@ -101,8 +103,8 @@ export function defaultMovedNotice(list, instance, before, now) {
 
 // The lines under the Live layers and Resources groups (#213 and the operator's rule of 2026-12-24): on a map with two or more copies, the default
 // copy shows the feed's layers noted "from one sietch, not named yet"; another copy says they are not available per sietch. null: no line.
-export function feedNotes({ untaggedHere = true, multi = false, resourcesHere = null, feedLayers = false } = {}) {
-  const live = !feedLayers ? null : untaggedHere === false ? NOT_PER_SIETCH : multi === true ? FROM_ONE_SIETCH : null;
+export function feedNotes({ untaggedHere = true, multi = false, resourcesHere = null, feedLayers = false, feedStale = false } = {}) {
+  const live = !feedLayers ? null : feedStale === true ? FEED_STALE : untaggedHere === false ? NOT_PER_SIETCH : multi === true ? FROM_ONE_SIETCH : null;
   const resources = resourcesHere === "not-per-sietch" ? RESOURCES_NOT_PER_SIETCH : resourcesHere === "from-one-sietch" ? RESOURCES_FROM_ONE_SIETCH : null;
   return { live, resources };
 }

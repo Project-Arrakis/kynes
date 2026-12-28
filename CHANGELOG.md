@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+#### Map
+
+- **The page says when the feed's live fields and ships are paused (#240).** When the feed stays connected but no snapshot has been accepted for 60 seconds (#226), the fields and ships are withdrawn as before, and now the page snapshot carries the additive boolean `feedStale: true` (absent otherwise, and from an older server) and the Live layers group says: "Live fields and ships are paused: waiting for fresh data from the feed." The line goes with the next accepted snapshot. A page from before this change ignores the key.
+
 ### Fixed
 
 #### Service

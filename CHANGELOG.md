@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+#### Release and checks
+
+- **The Semgrep job runs Semgrep 1.190.0 (#287).** The pinned image goes from 1.189.0 to 1.190.0 (released 2026-12-17, more than the 7 days the release steps ask for), pinned by the digest of its multi-arch index. No workflow logic, rule or setting changes.
+
 ### Fixed
 
 #### Map

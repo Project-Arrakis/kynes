@@ -10,6 +10,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **The header shows the running version (#106).** A small chip at the end of the bar says `v<version>` (plain text, not a link, because the page can be embedded). The number is the build's own and is also reported as `version` by `/api/map/status` and `/api/map/config`. It shows in all four looks and on a phone. Embedding: a new part `#ver` (see `docs/embedding.md`).
 
+- **A storm shows which way it is heading (#133).** A small arrow on the storm's marker points the way the game reports the storm is heading (its yaw), on the Deep Desert, the Hagga Basin and the Polar Sink (the blizzard), and on a Coriolis storm. It is a light line with a dark outline so it reads in both themes and on every skin, the same size at every zoom, drawn above the cloud and the marks, and it is not a pointer target: hover and click still pick the storm. A storm whose heading is not reported has no arrow. This takes over the job of the compass card, which was removed in 0.3.x.
+
 ### Changed
 
 #### Release and checks
@@ -18,11 +20,17 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
+#### Map
+
+- **A search term no longer follows you to another map (#9).** Typed on one map, the term hid every mark that did not match; on the next map the chart looked empty and nothing said why. Switching to another map now clears the search box and the term (and the `q` of the page link). A link that opens with a search keeps it, and switching sietch on the same map keeps it too.
+
 #### Sign-in
 
 - **A sign-in that presents a live session is no longer refused because the session store is full (#255).** The full-store check ran before Steam was asked and did not count the presented session, so the allowance for it in the code could never apply. It now does: the presented session's place is the new one's place. A visitor who presents nothing is still refused when the store is full and nobody is pushed out. The accepted limits of the per-visitor Steam budget are now written in `docs/deploy.md`.
 
 #### Service
+
+- **A proxy on the same machine is limited per visitor by the static budget (#8).** A connection from loopback or from the machine's own address stays exempt from `KYNES_STATIC_RATE` only when the request carries no trusted client-address header value. A same-host proxy or tunnel names its visitor in `KYNES_CLIENT_IP_HEADER` (with `KYNES_CLIENT_IP_HEADER_OVERWRITTEN=1`), so it is now limited under that address; a health check from the same machine sends none and stays exempt. The header can only remove the exemption, never grant one. Operators who run a same-host proxy and relied on the old exemption should check their budget (default 600 a minute per visitor). **Take care with a chain** (a tunnel into a local web server that sets the header from its own peer): the header then holds the previous hop, `127.0.0.1`, and all visitors share ONE budget of 600 a minute (about six page loads a minute each); make the header carry the real visitor's address, or raise `KYNES_STATIC_RATE`. A proxy on another host is unchanged. Only the static budget has this exemption; the API and sign-in limits are untouched.
 
 - **A rejected object no longer takes one of the 8 sietch places (#247).** With more than 8 sietches on one map in one message, the 8 held are picked from the objects that are kept; before, one junk object (a wrong kind, a bad place or state) on a low sietch id took a place and pushed a real sietch out. The stream's pre-pass now reads each entry under the same guard as the feed's: an entry or source whose reading throws is skipped alone (the rest of the snapshot is used) and one `map.stream.object_unreadable` line a minute carries the count and the error's name, never the entry's text. No visible change with 8 sietches or fewer. No setting changes.
 

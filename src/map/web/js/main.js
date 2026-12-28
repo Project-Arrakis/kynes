@@ -209,8 +209,12 @@ sietchMenu.addEventListener("keydown", (e) => {
 sietchMenu.addEventListener("focusout", (e) => { if (focusLeavesSietch($("sietch"), e.relatedTarget)) setSietchOpen(false); }); // not on a loss with no new target (a phone that gives a tapped button no focus, #230)
 document.addEventListener("pointerdown", (e) => { if (!sietchMenu.hidden && !$("sietch").contains(e.target)) setSietchOpen(false); });
 
+let openedMap = null; // the map the page showed before this call (null: none yet, so a link that carries a search term keeps it)
 async function switchMap(key, { keepView = false, partition = null } = {}) {
   const def = store.s.config.maps.find((m) => m.key === key) || store.s.config.maps[0];
+  // A search term does not follow the visitor to another map (#9): it would hide every mark there. A sietch switch inside one map keeps it.
+  if (openedMap !== null && openedMap !== def.key && view.query) { $("q").value = ""; setQuery(""); }
+  openedMap = def.key;
   for (const b of $("tabs").children) {
     const on = b.id === `tab-${def.key}`;
     b.setAttribute("aria-selected", String(on));

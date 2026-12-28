@@ -2,7 +2,7 @@
 
 What is wrong or unfinished in the map today, kept honest at every release. The release notes of each version carry a copy of this list as it stood on the day (its "Known issues" section); this file is the living one. If a problem is not here, it is not known: tell us on the issue tracker.
 
-As of 2026-12-28 (version 0.4.0).
+As of 2026-12-28 (version 0.4.1).
 
 ## Data
 
@@ -10,13 +10,13 @@ As of 2026-12-28 (version 0.4.0).
 - **Resource markers look sparse on the Hagga Basin and the Deep Desert** (#81). The feed reader's list is capped at 25,000 rows per map and plants go first, so a large share of the plants is not drawn. The page says how many ("Plants thinned: N not drawn" under Resources). Ore and scrap are kept whole when the list is complete.
 - **The Polar Sink is missing some resource nodes that are in the game** (#93). The status says where each map's list comes from (#112). Its live list is not in use, so the page shows the Console's own list for that map; Glacial Ice and Plant Fiber are the furthest short.
 - **Some Trial of Aql caves may still be filed as plain Sietches** (#70). The Trial of Aql has its own entry, but the caves and Sietch Ta'lab only move there once the optional fixed-places file is made again from the game export (see "Fixed places from the game's files" in `docs/map.md`).
-- **Cave size shows only when the places file carries sizes** (#124). The size is the game's exploration marker size class matched to the place by name; until the fixed-places file is made again with a size file (`--sizes`, see "Fixed places from the game's files" in `docs/map.md`) no "Cave size" switch shows, and a cave with no size is always shown. The Deep Desert has no size data.
+- **Cave size shows only when the places file carries sizes** (#124). The size is the game's exploration marker size class matched to the place by name. A fixed-places file made with a size file (`--sizes`, see "Fixed places from the game's files" in `docs/map.md`) now takes effect: before a duplicate of a Console cave is dropped, its size is copied onto the Console's nearest cave of the same kind (#288). Until the places file carries sizes no "Cave size" switch shows, and a cave with no size is always shown. The Deep Desert has no size data.
 
 ## Live data
 
 - **Each live source shows only on a server whose feed has the matching source switched on.** The sandstorm window needs the feed's log source; roaming worms, spice fields about to erupt and fallen ships need its memory source. Where a source is off, the map shows no row or mark for it and says nothing is missing; the status of the map names the feed kinds it accepts.
 - **The next sandstorm is an estimate.** The window counts the game's own gap (55 to 65 minutes) from the last spawn request the feed reported for a map; the page says "about" for the first phase. A map the feed reports no request for shows no row.
-- **The Deep Desert layout comes from the Console's `coriolisLayout` and has not been checked against the live Console** (#20). It is read once a minute; until the Console answers (or while it says it does not know) the layout-specific places and picture are none. A page opened before a Coriolis storm keeps the old picture until it is reloaded.
+- **The Deep Desert layout comes from the Console's `coriolisLayout`, and the first check against a live Console found none** (#20). The Console answered `null` (no layout) on 2026-12-28, so `KYNES_DD_LAYOUT` set to the current layout stays the working setting; the Console may report no layout, so set it. The layout is read once a minute; until the Console answers (or while it says it does not know) and `KYNES_DD_LAYOUT` is unset, the layout-specific places and picture are none. A page opened before a Coriolis storm keeps the old picture until it is reloaded.
 - **After the Console itself restarts, it may report no Deep Desert layout until that map's server next starts** (#283). An answer of `null` makes the layout unknown at once (the 15 minutes of grace are for failed reads only), so the page shows no layout-specific places meanwhile; setting `KYNES_DD_LAYOUT` to the current layout covers the gap.
 - **A spice field's eruption time is shown only when the feed measured it.** Without one the row says "soon" and the page shows no countdown or time left for the field; the Alerts strip (the soonest field about to erupt) does not show either; the page never says when an erupted field ends.
 - **A fallen ship has a state and nothing more.** The feed sends no landing time, so the page shows a ship as "falling", "waiting" (to land) or "landed", with the fall's progress when the feed sends it, and never says when it will land or leave.
@@ -28,7 +28,6 @@ As of 2026-12-28 (version 0.4.0).
 - **That the Console's stream and its sietch list use the same partition numbers is believed, not checked** (#213). Only the fake Console has run two copies of a map so far. A stream partition that the Console's list does not have is not counted as a sietch and is logged once (`map.instance.not_listed`); if a real Console numbered the two differently, that would show.
 - **A proxy in front of the map that lets through only the map type keys refuses every sietch but the default one** (#213). Before a server runs two copies of a map behind such a proxy, it must also let through `<map>-<partition>` (for example `HaggaBasin-37`) on the map routes; until it does, a link to another sietch is answered by the proxy with 404. A map with one copy is not affected, and a link that names the map type alone keeps working.
 
-- **One unreadable source or entry in the Console's polled objects makes the whole poll fail** (#275). The polled storms (and the Coriolis storm) are read without the per-entry guard the stream and the feed have; a value that cannot be converted (a Console bug) counts the poll as failed and, after the allowed misses, drops the polled storms for every sietch. Not reachable by a visitor; low.
 - **A bloom's card shows no time left until the feed sends the bloom's end** (#180). The row is there in the page; the feed sends no bloom end today, so no card shows it yet.
 - **Each sietch has its own object limit, so memory can grow to the limit times the sietches of each map** (#233). The feed's objects carry no sietch (the feed stream is the unsplit one), so for the feed the limit is 5,000 for each map, not for each sietch, until the feed sends sietch tags (#213). A message that names more than 8 sietches of one map is held for the 8 lowest ids.
 

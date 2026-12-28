@@ -10,6 +10,7 @@ import { compassWord, sectorForWorldPoint } from "./place.js";
 import { cursorText, sectorTally, sectorText, zoomPercent } from "./strip.js";
 import { icons } from "./iconPaint.js";
 import { hintMayShow } from "./hint.js";
+import { stormLook } from "./stormZones.js";
 import { describeMark, markIconKind } from "./describe.js";
 import { createStepper } from "./stepper.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown } from "./filters.js";
@@ -217,6 +218,7 @@ async function switchMap(key, { keepView = false, partition = null } = {}) {
   view.selectedUid = null; view.followUid = null; panels?.showDossier(null);
   // This map's own filters: the page link (first load only), its default saved filter, what this browser remembered.
   panels.openMap(def.key, pendingFilters); pendingFilters = null;
+  icons().setLook(stormLook(def.key)); // the Polar Sink draws its storm as a blizzard (#234)
   cam.setBounds(def.bounds);
   if (!keepView) cam.fit();
   warnedStopped = false;
@@ -309,7 +311,7 @@ canvas.addEventListener("wheel", (e) => {
 canvas.addEventListener("dblclick", (e) => { const [x, y] = localXY(e); cam.zoomAt(2, x, y); dirty = true; scheduleHash(); });
 canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); const [x, y] = localXY(e); const [wx, wy] = cam.toWorld(x, y); app.setOrigin({ x: wx, y: wy }); });
 
-// ---- hover, tooltip, readout ---------------------------------------------------------------------
+// ---- hover, tooltip, status bar ---------------------------------------------------------------------
 const tip = $("tip");
 function hideTip() { tip.hidden = true; }
 // Where a group of places is, in words: its grid square when the map has one, else a point of the compass.
@@ -551,14 +553,14 @@ function frame(perf) {
   const moving = cam.step(perf);
   if (view.followUid) {
     const o = [...store.s.live.values()].find((l) => l.uid === view.followUid);
-    if (o && !cam.anim && store.s.scrub === null) {
+    if (o && !cam.anim) {
       const [x, y] = store.livePos(o, Date.now());
       cam.cx += (x - cam.cx) * 0.14; cam.cy += (y - cam.cy) * 0.14; dirty = true;
     }
   }
   if (view.reduced && !dirty && !moving && !renderer.animating()) return;
   dirty = false;
-  renderer.draw(perf, store.s.scrub ?? Date.now());
+  renderer.draw(perf, Date.now());
   updateScale();
   updateZoomPercent();
   if (moving) scheduleHash();
@@ -672,7 +674,6 @@ async function boot() {
   store.on("live", () => { dirty = true; if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = null; panels.refreshLayers(); panels.refreshResults(); }, 2500); });
   store.on("status", () => { panels.refreshStatus(); dirty = true; });
   store.on("bloom", (item) => { renderer.erupt(item.x, item.y, performance.now()); dirty = true; });
-  store.on("scrub", () => { dirty = true; });
   store.on("instances", () => { refreshSietch(); scheduleHash(); });
   // a link (or a stale list) named a sietch the server refuses because it has stopped (#217): read the list again, say so, and show the map's default sietch
   store.on("refused", async () => {

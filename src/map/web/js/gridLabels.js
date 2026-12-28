@@ -2,7 +2,7 @@
 //
 //   lines   ten vertical and ten horizontal lines, edge to edge of the grid, one weight (no heavier block lines).
 //   names   each square named at its top left corner in plain text (no chip, no ruler, no marked square): letter then number, A the bottom
-//           row and I the top, as in the game. The square under the pointer is only in the position readout, never on the map.
+//           row and I the top, as in the game. The square under the pointer is only in the status bar, never on the map.
 //
 // Nothing here is a pointer target: the grid is drawn under the marks, and hover, click and touch (renderer.pick) look at the marks alone.
 //

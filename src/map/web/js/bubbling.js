@@ -24,6 +24,21 @@ export function bubbleAbout(leftMs) {
   return `about ${bubbleMins(leftMs)} min`;
 }
 
+// The dossier's "Time left" line of an erupted field (#180): how long the bloom has left, from the end `e` (Unix ms) the feed measured, "" when there is none (no row then).
+// Whole minutes rounded DOWN and "under 1 min" below a minute: an end is the latest the bloom can last, and a time that looked more exact than it is would be a guess. A past end,
+// or anything that is not a time, has no row.
+export function bloomTimeLeft(endMs, nowMs) {
+  if (typeof endMs !== "number" || !Number.isFinite(endMs) || endMs <= 0 || !Number.isFinite(nowMs)) return "";
+  const left = endMs - nowMs;
+  if (left <= 0) return "";
+  const mins = Math.floor(left / 60_000);
+  if (mins < 1) return "under 1 min";
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
 // Whether the mark carries its time: whenever there is one, at every zoom (the reference map does the same). zoomRatio is the zoom over the fitted zoom, kept so the rule reads in one place.
 export function bubbleLabelShown(leftMs, zoomRatio) {
   return Number.isFinite(leftMs);

@@ -70,6 +70,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 | 313 | Resource lists per sietch: follow-ups from the read of PR 311 (#312) |
 | 315 | Saved filters: Enter in the name field saves, Escape cancels (#314) |
 | 317 | Resource lists per sietch: plain list refreshed after a places refresh; test items (#316) |
+| 319 | Release 0.4.3: version, changelog section, Discord text, known issues (#318) |
 
 ## [0.4.2] - 2026-12-28
 

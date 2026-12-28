@@ -4,7 +4,7 @@
 // know them as Imperial Testing Stations and so on. Everything the page shows
 // or searches goes through classify().
 
-import { oreSlug, spiceSizeKey, staticKind, liveKind } from "./kinds.js";
+import { caveSizeKey, oreSlug, spiceSizeKey, staticKind, liveKind } from "./kinds.js";
 import { cleanMarkerName, displayName, resourceName } from "./resources.js";
 import { stormWords } from "./stormZones.js";
 
@@ -164,6 +164,7 @@ export function classifyStatic(rowIn) {
     uid: `s:${row.type}:${row.id}`,
     kk: kind.key,
     sz: cat === "spice" || cat === "spice_active" ? spiceSizeKey(spiceSize(row)) : "", // the size row of the Spice group that switches this field
+    cs: cat === "cave" ? caveSizeKey(row.caveSize) : "", // the Cave size row that switches this cave (none when the places file gives it no size)
     group: kind.group,
     kindLabel: kind.label,
     live: false,

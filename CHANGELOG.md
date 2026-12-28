@@ -9,6 +9,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 #### Map
 
 - **A storm shows which way it is heading (#133).** A small arrow on the storm's marker points the way the game reports the storm is heading (its yaw), on the Deep Desert, the Hagga Basin and the Polar Sink (the blizzard), and on a Coriolis storm. It is a light line with a dark outline so it reads in both themes and on every skin, the same size at every zoom, drawn above the cloud and the marks, and it is not a pointer target: hover and click still pick the storm. A storm whose heading is not reported has no arrow. This takes over the job of the compass card, which was removed in 0.3.x.
+- **Cave size switches (#124).** When the places file gives caves a size (`caveSize`: `small`, `medium` or `large`), the Points of interest group lists one "Cave size" switch for each size that exists, as options like Inactive fields: a cave stays in its Caves row and a cave with no size is always shown. The size is the game's exploration marker size class matched to the place by name, not a statement about loot, and the page never says "loot". Nothing changes until a places file carries sizes. For operators: `scripts/places-from-export.js` takes an optional `--sizes FILE` (`{ "sizes": { "<place id>": "small" | "medium" | "large" } }`) and sets `caveSize` on the caves it names; the Deep Desert has no size data. Upgrade: nothing to set.
 
 ### Changed
 

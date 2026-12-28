@@ -245,6 +245,15 @@ export function parseFlag(value, name) {
   throw new MapConfigError(`${name} must be 1 or 0 (yes or no).`);
 }
 
+// A switch that is ON unless it is told otherwise (#208): empty or not set is on, 0/false/no is off, 1/true/yes is on, anything else is a mistake
+// and stops the service (a typo must never silently switch a dynamic off).
+export function parseSwitch(value, name) {
+  const raw = String(value ?? "").trim().toLowerCase();
+  if (raw === "" || /^(1|true|yes)$/.test(raw)) return true;
+  if (/^(0|false|no)$/.test(raw)) return false;
+  throw new MapConfigError(`${name} must be 1 or 0 (yes or no).`);
+}
+
 export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = readFileSync } = {}) {
   // Old MENTAT_MAP_* names are accepted as deprecated aliases (see env.js); the new name wins.
   const { env, deprecated, shadowed } = resolveSettings(rawEnv);
@@ -326,6 +335,13 @@ export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = read
     clientIpHeader: trustHeader,
     homeUrl: parseHomeUrl(env.KYNES_HOME_URL),
     basePath: parseBasePath(env.KYNES_BASE_PATH),
+    // #208: one switch per live dynamic, all on by default; /api/map/config tells the page, which then keeps, draws, counts and lists none of an off one
+    dynamics: {
+      worms: parseSwitch(env.KYNES_DYNAMIC_WORMS, "KYNES_DYNAMIC_WORMS"),
+      storms: parseSwitch(env.KYNES_DYNAMIC_STORMS, "KYNES_DYNAMIC_STORMS"),
+      ships: parseSwitch(env.KYNES_DYNAMIC_SHIPS, "KYNES_DYNAMIC_SHIPS"),
+      fields: parseSwitch(env.KYNES_DYNAMIC_FIELDS, "KYNES_DYNAMIC_FIELDS")
+    },
     frameSelf: parseFlag(env.KYNES_FRAME_SELF, "KYNES_FRAME_SELF") // 1: pages of the same origin may frame the map (#119); default off
   };
 }

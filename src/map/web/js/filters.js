@@ -7,6 +7,7 @@
 
 import { resourceName, resourceTip } from "./resources.js";
 import { stormWords } from "./stormZones.js";
+import { DYNAMICS, dynamicOfCat } from "./dynamics.js";
 import { BETA_HIDDEN, CANONICAL, canonicalFor, DEFAULT_OFF, EMPTY_WORDS, GROUPS, INACTIVE_ROW, KIND_KEY, LIVE_LAYERS, SIZE_LABEL, SPICE_SIZES, STATE_ONLY, spiceSizeKey } from "./kinds.js";
 
 export const OPT_DEFAULTS = Object.freeze({ grid: true, trails: true, rings: true, labels: false, iceShelf: true, picture: true, hover: false, stormArea: true, lightning: false, counts: false });
@@ -23,7 +24,7 @@ export const offKeys = (item, off) => [item.sz, item.kk && !STATE_ONLY.has(item.
 
 // ---- the tree -------------------------------------------------------------------------------------------------
 // items: the static places; live: the live objects (any array of items). Returns the live layers and the category groups.
-export function buildTree({ items = [], live = [], off = new Set(), mapKey = null }) {
+export function buildTree({ items = [], live = [], off = new Set(), mapKey = null, switchedOff = new Set() }) {
   const rows = new Map(); // key -> row
   const groups = new Map(GROUPS.map((g) => [g.key, { ...g, rows: new Map() }]));
   const addRow = (groupKey, key, label, sample) => {
@@ -54,6 +55,7 @@ export function buildTree({ items = [], live = [], off = new Set(), mapKey = nul
   const polarStorm = stormWords(mapKey); // the Polar Sink calls its storm a blizzard
   const liveLayers = LIVE_LAYERS.map((layer) => ({ ...layer, rows: layer.rows.map((r0) => { const r = polarStorm && r0.key === "live-storm" ? { ...r0, label: polarStorm.plural, title: polarStorm.layerTip } : r0; const row = r.key === "live-ship" ? { ...r, n: 0, v: 0, landed: 0, falling: 0, waiting: 0 } : { ...r, n: 0, v: 0 }; liveRows.set(r.key, row); return row; }) }));
   for (const o of live) {
+    if (switchedOff.has(dynamicOfCat(o.cat))) continue; // #208: a dynamic the deployment has switched off is counted nowhere
     if (o.cat === "worm") liveRows.get("live-worm").n += 1;
     else if (o.cat === "storm" || o.cat === "coriolis") liveRows.get("live-storm").n += 1;
     else if (o.cat === "ship") {
@@ -69,6 +71,7 @@ export function buildTree({ items = [], live = [], off = new Set(), mapKey = nul
     }
   }
   for (const row of liveRows.values()) row.v = off.has(row.key) ? 0 : row.n;
+  for (const d of DYNAMICS) if (d.row && switchedOff.has(d.key)) liveRows.get(d.row).switchedOff = true; // the row says so (liveCountText)
   const out = [];
   for (const g of groups.values()) {
     const list = [...g.rows.values()].sort((a, b) => (a.option ? 1 : 0) - (b.option ? 1 : 0) || alpha(a, b)); // an option box stays last
@@ -102,6 +105,7 @@ export function spentText(n, sp) {
 // wait to land when there are some, as the reference map does; "none right now" when there is none, like the Spice rows. The other
 // live rows keep their plain number. The count is what the server reports, so switching the row off changes the tooltip only.
 export function liveCountText(row) {
+  if (row.switchedOff) return { count: "switched off here", title: "Switched off on this map by whoever runs it: nothing of it is drawn, counted or listed" }; // #208
   if (row.key !== "live-ship") return { count: String(row.n), title: row.n ? shownTitle(row.v, row.n) : "None reported right now" };
   if (!row.n) return { count: "none right now", title: "No fallen ship reported right now" };
   const waiting = row.waiting ? ` · ${row.waiting} waiting` : "";

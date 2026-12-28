@@ -6,8 +6,9 @@ name: release
 # publishing) and never moves the tag, so a failed attach does not burn the version. A tag with the stage alpha is checked and never published.
 #   verify  the tag check (shape, package.json and package-lock.json, CHANGELOG section, annotated, on main; a final = the commit of an -rc.N tag)
 #           and the check runs of the commit.
-#   release the release is made as a DRAFT, the notes come from the changelog section, a final promotes the candidate's assets (it never rebuilds;
-#           this repository has none today), then the draft is published: a candidate as a pre-release that is not Latest, a final as Latest.
+#   release a final first passes the candidate gate (the -rc.N release must exist, be published and have no assets; this repository has none today, and it
+#           never rebuilds), then the release is made as a DRAFT (so a run the gate stops leaves no draft behind), the notes come from the changelog
+#           section, then the draft is published: a candidate as a pre-release that is not Latest, a final as Latest.
 #   announce  only for a FINAL release that this run published (a re-run of an already published release announces nothing, a candidate is never
 #           announced): one message with the text of docs/discord/X.Y.Z.md and the link to the release page is posted to Discord through the webhook address in the
 #           secret DISCORD_RELEASE_WEBHOOK_URL of the environment discord-release (scripts/discord-announce.js; docs/RELEASING.md). The address is read only in that step, never printed.

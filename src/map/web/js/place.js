@@ -31,11 +31,6 @@ export function compassWord(map, x, y) {
   return DIRECTIONS[row][col];
 }
 
-// The two lines of the position readout: the sector (or nothing) over the position, or a dash over nothing off the map.
-export function readoutText(inside, sector, wx, wy) {
-  return inside ? `${sector || ""}\n${Math.round(wx / 100)} m, ${Math.round(wy / 100)} m` : "—\n";
-}
-
 export function metres(uu) {
   return uu / 100;
 }

@@ -35,7 +35,6 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     live: new Map(), // id -> { ...classifyLive, x, y, z, px, py, t0 }
     frames: [], seed: null, nextCycleAt: null, stale: false, resources: null, resourcesOmitted: 0,
     status: { connected: false, reason: "connecting", objects: 0 },
-    scrub: null, // null = live; otherwise epoch ms being replayed
     followTrails: new Map(), // id -> [[t,x,y]] for kinds history does not keep
     etag: null, es: null, poll: null, framer: null, gen: 0, loadedStaticOnce: false, noStatic: false
   };
@@ -204,14 +203,14 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     es.onerror = () => { if (gen === s.gen) { s.status = { ...s.status, connected: false, reason: "reconnecting" }; emit("status", s); } };
   }
 
-  // Locally appended history frames, so the scrubber needs no re-download.
+  // Locally appended history frames, so the trails need no re-download.
   function recordFrame() {
     const o = [];
     const sn = serverNow();
     for (const e of s.live.values()) {
       if (!HISTORY_KINDS.has(e.cat)) continue;
       if (e.cat === "breach") { if (breachLook(e.st, sn - e.e).phase !== "none") o.push([e.id, e.cat, Math.round(e.x), Math.round(e.y), e.st]); }
-      else if (e.cat === "storm") { const [x, y] = livePos(e, now()); o.push([e.id, e.cat, Math.round(x), Math.round(y)]); } // the carried position, so a replay moves smoothly
+      else if (e.cat === "storm") { const [x, y] = livePos(e, now()); o.push([e.id, e.cat, Math.round(x), Math.round(y)]); } // the carried position, so a trail moves smoothly
       else o.push([e.id, e.cat, Math.round(e.x), Math.round(e.y)]);
     }
     if (!s.status.connected) return;
@@ -239,73 +238,16 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     s.framer = setInterval(recordFrame, FRAME_MS);
   }
 
-  // ---- Replay: what the world looked like at time t -------------------------
-  const ghosts = new Map();
-  function ghost(id, cat) {
-    let g = ghosts.get(id);
-    if (!g) ghosts.set(id, (g = classifyLive({ i: id, k: cat, c: "" }, s.mapKey)));
-    return g;
-  }
-
-  function framesAround(t) {
-    const f = s.frames;
-    if (!f.length) return null;
-    if (t <= f[0].t) return [f[0], f[0], 0];
-    if (t >= f[f.length - 1].t) return [f[f.length - 1], f[f.length - 1], 0];
-    let lo = 0, hi = f.length - 1;
-    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (f[mid].t <= t) lo = mid; else hi = mid; }
-    return [f[lo], f[hi], (t - f[lo].t) / (f[hi].t - f[lo].t)];
-  }
-
-  // Where breaches show in the recording: when each id (and each of its states) first appears. Rebuilt only when the frames change.
-  let breachCache = { n: -1, last: -1, began: new Map(), marks: [] };
-  function breachIndex() {
-    const last = s.frames.length ? s.frames[s.frames.length - 1].t : 0;
-    if (breachCache.n === s.frames.length && breachCache.last === last) return breachCache;
-    const began = new Map();
-    const marks = [];
-    const seen = new Set();
-    for (const fr of s.frames) {
-      for (const r of fr.o) {
-        if (r[1] !== "breach") continue;
-        const key = `${r[0]}|${r[4] || "breaching"}`;
-        if (!began.has(key)) began.set(key, fr.t);
-        if (!seen.has(r[0])) { seen.add(r[0]); marks.push({ t: fr.t, x: r[2], y: r[3] }); }
-      }
-    }
-    breachCache = { n: s.frames.length, last, began, marks };
-    return breachCache;
-  }
-
-  // Objects to draw: [{ item, x, y }]. Live: everything held. Scrubbing: history kinds only.
+  // Objects to draw: [{ item, x, y }]: everything held, except a breach that has run its course.
   function drawable(t) {
-    if (s.scrub === null) {
-      const out = [];
-      const sn = serverNow();
-      for (const e of s.live.values()) {
-        if (e.cat === "breach" && breachLook(e.st, sn - e.e).phase === "none") continue;
-        const [x, y] = livePos(e, t);
-        out.push({ item: e, x, y });
-      }
-      return out;
+    const out = [];
+    const sn = serverNow();
+    for (const e of s.live.values()) {
+      if (e.cat === "breach" && breachLook(e.st, sn - e.e).phase === "none") continue;
+      const [x, y] = livePos(e, t);
+      out.push({ item: e, x, y });
     }
-    const b = framesAround(s.scrub);
-    if (!b) return [];
-    const [a, c, k] = b;
-    const next = new Map(c.o.map((r) => [r[0], r]));
-    const marks = breachIndex();
-    return a.o.map((r) => {
-      const n = next.get(r[0]) || r;
-      const item = ghost(r[0], r[1]);
-      // A breach replays from the moment the recording first saw it in its state.
-      // A gone breach keeps the mound clock of the state before it, as it does live.
-      if (r[1] === "breach") {
-        item.st = r[4] || "breaching";
-        const keys = item.st === "gone" ? ["breached", "breaching", "gone"] : [item.st];
-        item.e = keys.map((k) => marks.began.get(`${r[0]}|${k}`)).find((v) => v !== undefined) ?? s.scrub;
-      }
-      return { item, x: r[2] + (n[2] - r[2]) * k, y: r[3] + (n[3] - r[3]) * k };
-    });
+    return out;
   }
 
   // The path an object has taken, oldest first, up to `until` (or now).
@@ -338,12 +280,8 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     if (!on) s.followTrails.delete(id);
   }
 
-  function setScrub(t) { s.scrub = t; emit("scrub", s); }
-  const span = () => (s.frames.length ? { from: s.frames[0].t, to: s.frames[s.frames.length - 1].t } : null);
+  // How long ago a breach's current state began, on the server's clock.
+  const breachAge = (item) => serverNow() - item.e;
 
-  const breachMarks = () => breachIndex().marks;
-  // How long ago a breach's current state began, on the clock being shown (the live one, or the replay's).
-  const breachAge = (item, wall) => (s.scrub === null ? serverNow() : wall) - item.e;
-
-  return { s, on, serverNow, breachMarks, breachAge, loadConfig, openMap, drawable, livePos, trail, trailTimed, followTrail, setScrub, span, refreshStatic: () => refreshStatic(s.gen) };
+  return { s, on, serverNow, breachAge, loadConfig, openMap, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen) };
 }

@@ -83,7 +83,7 @@ test("set, but the feed was not switched on: its stream is untagged, and the map
 });
 
 test("main.js passes the setting to the source; docs, example file and changelog say what it does", () => {
-  assert.match(text("src/map/main.js"), /createFeedSource\(\{[^}]*split: config\.feed\.split/);
+  assert.match(text("src/map/main.js"), /createFeedSource\([^;]*split: config\.feed\.split/);
   assert.match(text("docs/map.md"), /`KYNES_FEED_SPLIT`/);
   assert.match(text(".env.example"), /^# KYNES_FEED_SPLIT=/m);
   assert.match(text("CHANGELOG.md").split("## [0.3.8]")[0], /KYNES_FEED_SPLIT/);

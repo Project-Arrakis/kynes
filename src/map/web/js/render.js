@@ -109,7 +109,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   const stormSkin = () => (paintOf() === "thumper" ? "thumper" : "survey"); // dark glass storms (the additive glow) only on the dark radar
   const fade = (c) => c.replace(/[\d.]+\)$/, "0)"); // the same colour, clear
 
-  // The picture, treated for the paint once and kept (look.js MAP_TREATMENT says how).
+  // The value of a CSS custom property of the page ("" when there is none, or no style to read), for the picture's treatment.
+  const pageVar = (name) => (typeof getComputedStyle === "function" && document.body ? getComputedStyle(document.body).getPropertyValue(name) : "");
+
+  // The picture, treated for the paint once and kept (look.js MAP_TREATMENT says how, and the page's --map-treat-* variables may change it).
   function background(paintName) {
     const def = store.s.mapDef;
     if (!def?.image) return null;
@@ -123,7 +126,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const g = c.getContext("2d");
     g.imageSmoothingQuality = "high";
     g.drawImage(img, 0, 0, c.width, c.height);
-    for (const step of treatmentFor(paintName, (name) => getComputedStyle(document.body).getPropertyValue(name))) {
+    for (const step of treatmentFor(paintName, pageVar)) {
       g.globalCompositeOperation = step.op; g.fillStyle = step.fill; g.fillRect(0, 0, c.width, c.height);
     }
     bgCache.set(key, c);

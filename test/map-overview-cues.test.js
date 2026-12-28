@@ -9,7 +9,7 @@ const text = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 test("the ring of a danger glyph is lighter than before (7 to 5) and still the heaviest of the glyph rings, in both skins", () => {
   for (const skin of ["survey", "thumper"]) {
-    const danger = paintPlan("intel-enemybase", skin);
+    const danger = paintPlan("hazard-hazardquicksand", skin);
     const plain = paintPlan("intel-intel", skin);
     assert.equal(danger.ringW, 5, `${skin}: danger ring width`);
     assert.ok(danger.ringW > plain.ringW, `${skin}: a danger is still told by its heavier ring`);

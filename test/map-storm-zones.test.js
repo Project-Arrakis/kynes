@@ -125,7 +125,9 @@ test("storm zones: the renderer reads the map's zones, culls by the farthest zon
   assert.doesNotMatch(doc, /our own measurements/);
   assert.doesNotMatch(doc, /not been cross-checked against an outside source/);
   assert.match(doc, /calibrated sizes/);
-  assert.match(doc, /No storm size has been recorded for the Polar Sink/);
+  assert.match(doc, /Polar Sink: its own recorded shapes/);
+  assert.doesNotMatch(doc, /No storm size has been recorded for the Polar Sink|uses the Hagga Basin's factors|\(an estimate\)/, "no estimate wording is left");
+  assert.match(doc, /0\.60 across/, "the corrected Hagga Basin width is written down");
   assert.doesNotMatch(text("src/map/web/js/stormZones.js"), /our own measurements|not been cross-checked/);
 });
 

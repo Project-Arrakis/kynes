@@ -140,3 +140,55 @@ test("wiring and docs: main.js builds the source from the setting and the Consol
   assert.match(text("docs/map.md"), /not checked against the live Console/i);
   assert.match(text("CHANGELOG.md").split("## [0.3.8]")[0], /#20\b/);
 });
+
+// #283
+test("the layout going unknown because the grace ran out is logged once, with the previous number only; a good answer re-arms it", async () => {
+  const logs = [];
+  let t = 1_000_000;
+  const fail = () => Object.assign(new Error("secret body"), { status: 503 });
+  const { client } = fake([{ coriolisLayout: 7 }, fail(), fail(), { coriolisLayout: 7 }, fail()]);
+  const src = createLayoutSource({ client, now: () => t, log: (event, fields) => logs.push([event, fields]), timers: idle });
+  const expired = () => logs.filter(([e]) => e === "map.dd_layout_expired");
+  await src.refresh();
+  assert.equal(src.current(), 7);
+  t += 60_000; await src.refresh();
+  assert.equal(src.current(), 7, "inside the grace");
+  assert.equal(expired().length, 0, "nothing logged while the grace holds");
+  t += LAYOUT_GRACE_MS; await src.refresh();
+  assert.equal(src.current(), null);
+  assert.equal(src.current(), null, "asked again, still unknown");
+  assert.equal(expired().length, 1, "one line, however often it is asked");
+  assert.deepEqual(expired()[0][1], { layout: 7 });
+  assert.ok(!JSON.stringify(logs).includes("secret"));
+  t += 60_000; await src.refresh();
+  assert.equal(src.current(), 7, "the next good answer brings it back");
+  t += LAYOUT_GRACE_MS + 1; await src.refresh();
+  assert.equal(src.current(), null);
+  assert.equal(expired().length, 2, "a second expiry is a second line");
+});
+
+test("an override never expires and logs nothing; an answer of null is a change, not an expiry", async () => {
+  const logs = [];
+  let t = 1_000_000;
+  const pinned = createLayoutSource({ client: fake([]).client, override: 3, now: () => t, log: (e) => logs.push(e), timers: idle });
+  t += 10 * LAYOUT_GRACE_MS;
+  assert.equal(pinned.current(), 3);
+  const { client } = fake([{ coriolisLayout: 5 }, { coriolisLayout: null }]);
+  const src = createLayoutSource({ client, now: () => t, log: (e) => logs.push(e), timers: idle });
+  await src.refresh();
+  t += 60_000; await src.refresh();
+  assert.equal(src.current(), null, "the Console says it does not know: unknown at once, no grace");
+  t += 10 * LAYOUT_GRACE_MS;
+  assert.equal(src.current(), null);
+  assert.ok(!logs.includes("map.dd_layout_expired"));
+});
+
+test("docs: the restart remedy is named, the row says the setting once, the expiry line is listed", () => {
+  const map = text("docs/map.md");
+  const row = map.split("\n").find((l) => l.startsWith("| `KYNES_DD_LAYOUT`"));
+  assert.ok(row);
+  assert.equal(row.split("`deep-desert-L<NN>.webp` in the assets folder").length - 1, 1, "said once");
+  assert.match(map, /restart[^\n]*`KYNES_DD_LAYOUT`|`KYNES_DD_LAYOUT`[^\n]*restart/i);
+  assert.match(map, /map\.dd_layout_expired/);
+  assert.match(text("CHANGELOG.md").split("\n## [0.3.8]")[0], /#283\b/);
+});

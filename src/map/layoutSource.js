@@ -9,7 +9,7 @@
 // Polled every minute, read with a size cap and If-None-Match. A failed read keeps the last layout for a grace time (a Console hiccup must not flip the picture), then shows none.
 // One log line for each change of layout (the number only), one for a run of failed reads (the status only) and one when the grace runs out (#283: the number it had).
 //
-// NOT CHECKED against the live Console when this was written: the field is read as docs/map.md describes it.
+// Checked once against a live Console on 2026-12-28: it answered `null` (no layout), so KYNES_DD_LAYOUT stays the working setting; the field is read as docs/map.md describes it.
 
 const POLL_MS = 60_000;
 const GRACE_MS = 15 * 60_000;

@@ -461,6 +461,12 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     return out;
   }
 
+  // Starts a refresh of an entry and says whether it asks the feed's plain list (a refresh for a sietch reads the Console's places and fields only, #316).
+  function startRefresh(e, feed) {
+    e.inflightFeed = feed;
+    return (e.inflight = refresh(e.key, e, { feed }).finally(() => { e.inflight = null; e.inflightFeed = false; }));
+  }
+
   // The answer from the map's own entry.
   async function serve(e, opts = {}) {
     const key = e.key;
@@ -468,13 +474,17 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     // A feed copy that has gone stale or past its grace (or was replaced) changes what is shown even when nothing new was fetched.
     if (e.view && (e.modeSeen !== resourceMode(e) || e.layoutSeen !== layout() || e.copySeen !== (resources ? resources.peek(key, null).copy : null))) rebuild(e);
     if (!fresh) {
-      const run = e.inflight || (e.inflight = refresh(key, e).finally(() => { e.inflight = null; }));
+      const joinedNoFeed = Boolean(e.inflight) && !e.inflightFeed;
+      let run = e.inflight || startRefresh(e, true);
+      // A refresh that only read the places and fields (a sietch's, loadBase) is in flight: when it is done the plain list is asked for if it was never asked for or is due,
+      // so back to back refreshes for sietches cannot leave the plain list (the fallback of a sietch) unrefreshed until its grace is over (#316).
+      if (joinedNoFeed) {
+        const next = () => (!e.feedTried || resources?.due(key, null) ? (e.inflight || startRefresh(e, true)) : undefined);
+        run = run.then(next, (err) => { if (!e.view) throw err; return next(); });
+      }
       // Stale-while-revalidate: only a first-ever load makes the visitor wait (and the first look after the places were read for a sietch only: the plain list was not asked for then).
-      if (!e.view || !e.feedTried) {
-        await run;
-        // a refresh that only read the places and fields (a sietch's, loadBase) ran first: the plain list has not been asked for yet, and the first look waits for it once
-        if (!e.feedTried) await (e.inflight || (e.inflight = refresh(key, e).finally(() => { e.inflight = null; })));
-      } else run.catch(() => {});
+      if (!e.view || !e.feedTried) await run;
+      else run.catch(() => {});
     }
     return answer(e, opts);
   }
@@ -486,7 +496,7 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     const fresh = m.poi && m.spice && now() - m.poi.at < POI_TTL_MS && now() - m.spice.at < SPICE_TTL_MS;
     if (fresh) return m;
     // the same in-flight refresh as the map's own entry (one Console ask for a list, whoever wants it)
-    const run = m.inflight || (m.inflight = refresh(key, m, { feed: false }).finally(() => { m.inflight = null; }));
+    const run = m.inflight || startRefresh(m, false);
     // like the map's own entry: only a first-ever load makes the visitor wait; a list that keeps failing while the other is held does not hold every look back
     if (!m.view) await run;
     else run.catch(() => {});

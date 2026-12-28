@@ -19,6 +19,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 #### Service
 
 - **The resource lists for each sietch (`KYNES_FEED_SPLIT`, #273) wait only for a first load and ask the Console once (#312).** With the setting on, a sietch look no longer waits for a new attempt on every look while one of the Console's lists keeps failing and the other is held (the map's own entry already answered at once from what it held), the map's own look and a sietch's share one refresh of the places and fields, and the fallback line says `none` (no copy: not asked for yet, or pushed out and asked for less than 30 seconds ago) or `held` (the feed was found not to serve `pt`). Nothing changes with the setting off.
+- **The plain resource list is refreshed after a sietch's places refresh (`KYNES_FEED_SPLIT`, #316).** With the setting on, a look at the map's own entry that joined a refresh of the Console's places and fields started for a sietch did not start the refresh of the plain feed list; with sietch looks arriving back to back the plain list (the fallback of a sietch) could go unrefreshed until its ten minute grace was over. It is now asked for once that refresh is done, when it is due. Nothing changes with the setting off.
 
 ## [0.4.2] - 2026-12-28
 

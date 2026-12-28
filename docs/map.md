@@ -42,6 +42,10 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 | `KYNES_DEFAULT_INSTANCE` | none | the sietch an older link or a map-type link opens, per map: `<map>-<partition id>`, comma separated, one per map (`HaggaBasin-37`). Used only while that sietch runs; otherwise, and unset, the lowest running partition. A bad entry is left out and logged (`map.default_instance_ignored`); the service still starts. See "One map per running sietch" |
 | `KYNES_PLACES_FILE` | none | optional JSON of extra fixed places from the operator's own game files; see "Fixed places from the game's files" below. A file that is not valid is refused whole and logged (`map.places.refused`) |
 | `KYNES_PUBLIC_KINDS` | `worm,storm,coriolis` | live kinds shown |
+| `KYNES_DYNAMIC_WORMS` | `1` | `0`: the sandworms (and their breaches) are switched off for every visitor, see "Switching live dynamics off" below. Anything other than 1/0 (yes/no, true/false) stops the service at start |
+| `KYNES_DYNAMIC_STORMS` | `1` | `0`: the sandstorms and Coriolis storms are switched off, and the Prescience rows for the next storm with them |
+| `KYNES_DYNAMIC_SHIPS` | `1` | `0`: the fallen ships (falling, waiting to land, landed) are switched off |
+| `KYNES_DYNAMIC_FIELDS` | `1` | `0`: the live states of spice fields (bubbling, blooming) are switched off; the fixed spice fields stay |
 | `KYNES_PUBLIC_TYPES` | all fixed-place types | fixed-place types shown |
 | `KYNES_PUSH_HZ` | `2` | how often browsers get position updates (1 to 10) |
 | `KYNES_MAX_VIEWERS` / `_PER_IP` | `200` / `4` | open live streams |
@@ -80,6 +84,17 @@ By default the map is served at the root of its own host. `KYNES_BASE_PATH=/kyne
 - **Behind a proxy.** Forward `/kynes/` to the service as it is. The visitor address header settings (`KYNES_CLIENT_IP_HEADER`) work as before. Share links and the `#` view are not affected: they are the page's own address plus a fragment.
 - **Cookies under a prefix are weaker than at the root, and the path does not isolate Kynes.** A `__Host-` cookie cannot be set by a sibling subdomain; a `__Secure-` cookie can (a page on another subdomain of the same site can set a cookie of that name for `Path=/kynes`), so the protection against that is lost under a prefix. And a cookie's `Path` only decides which requests carry it, not which scripts may make them: every page of the same origin can call the signed-in routes under the prefix with the visitor's cookie. Treat the whole origin (every app and page served from the same host name) as trusted with the signed-in view, or give the map its own host name and run it without a prefix.
 - **Not a security boundary.** The prefix is where the service answers; it is not a secret and it is not a way to hide the map. Nothing about who can see what changes.
+
+## Switching live dynamics off
+Four live dynamics have one switch each: sandworms (`KYNES_DYNAMIC_WORMS`), storms (`KYNES_DYNAMIC_STORMS`), fallen ships including their fall progress and waiting ships (`KYNES_DYNAMIC_SHIPS`) and the live states of spice fields (`KYNES_DYNAMIC_FIELDS`). All four are on unless you set one to `0`, so a deployment that sets none behaves exactly as before.
+
+A dynamic that is switched off is neither drawn, counted nor listed: the page keeps none of its objects, so no marker, no search result, no trail and no Prescience row (the next sandstorm and the Coriolis storm for storms; the bubbling-field and ship rows for the others) exists for it. Its row in the Live layers panel is greyed and reads "switched off here" in place of a count; the spice field states have no row of their own, so a line under Live layers says so. Nothing else changes, and the setting is read at start: switching a dynamic off or on again needs a restart of the map service only, never of the feed, and loses no other state (the feed keeps sending, and the service keeps what it needs for the others).
+
+The setting hides things for display. It is not a privacy control: the stream still carries the objects to the page, which drops them on arrival. To keep a kind off the wire, leave it out of `KYNES_PUBLIC_KINDS` or `KYNES_FEED_KINDS`.
+
+A visitor has the same choice for themselves with the row switches of the Live layers panel (Sandworms, Sandstorms, Fallen ship): off hides the dynamic from the chart and takes its rows out of Prescience. The panel's count of a row switched off by the visitor still shows what the server reports, as it did.
+
+`/api/map/config` carries `dynamics` (`{ "worms": true, "storms": true, "ships": true, "fields": true }`), additive: a page that finds none treats every dynamic as on.
 
 ## Showing the map in a frame of the same site
 

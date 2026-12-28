@@ -8,6 +8,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Operators
 
+- **`KYNES_FEED_SPLIT`: opt in to the feed's partition tags, stream first (see the issue "Opt in to the feed's partition tags").** With `KYNES_FEED_SPLIT=1` the feed reader opens the feed's stream as `/feed/v1/stream?split=partition`, so the feed tags each object with its sietch and each sietch shows its own worms, storms, fields and ships. Off by default: with it unset the request and the page are exactly what they were. Switch the feed's own partition switches on first and this one last; against a feed that was not switched on it is harmless (the stream is the plain one and its objects stay on the default sietch). The feed's resource lists are not split yet, so the known limit below still holds for them.
+
 - **`KYNES_EXTRA_CSS_FILE`: one extra style sheet for an embedding site (#137).** The path is checked at start because the file is served to everyone: the name must end in `.css`, it must be a regular file of at most 64 KiB (judged before it is read, and read with that bound), and it must not be the same file as any other `KYNES_*_FILE` setting (key, token, certificate), by real path. The setting names a local file (UTF-8 text, at most 64 KiB, read at start). The service serves it at `/extra.css` (under the base path if one is set) and the page loads it right after `map.css`; the content security policy is not loosened (`style-src 'self'`). Unset, the page, its routes and the policy are exactly what they were. A missing, oversized or non-text file stops the service at start. Embedding: a new setting and a new route `/extra.css`.
 
 #### Map

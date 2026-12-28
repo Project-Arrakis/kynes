@@ -421,14 +421,14 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     return view;
   }
 
-  async function refresh(key, e) {
+  async function refresh(key, e, { feed = true } = {}) {
     const mapDef = MAPS[key];
     const t = now();
     const wantPoi = !e.poi || t - e.poi.at >= POI_TTL_MS;
     const wantSpice = !e.spice || t - e.spice.at >= SPICE_TTL_MS;
     const jobs = [];
     // The feed's resource list (never throws; a failure leaves the last copy, which rebuild() judges by its age).
-    if (resources?.due(key, e.pt ?? null)) jobs.push(resources.ensure(key, e.pt ?? null));
+    if (feed && resources?.due(key, null)) jobs.push(resources.ensure(key, null));
     if (wantPoi) {
       jobs.push(client.getJson("/api/map/poi", { map: mapDef.actorMap }).then((body) => {
         e.poi = { rows: clean(body?.rows, key), at: now() };
@@ -449,18 +449,8 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     if (failed.length && !e.poi && !e.spice) throw failed[0].reason;
   }
 
-  // The answer from one entry (the map's, or one sietch's with its own list).
-  async function serve(e, { plants: mode, partition = null, untagged = true, multi = false } = {}) {
-    const key = e.key;
-    const fresh = e.poi && e.spice && now() - e.poi.at < POI_TTL_MS && now() - e.spice.at < SPICE_TTL_MS && !resources?.due(key, e.pt ?? null);
-    // A feed copy that has gone stale or past its grace (or was replaced) changes what is shown even when nothing new was fetched.
-    if (e.view && (e.modeSeen !== resourceMode(e) || e.layoutSeen !== layout() || e.copySeen !== (resources ? resources.peek(key, e.pt ?? null).copy : null))) rebuild(e);
-    if (!fresh) {
-      const run = e.inflight || (e.inflight = refresh(key, e).finally(() => { e.inflight = null; }));
-      // Stale-while-revalidate: only a first-ever load makes the visitor wait.
-      if (!e.view) await run;
-      else run.catch(() => {});
-    }
+  // The answer from one entry, built from its view.
+  function answer(e, { plants: mode, partition = null, untagged = true, multi = false } = {}) {
     if (!e.view) throw new Error("no data");
     const stale = !(e.poi && e.spice && now() - e.spice.at < SPICE_TTL_MS * 4);
     const view = viewFor(e, partition, untagged, multi);
@@ -470,14 +460,64 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     return out;
   }
 
+  // The answer from the map's own entry.
+  async function serve(e, opts = {}) {
+    const key = e.key;
+    const fresh = e.poi && e.spice && now() - e.poi.at < POI_TTL_MS && now() - e.spice.at < SPICE_TTL_MS && !resources?.due(key, null);
+    // A feed copy that has gone stale or past its grace (or was replaced) changes what is shown even when nothing new was fetched.
+    if (e.view && (e.modeSeen !== resourceMode(e) || e.layoutSeen !== layout() || e.copySeen !== (resources ? resources.peek(key, null).copy : null))) rebuild(e);
+    if (!fresh) {
+      const run = e.inflight || (e.inflight = refresh(key, e).finally(() => { e.inflight = null; }));
+      // Stale-while-revalidate: only a first-ever load makes the visitor wait.
+      if (!e.view) await run;
+      else run.catch(() => {});
+    }
+    return answer(e, opts);
+  }
+
+  // The map's places and fields (the Console's lists), kept ONCE for the map and read by every sietch entry (#273): a sietch entry makes no Console ask of its own.
+  // Same freshness and the same stale-while-revalidate as the map's own entry; it does not ask for the feed's plain list (the sietch entries ask for theirs).
+  async function loadBase(key) {
+    const m = entryFor(key);
+    const fresh = m.poi && m.spice && now() - m.poi.at < POI_TTL_MS && now() - m.spice.at < SPICE_TTL_MS;
+    if (fresh) return m;
+    const run = m.baseInflight || (m.baseInflight = refresh(key, m, { feed: false }).finally(() => { m.baseInflight = null; }));
+    if (!m.poi || !m.spice) await run;
+    else run.catch(() => {});
+    return m;
+  }
+
+  // The answer from one sietch's entry: the map's places and fields (loadBase) and its own copy of the feed's list.
+  async function serveSub(e, opts = {}) {
+    const key = e.key;
+    const m = await loadBase(key);
+    const changed = e.poi !== m.poi || e.spice !== m.spice;
+    e.poi = m.poi;
+    e.spice = m.spice;
+    if (!e.view || changed || e.modeSeen !== resourceMode(e) || e.layoutSeen !== layout() || e.copySeen !== resources.peek(key, e.pt).copy) {
+      if (resources.due(key, e.pt)) {
+        const run = e.inflight || (e.inflight = resources.ensure(key, e.pt).finally(() => { e.inflight = null; }));
+        if (!e.view) await run; // the first look at a sietch waits for its list, as the first look at a map does
+        else run.catch(() => {});
+      }
+      rebuild(e);
+    } else if (resources.due(key, e.pt)) {
+      const run = e.inflight || (e.inflight = resources.ensure(key, e.pt).finally(() => { e.inflight = null; }));
+      run.catch(() => {});
+    }
+    return answer(e, opts);
+  }
+
   // Said at most once a minute for a sietch: its list could not be had, so the single list answers (counts and words only).
   function sayFallback(key, partition) {
     const k = `${key}:${partition}`;
     const t = now();
     if (t - (fallbackSaid.get(k) ?? -Infinity) < 60_000) return;
+    fallbackSaid.delete(k);
     fallbackSaid.set(k, t);
+    while (fallbackSaid.size > 64) fallbackSaid.delete(fallbackSaid.keys().next().value); // a few sietches ever run; the cap keeps a stream of odd ones from growing it
     const st = resources.inspect?.(key, partition) || { state: "none" };
-    const why = st.state === "live" || st.state === "stale" ? "empty" : st.state;
+    const why = st.state === "none" ? "held" : st.state === "live" || st.state === "stale" ? "empty" : st.state;
     log("map.resources.sietch_fallback", { map: key, partition, why, ...(st.reason ? { reason: st.reason } : {}) });
   }
 
@@ -512,10 +552,11 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
         if (resources.perSietchAvailable?.(key)) {
           const sub = subFor(key, partition);
           let out = null;
-          try { out = await serve(sub, opts); } catch { /* the map's own entry answers below */ }
+          try { out = await serveSub(sub, opts); } catch { /* the map's own entry answers below */ }
           if (out && out.resources) return out;
         } else {
-          for (const k of [...subs.keys()]) if (k.startsWith(`${key}:`)) subs.delete(k); // the feed does not serve `pt`: nothing to keep
+          // the feed does not serve `pt`: nothing to keep, in the store or in the source
+          for (const [k, sub] of [...subs]) if (sub.key === key) { subs.delete(k); resources.drop?.(sub.key, sub.pt); }
         }
         sayFallback(key, partition);
       }

@@ -56,14 +56,15 @@ export function createResourceSource({ client, now = Date.now, log = () => {}, s
 
   function accept(key, body, asked = null) {
     if (!body || typeof body !== "object" || !Array.isArray(body.rows)) return { refused: "unusable" };
-    if (body.rows.length > (asked === null ? MAX_ROWS : RESOURCE_PT_MAX_ROWS)) return { refused: "too many rows" };
-    if (body.map !== undefined && mapKeyForFeed(body.map) !== key) return { refused: "unusable" };
-    // a list asked for with `pt` must say it is of that sietch: another tag, or none (a feed that ignored the parameter sent its plain list), is not kept under this one
+    // a list asked for with `pt` must say it is of that sietch: another tag, or none (a feed that ignored the parameter sent its plain list), is not kept under this one.
+    // Judged BEFORE the size: an older feed's plain list is far over a sietch's limits, and must still show that the feed does not serve `pt`.
     if (asked !== null) {
       const got = partitionOf(body.pt);
       if (got === null) return { refused: "untagged answer", off: true };
       if (got !== asked) return { refused: "pt mismatch", off: true };
     }
+    if (body.rows.length > (asked === null ? MAX_ROWS : RESOURCE_PT_MAX_ROWS)) return { refused: "too many rows" };
+    if (body.map !== undefined && mapKeyForFeed(body.map) !== key) return { refused: "unusable" };
     // `readAt` is not judged: it is the time of the read that last changed a row, so a list that has not changed for an hour
     // is still current. The feed itself answers 503 when its last good read is too old.
     const omitted = Number(body.omitted);
@@ -100,9 +101,10 @@ export function createResourceSource({ client, now = Date.now, log = () => {}, s
       // 503 "not ready" is normal until the feed's first read, and 404 means the feed does not offer the route: one line
       // when the status changes, naming the map and the status only.
       const status = error?.status || 0;
-      if (pt !== null && (status === 404 || error?.off)) ptOffUntil.set(key, t + RESOURCE_PT_OFF_MS); // the feed does not serve `pt`: stop asking for a while
       // why a list with a good answer was still refused: too many rows, too large (bytes), or unusable (not the shape of a list)
       const reason = error?.reason || (error?.message === "too large" ? "too large" : "");
+      // The feed does not serve `pt` (404, an answer without the tag or with another, or one past the byte ceiling, which is what a feed that ignores `pt` sends: its plain list): stop asking for a while.
+      if (pt !== null && (status === 404 || error?.off || reason === "too large")) ptOffUntil.set(key, t + RESOURCE_PT_OFF_MS);
       e.lastError = reason ? { status, reason } : { status };
       const logged = reason ? `${status}:${reason}` : status;
       const said = { map: key, ...(pt === null ? {} : { pt }), status, ...(reason ? { reason } : {}) };

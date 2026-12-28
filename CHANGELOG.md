@@ -12,6 +12,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **Also use on... for a saved filter (#302).** Next to Save as and Delete, the button lists the other maps; Copy saves the picked filter under the same name on each chosen map (a filter of that name there is replaced, the newest twelve are kept) and says where it went. Kept in the browser, nothing is sent.
 - **Info buttons on the option rows (#303).** Each row under Map display, and the default-for-this-map row, has an **i** button that opens the row's explanation under it (the tooltip's words, now also for touch and screen readers). The button never flips the switch and the note stays open while the panel refreshes.
 
+### Changed
+
+#### Service
+
+- **The feed snapshot expiry says why, and a late tick cannot cause it (#306).** `map.feed.snapshot_expired` now also carries the age of the last accepted snapshot and of the last bytes, the count of messages that threw or were refused, and the longest event-loop delay; a message that throws is counted and logged (`map.feed.snapshot_threw`, error name only, at most once a minute) instead of skipped in silence; a tick that finds itself late (over two push intervals) expires nothing and logs `map.feed.late_tick`, the next on-time tick decides. Diagnostics only: what a visitor sees does not change, except that a stalled loop no longer withdraws the feed's marks in the tick that follows the stall. No setting, no stored-format change.
+
 ### Fixed
 
 #### Map

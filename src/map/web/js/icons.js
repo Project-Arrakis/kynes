@@ -178,7 +178,7 @@ export function paintPlan(kk, skin, look = "desert") {
   const hi = hostile && P.mono ? P.hostile : P.ink;
   const ring = hostile ? P.hostile : P.ring;
   // Two pairs of kinds share one game picture (#24): the second of each pair (the secret door, the Trial of Aql) has a second thin ring inside the first, in both skins.
-  if (style === "glyph") return { file, style, backing: P.backing, ring, ringW: hostile ? 7 : 4, double: SECOND_OF_PAIR.has(kk), frame: null, lo: P.backing, hi, levels: false, recolour: true };
+  if (style === "glyph") return { file, style, backing: P.backing, ring, ringW: hostile ? 5 : 4, double: SECOND_OF_PAIR.has(kk), frame: null, lo: P.backing, hi, levels: false, recolour: true };
   // a badge: Survey keeps its colours; Thumper makes it one colour
   let frame = null;
   if (hostile) frame = { color: P.hostile, w: 5, double: false, scale: 0.84 };

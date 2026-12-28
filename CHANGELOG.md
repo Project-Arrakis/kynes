@@ -36,6 +36,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **In Thumper each kind of place has its own ring (#15).** The radar look draws every mark in one phosphor colour, so a cave, a sietch, a testing station and a wreck could be mistaken for one another at overview zoom. Each now has a ring signature (cave none, sietch two rings, testing station one ring, buried station a dotted ring, wreck site a dashed ring), a shape cue that survives colour blindness; an enemy base keeps its amber ring. Survey is unchanged.
 
+- **The overview is calmer with every kind on (#29).** The ring on a danger glyph is lighter (7 to 5 px), so is the ring round a live spice field (2.4 to 1.8 px), and a folded +N marker wears two thin outlines behind its picture, so it reads as a stack of places rather than one ordinary marker. Not changed: six markers a cell (the cap stays; a decision, not a bug), and the size letters of the issue no longer exist.
+
 - **A fixed shipwreck no longer looks like a fallen ship (#13).** The game has two kinds of ship: wrecks that stay, and ships that fall for a while. The fixed ones are now called **Wreck sites** in the left panel and wear a dashed ring round the shipwreck picture, in both themes; the live row still says **Fallen ship** and keeps its glyph and state ring. Searching for "shipwreck", "wreck" or "ship" still finds them. The remaining-time hint for a fallen ship still waits for data the feed does not send. Scrap wreckage nodes are not part of this and are unchanged.
 
 #### Release and checks

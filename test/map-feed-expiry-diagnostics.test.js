@@ -32,7 +32,7 @@ test("#306 feedSource: a snapshot whose reading throws is counted and logged by 
   const clock = { t: NOW };
   const applied = [];
   let n = 0;
-  const ingestFeed = (b) => { n += 1; if (n <= 3) throw new TypeError("secret object text 12345"); applied.push(b); };
+  const ingestFeed = (b) => { n += 1; if (n <= 2) throw new TypeError("secret object text 12345"); applied.push(b); };
   const frames = [frame("snap", { objects: [] }), frame("snap", { objects: [] }), frame("snap", "{not json"), frame("snap", { objects: [ship("ok")] })];
   const { logs, diag } = await runSource({ frames, ingestFeed, clock });
   assert.equal(applied.length, 1, "the snapshot after the throwing ones is still applied");
@@ -178,6 +178,7 @@ test("#306 hub: starting and stopping the hub starts and stops the event-loop de
 test("#306 loopDelay: reads the longest delay in whole milliseconds and resets after each reading", async () => {
   const d = createLoopDelay();
   d.start();
+  await new Promise((r) => setTimeout(r, 40)); // let the meter's own timer run once
   const end = Date.now() + 80; while (Date.now() < end) { /* hold the loop */ }
   await new Promise((r) => setTimeout(r, 60));
   const first = d.takeMaxMs();

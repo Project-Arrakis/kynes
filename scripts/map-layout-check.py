@@ -41,10 +41,17 @@ SAFE_AREA = {"notch": {"top": 0, "left": 47, "right": 47, "bottom": 21}}
 # Read back what the page gets from env(): a simulated inset that does not reach the page is "not run", never a pass.
 READ_INSETS = """() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
   document.body.append(d); const cs = getComputedStyle(d); const out = { top: parseFloat(cs.paddingTop), right: parseFloat(cs.paddingRight), bottom: parseFloat(cs.paddingBottom), left: parseFloat(cs.paddingLeft) }; d.remove(); return out; }"""
-# What must lie inside the safe area across (#155): the zoom card, and each cell of the status bar that is shown (the bar's background may run under the notch; its text may not).
+# What must lie inside the safe area across (#155, #204): the zoom card, each cell of the status bar that is shown, the top bar's items, the Alerts strip, the first-visit card, the Map style panel, the dock's buttons and the parts of an open sheet (a bar's or a sheet's background may run under the notch; what is drawn on it may not).
 SAFE_ITEMS = """() => { const out = []; const vis = (e) => { const cs = getComputedStyle(e); const r = e.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 1 && r.height > 1; };
   const t = document.getElementById('maptools'); if (t && vis(t)) { const r = t.getBoundingClientRect(); out.push(['the zoom card', r.left, r.right]); }
   for (const c of document.querySelectorAll('#strip .sg')) if (vis(c)) { const r = c.getBoundingClientRect(); out.push(['the status bar cell "' + c.textContent.trim().slice(0, 24) + '"', r.left, r.right]); }
+  // #204: the rest of what lies near a side edge. A background may run under the notch (the bar, a sheet, the dock); what is drawn on it may not.
+  const lab = (e) => (e.getAttribute('aria-label') || e.textContent || e.id || '').trim().replace(/\\s+/g, ' ').slice(0, 24);
+  const add = (what, sel) => { for (const e of document.querySelectorAll(sel)) if (vis(e)) { const r = e.getBoundingClientRect(); out.push([what + ' "' + lab(e) + '"', r.left, r.right]); } };
+  add('the top bar item', '#bar .brand, #tabs button, #status, #look-btn, #help-btn, #sietch-btn, #auth > *');
+  add('the Alerts strip', '#alerts .alert'); add('the first-visit card', '#hint'); add('the Map style panel', '.look');
+  add('the dock button', '#dock .mobile-nav button');
+  for (const p of document.querySelectorAll('.panel')) if (vis(p)) for (const c of p.children) if (vis(c)) { const r = c.getBoundingClientRect(); out.push(['the open sheet "' + (p.id || p.className) + '", its part "' + lab(c) + '"', r.left, r.right]); }
   return out; }"""
 TEXT_PX = [16, 20, 24]  # the browser's default font size: 100 %, 125 %, 150 %
 STATES = [("default", []), ("sietch-open", ["sietch"]), ("sietch-long-name", ["longname"]), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"]), ("dossier-open", ["dossier"]), ("atlas-sheet-open", ["atlas"]), ("hint-shown", ["hint"])]

@@ -32,7 +32,7 @@ test("no other pair of kinds shares a picture without a cue (the registry does n
 });
 
 test("the docs and the changelog say what the cue is", () => {
-  assert.match(text("docs/map.md"), /secret door[^.]*second ring/i);
+  assert.match(text("docs/map.md"), /secret door[^.]*second thin ring/i);
   assert.match(text("CHANGELOG.md").split("## [0.3.8]")[0], /#24\b/);
   assert.ok(!/share one picture \(#24\)/.test(text("docs/KNOWN-ISSUES.md")), "the known-issues line is gone");
 });

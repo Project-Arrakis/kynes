@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { loadMapConfig, MapConfigError, parseNotBefore } from "../src/map/config.js";
+import { loadMapConfig, MapConfigError, parseNotBefore, signInAddressWarning } from "../src/map/config.js";
 import { createConsoleClient } from "../src/map/consoleClient.js";
 import { createRealtimeHub } from "../src/map/realtimeHub.js";
 import { createStaticStore } from "../src/map/staticStore.js";
@@ -648,4 +648,160 @@ test("docs (F7, F8): the per-visitor share, the single running instance and the 
   assert.match(doc, /five of those calls a minute|five calls a minute/i, "the per-visitor share of the Steam budget");
   assert.match(doc, /one running (copy|instance)/i, "the session store needs one running instance");
   assert.match(doc, /wall clock/i, "sessions are timed by the wall clock");
+});
+
+// ---- #190, review of the PR: the share per IPv6 /48, the tests that only claimed things, eviction only when needed, the warning without an address header
+
+test("Steam budget (review M1): twelve /64s of one /48 spend only that /48's share (15 of the 60), and an unrelated IPv4 visitor still signs in", async (t) => {
+  const h = await harness(t, { steamAnswer: "is_valid:false\n" });
+  for (let n = 1; n <= 12; n += 1) for (let i = 0; i < 6; i += 1) await attempt(h, `2001:db8:77:${n}::1`, ALICE);
+  assert.equal(h.steam.asked.length, 15, "twelve /64s times five would be 60: the /48 stops at 15");
+  h.steam.answer = "is_valid:true\n";
+  assert.equal((await attempt(h, "10.20.30.40", BOB)).location, "/?signin=ok", "an IPv4 visitor is not refused");
+  assert.equal((await attempt(h, "2001:db8:78::1", BOB)).location, "/?signin=ok", "another /48 is another visitor");
+});
+
+test("Steam budget (review M1): IPv4 stays one visitor per address, and a /64 keeps its own five inside its /48's fifteen", async (t) => {
+  const h = await harness(t, { steamAnswer: "is_valid:false\n" });
+  for (let i = 0; i < 9; i += 1) await attempt(h, "10.30.0.1", ALICE);
+  assert.equal(h.steam.asked.length, 5);
+  for (let i = 0; i < 9; i += 1) await attempt(h, "2001:db8:90:1::1", ALICE);
+  assert.equal(h.steam.asked.length, 10, "one /64 alone: five");
+  for (let i = 0; i < 9; i += 1) await attempt(h, "2001:db8:90:2::1", ALICE);
+  assert.equal(h.steam.asked.length, 15, "a second /64 of the same /48: five more");
+  for (let i = 0; i < 9; i += 1) await attempt(h, "2001:db8:90:3::1", ALICE);
+  assert.equal(h.steam.asked.length, 20, "a third: five more (15 for the /48 in all)");
+  for (let i = 0; i < 9; i += 1) await attempt(h, "2001:db8:90:4::1", ALICE);
+  assert.equal(h.steam.asked.length, 20, "a fourth /64 of the same /48 finds the /48's fifteen used");
+});
+
+// An auth with a clock of its own, called without HTTP: a sign-in needs the state cookie of a login begun on the same auth.
+function direct({ notBefore, maxSessions } = {}) {
+  const clock = { t: Date.parse("2026-12-27T12:00:00Z") };
+  const asked = [];
+  const mode = { steam: "ok", onAsk: null }; // what Steam answers; onAsk runs while Steam is being asked
+  const auth = createAuth({
+    publicUrl: "https://kynes.example.org", secret: SECRET, now: () => clock.t, notBefore, maxSessions,
+    fetchImpl: async () => {
+      asked.push(clock.t);
+      if (mode.onAsk) mode.onAsk(clock);
+      if (mode.steam === "down") throw new TypeError("fetch failed");
+      return new Response(mode.steam === "no" ? "is_valid:false\n" : "is_valid:true\n", { status: 200 });
+    }
+  });
+  let n = 0;
+  const reqFor = (steamId, { presented = "", nonce, login } = {}) => {
+    const b = login || auth.beginLogin();
+    const state = new URL(new URL(b.location).searchParams.get("openid.return_to")).searchParams.get("state");
+    const stamp = `${new Date(clock.t).toISOString().slice(0, 19)}Z`;
+    n += 1;
+    const q = {
+      "openid.ns": "http://specs.openid.net/auth/2.0", "openid.mode": "id_res", "openid.op_endpoint": STEAM_ENDPOINT,
+      "openid.claimed_id": `https://steamcommunity.com/openid/id/${steamId}`, "openid.identity": `https://steamcommunity.com/openid/id/${steamId}`,
+      "openid.return_to": `https://kynes.example.org/auth/steam/return?state=${state}`, "openid.response_nonce": nonce || `${stamp}n${n}`,
+      "openid.assoc_handle": "1", "openid.signed": "signed,op_endpoint,claimed_id,identity,return_to,response_nonce,assoc_handle", "openid.sig": "c2ln", state
+    };
+    return { query: q, headers: { cookie: [b.setCookie.split(";")[0], presented].filter(Boolean).join("; ") }, login: b };
+  };
+  const cookieOf = (result) => result.setCookie.map((c) => c.split(";")[0]).find((c) => /kynes_session=/.test(c));
+  const live = (cookie) => Boolean(auth.session({ headers: { cookie } }));
+  return { auth, clock, asked, mode, reqFor, cookieOf, live };
+}
+const reasonOf = async (promise) => { try { await promise; return null; } catch (e) { return e.reason; } };
+
+test("Steam budget (review L1): a nonce refused at the budget is not kept: after the minute the same return is asked of Steam", async () => {
+  const d = direct();
+  const V = "10.0.0.1";
+  for (let i = 0; i < 5; i += 1) await d.auth.finishLogin(d.reqFor(ALICE), V);
+  assert.equal(d.asked.length, 5);
+  const login = d.auth.beginLogin();
+  const N = `${new Date(d.clock.t).toISOString().slice(0, 19)}Zreplayed`;
+  assert.equal(await reasonOf(d.auth.finishLogin(d.reqFor(ALICE, { login, nonce: N }), V)), "rate-limited");
+  assert.equal(d.asked.length, 5, "Steam was not asked");
+  d.clock.t += 61_000;
+  await d.auth.finishLogin(d.reqFor(ALICE, { login, nonce: N }), V);
+  assert.equal(d.asked.length, 6, "the nonce was released, so the same return is asked of Steam once the allowance is back");
+});
+
+test("Steam budget (review L1): a visitor's allowance, and its /48's, come back 60 seconds later (a version that never prunes fails)", async () => {
+  const d = direct();
+  for (let i = 0; i < 5; i += 1) await d.auth.finishLogin(d.reqFor(ALICE), "10.0.0.2");
+  assert.equal(await reasonOf(d.auth.finishLogin(d.reqFor(ALICE), "10.0.0.2")), "rate-limited");
+  d.clock.t += 59_000;
+  assert.equal(await reasonOf(d.auth.finishLogin(d.reqFor(ALICE), "10.0.0.2")), "rate-limited", "59 s later: still refused");
+  d.clock.t += 2_000;
+  await d.auth.finishLogin(d.reqFor(ALICE), "10.0.0.2");
+  assert.equal(d.asked.length, 6);
+  // the wide share too: fifteen calls from three /64s of one /48, then the minute passes
+  const d2 = direct();
+  const wide = "2001:db8:5::/48";
+  for (const narrow of ["a::/64", "b::/64", "c::/64"]) for (let i = 0; i < 5; i += 1) await d2.auth.finishLogin(d2.reqFor(ALICE), narrow, wide);
+  assert.equal(await reasonOf(d2.auth.finishLogin(d2.reqFor(ALICE), "d::/64", wide)), "rate-limited");
+  d2.clock.t += 61_000;
+  await d2.auth.finishLogin(d2.reqFor(ALICE), "d::/64", wide);
+  assert.equal(d2.asked.length, 16);
+});
+
+test("session (review L1): the presented session survives every way a sign-in can fail, including a failure at the moment the new session is made", async () => {
+  const d = direct();
+  const first = d.cookieOf(await d.auth.finishLogin(d.reqFor(ALICE), "10.1.0.1"));
+  assert.ok(d.live(first));
+  d.mode.steam = "no";
+  assert.equal(await reasonOf(d.auth.finishLogin(d.reqFor(BOB, { presented: first }), "10.1.0.2")), "not-confirmed");
+  assert.ok(d.live(first), "Steam said no");
+  d.mode.steam = "down";
+  assert.equal(await reasonOf(d.auth.finishLogin(d.reqFor(BOB, { presented: first }), "10.1.0.3")), "steam-unreachable");
+  assert.ok(d.live(first), "Steam is down");
+  // the clock steps back below the not-before time while Steam is being asked: the session cannot be made
+  const T0 = Date.parse("2026-12-27T12:00:00Z");
+  const e = direct({ notBefore: T0 });
+  e.clock.t = T0 + 600_000;
+  const mine = e.cookieOf(await e.auth.finishLogin(e.reqFor(ALICE), "10.1.0.4"));
+  assert.ok(e.live(mine));
+  e.mode.onAsk = (clock) => { clock.t = T0 - 1000; };
+  assert.equal(await reasonOf(e.auth.finishLogin(e.reqFor(BOB, { presented: mine }), "10.1.0.5")), "not-before");
+  e.mode.onAsk = null;
+  e.clock.t = T0 + 600_000;
+  assert.ok(e.live(mine), "a failure when the session is made leaves the presented session alone");
+});
+
+test("session (review L2): an account holding five sessions that signs in again presenting one of them loses only that one", async () => {
+  const d = direct();
+  const cookies = [];
+  for (let i = 0; i < 5; i += 1) cookies.push(d.cookieOf(await d.auth.finishLogin(d.reqFor(ALICE), `10.2.0.${i + 1}`)));
+  assert.equal(d.auth.activeSessions(), 5);
+  const sixth = d.cookieOf(await d.auth.finishLogin(d.reqFor(ALICE, { presented: cookies[4] }), "10.2.0.9"));
+  assert.equal(d.auth.activeSessions(), 5, "one out, one in");
+  for (const c of cookies.slice(0, 4)) assert.ok(d.live(c), "sessions 1 to 4 survive");
+  assert.ok(!d.live(cookies[4]), "the presented one is gone");
+  assert.ok(d.live(sixth));
+  // without presenting one, the sixth sign-in still ends the oldest (as before)
+  const seventh = d.cookieOf(await d.auth.finishLogin(d.reqFor(ALICE), "10.2.0.10"));
+  assert.ok(!d.live(cookies[0]) && d.live(cookies[1]) && d.live(seventh));
+  assert.equal(d.auth.activeSessions(), 5);
+});
+
+test("warning (review M2): sign-in on without a visitor-address header is said at start, by reason only; every other case is quiet", () => {
+  const on = { signIn: { publicUrl: "https://kynes.example.org" }, clientIpHeader: "" };
+  const note = signInAddressWarning(on);
+  assert.match(note, /KYNES_CLIENT_IP_HEADER/);
+  assert.match(note, /five/i);
+  assert.equal(signInAddressWarning({ ...on, clientIpHeader: "cf-connecting-ip" }), null);
+  assert.equal(signInAddressWarning({ signIn: null, clientIpHeader: "" }), null);
+  assert.doesNotMatch(String(note), /kynes\.example\.org/, "no address in the line");
+  const main = readFileSync(new URL("../src/map/main.js", import.meta.url), "utf8");
+  assert.match(main, /signInAddressWarning\(config\)/);
+});
+
+test("docs (review M2, L3): the deploy guide says what one visitor is without the header, and the notes say 'memory only' and the backward clock step", () => {
+  const deploy = readFileSync(new URL("../docs/deploy.md", import.meta.url), "utf8");
+  assert.match(deploy, /five Steam calls a minute/i);
+  assert.match(deploy, /block(s)? (every|all) sign-in/i);
+  const doc = readFileSync(new URL("../docs/map.md", import.meta.url), "utf8");
+  assert.match(doc, /\/48/);
+  assert.match(doc, /backwards/i);
+  assert.match(doc, /Steam budget[^.]*clock|clock[^.]*Steam budget/i);
+  const src = readFileSync(new URL("../src/map/auth.js", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /never stored with a session or logged/);
+  assert.match(src, /memory only/i);
 });

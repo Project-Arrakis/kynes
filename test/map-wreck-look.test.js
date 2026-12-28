@@ -19,9 +19,9 @@ test("a fixed wreck wears a dashed ring in both skins; a live ship does not (the
   }
 });
 
-test("only the wreck site is dashed: no other place changes its look (cave, sietch, station, hostile bases)", () => {
+test("only the wreck site is dashed among the places the wreck could be mistaken for (cave, sietch, station, hostile bases; the buried station is dotted in Thumper, #15)", () => {
   for (const skin of ["survey", "thumper"]) {
-    for (const kk of ["poi-cave", "poi-sietch", "poi-station", "poi-buriedstation", "enemy-enemycamp", "enemy-atreidesfortress", "res-scrapmetal"]) {
+    for (const kk of ["poi-cave", "poi-sietch", "poi-station", "enemy-enemycamp", "enemy-atreidesfortress", "res-scrapmetal"]) {
       const p = paintPlan(kk, skin);
       assert.ok(!p?.frame || !p.frame.dash, `${skin} ${kk} keeps its look`);
     }

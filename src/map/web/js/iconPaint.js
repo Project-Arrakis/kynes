@@ -98,6 +98,7 @@ export function createIconPainter({ doc = document } = {}) {
       const f = plan.frame;
       const inner = Math.round(side * f.scale);
       g.drawImage(recoloured(img, inner, plan), (side - inner) / 2, (side - inner) / 2);
+      g.lineCap = f.dash ? "round" : "butt"; // a dotted ring is round dots
       if (f.dash) g.setLineDash(f.dash.map((n) => n * u));
       ring(g, side, side / 2 - (f.w / 2 + 0.5) * u, f.w * u, f.color);
       if (f.dash) g.setLineDash([]);

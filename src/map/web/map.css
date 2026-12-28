@@ -86,11 +86,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sigil::after { content: ""; position: absolute; inset: 4px; border: 2px solid var(--accent); border-radius: 50%; border-left-color: transparent; transform: rotate(35deg); }
 .home { color: var(--ink-2); text-decoration: none; white-space: nowrap; }
 .home:hover { color: var(--accent); }
-.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 1 0 auto; } /* the three maps keep the width their labels need (#218): the sietch button below gives way, never the maps */
-.tabs button { background: transparent; border: 1px solid transparent; padding: 6px 12px; border-radius: 999px; white-space: nowrap; color: var(--ink-2); }
-.tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); box-shadow: 0 0 14px var(--glow); }
-.tabs button:hover:not([aria-selected="true"]) { border-color: var(--line); color: var(--ink); }
+/* The map (#321): one button that names the map shown, in the Map style button's shape, and the list that changes it. It keeps the width its words
+   need (#218): the sietch button gives way, never the map's name. */
+.tabs { position: relative; flex: 0 0 auto; display: flex; }
+.map-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-height: var(--tap); border: 1px solid var(--line); border-radius: 22px; background: var(--chip); color: var(--ink); padding: 2px 16px; font-size: 0.75rem; line-height: 1.15; }
+.map-btn-label { text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.map-btn-now { font-size: 0.8125rem; white-space: nowrap; }
+.map-btn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .tabs .tab-layout { margin-left: 8px; font-size: 0.75rem; }
+.map-list { position: absolute; z-index: 9; top: calc(100% + 6px); left: 0; min-width: 14rem; max-width: min(22rem, calc(100vw - 2 * var(--gap))); max-height: calc(100vh - var(--bar-h) - 2 * var(--gap)); overflow-y: auto; padding: 4px; background: var(--solid-2); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 2px; }
+.map-list[hidden] { display: none; }
+.bar:has(#map-btn[aria-expanded="true"]) { z-index: 10; } /* as for the sietch list below (#230): the open list lies over the first-visit card, the Map style panel and the sheets */
+.map-opt { display: grid; grid-template-columns: 1.1em minmax(0, 1fr); gap: 2px 8px; align-items: center; min-height: var(--tap); padding: 4px 8px; border: 2px solid transparent; border-radius: 8px; background: none; color: var(--ink); text-align: left; white-space: nowrap; }
+.map-opt:hover { border-color: var(--line); }
+.map-opt[aria-current="true"] { border-color: var(--accent); }
 /* The sietch of the map (#213): shown only when the map has two or more running instances; one button that opens the short list of them. */
 .sietch { position: relative; flex: 0 1 auto; min-width: 0; max-width: 16rem; }
 .sietch-btn { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); max-width: 100%; padding: 2px 12px; border: 1px solid var(--accent); border-radius: 999px; background: var(--chip); color: var(--ink); font-size: 0.8125rem; white-space: nowrap; }
@@ -103,7 +112,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sietch-opt:hover { border-color: var(--line); }
 .sietch-opt[aria-current="true"] { border-color: var(--accent); }
 .sietch-opt .meta { grid-column: 2; font-size: 0.75rem; color: var(--ink-2); }
-.bar-end { display: flex; align-items: center; gap: 10px; flex: none; } /* the status, Map style and Help keep their size: the sietch button gives way (#218) */
+.bar-end { display: flex; align-items: center; gap: 10px; flex: none; margin-left: auto; } /* the status, Map style and Help keep their size: the sietch button gives way (#218) */
 .pill { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.75rem; white-space: nowrap; background: var(--chip); }
 /* the running version (#106): a small quiet chip, in the look's own variables so all four looks are covered */
 .ver { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.75rem; letter-spacing: .02em; white-space: nowrap; background: var(--chip); color: var(--ink); }
@@ -377,7 +386,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .sigil { width: 28px; height: 28px; }
   .sigil::after { inset: 6px; }
 
-  /* top bar: row 1 brand, status, instrument, help; row 2 the maps (and sign-in when the server offers it) */
+  /* top bar: row 1 brand, status, instrument, help; row 2 the map (and sign-in when the server offers it) */
   .bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: minmax(2.75rem, 1fr) minmax(2.75rem, 1fr); gap: 4px 8px; padding: 4px calc(8px + env(safe-area-inset-right, 0px)) 4px calc(8px + env(safe-area-inset-left, 0px)); align-items: center; }
   .brand { grid-area: 1 / 1; }
   .bar-end { display: contents; }
@@ -389,9 +398,12 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .look-head .sheet-close { width: 44px; height: 44px; }
   #status { letter-spacing: 0; padding: 3px 8px; white-space: normal; line-height: 1.15; text-align: center; } /* the count and its unit wrap to a second line rather than being cut */
   .icon-btn { grid-area: 1 / 4; width: 44px; height: 44px; font-size: 1.125rem; }
-  /* the three maps share the row; a long name wraps instead of being cut off or pushed out of reach */
-  .tabs { grid-area: 2 / 1 / 3 / 5; gap: 6px; }
-  .tabs button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 4px; letter-spacing: 0; font-size: 0.875rem; line-height: 1.15; white-space: normal; text-align: center; border-color: var(--line); }
+  /* the map button fills its row, and its list keeps the row's width */
+  .tabs { grid-area: 2 / 1 / 3 / 5; }
+  .map-btn { width: 100%; min-height: 44px; }
+  .map-btn-now { white-space: normal; text-align: center; } /* a long name wraps instead of being cut off */
+  .map-list { left: 0; right: 0; min-width: 0; max-width: none; }
+  .map-opt { min-height: 44px; white-space: normal; }
   /* when the server offers Steam sign-in it gets a row of its own */
   .auth { grid-area: 3 / 1 / 4 / 5; }
   .auth .btn { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
@@ -463,7 +475,6 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .mobile-nav button[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
   /* A slim card, not a quarter of the screen: one short block of text and the two buttons side by side. */
-  .tabs .tab-layout { display: block; margin-left: 0; line-height: 1.1; } /* the layout name is a small second line under the map name, on purpose */
   /* the strip and the card are one column under the top bar, the card under the strip, so the card never lies over the strip (#199); the map between them can still be pressed.
      The holder is absolute with no z-index (the page does not scroll), so it makes no layer of its own: the strip stays under the sheets (3) and the card over the zoom card (7). */
   .map-notes { position: absolute; top: calc(var(--bar-h) + var(--gap)); left: calc(var(--gap) + env(safe-area-inset-left, 0px)); right: calc(var(--gap) + env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: var(--gap); pointer-events: none; }
@@ -504,7 +515,6 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 }
 
 @media (max-width: 380px) {
-  .tabs button { font-size: 0.8125rem; }
   .look-btn { padding: 0 9px; }
   .look-btn-now { display: none; }
   .look-btn-label { letter-spacing: .02em; } /* the status pill keeps its room at 320 px with 150 % text (#195) */
@@ -518,7 +528,8 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 /* A touch screen of any size (a tablet held wide is over 900px): every control is at least 44 by 44, as on a phone. */
 @media (pointer: coarse) {
   :root { --tap: 44px; --tool: 44px; }
-  .tabs button { min-height: 44px; }
+  .map-btn { min-height: 44px; }
+  .map-opt { min-height: 44px; }
   .look-btn { min-height: 44px; padding: 5px 14px; }
   .look-opt { min-height: 44px; }
   .look-head .sheet-close { width: 44px; height: 44px; }

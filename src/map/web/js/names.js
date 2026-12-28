@@ -43,6 +43,18 @@ export const CATEGORIES = {
 };
 
 
+// "1 dungeon", "3 dungeons": how the details card counts each category in its "Within 1 km" line (#323). One pair of words for every category.
+export const COUNT_WORDS = Object.freeze({
+  station: ["testing station", "testing stations"], cave: ["cave", "caves"], dungeon: ["dungeon", "dungeons"], sietch: ["sietch", "sietches"],
+  wreck: ["wreck site", "wreck sites"], trading: ["trading place", "trading places"], fortress: ["fortress", "fortresses"], aql: ["Trial of Aql", "Trials of Aql"],
+  landing: ["landing", "landings"], poi: ["point of interest", "points of interest"], trainer: ["trainer", "trainers"], house: ["House representative", "House representatives"],
+  enemy: ["enemy camp", "enemy camps"], hazard: ["hazard", "hazards"], ore: ["ore node", "ore nodes"], scrap: ["scrap pile", "scrap piles"], flora: ["plant", "plants"],
+  spice: ["spice field", "spice fields"], spice_active: ["active spice field", "active spice fields"], flour: ["flour sand field", "flour sand fields"],
+  field: ["blowing now", "blowing now"], ship: ["fallen ship", "fallen ships"], worm: ["worm", "worms"], breach: ["breach", "breaches"], storm: ["storm", "storms"],
+  coriolis: ["Coriolis storm", "Coriolis storms"], npc: ["NPC", "NPCs"], civilian: ["civilian", "civilians"], vehicle: ["vehicle", "vehicles"], player: ["player", "players"]
+});
+export const countWords = (cat, n) => `${n} ${(COUNT_WORDS[cat] || [cat, cat])[n === 1 ? 0 : 1]}`;
+
 // Words people type -> categories. Matching is on the haystack, so "lab" finds testing stations.
 const SYNONYMS = {
   station: "testing station imperial lab laboratory ecolab eco lab research facility",

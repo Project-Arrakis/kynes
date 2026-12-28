@@ -54,9 +54,9 @@ SAFE_ITEMS = """() => { const out = []; const vis = (e) => { const cs = getCompu
   for (const p of document.querySelectorAll('.panel')) if (vis(p)) for (const c of p.children) if (vis(c)) { const r = c.getBoundingClientRect(); const cs = getComputedStyle(c); out.push(['the open sheet "' + (p.id || p.className) + '", its part "' + lab(c) + '"', r.left + parseFloat(cs.paddingLeft), r.right - parseFloat(cs.paddingRight)]); } // a part that carries its own padding (the Prescience sheet's head and list) is measured at its content
   return out; }"""
 TEXT_PX = [16, 20, 24]  # the browser's default font size: 100 %, 125 %, 150 %
-STATES = [("default", []), ("sietch-open", ["sietch"]), ("sietch-long-name", ["longname"]), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"]), ("dossier-open", ["dossier"]), ("atlas-sheet-open", ["atlas"]), ("hint-shown", ["hint"])]
+STATES = [("default", []), ("sietch-open", ["sietch"]), ("map-open", ["map"]), ("sietch-long-name", ["longname"]), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"]), ("dossier-open", ["dossier"]), ("atlas-sheet-open", ["atlas"]), ("hint-shown", ["hint"])]
 PANELS = {"tools": "#maptools", "strip": "#strip", "rail": ".dossier:not([hidden])", "presc": "#prescience", "atlas": "#atlas", "filters": "#filters", "look": ".look", "bar": "#bar", "dock": "#dock", "alerts": "#alerts",
-          "home": "#home", "brand": ".brand", "tabs": "#tabs", "auth": "#auth", "pill": "#status", "lookbtn": "#look-btn", "help": "#help-btn", "hint": "#hint", "sietch": "#sietch", "sietchlist": "#sietch-list"}
+          "home": "#home", "brand": ".brand", "tabs": "#tabs", "auth": "#auth", "pill": "#status", "lookbtn": "#look-btn", "help": "#help-btn", "hint": "#hint", "sietch": "#sietch", "sietchlist": "#sietch-list", "maplist": "#map-list"}
 NO_OVERLAP = [("tools", "presc"), ("tools", "atlas"), ("tools", "bar"), ("tools", "dock"), ("tools", "strip"), ("tools", "rail"), ("strip", "atlas"), ("strip", "dock"), ("presc", "bar"), ("presc", "dock"), ("atlas", "dock"), ("look", "presc"), ("strip", "presc"), ("strip", "rail"), ("strip", "look"), ("alerts", "tools"), ("alerts", "strip"), ("alerts", "atlas"), ("alerts", "presc"), ("alerts", "rail"), ("alerts", "look"), ("alerts", "bar"), ("alerts", "dock"), ("alerts", "lookbtn"), ("alerts", "hint"), ("tools", "hint")]
 # The Alerts strip (#175) is hidden unless a field in the feed has a time, so a state would pass or fail by the clock of the fake feed. Every state is measured with the strip showing its longest
 # sentence (the field is at most 5 min away, the square two characters), so what is checked is the strip's room, never luck. Only a strip that is hidden is shown; the page's own words are left alone.
@@ -75,12 +75,19 @@ BAR_FIT = """() => { const out = []; const q = (x) => document.querySelector(x);
   for (const [name, x] of [['status pill', '#status'], ['Map style button', '#look-btn']]) { const e = q(x); if (!e || getComputedStyle(e).display === 'none') continue;
     if (e.scrollWidth > e.clientWidth + 1) out.push(name + ' is squeezed: its text needs ' + e.scrollWidth + ' px and it has ' + e.clientWidth); }
   const tabs = q('#tabs'); if (tabs && getComputedStyle(tabs).display !== 'none') { const tr = tabs.getBoundingClientRect();
-    if (tabs.scrollWidth > tabs.clientWidth + 1) out.push('the map buttons are wider than their row by ' + (tabs.scrollWidth - tabs.clientWidth) + ' px (a label is cut off or out of reach)');
-    for (const t of tabs.querySelectorAll('button')) { const r = t.getBoundingClientRect(); const lh = parseFloat(getComputedStyle(t).lineHeight) || parseFloat(getComputedStyle(t).fontSize) * 1.2;
-      if (r.left < tr.left - 1 || r.right > tr.right + 1) out.push('the map button "' + t.textContent + '" is not wholly inside the row of maps');
+    if (tabs.scrollWidth > tabs.clientWidth + 1) out.push('the map button is wider than its box by ' + (tabs.scrollWidth - tabs.clientWidth) + ' px (a label is cut off or out of reach)');
+    for (const t of tabs.querySelectorAll('#map-btn')) { const r = t.getBoundingClientRect();
+      if (r.left < tr.left - 1 || r.right > tr.right + 1) out.push('the map button is not wholly inside its box');
       if (t.scrollWidth > t.clientWidth + 1) out.push('the map button "' + t.textContent + '" is cut: its text needs ' + t.scrollWidth + ' px and it has ' + t.clientWidth);
-      const rg = document.createRange(); rg.selectNodeContents(t); const th = rg.getBoundingClientRect().height;
-      if (th > lh * 2.6) out.push('the map button "' + t.textContent + '" wraps to ' + Math.round(th / lh) + ' lines'); } }
+      const now = t.querySelector('.map-btn-now'); const lh = parseFloat(getComputedStyle(now).lineHeight) || parseFloat(getComputedStyle(now).fontSize) * 1.2;
+      if (now.getBoundingClientRect().height > lh * 2.6) out.push('the map name "' + now.textContent + '" wraps to ' + Math.round(now.getBoundingClientRect().height / lh) + ' lines'); }
+    if (!q('#map-btn')) out.push('the map button is not in the bar'); }
+  const ml = q('#map-list'); if (ml && !ml.hidden) { const lr = ml.getBoundingClientRect(); // the open list (#321): inside the window, every map whole and pressable
+    if (lr.left < -1 || lr.right > innerWidth + 1 || lr.bottom > innerHeight + 1) out.push('the open list of maps is not wholly inside the window');
+    for (const o of ml.querySelectorAll('button')) { const r = o.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (o.scrollWidth > o.clientWidth + 1) out.push('the list entry "' + o.textContent + '" is cut');
+      if (!hit || !o.contains(hit)) out.push('the list entry "' + o.textContent + '" is under something else');
+      if (matchMedia('(max-width: 900px), (max-width: 56.25em)').matches && r.height < 43.5) out.push('the list entry "' + o.textContent + '" is under 44 px tall'); } }
   const sb = q('#sietch-btn'); if (sb && !q('#sietch').hidden) { const now = q('#sietch-now'); if (!now || now.clientWidth < 24) out.push('the sietch button has no room for its name (' + (now ? now.clientWidth : 0) + ' px)'); }
   if (sb && !q('#sietch').hidden && bar && tabs && getComputedStyle(bar).display === 'grid') { const sr = sb.getBoundingClientRect(); const tr2 = tabs.getBoundingClientRect(); // phone layout (#222): the button has a row of its own under the maps and fills it
     if (sr.top >= tr2.bottom - 1) { const bs = getComputedStyle(bar); const room = bar.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight);
@@ -135,6 +142,8 @@ def open_state(pg, narrow, acts):
             pg.evaluate("const n = document.getElementById('sietch-now'); if (n && !document.getElementById('sietch').hidden) n.textContent = 'Sietch of the Deep Southern Wind Rock'")
         elif act == "sietch":
             pg.evaluate("const b = document.getElementById('sietch-btn'); if (b && !document.getElementById('sietch').hidden) b.click()")
+        elif act == "map":
+            pg.evaluate("document.getElementById('map-btn')?.click()")
         elif act == "atlas-shut":
             pg.evaluate("document.getElementById('atlas-tab')?.click()")
     pg.wait_for_timeout(500)

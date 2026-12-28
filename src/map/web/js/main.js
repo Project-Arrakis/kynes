@@ -18,6 +18,7 @@ import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
 import { afterStop, afterRefused, heldNotice, defaultMovedNotice, focusLeavesSietch, instancesOf, linkMapKey, resolveStart } from "./sietch.js";
 import { versionChip } from "./versionChip.js";
+import { createMapPicker } from "./mapPicker.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
@@ -148,10 +149,11 @@ document.addEventListener("pointerdown", (e) => { if (!lookSheet.hidden && !look
 for (const m of MODES) document.querySelector(`[data-mode="${m}"]`).addEventListener("click", () => setMode(m));
 
 // ---- maps ---------------------------------------------------------------------------------
-function buildTabs() {
-  const tabs = $("tabs");
-  tabs.replaceChildren(...store.s.config.maps.map((m) => h("button", { type: "button", role: "tab", dataset: null, "aria-selected": "false", id: `tab-${m.key}`, onclick: () => switchMap(m.key) }, m.label, Number.isInteger(m.layout) && h("span", { class: "tab-layout" }, `Layout ${m.layout}`))));
+let picker = null; // the map button and its list (#321), built once the maps are known
+function buildMapPicker() {
+  picker = createMapPicker({ root: $("tabs"), maps: store.s.config.maps, onPick: (key) => { void switchMap(key); } });
 }
+document.addEventListener("pointerdown", (e) => { if (picker?.isOpen() && !$("tabs").contains(e.target)) picker.close(); });
 // ---- the sietch: which running instance of the map is shown (#213) -----------------------------------------------------------
 // One button beside the maps, shown only when the map has two or more running instances; it opens the short list of them (named by the sietch
 // name the Console reports). Exactly one is shown at a time. The list follows the server: each snapshot carries it.
@@ -215,11 +217,7 @@ async function switchMap(key, { keepView = false, partition = null } = {}) {
   // A search term does not follow the visitor to another map (#9): it would hide every mark there. A sietch switch inside one map keeps it.
   if (openedMap !== null && openedMap !== def.key && view.query) { $("q").value = ""; setQuery(""); }
   openedMap = def.key;
-  for (const b of $("tabs").children) {
-    const on = b.id === `tab-${def.key}`;
-    b.setAttribute("aria-selected", String(on));
-    if (on) $("tabs").scrollLeft = Math.max(0, b.offsetLeft - 12);
-  }
+  picker.show(def.key);
   view.selectedUid = null; view.followUid = null; panels?.showDossier(null);
   // This map's own filters: the page link (first load only), its default saved filter, what this browser remembered.
   panels.openMap(def.key, pendingFilters); pendingFilters = null;
@@ -377,6 +375,7 @@ canvas.addEventListener("keydown", stepper.keydown);
 document.addEventListener("keydown", (e) => {
   const typing = e.target instanceof HTMLElement && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA");
   if (e.key === "Escape") {
+    if (picker?.isOpen()) { picker.close(); picker.button.focus(); return; }
     if (!sietchMenu.hidden) { setSietchOpen(false); sietchBtn.focus(); return; }
     if (!lookSheet.hidden) { setLookOpen(false); lookBtn.focus(); return; }
     if (!$("hint").hidden) hideHint();
@@ -656,7 +655,7 @@ async function boot() {
   if (cfg.homeUrl) { const home = $("home"); home.href = cfg.homeUrl; home.hidden = false; }
   renderer = createRenderer({ canvas, cam, store, view, onNeedFrame: () => { dirty = true; } });
   panels = createPanels(app);
-  buildTabs();
+  buildMapPicker();
   const hs = readHash();
   if (hs.skin === "thumper" || hs.skin === "survey") view.skin = hs.skin;
   setSkin(view.skin, false);

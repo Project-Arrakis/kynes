@@ -1,7 +1,7 @@
 // panels.js -- the DOM around the table: Atlas, Dossier and the Prescience card.
 // Everything from the server is placed with textContent, never as markup.
 
-import { CATEGORIES, SPENT_WORDS, positionWords, shownName } from "./names.js";
+import { CATEGORIES, SPENT_WORDS, countWords, positionWords, shownName } from "./names.js";
 import { STORM_AREA_TIP, stormExtentNote, stormSizeNote } from "./stormZones.js";
 import { leftText, prescienceRows, prescienceView } from "./prescience.js";
 import { fieldAlert } from "./alerts.js";
@@ -464,7 +464,7 @@ export function createPanels(app) {
       if (item.cat === "worm") kids.push(h("p", { class: "note" }, "The ring is a visual aid for where the ground carries its passing, not a game-reported danger radius."));
       if (item.cat === "breach") kids.push(h("p", { class: "note" }, "Drawn at the exact point the game reported, as it happened. A breach is shown for about a minute and a half."));
       if (nb) {
-        const parts = [...nb.counts].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([c, n]) => `${n} ${CATEGORIES[c].short.toLowerCase()}`);
+        const parts = [...nb.counts].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([c, n]) => countWords(c, n));
         kids.push(h("h4", {}, "Within 1 km"), h("p", { class: "note" }, parts.length ? parts.join(" · ") : "Nothing recorded nearby."));
         if (nb.dest.length) kids.push(h("h4", {}, "Nearest destinations"), h("ul", {}, nb.dest.map(({ o, d }) => h("li", {}, h("button", { type: "button", onclick: () => app.selectItem(o, { fly: true }) }, h("span", {}, o.title), h("span", { class: "muted" }, `${fmtDist(d)} ${bearing(o.x - x, o.y - y)}`))))));
       }

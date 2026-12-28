@@ -16,6 +16,7 @@ import { recordAnswers } from "./helpers/resource-answers.js";
 
 const text = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const T0 = 1_796_618_507_000;
+const POI_TTL_MS = 5 * 60_000; // staticStore.js
 
 // ---- a feed that serves lists by `pt` ---------------------------------------------------------------------------------------------
 const ore = (id, x = 20, y = 20) => ({ i: id, t: "ore", s: "IronOre", x, y, z: 0, sp: 0 });
@@ -288,6 +289,7 @@ test("#273 store (#312): one Console list that keeps failing while the other is 
   const store = createStaticStore({ client, publicTypes: TYPES, now: () => t, resources });
   const first = await store.get("HaggaBasin", { partition: 1, ...TWO }); // places load, fields never do: the first look waits, as it does without the setting
   assert.ok(first.rows.length > 0);
+  await store.get("HaggaBasin", {}); // the map's own entry has its first look too (it waits once for the plain list)
   slow = true;
   t += 1_000;
   const start = Date.now();

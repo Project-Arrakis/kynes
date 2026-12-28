@@ -54,7 +54,7 @@ Every class carries a mark that says where it lives. **(markup)** the class is w
 - `#rail` - the column on the right that holds the details card
 - `#look` - the Look panel
 - `#look-btn` - the button that opens the Look panel
-- `#ver` - the version chip in the bar: the running version as `v0.4.0`, a link to that release's page; hidden when the service reports no plain version
+- `#ver` - the version chip in the bar: the running version as `v0.4.0`, plain text; hidden when the service reports no plain version
 - `#tabs` - the map tabs (Hagga Basin, Deep Desert and so on)
 - `#sietch` - the sietch button and its list beside the map tabs, shown only when a map runs two or more copies
 - `#q` - the search field

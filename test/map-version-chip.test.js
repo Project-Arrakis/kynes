@@ -1,5 +1,5 @@
 // #106: the running version as a small chip in the header. The number is the build's own (package.json), reported by /api/map/status and /api/map/config; the chip shows exactly
-// that number, as a link to the release page and nothing else (no host, no build detail).
+// that number as text, with a tooltip that names the version and nothing else (no host, no build detail).
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
@@ -43,13 +43,14 @@ test("the version is the build's own: package.json, and status and config report
   } finally { s.stop(); }
 });
 
-test("the chip shows exactly the version the build reports, as v<version>, linked to that release's page", async () => {
+test("the chip shows exactly the version the build reports, as v<version>, as text with a plain tooltip", async () => {
   const s = await app();
   try {
     const reported = JSON.parse((await s.get("/api/map/status")).text).version;
     const chip = versionChip(reported);
     assert.equal(chip.text, `v${reported}`);
-    assert.equal(chip.href, `https://github.com/Project-Arrakis/kynes/releases/tag/v${reported}`);
+    assert.equal(chip.title, `Kynes v${reported}`);
+    assert.equal("href" in chip, false, "text, not a link: a link out of an embedded frame is allowed for sign-in only (#143)");
     assert.ok(!/localhost|127\.|internal|build|sha/i.test(JSON.stringify(chip)), "nothing internal in it");
   } finally { s.stop(); }
 });
@@ -60,10 +61,10 @@ test("a value that is not a plain version shows no chip (nothing is guessed, not
   assert.equal(versionChip("0.4.0-rc.1").text, "v0.4.0-rc.1");
 });
 
-test("the markup and the page: a hidden link chip at the end of the bar, filled from the config, opening safely", () => {
+test("the markup and the page: a hidden text chip at the end of the bar, filled from the config", () => {
   const html = text("src/map/web/index.html");
   const bar = html.slice(html.indexOf('<div class="bar-end">'), html.indexOf("</header>"));
-  assert.match(bar, /<a class="ver" id="ver"[^>]*\bhidden\b[^>]*target="_blank"[^>]*rel="noopener noreferrer"|<a class="ver" id="ver"[^>]*rel="noopener noreferrer"[^>]*target="_blank"[^>]*\bhidden\b|<a class="ver" id="ver"[^>]*\bhidden\b[^>]*rel="noopener noreferrer"/, "a hidden link that opens safely");
+  assert.match(bar, /<span class="ver" id="ver" hidden><\/span>/, "a hidden span, no link, no target");
   const main = text("src/map/web/js/main.js");
   assert.match(main, /versionChip\(cfg\.version\)/);
   assert.match(main, /import \{ versionChip \} from "\.\/versionChip\.js"/);

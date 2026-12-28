@@ -27,7 +27,7 @@ jobs:
     # --error fails on a finding of ERROR or WARNING severity; a scan that cannot run (a rule set that cannot be loaded, an invalid rule) exits non-zero by itself.
     # --strict is not used: it also fails on Semgrep's own syntax warnings for the shell inside the workflow files' `run:` blocks, which are not findings.
     # The rule sets are fetched at run time, unpinned (the same as the organisation's shared scan): an accepted risk (#298); the stronger pin would be rules vendored from a fixed commit.
-    # --metrics=off: nothing is sent to semgrep.dev. --time lists the rules that ran and --json-output keeps the result for the guard below.
+    # --metrics=off: nothing is sent to semgrep.dev. --time lists the rules loaded and --json-output keeps the result for the guard below.
     - run: semgrep scan --config p/default --config p/secrets --error --severity ERROR --severity WARNING --metrics=off --time --json-output=semgrep.json
-    # `--error` exits 0 for a scan with no rules, no files, or files it could not read: this step fails those (#298).
+    # `--error` exits 0 for a scan with no rules loaded, no files, or files it could not read: this step fails those, and any finding (#298).
     - run: python3 -I scripts/semgrep-scan-guard.py semgrep.json

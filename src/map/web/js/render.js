@@ -279,7 +279,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   }
 
   // The Deep Desert's lettered grid as the reference map draws it (#130): thin lines of one weight and each square's name at its top left corner in plain outlined
-  // text, under the marks. The square under the pointer is not drawn on the map (it is in the readout), and nothing here is a pointer target.
+  // text, under the marks. The square under the pointer is not drawn on the map (it is in the status bar), and nothing here is a pointer target.
   function drawSectorGrid(S) {
     const toScreen = cam.toScreen;
     ctx.save();
@@ -412,7 +412,6 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // Paths behind worms and storms: faint, thin, fading with age, and capped. One picked or hovered worm keeps its path
   // strong while the others dim. Objects followed on purpose keep their whole path, ramped along its length.
   function drawTrails(objects, S, wall) {
-    const until = store.s.scrub === null ? null : wall;
     const shown = [];
     for (const d of objects) {
       const history = d.item.cat === "worm" || d.item.cat === "storm";
@@ -426,8 +425,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     for (const { d, history } of shown) {
       const worm = d.item.cat === "worm";
       const pts = history
-        ? fadeTrail(store.trailTimed(d.item.id, until, TRAIL_MAX_POINTS))
-        : fadeTrail(store.trailTimed(d.item.id, until), { maxAgeMs: Infinity, maxPoints: 600 });
+        ? fadeTrail(store.trailTimed(d.item.id, null, TRAIL_MAX_POINTS))
+        : fadeTrail(store.trailTimed(d.item.id), { maxAgeMs: Infinity, maxPoints: 600 });
       if (pts.length < 2) continue;
       const focus = !dimming ? "none" : d.item.uid === pick ? "on" : "off";
       ctx.strokeStyle = d.item.cat === "storm" ? stormInk(S) : S.worm;
@@ -809,7 +808,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       ctx.globalAlpha = on ? 1 : 0.16;
       let r = 4;
       if (item.cat === "breach") {
-        const look = breachLook(item.st, store.breachAge(item, wall));
+        const look = breachLook(item.st, store.breachAge(item));
         if (look.phase === "none") continue;
         r = drawBreach(ctx, S, look, sx, sy, perf, reduced, on ? 1 : 0.16);
         if (item.st === "breaching") breachPlate(breachLabel(item.st), sx, sy, r, S, boxes, chips, Math.min(1, look.alpha * 2)); // only "Breaching" is written; once it has breached the mark speaks for itself
@@ -819,7 +818,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       }
       if (item.cat === "worm") {
         const size = 26 + Math.min(10, 4 * Math.log2(z + 1));
-        const trail = store.trail(item.id, store.s.scrub === null ? null : wall);
+        const trail = store.trail(item.id);
         let heading = 0;
         if (trail.length > 1) { const a = trail[Math.max(0, trail.length - 4)]; heading = Math.atan2(sy - cam.toScreen(a[0], a[1])[1], sx - cam.toScreen(a[0], a[1])[0]); }
         if (view.layers.rings) ripples(d, sx, sy, S, perf, reduced);

@@ -98,7 +98,7 @@ function chart(items, { off = new Set(), reduced = true, perf = 0 } = {}) {
   cam.resize(1200, 900, { l: 0, t: 0, r: 0, b: 0 });
   const live = items.map((item) => ({ item, x: item.x, y: item.y }));
   const store = {
-    s: { config: {}, mapDef: { key: "HaggaBasin", label: "Hagga Basin", bounds, grid: false, image: null }, items: [], byUid: new Map(), live: new Map(), loadedStaticOnce: true, noStatic: false, scrub: null, followTrails: new Map() },
+    s: { config: {}, mapDef: { key: "HaggaBasin", label: "Hagga Basin", bounds, grid: false, image: null }, items: [], byUid: new Map(), live: new Map(), loadedStaticOnce: true, noStatic: false, followTrails: new Map() },
     drawable: () => live, serverNow: () => 0, trail: () => []
   };
   const view = { skin: "survey", reduced, layers: { counts: false, labels: false, grid: false, picture: false, trails: false, rings: false, stormArea: false, iceShelf: false }, off, tokens: [], hoverKind: null, hoverUid: null, selectedUid: null, mine: [], origin: null, focus: null };

@@ -372,17 +372,17 @@ test("#273 changelog (#312): the follow-up has its line under Unreleased", () =>
   assert.match(text("CHANGELOG.md").split("\n## [0.4.2]")[0], /#312\b/);
 });
 
-test("#273 provenance (#316): the committed recorder, run on this tree, makes the committed file again (the 0.4.2 answers are the setting-off answers)", () => {
+test("#273 recorder (#316): the committed recorder reproduces the committed fixture from this tree, and stops with status 2 without its arguments", () => {
   const dir = mkdtempSync(join(tmpdir(), "kynes-rec-"));
   try {
     const out = join(dir, "answers.json");
-    execFileSync(process.execPath, [fileURLToPath(new URL("../scripts/record-resource-answers.mjs", import.meta.url)), "--src", fileURLToPath(new URL("..", import.meta.url)), "--out", out, "--label", "v0.4.2 (f7ec52a)"], { stdio: "pipe" });
+    execFileSync(process.execPath, [fileURLToPath(new URL("../scripts/record-resource-answers.mjs", import.meta.url)), "--src", fileURLToPath(new URL("..", import.meta.url)), "--out", out, "--label", "v0.4.2 (f7ec52a)"], { stdio: "pipe", timeout: 30_000 });
     assert.equal(readFileSync(out, "utf8"), text("test/fixtures/resource-answers-0.4.2.json"));
-    assert.equal(spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/record-resource-answers.mjs", import.meta.url))], { stdio: "pipe" }).status, 2, "without its arguments it says how to use it and stops");
+    assert.equal(spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/record-resource-answers.mjs", import.meta.url))], { stdio: "pipe", timeout: 30_000 }).status, 2, "without its arguments it says how to use it and stops");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("#273 provenance (#312): the recorded 0.4.2 answers can be made again from the tag by the committed recorder, and the recorded file says what it covers", () => {
+test("#273 recorder (#312): the fixture is labelled with its tag, and the recorder, the helper and the scripts list say how it is made again from the tag and what it covers", () => {
   const recorded = JSON.parse(text("test/fixtures/resource-answers-0.4.2.json"));
   assert.match(recorded.recordedFrom, /^v0\.4\.2 \(f7ec52a\)/);
   const script = text("scripts/record-resource-answers.mjs");

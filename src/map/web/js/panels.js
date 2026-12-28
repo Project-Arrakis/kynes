@@ -5,7 +5,7 @@ import { CATEGORIES, SPENT_WORDS, positionWords, shownName } from "./names.js";
 import { STORM_AREA_TIP, stormExtentNote, stormSizeNote } from "./stormZones.js";
 import { leftText, prescienceRows, prescienceView } from "./prescience.js";
 import { fieldAlert } from "./alerts.js";
-import { bubbleAbout } from "./bubbling.js";
+import { bubbleAbout, bloomTimeLeft } from "./bubbling.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { shareOf } from "./shipLook.js";
@@ -397,6 +397,7 @@ export function createPanels(app) {
         if (item.cat === "ship" && item.st === "falling" && shareOf(item.p) !== null) dd.push(h("dt", {}, "Fall"), h("dd", {}, `${Math.round(item.p * 100)}% of the way down`)); // a share of the fall from the feed, never a time
         if (item.st === "pre") dd.push(h("dt", {}, "Erupts in"), h("dd", {}, bubbleAbout(left)));
         if (item.cat === "field" && item.st === "bloom" && item.f >= 0) dd.push(h("dt", {}, "Yield left"), h("dd", {}, `${Math.round(item.f * 100)}%`));
+        if (item.cat === "field" && item.st === "bloom" && bloomTimeLeft(item.e, store.serverNow())) dd.push(h("dt", {}, "Time left"), h("dd", {}, bloomTimeLeft(item.e, store.serverNow()))); // only when the feed sent an end (#180): none today, so no row
       }
       if (item.cat === "worm" && roamWords(item.st)) dd.push(h("dt", {}, "Movement"), h("dd", {}, roamWords(item.st)));
       if (item.cat === "breach") {

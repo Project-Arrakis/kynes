@@ -555,7 +555,7 @@ function chartAt(items, { off = new Set(), counts = true, labels = false, hoverU
   cam.setBounds(bounds);
   cam.resize(1200, 900, { l: 0, t: 0, r: 0, b: 0 });
   const store = {
-    s: { config: {}, mapDef: { key: "HaggaBasin", label: "Hagga Basin", bounds, grid: false, image: null }, items, byUid: new Map(items.map((i) => [i.uid, i])), live: new Map(), loadedStaticOnce: true, noStatic: false, scrub: null, followTrails: new Map() },
+    s: { config: {}, mapDef: { key: "HaggaBasin", label: "Hagga Basin", bounds, grid: false, image: null }, items, byUid: new Map(items.map((i) => [i.uid, i])), live: new Map(), loadedStaticOnce: true, noStatic: false, followTrails: new Map() },
     drawable: () => live, serverNow: () => Date.now()
   };
   const view = { skin, reduced, layers: { counts, labels, grid: false, picture: false, trails: false, rings: false, stormArea: false, iceShelf: false }, off, tokens, hoverKind, hoverUid, selectedUid, mine: [], origin: null, focus: null };

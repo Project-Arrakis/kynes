@@ -420,7 +420,6 @@ export function createRealtimeHub({
         next.set(`s:${pt ?? 0}:${o.i}`, entry);
       } catch (err) { skipped += 1; lastError = errorName(err); } // the error's name only: its message may carry the entry's text
     }
-    if (skipped > 0) { const t1 = now(); if (t1 - lastStreamSkippedLog >= 60_000) { lastStreamSkippedLog = t1; log("map.stream.object_unreadable", { skipped, error: lastError, note: "a stream entry whose reading threw was skipped; the rest of the snapshot was used" }); } }
     // Which maps' membership changed (an object came, went, or changed map)?
     for (const [id, o] of next) if (index.get(id)?.m !== o.m || !index.has(id)) membership.add(o.m);
     for (const [id, o] of index) if (!o.st && !o.p && next.get(id)?.m !== o.m) membership.add(o.m);
@@ -435,12 +434,15 @@ export function createRealtimeHub({
     for (const [id, o] of index) if (o.r && consoleWormMaps.has(o.m)) { index.delete(id); dirty.delete(id); membership.add(o.m); }
     const byMap = new Map();
     sources.forEach((s) => {
-      const key = mapKeyForRealtime(s?.map);
-      if (!key) return;
-      const list = byMap.get(key) || [];
-      list.push({ partition: partitionOf(s?.partition) ?? 0, ready: Boolean(s.ready), n: Number(s.n) || 0 });
-      byMap.set(key, list);
+      try { // a source whose reading throws is skipped alone, like an object (#247)
+        const key = mapKeyForRealtime(s?.map);
+        if (!key) return;
+        const list = byMap.get(key) || [];
+        list.push({ partition: partitionOf(s?.partition) ?? 0, ready: Boolean(s.ready), n: Number(s.n) || 0 });
+        byMap.set(key, list);
+      } catch (err) { skipped += 1; lastError = errorName(err); }
     });
+    if (skipped > 0) { const t1 = now(); if (t1 - lastStreamSkippedLog >= 60_000) { lastStreamSkippedLog = t1; log("map.stream.object_unreadable", { skipped, error: lastError, note: "a stream entry whose reading threw was skipped; the rest of the snapshot was used" }); } }
     sourcesByMap = byMap;
     for (const type of Object.keys(MAPS)) defaultPartition(type); // the copies seen running, and the default copy, are remembered as they arrive (review M1, M3)
     for (const key of byMap.keys()) membership.add(key);

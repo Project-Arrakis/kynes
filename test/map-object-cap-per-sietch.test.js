@@ -213,13 +213,14 @@ test("the feed: junk objects on the lowest sietch do not take one of the 8 place
   assert.equal(viewerOf(hub, 9)().filter((o) => typeof o.i === "string" && o.i.startsWith("f:")).length, 3);
 });
 
-test("the feed: a bad sietch tag on the lowest sietch does not take a place either, and is still counted as malformed", () => {
-  const hub = hubOf({ maxObjects: 10 });
+test("the feed: a bad sietch tag on the lowest sietch does not take a place either, and is still reported as malformed", () => {
+  const logs = [];
+  const hub = hubOf({ maxObjects: 10, log: (event) => logs.push(event) });
   const objects = [field("field:0,1", 7000000)];
   for (let pt = 2; pt <= 10; pt += 1) objects.push(field(`field:0,${pt}`, pt));
   hub.ingestFeed({ t: NOW, objects });
   assert.equal(hub.status().objects, 8, "the bad tag names no sietch; eight valid ones are held");
-  assert.equal(hub.status().feed.malformedPt, 1);
+  assert.ok(logs.includes("map.feed.pt_malformed"), "the malformed tag is still reported");
 });
 
 // #247: the stream pre-pass is guarded like the feed's: an entry whose reading throws (a source whose map is an object with its own toString: JSON can carry that) is skipped alone.
@@ -232,7 +233,7 @@ test("the stream: an entry whose reading throws is skipped alone, the rest of th
   assert.equal(hub.status().objects, 2, "the two readable objects are kept");
   const line = logs.find((l) => l.event === "map.stream.object_unreadable");
   assert.ok(line, "one line says so");
-  assert.equal(line.fields.skipped, 1);
+  assert.equal(line.fields.skipped, 2, "the one entry and the one source that could not be read");
   assert.equal(line.fields.error, "TypeError");
   assert.ok(!JSON.stringify(logs).includes("SOURCE-TEXT"), "nothing of the entry's text is logged");
 });

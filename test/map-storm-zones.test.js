@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DEEP_DESERT_ZONES_M, STORM_AREA_TIP, STORM_SCALE, UU_PER_M, insideStorm, stormExtentNote, stormSizeNote, stormZones } from "../src/map/web/js/stormZones.js";
+import { DEEP_DESERT_ZONES_M, STORM_AREA_TIP, STORM_ZONES_M, UU_PER_M, insideStorm, stormExtentNote, stormSizeNote, stormZones } from "../src/map/web/js/stormZones.js";
 import { ellipseShape, circleShape, createStormCloud, shapeFor, zonedShape } from "../src/map/web/js/stormCloud.js";
 import { MAPS } from "../src/map/catalog.js";
 
@@ -36,7 +36,7 @@ test("storm zones: the Deep Desert sizes are the measured ones, in metres, and a
 });
 
 test("storm zones: every inner zone lies inside the gust front, on every map", () => {
-  for (const key of Object.keys(STORM_SCALE)) {
+  for (const key of Object.keys(STORM_ZONES_M)) {
     const [gust, ...inner] = stormZones(key).zones;
     for (const z of inner) for (let i = 0; i < 360; i++) {
       const a = (i * Math.PI) / 180;
@@ -46,23 +46,28 @@ test("storm zones: every inner zone lies inside the gust front, on every map", (
   }
 });
 
-test("storm zones: Hagga Basin is the same shape scaled 0.67 along and 0.81 across; the Polar Sink uses those factors and says it is an estimate", () => {
-  const dd = stormZones("DeepDesert"), hb = stormZones("HaggaBasin"), pc = stormZones("PolarCap");
-  assert.equal(dd.zones[0].halfLength, 3600 * UU_PER_M); assert.equal(dd.zones[0].halfWidth, 5000 * UU_PER_M); assert.equal(dd.zones[0].along, 432 * UU_PER_M);
-  for (let i = 0; i < 3; i++) {
-    assert.ok(Math.abs(hb.zones[i].halfLength - dd.zones[i].halfLength * 0.67) < 1e-6);
-    assert.ok(Math.abs(hb.zones[i].along - dd.zones[i].along * 0.67) < 1e-6, "the offsets scale along too");
-    assert.ok(Math.abs(hb.zones[i].halfWidth - dd.zones[i].halfWidth * 0.81) < 1e-6);
-    assert.deepEqual(pc.zones[i], hb.zones[i], "Polar Sink: the Hagga factors");
+test("storm zones (#113, #115): each map has its own recorded sizes, in metres (half-length, half-width, centre ahead of the point); all three maps are calibrated", () => {
+  const rows = (map) => stormZones(map).zones.map((z) => [z.key, z.halfLength / UU_PER_M, z.halfWidth / UU_PER_M, z.along / UU_PER_M]);
+  assert.deepEqual(rows("DeepDesert"), [["gust", 3600, 5000, 432], ["wall", 2100, 4150, -168], ["body", 2025, 4500, -526.5]], "the Deep Desert is unchanged");
+  assert.deepEqual(rows("HaggaBasin"), [["gust", 2400, 3000, 288], ["wall", 1400, 2490, -112], ["body", 1350, 2700, -351]]);
+  assert.deepEqual(rows("PolarCap"), [["gust", 1850, 2865, 0], ["wall", 1600, 2490, 0], ["body", 1350, 2700, -351]], "the Polar Sink has its own recorded sizes, not a scaled copy");
+  // the Hagga Basin's width was wrong (0.81 of the Deep Desert's); the recordings give 0.60 across and 0.67 along
+  const dd = stormZones("DeepDesert"), hb = stormZones("HaggaBasin");
+  for (let i = 0; i < 3; i++) assert.ok(Math.abs(hb.zones[i].halfWidth / dd.zones[i].halfWidth - 0.6) < 0.005, `zone ${i}: 0.60 across`);
+  assert.ok(Math.abs(hb.zones[0].halfLength / dd.zones[0].halfLength - 0.667) < 0.005);
+  for (const map of ["DeepDesert", "HaggaBasin", "PolarCap"]) assert.equal("estimate" in stormZones(map), false, `${map}: no estimate flag any more`);
+  assert.equal("STORM_SCALE" in { ...STORM_ZONES_M }, false);
+  // the page says the same on the three maps: the storm card's size line and the extent note
+  for (const m of ["DeepDesert", "HaggaBasin", "PolarCap"]) {
+    assert.equal(stormSizeNote(m, 90), "Calibrated sizes", m);
+    assert.match(stormExtentNote(m), /zones use calibrated sizes/, m);
+    assert.doesNotMatch(stormSizeNote(m, 90) + stormExtentNote(m), /estimate|measured/i, `${m}: no status words about the size`);
+    assert.match(stormSizeNote(m, undefined), /visual estimate.*heading/i, `${m}: no heading: the circle is said to be a drawing`); assert.doesNotMatch(stormSizeNote(m, NaN), /measured/i);
   }
-  assert.equal(dd.estimate, false); assert.equal(hb.estimate, false); assert.equal(pc.estimate, true);
-  // #113: the storm itself is the indicator, so no map carries status words about its size; the sizes of the Deep Desert and the Hagga Basin are the calibrated ones
-  assert.equal(stormSizeNote("DeepDesert", 90), "Calibrated sizes"); assert.equal(stormSizeNote("HaggaBasin", 90), "Calibrated sizes");
-  assert.equal(stormSizeNote("PolarCap", 90), "", "the Polar Sink has no size line at all");
-  for (const m of ["DeepDesert", "HaggaBasin", "PolarCap"]) assert.doesNotMatch(stormSizeNote(m, 90) + stormExtentNote(m), /estimate|measured/i, `${m}: no status words about the size`);
-  for (const m of ["DeepDesert", "HaggaBasin", "PolarCap"]) { assert.match(stormSizeNote(m, undefined), /visual estimate.*heading/i, `${m}: no heading, no measured claim`); assert.doesNotMatch(stormSizeNote(m, NaN), /measured/i); }
   assert.equal(stormZones("Nowhere"), null, "a map with no sizes: the circle of the radius setting");
   for (const key of Object.keys(MAPS)) assert.ok(stormZones(key), `${key} has storm sizes`);
+  // the cache signature follows the sizes, so a drawn cloud is remade when they change
+  assert.notEqual(stormZones("HaggaBasin").sig, stormZones("PolarCap").sig);
 });
 
 test("storm zones: the shape is laid along the heading, the centres offset along it, nothing across", () => {
@@ -120,7 +125,9 @@ test("storm zones: the renderer reads the map's zones, culls by the farthest zon
   assert.doesNotMatch(doc, /our own measurements/);
   assert.doesNotMatch(doc, /not been cross-checked against an outside source/);
   assert.match(doc, /calibrated sizes/);
-  assert.match(doc, /No storm size has been recorded for the Polar Sink/);
+  assert.match(doc, /Polar Sink: its own recorded shapes/);
+  assert.doesNotMatch(doc, /No storm size has been recorded for the Polar Sink|uses the Hagga Basin's factors|\(an estimate\)/, "no estimate wording is left");
+  assert.match(doc, /0\.60 across/, "the corrected Hagga Basin width is written down");
   assert.doesNotMatch(text("src/map/web/js/stormZones.js"), /our own measurements|not been cross-checked/);
 });
 
@@ -132,8 +139,7 @@ test("storm words (113): the Size row, the extent note and the layer tip say onl
   assert.doesNotMatch(panels, /does not report a storm's/, "the two old sentences are gone from the page");
   assert.match(panels, /const sizeNote = stormSizeNote\(mapKey\(\), item\.h\)/);
   assert.match(panels, /if \(sizeNote\) dd\.push\(h\("dt", \{\}, "Size"\), h\("dd", \{\}, sizeNote\)\)/, "the Size row is added only when there is something to say");
-  for (const m of ["DeepDesert", "HaggaBasin"]) assert.match(stormExtentNote(m), /zones use calibrated sizes/, m);
-  assert.doesNotMatch(stormExtentNote("PolarCap"), /calibrated/, "no size is recorded for the Polar Sink, so the page does not claim one");
+  for (const m of ["DeepDesert", "HaggaBasin", "PolarCap"]) assert.match(stormExtentNote(m), /zones use calibrated sizes/, m);
   for (const m of ["DeepDesert", "HaggaBasin", "PolarCap"]) assert.match(stormExtentNote(m), /position and heading, not its size/, m);
   assert.match(STORM_AREA_TIP, /position and heading, not its size/);
   assert.doesNotMatch(STORM_AREA_TIP, /real shape or heading/);

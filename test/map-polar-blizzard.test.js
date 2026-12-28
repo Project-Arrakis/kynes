@@ -46,12 +46,12 @@ test("blizzard: Hagga Basin and the Deep Desert keep the desert storm's words, a
   }
 });
 
-test("blizzard: only the Polar Sink has the words and the skin; it keeps the Hagga Basin's estimated sizes and every storm code path", () => {
+test("blizzard: only the Polar Sink has the words and the skin; its sizes are its own recorded ones and every storm code path is shared", () => {
   assert.equal(stormLook("PolarCap"), "polar"); assert.equal(stormLook("HaggaBasin"), "desert"); assert.equal(stormLook("DeepDesert"), "desert"); assert.equal(stormLook(undefined), "desert");
   assert.equal(stormWords("HaggaBasin"), null); assert.equal(stormWords("DeepDesert"), null);
   assert.equal(zonesModule.stormSizeFlag, undefined, "the Polar-only 'size estimated' hover note is gone");
   const p = stormZones("PolarCap"), h = stormZones("HaggaBasin");
-  assert.deepEqual(p.zones, h.zones, "the Hagga Basin factors"); assert.equal(p.estimate, true); assert.equal(h.estimate, false);
+  assert.notDeepEqual(p.zones, h.zones, "the Polar Sink's sizes are its own, not the Hagga Basin's"); assert.equal(p.zones[0].halfLength, 1850 * 100);
 });
 
 // A context that records every colour it is given and every picture it lays down.

@@ -28,6 +28,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Map
 
+- **Storm zone sizes are the recorded ones on every map (#113, #115).** The Hagga Basin's storms were drawn about a third too wide: the across factor was taken as 0.81 of the Deep Desert's, and the maintainers' recordings of the game's own storm zones give 0.60 (the along factor, 0.67, was right). They are corrected. The Polar Sink no longer borrows the Hagga Basin's sizes: it has its own recorded shapes (not a scaled copy of the Deep Desert's). The Deep Desert is unchanged. All three maps are now calibrated: the storm card's Size line and the extent note say "calibrated sizes" on each, and the estimate flag is gone. The cloud's drift is still scaled for 50 m/s on every map; a storm's speed, life and the gaps between storms are not shipped.
+
 - **A search term no longer follows you to another map (#9).** Typed on one map, the term hid every mark that did not match; on the next map the chart looked empty and nothing said why. Switching to another map now clears the search box and the term (and the `q` of the page link). A link that opens with a search keeps it, and switching sietch on the same map keeps it too.
 
 #### Sign-in

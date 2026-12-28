@@ -55,6 +55,32 @@ export const MAP_TREATMENT = Object.freeze({
   "thumper-light": [{ op: "saturation", fill: "hsl(0,0%,50%)" }, { op: "multiply", fill: "#dff1e8" }, { op: "lighten", fill: "#a8cbbb" }]
 });
 
+// #137: an embedder's style sheet can change the steps. For the paint P and step N (counted from 1) the page may set --map-treat-P-N-fill (a plain colour) and --map-treat-P-N-op (a blend
+// from TREATMENT_OPS, or `none` to drop the step). A value that is not valid is ignored, so no value gives today's table exactly. A step past the table's own needs both its op and its fill; at
+// most six steps. Only blends that keep the picture are allowed (nothing that erases or copies it).
+export const TREATMENT_OPS = Object.freeze(["saturation", "multiply", "lighten", "darken", "screen", "overlay", "color", "luminosity", "source-over"]);
+export const TREATMENT_MAX_STEPS = 6;
+export const treatmentVar = (paint, step, part) => `--map-treat-${paint}-${step}-${part}`;
+const FILL = /^(?:#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|(?:rgb|rgba|hsl|hsla)\([0-9a-z.,%\s/-]{1,60}\))$/i;
+const clean = (value) => String(value ?? "").trim();
+// `read(name)` gives the value of a custom property ("" when unset); the page passes its computed style.
+export function treatmentFor(paint, read = () => "") {
+  const key = Object.hasOwn(MAP_TREATMENT, paint) ? paint : "survey";
+  const base = MAP_TREATMENT[key];
+  const steps = [];
+  for (let n = 1; n <= TREATMENT_MAX_STEPS; n += 1) {
+    const def = base[n - 1] || null;
+    const opRaw = clean(read(treatmentVar(key, n, "op"))).toLowerCase();
+    const fillRaw = clean(read(treatmentVar(key, n, "fill")));
+    if (opRaw === "none") continue;
+    const op = TREATMENT_OPS.includes(opRaw) ? opRaw : null;
+    const fill = FILL.test(fillRaw) ? fillRaw : null;
+    if (def) steps.push({ op: op || def.op, fill: fill || def.fill });
+    else if (op && fill) steps.push({ op, fill });
+  }
+  return steps;
+}
+
 // The treatment applied to one pixel (0..255 each), so a test can say what a bright or a dark pixel becomes. Saturation is modelled as going to
 // the pixel's grey, which is what these steps do to a picture that is already nearly grey.
 export function treatPixel(rgb, steps) {

@@ -232,21 +232,34 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
   let sig = "";
   const steps = new Map(); // cell -> { groups, marks, markers }
   const counted = new Map(); // cell -> markers
-  const budgets = new Map(); // cell -> markers that count against the budget
   const sync = (items, signature) => { if (items !== list || signature !== sig) { list = items; sig = signature; steps.clear(); counted.clear(); } };
   // The budget is asked of its own list (the places in view plus every resource, switched on or not: see render.js), remembered apart from the groups.
-  let bList = null;
-  let bSig = "";
+  // Two lists are asked of it (the resources, and the fixed places on their own grid), so each list keeps its own widths.
+  const budgetOf = new Map(); // list -> { sig, cells: Map(cell -> markers) }
   return {
-    get(items, signature, cell) {
+    // `fixedCell` (default: the same as `cell`) is the width for everything that is not an owned kind: the fixed places (dangers, landmarks,
+    // spice fields) and the rest sit on a grid of their own, so how many resource rows a map has never moves them (issue 232).
+    get(items, signature, cell, fixedCell = cell) {
       sync(items, signature);
-      if (!steps.has(cell)) {
+      const step = fixedCell === cell ? cell : `${cell}|${fixedCell}`;
+      if (!steps.has(step)) {
         if (steps.size >= maxSteps) steps.delete(steps.keys().next().value);
-        const groups = buildClusters(items, cell) || [];
-        steps.set(cell, { groups, ...layoutCells(groups, layout) });
+        if (fixedCell === cell) {
+          const groups = buildClusters(items, cell) || [];
+          steps.set(step, { groups, ...layoutCells(groups, layout) });
+        } else {
+          const own = layout.own || (() => false);
+          const owned = items.filter((i) => own(i.kk || i.cat || ""));
+          const rest = items.filter((i) => !own(i.kk || i.cat || ""));
+          const a = buildClusters(owned, cell) || [];
+          const b = buildClusters(rest, fixedCell) || [];
+          const la = layoutCells(a, layout);
+          const lb = layoutCells(b, layout);
+          steps.set(step, { groups: [...a, ...b], marks: [...lb.marks, ...la.marks], markers: la.markers + lb.markers });
+        }
       }
-      const entry = steps.get(cell);
-      steps.delete(cell); steps.set(cell, entry); // the step in use is the last to be dropped
+      const entry = steps.get(step);
+      steps.delete(step); steps.set(step, entry); // the step in use is the last to be dropped
       return entry;
     },
     markers(items, signature, cell) {
@@ -262,11 +275,15 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
     },
     // the markers of this cell width that count against the budget (see countBudget), remembered
     budget(items, signature, cell) {
-      if (items !== bList || signature !== bSig) { bList = items; bSig = signature; budgets.clear(); }
-      let n = budgets.get(cell);
+      let b = budgetOf.get(items);
+      if (!b || b.sig !== signature) {
+        if (!b && budgetOf.size >= 4) budgetOf.clear();
+        budgetOf.set(items, (b = { sig: signature, cells: new Map() }));
+      }
+      let n = b.cells.get(cell);
       if (n === undefined) {
-        if (budgets.size >= 32) budgets.clear();
-        budgets.set(cell, (n = countBudget(items, cell, layout)));
+        if (b.cells.size >= 32) b.cells.clear();
+        b.cells.set(cell, (n = countBudget(items, cell, layout)));
       }
       return n;
     },

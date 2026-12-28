@@ -451,19 +451,20 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // The static places that are switched on and match the search. Rebuilt only when the places, the switched-off kinds or the
   // search words change, so a frame never walks 25,000 hidden ones.
   const NO_OFF = new Set();
-  let shownCache = { list: null, sig: "", all: [], budget: [] };
+  let shownCache = { list: null, sig: "", all: [], budget: [], budgetFixed: [] };
   function shownLists() {
     const list = store.s.items;
     const sig = `${view.off.size}|${[...view.off].join(",")}|${view.tokens.join(" ")}`;
     if (shownCache.list !== list || shownCache.sig !== sig) {
       const all = [];
       const budget = [];
+      const budgetFixed = []; // the places that are not resources: they are settled on their own, so the resource count never moves them
       // What the cell width is settled from: what is shown, plus every resource that matches the search whether its switch is on or not, so the
       // groups of one resource are the same whichever other resources are switched on (the budget holds for the worst case, all of them on).
       for (const item of list) {
-        if (visible(item)) { all.push(item); budget.push(item); } else if (item.kk && item.kk.startsWith("res-") && itemShown(item, NO_OFF, view.tokens)) budget.push(item);
+        if (visible(item)) { all.push(item); if (item.kk && item.kk.startsWith("res-")) budget.push(item); else budgetFixed.push(item); } else if (item.kk && item.kk.startsWith("res-") && itemShown(item, NO_OFF, view.tokens)) budget.push(item);
       }
-      shownCache = { list, sig, all, budget };
+      shownCache = { list, sig, all, budget, budgetFixed };
     }
     return shownCache;
   }
@@ -670,20 +671,27 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       // The cell is settled from counts first, so a zoom step builds the groups once, at the width it will use.
       // Until the worst case (every resource on) fits the budget: no fixed number of doublings, so the cap holds however the nodes crowd (a cell as wide as the map is one mark per kind).
       const mapSpan = Math.max(b.maxX - b.minX, b.maxY - b.minY);
-      for (let grow = 0; grow < 16 && cell < mapSpan * 2 && clusterCache.budget(lists.budget, lists.sig, cell) * share > MAX_MARKERS; grow += 1) cell *= 2;
+      // The fixed places (dangers, landmarks, spice fields and the rest that is not a resource) sit on a grid of their own, settled from themselves alone:
+      // two sietches that share the same fixed places show them the same, whatever their resource rows count (issue 232).
+      let fixedCell = cell;
+      for (let grow = 0; grow < 16 && fixedCell < mapSpan * 2 && clusterCache.budget(lists.budgetFixed, `${lists.sig}|fixed`, fixedCell) * share > MAX_MARKERS; grow += 1) fixedCell *= 2;
+      // The resources get what is left of the budget (never less than half of it), so the view as a whole still holds about MAX_MARKERS.
+      const resBudget = Math.max(MAX_MARKERS / 2, MAX_MARKERS - clusterCache.budget(lists.budgetFixed, `${lists.sig}|fixed`, fixedCell) * share);
+      for (let grow = 0; grow < 16 && cell < mapSpan * 2 && clusterCache.budget(lists.budget, lists.sig, cell) * share > resBudget; grow += 1) cell *= 2;
       drawnCell = cell;
-      let entry = clusterCache.get(list, lists.sig, cell);
+      let entry = clusterCache.get(list, lists.sig, cell, fixedCell);
       // The budget above is an estimate for an even spread. When the nodes are crowded into a few places the groups in view can still be too many: widen the cell
       // until they fit, so the cap holds however the nodes lie (only the resource marks that fall in view are counted: spice fields and other fixed markers never coarsen them).
       const inView = (e) => { let n = 0; for (const g of e.marks) { if (!g.kk.startsWith("res-")) continue; const px = (g.mx - cx) * zoom + ox; const py = (g.my - cy) * zoom + oy; if (px >= rect.l && py >= rect.t && px <= rect.r && py <= rect.b) n += 1; } return n; };
-      for (let more = 0; more < 10 && cell < mapSpan * 2 && inView(entry) > MAX_MARKERS; more += 1) { cell *= 2; entry = clusterCache.get(list, lists.sig, cell); }
+      for (let more = 0; more < 10 && cell < mapSpan * 2 && inView(entry) > MAX_MARKERS; more += 1) { cell *= 2; entry = clusterCache.get(list, lists.sig, cell, fixedCell); }
       drawnCell = cell;
-      const pickedKey = picked && visible(picked) ? Math.floor(picked.x / cell) * 4194304 + Math.floor(picked.y / cell) : null;
+      const pickedCell = picked && picked.kk.startsWith("res-") ? cell : fixedCell; // the grid the picked place is on
+      const pickedKey = picked && visible(picked) ? Math.floor(picked.x / pickedCell) * 4194304 + Math.floor(picked.y / pickedCell) : null;
       for (const k of buckets) k.length = 0;
       for (const g of entry.marks) {
         // the pictures of a ring are as big as its biggest group, so they sit that far apart (and still inside the cell)
         const ringSize = Math.max(groupPx(size, g.ringN, z), isSpice(g.kk) ? markPx(g, size, z) : 0);
-        const [fx, fy] = g.crowd ? nudgeOffset(RES_INDEX.get(g.kk) ?? 0, Math.max(22, size)) : g.slots > 1 ? fanOffset(g.slot, g.slots, Math.max(22, ringSize * 0.9), Math.max(6, (cell * zoom) / 2 - ringSize / 2)) : [0, 0];
+        const [fx, fy] = g.crowd ? nudgeOffset(RES_INDEX.get(g.kk) ?? 0, Math.max(22, size)) : g.slots > 1 ? fanOffset(g.slot, g.slots, Math.max(22, ringSize * 0.9), Math.max(6, ((g.kk.startsWith("res-") ? cell : fixedCell) * zoom) / 2 - ringSize / 2)) : [0, 0];
         const sx = (g.mx - cx) * zoom + ox + fx; const sy = (g.my - cy) * zoom + oy + fy;
         if (!(sx >= rect.l && sy >= rect.t && sx <= rect.r && sy <= rect.b)) continue;
         g.sx = sx; g.sy = sy;

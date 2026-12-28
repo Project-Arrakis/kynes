@@ -1320,3 +1320,20 @@ test("budget: the hazards and other fixed places are drawn the same whether a si
     assert.deepEqual(mb, ma, `z=${z}: the same hazard markers on both sietches (resource cell ${a.renderer.cellWidth()} vs ${b.renderer.cellWidth()})`);
   }
 });
+
+test("budget: the cache lays the resources out at their cell and everything else at the fixed cell, and a lone width is the old single grid", () => {
+  const layout = { cap: CELL_CAP, exempt: (kk) => kk.startsWith("hazard-"), own: (kk) => kk.startsWith("res-") };
+  const items = [
+    { uid: "a", kk: "res-azurite", group: "resource", x: 10, y: 10 }, { uid: "b", kk: "res-azurite", group: "resource", x: 5000, y: 10 },
+    { uid: "h1", kk: "hazard-hazarddrumsand", group: "hazard", x: 10, y: 10 }, { uid: "h2", kk: "hazard-hazarddrumsand", group: "hazard", x: 5000, y: 10 }
+  ];
+  const cache = createClusterCache(CLUSTER_STEPS, layout);
+  const one = cache.get(items, "s", 65536);
+  assert.equal(one.marks.filter((m) => m.kk === "res-azurite")[0].n, 2, "one grid: both ore nodes in one group");
+  assert.equal(one.marks.filter((m) => m.kk.startsWith("hazard-"))[0].n, 2);
+  const two = cache.get(items, "s", 65536, 1024);
+  assert.equal(two.marks.filter((m) => m.kk === "res-azurite").length, 1, "the resources keep their wide cell");
+  assert.equal(two.marks.filter((m) => m.kk.startsWith("hazard-")).length, 2, "the hazards are split on the narrow fixed cell");
+  assert.equal(two.markers, two.marks.length);
+  assert.equal(cache.get(items, "s", 65536, 65536), one, "a fixed cell equal to the cell is the same single step");
+});

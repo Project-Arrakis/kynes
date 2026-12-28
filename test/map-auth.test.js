@@ -92,9 +92,13 @@ function steamQuery(base, state, steamId, overrides = {}) {
   return new URLSearchParams(q).toString();
 }
 
+// Every call comes from an address of its own (#190: one address may spend only five of the Steam calls a minute), as many visitors would.
+let signInCount = 0;
 async function signIn(h, steamId) {
-  const login = await begin(h.base);
-  const res = await fetch(`${h.base}/auth/steam/return?${steamQuery(h.base, login.state, steamId)}`, { redirect: "manual", headers: { cookie: login.cookie } });
+  signInCount += 1;
+  const ip = `10.99.${Math.floor(signInCount / 250)}.${(signInCount % 250) + 1}`;
+  const login = await begin(h.base, ip);
+  const res = await fetch(`${h.base}/auth/steam/return?${steamQuery(h.base, login.state, steamId)}`, { redirect: "manual", headers: { cookie: login.cookie, "x-test-ip": ip } });
   return { res, cookie: pair(res.headers.getSetCookie()), login };
 }
 

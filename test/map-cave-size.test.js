@@ -148,5 +148,5 @@ test("docs: the setting, the sidecar, the caveat and the name", () => {
   assert.match(map, /matched by (place )?name/i);
   assert.match(map, /Deep Desert[^\n]*(no|none)[^\n]*size|no size[^\n]*Deep Desert/i);
   assert.match(text("scripts/README.md"), /--sizes/);
-  assert.match(text("CHANGELOG.md").split("\n## [")[0], /#124/);
+  assert.match(text("CHANGELOG.md").split("\n## [0.3.8]")[0], /#124/);
 });

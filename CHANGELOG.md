@@ -10,6 +10,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **A storm shows which way it is heading (#133).** A small arrow on the storm's marker points the way the game reports the storm is heading (its yaw), on the Deep Desert, the Hagga Basin and the Polar Sink (the blizzard), and on a Coriolis storm. It is a light line with a dark outline so it reads in both themes and on every skin, the same size at every zoom, drawn above the cloud and the marks, and it is not a pointer target: hover and click still pick the storm. A storm whose heading is not reported has no arrow. This takes over the job of the compass card, which was removed in 0.3.x.
 
+### Fixed
+
+#### Service
+
+- **The age of the feed's last snapshot no longer follows the wall clock (#241).** The 60-second rule that withdraws the feed's marks now measures the age with a monotonic clock, so a step of the server's time (a correction, a machine waking up) can no longer withdraw the marks early or keep them longer. The wall clock still stamps the data. The rule, its 60 seconds and its log line are unchanged; nothing to set.
+
 ## [0.3.8] - 2026-12-28
 
 ### Added

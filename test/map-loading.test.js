@@ -9,7 +9,8 @@ import { createStore, LOAD_LIMIT_MS, CACHE_MS } from "../src/map/web/js/store.js
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const MAPS = [{ key: "HaggaBasin", label: "Hagga Basin" }, { key: "DeepDesert", label: "The Deep Desert" }, { key: "PolarCap", label: "Polar Sink" }];
-const row = (map, i, cat = "poi") => ({ i: `${map}-${cat}-${i}`, u: `${map}-${cat}-${i}`, k: cat, c: cat, x: i, y: i, n: `${map} ${i}`, t: cat });
+const row = (map, i, type = "poi") => ({ type, id: `${map}-${i}`, name: `${map} ${i}`, x: i, y: i });
+const ids = (store) => store.s.items.map((i) => i.uid);
 const tick = () => new Promise((ok) => setImmediate(ok));
 
 // A store whose server answers only when the test says so.
@@ -98,7 +99,7 @@ test("revisit: a map read before opens at once with its places, then is read aga
   r.places("DeepDesert")[0].ok([row("DeepDesert", 1)]); r.snap(); await tick();
   r.store.openMap("HaggaBasin");
   assert.equal(r.store.s.ready, true);
-  assert.deepEqual(r.store.s.items.map((i) => i.title), ["HaggaBasin 1", "HaggaBasin 2"]);
+  assert.deepEqual(ids(r.store), ["s:poi:HaggaBasin-1", "s:poi:HaggaBasin-2"]);
   const again = r.places("HaggaBasin")[1];
   assert.equal(again.headers["if-none-match"], 'W/"a"');
   again.notModified(); await tick();
@@ -134,7 +135,7 @@ test("prefetch: the other maps' places are read once, one at a time, and their f
   r.asked[2].fail(); await done;
   r.store.openMap("DeepDesert");
   assert.equal(r.store.s.ready, true);
-  assert.deepEqual(r.store.s.items.map((i) => i.title), ["DeepDesert 1"]);
+  assert.deepEqual(ids(r.store), ["s:poi:DeepDesert-1"]);
   r.store.openMap("PolarCap");
   assert.equal(r.store.s.ready, false, "a failed background read leaves that map to load as usual");
 });

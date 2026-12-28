@@ -12,6 +12,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Map
 
+- **The treatment of the map picture can be set from a style sheet (#137).** The steps drawn over each map's picture for the four looks are read from the page's CSS variables `--map-treat-<paint>-<step>-fill` and `-op`, with today's steps defined in `map.css` as the defaults (one block near the top; a test keeps it equal to the code's own table); invalid or unset values change nothing. An embedding site can make the picture neutral dark with its own style sheet. Embedding: new inputs, described in `docs/embedding.md`.
+
 - **The header shows the running version (#106).** A small chip at the end of the bar says `v<version>` (plain text, not a link, because the page can be embedded). The number is the build's own and is also reported as `version` by `/api/map/status` and `/api/map/config`. It shows in all four looks and on a phone. Embedding: a new part `#ver` (see `docs/embedding.md`).
 
 - **The page says when the feed's live fields and ships are paused (#240).** When the feed stays connected but no snapshot has been accepted for 60 seconds (#226), the fields and ships are withdrawn as before, and now the page snapshot carries the additive boolean `feedStale: true` (absent otherwise, and from an older server) and the Live layers group says: "Live fields and ships are paused: waiting for fresh data from the feed." The line goes with the next accepted snapshot. A page from before this change ignores the key.

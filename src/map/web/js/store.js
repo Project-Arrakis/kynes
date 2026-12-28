@@ -5,6 +5,7 @@ import { classifyStatic, classifyLive } from "./names.js";
 import { breachLook } from "./breach.js";
 import { at } from "./base.js";
 import { apiMapKey } from "./sietch.js";
+import { dynamicOfCat, switchedOff } from "./dynamics.js";
 
 const HISTORY_KINDS = new Set(["worm", "storm", "coriolis", "breach"]);
 const FRAME_MS = 5000;
@@ -100,7 +101,9 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     }
     s.stormSpawn = Number.isFinite(p.stormSpawn) ? p.stormSpawn : null; // when the game last asked for a sandstorm here (the server's ms), or null
     const sn = serverNow();
+    const hidden = switchedOff(s.config); // #208: a dynamic the deployment has switched off is never kept: nothing can draw, count, list or search it
     for (const o of p.objects || []) {
+      if (hidden.has(dynamicOfCat(o.k))) continue;
       // A breach that has already run its course shows nothing (a page opened late, a stale feed).
       if (o.k === "breach" && breachLook(o.st, sn - o.e).phase === "none") continue;
       const old = s.live.get(o.i);

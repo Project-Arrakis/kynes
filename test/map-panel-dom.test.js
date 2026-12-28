@@ -269,6 +269,12 @@ test("#314: Escape in the name field closes it without saving, as Cancel does, a
   });
 });
 
+test("#314: the changelog says it, and that an embed needs the new pin", () => {
+  const log = readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8").split("\n## [0.4.2]")[0];
+  assert.match(log, /#314\b/);
+  assert.match(log, /new pin/);
+});
+
 test("#302: Also use on...: waits for a picked filter, lists the other maps, copies to the chosen ones and says where", () => {
   const store = memory();
   seedSet(store, "HaggaBasin", "Mine", ["res-basalt"]);

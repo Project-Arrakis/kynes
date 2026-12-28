@@ -443,6 +443,7 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
       }));
     }
     const results = await Promise.allSettled(jobs);
+    if (feed) e.feedTried = true; // the feed's plain list has been asked for (or was not due) at least once: a look at the map's entry no longer has to wait for it
     const failed = results.filter((r) => r.status === "rejected");
     for (const f of failed) log("map.static.refresh_failed", { map: key, route: f.reason?.route || "", status: f.reason?.status || 0 });
     rebuild(e);
@@ -468,8 +469,8 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     if (e.view && (e.modeSeen !== resourceMode(e) || e.layoutSeen !== layout() || e.copySeen !== (resources ? resources.peek(key, null).copy : null))) rebuild(e);
     if (!fresh) {
       const run = e.inflight || (e.inflight = refresh(key, e).finally(() => { e.inflight = null; }));
-      // Stale-while-revalidate: only a first-ever load makes the visitor wait.
-      if (!e.view) await run;
+      // Stale-while-revalidate: only a first-ever load makes the visitor wait (and the first look after the places were read for a sietch only: the plain list was not asked for then).
+      if (!e.view || !e.feedTried) await run;
       else run.catch(() => {});
     }
     return answer(e, opts);

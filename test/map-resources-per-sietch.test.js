@@ -275,14 +275,14 @@ test("#273 store: each sietch shows its own list, and the list asked for one is 
   assert.deepEqual(oreIds(await store.get("HaggaBasin", { partition: 1, ...TWO })), ["ra1"]);
 });
 
-test("#273 store: five sietches looked at in turn, ten times over, ask the Console once for places and once for fields, and never for the plain feed list", async () => {
+test("#273 store: five sietches looked at in turn, ten times over, ask the Console once for places and once for fields, and the feed for the plain list at most once", async () => {
   const lists = {};
   for (const pt of [1, 2, 3, 4, 5]) lists[pt] = [ore(`a${pt}`)];
   const { store, consoleAsks, feed, advance } = storeWith({ serve: byPt(lists) });
   for (let round = 0; round < 10; round += 1) { for (const pt of [1, 2, 3, 4, 5]) await store.get("HaggaBasin", { partition: pt, ...TWO }); advance(1_000); }
   assert.equal(consoleAsks.filter((p) => p === "/api/map/poi").length, 1, "one places ask");
   assert.equal(consoleAsks.filter((p) => p === "/api/map/spice").length, 1, "one fields ask");
-  assert.ok(feed.asks.every((a) => a.query.pt !== undefined), "no plain list asked for while the sietch lists are served");
+  assert.ok(feed.asks.filter((a) => a.query.pt === undefined).length <= 1, "the plain list, the fallback of a sietch pushed out, is asked for at most once in thirty seconds");
 });
 
 test("#273 store: a new sietch entry builds on the map's places and fields: it makes no Console ask, and a refresh of them reaches every sietch", async () => {

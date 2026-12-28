@@ -33,7 +33,6 @@ As of 2026-12-28 (version 0.3.8).
 
 - **Storm zone sizes are the game's own recorded values, not our own measurements** (#110). Each map has its own table (the Hagga Basin and the Polar Sink are not scaled copies of the Deep Desert), taken from the maintainers' recordings of the game's own storm zones; none has been cross-checked by Kynes against crossing times in the game's logs (#110 stays open for that). Not shown, because they are not sizes: a storm's speed, life and the gaps between storms. The cloud's drift is scaled for 50 m/s on every map; the Polar Sink's storm moves slower, so its drift looks faster than the storm moves.
 - **A storm cloud made for each new look is not done.** On the dark Survey and the light Thumper the storm cloud is the Survey cloud in its own dust colour. Storms and blizzards have not been checked on a live storm together with the two newer looks.
-- **The Trial of Aql and the exploration objective share one picture** (#24).
 
 ## Phones and narrow windows
 

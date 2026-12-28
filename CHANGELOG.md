@@ -30,6 +30,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Map
 
+- **Two pairs of kinds that share one picture are told apart by a ring (#24).** The pentashield key and the secret door draw the same game picture, and so do the exploration objective and the Trial of Aql. The secret door and the Trial of Aql now wear a second thin ring inside the first, in both looks. The hover card and the filter row still name each kind. No new picture was needed.
+
 - **In Thumper each kind of place has its own ring (#15).** The radar look draws every mark in one phosphor colour, so a cave, a sietch, a testing station and a wreck could be mistaken for one another at overview zoom. Each now has a ring signature (cave none, sietch two rings, testing station one ring, buried station a dotted ring, wreck site a dashed ring), a shape cue that survives colour blindness; an enemy base keeps its amber ring. Survey is unchanged.
 
 - **The overview is calmer with every kind on (#29).** The ring on a danger glyph is lighter (7 to 5 px), so is the ring round a live spice field (2.4 to 1.8 px), and a folded +N marker wears two thin outlines behind its picture, so it reads as a stack of places rather than one ordinary marker. Not changed: six markers a cell (the cap stays; a decision, not a bug), and the size letters of the issue no longer exist.

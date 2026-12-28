@@ -160,6 +160,8 @@ export function remap(data, lo, hi, { levels = false } = {}) {
   return data;
 }
 
+const SECOND_OF_PAIR = new Set(["obj-secretdoor", "poi-aql"]);
+
 // How one picture is painted for one skin: the plan the painter follows (pure, so a test can check it).
 // A danger is not told by its colour alone: it gets a thick ring (a glyph) or a ring round the badge, a shape cue that survives
 // colour blindness. In Thumper the Sietch, which shares its glyph with the Cave, gets a double thin ring.
@@ -175,7 +177,8 @@ export function paintPlan(kk, skin, look = "desert") {
   }
   const hi = hostile && P.mono ? P.hostile : P.ink;
   const ring = hostile ? P.hostile : P.ring;
-  if (style === "glyph") return { file, style, backing: P.backing, ring, ringW: hostile ? 5 : 4, frame: null, lo: P.backing, hi, levels: false, recolour: true };
+  // Two pairs of kinds share one game picture (#24): the second of each pair (the secret door, the Trial of Aql) has a second thin ring inside the first, in both skins.
+  if (style === "glyph") return { file, style, backing: P.backing, ring, ringW: hostile ? 5 : 4, double: SECOND_OF_PAIR.has(kk), frame: null, lo: P.backing, hi, levels: false, recolour: true };
   // a badge: Survey keeps its colours; Thumper makes it one colour
   let frame = null;
   if (hostile) frame = { color: P.hostile, w: 5, double: false, scale: 0.84 };

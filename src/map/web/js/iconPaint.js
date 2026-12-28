@@ -91,6 +91,7 @@ export function createIconPainter({ doc = document } = {}) {
       g.fillStyle = plan.backing;
       g.beginPath(); g.arc(side / 2, side / 2, side / 2 - 2 * u, 0, Math.PI * 2); g.fill();
       ring(g, side, side / 2 - (plan.ringW / 2 + 0.5) * u, plan.ringW * u, plan.ring);
+      if (plan.double) ring(g, side, side / 2 - (plan.ringW * 2 + 3) * u, 2.5 * u, plan.ring); // the second of a pair that shares a picture (#24)
       const inner = Math.round(side * 0.6);
       g.drawImage(recoloured(img, inner, plan), (side - inner) / 2, (side - inner) / 2);
     } else if (plan.frame) {

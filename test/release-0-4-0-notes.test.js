@@ -54,7 +54,8 @@ test("0.4.0 pull requests: each row is short, and the release pull request is li
   const table = section.slice(section.indexOf("### Pull requests in this release"));
   const rows = table.split("\n").filter((l) => /^\| \d+ \|/.test(l));
   const numbers = rows.map((l) => Number(l.split("|")[1]));
-  assert.deepEqual(numbers, [...numbers].sort((a, b) => a - b), "in order");
+  const others = numbers.slice(0, -1);
+  assert.deepEqual(others, [...others].sort((a, b) => a - b), "in order, the release pull request apart");
   assert.equal(numbers[numbers.length - 1], 285, "the release pull request is the last row");
   for (const r of rows) assert.ok(r.split("|")[2].trim().length <= 160, r);
 });

@@ -1,5 +1,5 @@
 // #24: two pairs of kinds draw one picture (the game ships no separate marker texture we have mapped): the pentashield key and the secret door, and the Trial of Aql and the exploration
-// objective. A shape cue tells them apart in both skins: the secret door and the Trial of Aql wear a ring, the key and the objective stay plain.
+// objective. A shape cue tells them apart in both skins: the secret door and the Trial of Aql wear a second ring inside the first, the key and the objective keep the single one.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -12,9 +12,8 @@ test("the pairs still share a picture file (this issue adds a cue, not new art),
   for (const [plain, ringed] of PAIRS) {
     assert.equal(iconFile(plain), iconFile(ringed), `${plain} and ${ringed} share their picture`);
     for (const skin of ["survey", "thumper"]) {
-      assert.equal(paintPlan(plain, skin).frame, null, `${skin}: ${plain} stays plain`);
-      const f = paintPlan(ringed, skin).frame;
-      assert.ok(f && !f.dash && !f.double, `${skin}: ${ringed} wears one solid ring`);
+      assert.ok(!paintPlan(plain, skin).double, `${skin}: ${plain} keeps its single ring`);
+      assert.equal(paintPlan(ringed, skin).double, true, `${skin}: ${ringed} wears a second ring`);
     }
   }
 });
@@ -33,7 +32,7 @@ test("no other pair of kinds shares a picture without a cue (the registry does n
 });
 
 test("the docs and the changelog say what the cue is", () => {
-  assert.match(text("docs/map.md"), /secret door[^.]*ring/i);
+  assert.match(text("docs/map.md"), /secret door[^.]*second ring/i);
   assert.match(text("CHANGELOG.md").split("## [0.3.8]")[0], /#24\b/);
   assert.ok(!/share one picture \(#24\)/.test(text("docs/KNOWN-ISSUES.md")), "the known-issues line is gone");
 });

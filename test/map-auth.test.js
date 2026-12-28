@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { createHmac } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -578,4 +578,70 @@ test("session store: what the code does for an account that holds five sessions 
   assert.deepEqual(logs.map((l) => l.fields.reason), ["store-full"]);
   assert.equal(h.auth.activeSessions(), 5);
   for (const s of five) assert.equal((await fetch(`${h.base}/api/map/owned`, { headers: { cookie: s.cookie } })).status, 200, "none of the five was ended");
+});
+
+// ---- #190 (F7): one visitor cannot use up the shared Steam budget
+
+const reasonsOf = (logs) => logs.filter((l) => l.event === "map.signin_refused").map((l) => l.fields.reason);
+
+test("Steam budget (F7): one address may spend five of the 60 calls a minute, and the rest of its attempts are refused as rate-limited", async (t) => {
+  const logs = [];
+  const h = await harness(t, { steamAnswer: "is_valid:false\n", log: (event, fields) => logs.push({ event, fields }) });
+  for (let i = 0; i < 9; i += 1) await attempt(h, "10.7.0.1", ALICE); // 18 requests, under the address's own limit of 20 a minute
+  assert.equal(h.steam.asked.length, 5, "Steam was asked five times, not nine");
+  const reasons = reasonsOf(logs);
+  assert.equal(reasons.filter((r) => r === "not-confirmed").length, 5);
+  assert.equal(reasons.filter((r) => r === "rate-limited").length, 4);
+});
+
+test("Steam budget (F7): ten addresses together cannot refuse everyone else: an eleventh visitor still signs in", async (t) => {
+  const h = await harness(t, { steamAnswer: "is_valid:false\n" });
+  for (let a = 0; a < 10; a += 1) for (let i = 0; i < 9; i += 1) await attempt(h, `10.8.${a}.1`, ALICE);
+  assert.equal(h.steam.asked.length, 50, "each address spent its five and no more");
+  h.steam.answer = "is_valid:true\n";
+  assert.equal((await attempt(h, "10.8.99.1", BOB)).location, "/?signin=ok", "the shared budget still has room for another visitor");
+});
+
+test("Steam budget (F7): an IPv6 visitor is one visitor for its whole /64, another /64 is another visitor", async (t) => {
+  const h = await harness(t, { steamAnswer: "is_valid:false\n" });
+  for (let i = 0; i < 9; i += 1) await attempt(h, `2001:db8:7:7::${i + 1}`, ALICE);
+  assert.equal(h.steam.asked.length, 5, "nine addresses of one /64 share one allowance");
+  await attempt(h, "2001:db8:7:8::1", ALICE);
+  assert.equal(h.steam.asked.length, 6, "a different /64 has its own");
+});
+
+test("Steam budget (F7): the allowance of one address is not spent by a sign-in that never reached Steam, and a refusal at the budget does not keep the nonce", async (t) => {
+  const h = await harness(t, { steamAnswer: "is_valid:false\n" });
+  for (let i = 0; i < 4; i += 1) await attempt(h, "10.7.5.1", ALICE, { overrides: { "openid.response_nonce": "2020-01-01T00:00:00Zold" } }); // refused as a stale nonce: no call to Steam
+  assert.equal(h.steam.asked.length, 0);
+  for (let i = 0; i < 5; i += 1) await attempt(h, "10.7.5.1", ALICE);
+  assert.equal(h.steam.asked.length, 5, "all five calls of the address were still there");
+});
+
+// ---- #190 (F8): the nits that still apply
+
+test("session (F8): a fresh sign-in ends the session the browser presented, and a failed one leaves it alone", async (t) => {
+  const h = await harness(t);
+  const first = await attempt(h, "10.9.0.1", ALICE);
+  assert.equal(h.auth.activeSessions(), 1);
+  const signInPresenting = async (steamId, ip, presented, overrides = {}) => {
+    const login = await begin(h.base, ip);
+    const res = await fetch(`${h.base}/auth/steam/return?${steamQuery(h.base, login.state, steamId, overrides)}`, { redirect: "manual", headers: { "x-test-ip": ip, cookie: `${login.cookie}; ${presented}` } });
+    return { location: res.headers.get("location"), cookie: pair(res.headers.getSetCookie()) };
+  };
+  const failed = await signInPresenting(BOB, "10.9.0.2", first.cookie, { "openid.response_nonce": "2020-01-01T00:00:00Zold" });
+  assert.equal(failed.location, "/?signin=failed");
+  assert.ok(h.auth.session({ headers: { cookie: first.cookie } }), "a refused sign-in does not sign the browser out");
+  const second = await signInPresenting(BOB, "10.9.0.3", first.cookie);
+  assert.equal(second.location, "/?signin=ok");
+  assert.equal(h.auth.session({ headers: { cookie: first.cookie } }), null, "the presented session is gone on the server");
+  assert.ok(h.auth.session({ headers: { cookie: second.cookie } }), "the new one works");
+  assert.equal(h.auth.activeSessions(), 1);
+});
+
+test("docs (F7, F8): the per-visitor share, the single running instance and the wall clock are written down", () => {
+  const doc = readFileSync(new URL("../docs/map.md", import.meta.url), "utf8");
+  assert.match(doc, /five of those calls a minute|five calls a minute/i, "the per-visitor share of the Steam budget");
+  assert.match(doc, /one running (copy|instance)/i, "the session store needs one running instance");
+  assert.match(doc, /wall clock/i, "sessions are timed by the wall clock");
 });

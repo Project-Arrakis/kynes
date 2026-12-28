@@ -15,6 +15,7 @@ import { createRateLimiter } from "./rateLimit.js";
 import { DEFAULT_STATIC_RATE } from "./config.js";
 import { logWarn } from "../logger.js";
 import { REFUSAL_REASONS } from "./auth.js";
+import { VERSION } from "./version.js";
 
 const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), "web");
 const ASSET_NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}\.(png|webp|jpg|jpeg|svg)$/;
@@ -301,6 +302,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
     // icon key (lower-case name without extension) -> file name
     const icons = Object.fromEntries([...files].filter((f) => !/^(hagga-basin|deep-desert|polar-sink)/.test(f)).map((f) => [f.replace(/\.[^.]+$/, "").toLowerCase(), f]));
     res.json({
+      version: VERSION, // the build's own (#106): the page's version chip shows it
       maps: MAP_KEYS.map((key) => mapEntry(MAPS[key], files, config.ddLayout ?? null)),
       icons,
       kinds: [...config.publicKinds, ...(config.feed?.kinds || [])],
@@ -419,7 +421,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
 
   // `nodesDropped`: resource nodes the per-map filter removed (counts and game kinds only), so a wrong allow-list row is visible.
   // `resources`: per map, where the resource list comes from and why (live, stale, incomplete, not ready, route off, failed, none), with counts and ages only (issue 112).
-  api.get("/status", (_req, res) => res.json({ ...hub.status(), nodesDropped: typeof store.dropped === "function" ? store.dropped() : {}, resources: typeof store.resourceStates === "function" ? store.resourceStates() : {} }));
+  api.get("/status", (_req, res) => res.json({ ...hub.status(), version: VERSION, nodesDropped: typeof store.dropped === "function" ? store.dropped() : {}, resources: typeof store.resourceStates === "function" ? store.resourceStates() : {} }));
 
   // Who is looking. Never carries the id or the hash; the CSRF token is for sign-out only.
   api.get("/me", (req, res) => {

@@ -17,6 +17,7 @@ import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown } from "./filters
 import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
 import { afterStop, afterRefused, heldNotice, defaultMovedNotice, focusLeavesSietch, instancesOf, linkMapKey, resolveStart } from "./sietch.js";
+import { versionChip } from "./versionChip.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
@@ -651,6 +652,7 @@ async function boot() {
     $("status").textContent = "The table could not be lit. Try again shortly."; return;
   }
   const cfg = store.s.config;
+  { const chip = versionChip(cfg.version); const ver = $("ver"); if (chip) { ver.textContent = chip.text; ver.title = chip.title; ver.hidden = false; } } // the running version (#106)
   if (cfg.homeUrl) { const home = $("home"); home.href = cfg.homeUrl; home.hidden = false; }
   renderer = createRenderer({ canvas, cam, store, view, onNeedFrame: () => { dirty = true; } });
   panels = createPanels(app);

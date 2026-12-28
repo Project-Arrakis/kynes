@@ -8,6 +8,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Map
 
+- **The header shows the running version (#106).** A small chip at the end of the bar says `v<version>` (plain text, not a link, because the page can be embedded). The number is the build's own and is also reported as `version` by `/api/map/status` and `/api/map/config`. It shows in all four looks and on a phone. Embedding: a new part `#ver` (see `docs/embedding.md`).
+
 - **The page says when the feed's live fields and ships are paused (#240).** When the feed stays connected but no snapshot has been accepted for 60 seconds (#226), the fields and ships are withdrawn as before, and now the page snapshot carries the additive boolean `feedStale: true` (absent otherwise, and from an older server) and the Live layers group says: "Live fields and ships are paused: waiting for fresh data from the feed." The line goes with the next accepted snapshot. A page from before this change ignores the key.
 
 - **A storm shows which way it is heading (#133).** A small arrow on the storm's marker points the way the game reports the storm is heading (its yaw), on the Deep Desert, the Hagga Basin and the Polar Sink (the blizzard), and on a Coriolis storm. It is a light line with a dark outline so it reads in both themes and on every skin, the same size at every zoom, drawn above the cloud and the marks, and it is not a pointer target: hover and click still pick the storm. A storm whose heading is not reported has no arrow. This takes over the job of the compass card, which was removed in 0.3.x.

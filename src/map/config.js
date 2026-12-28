@@ -254,6 +254,13 @@ export function parseSwitch(value, name) {
   throw new MapConfigError(`${name} must be 1 or 0 (yes or no).`);
 }
 
+// Sign-in is on but no header names the visitor's address: behind a proxy or tunnel every visitor then looks like one, and one visitor may spend only five of the
+// 60 Steam calls a minute (#190), so one person making five forged returns a minute would block everyone's sign-in. Said once at start, by reason only (no address).
+export function signInAddressWarning(config) {
+  if (!config?.signIn || config.clientIpHeader) return null;
+  return "sign-in is on but KYNES_CLIENT_IP_HEADER is not set: behind a proxy or tunnel all visitors count as one and share five Steam calls a minute, so a few failed returns block every sign-in; name the header your proxy or tunnel sets (and set KYNES_CLIENT_IP_HEADER_OVERWRITTEN=1), or ignore this if the service is reached directly";
+}
+
 export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = readFileSync } = {}) {
   // Old MENTAT_MAP_* names are accepted as deprecated aliases (see env.js); the new name wins.
   const { env, deprecated, shadowed } = resolveSettings(rawEnv);

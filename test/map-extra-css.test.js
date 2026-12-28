@@ -43,7 +43,7 @@ test("setting: KYNES_EXTRA_CSS_FILE is a known setting, off by default; set, its
   assert.match(cfg.extraCss.tag, /^"[0-9a-f]{16,}"$/, "a tag of its bytes, for caching");
 });
 
-test("setting: a file that is missing, too large, empty of text, binary or not UTF-8 stops the service at start with one clear message (failure injection)", () => {
+test("setting: a file that is missing, too large, binary, not UTF-8 or a folder stops the service at start with one clear message (failure injection)", () => {
   const cases = {
     missing: join(tmp(), "nothing.css"),
     tooLarge: cssFile("a{}".repeat(30_000)), // 90,000 bytes: over the 64 KiB limit

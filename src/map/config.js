@@ -4,6 +4,7 @@
 // Console API key and nothing else of value. Every setting is validated at start so a
 // typo fails loudly instead of quietly widening what the public can see.
 
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { SecretFileError, createSecretReader } from "./secretFile.js";
@@ -122,6 +123,21 @@ export function parseBasePath(value) {
     throw new MapConfigError("KYNES_BASE_PATH must be empty or a path prefix such as /kynes: it starts with / and does not end with /, and holds only letters, digits, - and _ between the slashes (at most 100 characters).");
   }
   return text;
+}
+
+// KYNES_EXTRA_CSS_FILE (#137): one optional local stylesheet for an embedder. Read once, at start: at most 64 KiB, valid UTF-8, no NUL byte. The service serves it at /extra.css
+// (under the base path) and the page links it after map.css, so the policy stays style-src 'self'. Unset: null, and the page is exactly what it was. The messages never repeat the path.
+export const EXTRA_CSS_MAX_BYTES = 64 * 1024;
+export function readExtraCss(file, readPlain = readFileSync) {
+  const path = String(file ?? "").trim();
+  if (path === "") return null;
+  let bytes;
+  try { bytes = Buffer.from(readPlain(path)); } catch { throw new MapConfigError("KYNES_EXTRA_CSS_FILE could not be read (it must be a file the service can read)."); }
+  if (bytes.length > EXTRA_CSS_MAX_BYTES) throw new MapConfigError(`KYNES_EXTRA_CSS_FILE is too large: at most ${EXTRA_CSS_MAX_BYTES / 1024} KiB.`);
+  let text;
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { throw new MapConfigError("KYNES_EXTRA_CSS_FILE must be UTF-8 text."); }
+  if (text.includes("\u0000")) throw new MapConfigError("KYNES_EXTRA_CSS_FILE must be text: it holds a NUL byte.");
+  return { text, tag: `"${createHash("sha256").update(bytes).digest("hex").slice(0, 32)}"` };
 }
 
 export function parseServiceUrl(value, name = "KYNES_CONSOLE_URL") {
@@ -342,6 +358,7 @@ export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = read
     clientIpHeader: trustHeader,
     homeUrl: parseHomeUrl(env.KYNES_HOME_URL),
     basePath: parseBasePath(env.KYNES_BASE_PATH),
+    extraCss: readExtraCss(env.KYNES_EXTRA_CSS_FILE, readPlain), // #137
     // #208: one switch per live dynamic, all on by default; /api/map/config tells the page, which then keeps, draws, counts and lists none of an off one
     dynamics: {
       worms: parseSwitch(env.KYNES_DYNAMIC_WORMS, "KYNES_DYNAMIC_WORMS"),

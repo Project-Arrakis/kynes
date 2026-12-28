@@ -56,6 +56,7 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 | `KYNES_CLIENT_IP_HEADER_OVERWRITTEN` | `0` | `1` says every request comes through a proxy or tunnel that overwrites that header and nothing else reaches the port; without it the service refuses to start with the header named |
 | `KYNES_HOME_URL` | none | https address of the "back to home" link |
 | `KYNES_BASE_PATH` | none | serve and embed the map under a path prefix of a larger site, such as `/kynes` (see "Running under a path prefix" below). Starts with `/`, does not end with one; letters, digits, `-` and `_` only. Anything else stops the service at start |
+| `KYNES_EXTRA_CSS_FILE` | none | one local style sheet (a file of at most 64 KiB, UTF-8 text) that an embedding site wants on the page (#137). It is read once at start and served from the page's own address at `/extra.css` (under the base path if one is set), and the page links it right after `map.css`; the content security policy stays `style-src 'self'`. Unset: the page is byte for byte what it was and `/extra.css` does not exist. A file that is missing, too large or not text stops the service at start with a message that does not repeat the path |
 | `KYNES_FRAME_SELF` | `0` | `1`: pages of the same origin may show the map in a frame. Anything other than 1/0 (yes/no, true/false) stops the service at start |
 | `KYNES_FEED_URL` / `KYNES_FEED_TOKEN_FILE` | none | optional second source, see below |
 | `KYNES_FEED_KINDS` | `field,ship,worm,storm-spawn,roam` | which feed kinds are accepted |
@@ -74,6 +75,8 @@ What this does not cover: (a) the first update to the release that brings this, 
 ## Running under a path prefix
 
 A site that embeds the map under a prefix or in a frame, or puts its own style on it, finds the list of what stays the same from release to release in [embedding.md](embedding.md).
+
+**An extra style sheet.** `KYNES_EXTRA_CSS_FILE=/etc/kynes/theme.css` names one style sheet of your own. The service serves it as `/extra.css` and the page loads it after the map's own, so it can set the variables listed in [embedding.md](embedding.md) or restyle the parts listed there. Nothing is fetched from another address: an `@import` or a `url()` of another origin is refused by the policy as before, and a picture it names has to come from the page's own address or be a `data:` picture. The file is read at start, so a change needs a restart. It is the embedder's own file and is public once served: put nothing private in it.
 
 By default the map is served at the root of its own host. `KYNES_BASE_PATH=/kynes` serves and embeds it under `https://example.org/kynes/` instead, behind a proxy that forwards only that path (and strips nothing: the service wants the prefix in the request).
 

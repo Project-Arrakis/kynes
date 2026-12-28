@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+#### Operators
+
+- **`KYNES_EXTRA_CSS_FILE`: one extra style sheet for an embedding site (#137).** The setting names a local file (UTF-8 text, at most 64 KiB, read at start). The service serves it at `/extra.css` (under the base path if one is set) and the page loads it right after `map.css`; the content security policy is not loosened (`style-src 'self'`). Unset, the page, its routes and the policy are exactly what they were. A missing, oversized or non-text file stops the service at start. Embedding: a new setting and a new route `/extra.css`.
+
 ### Fixed
 
 #### Service

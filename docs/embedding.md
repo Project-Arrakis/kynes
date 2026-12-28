@@ -87,6 +87,7 @@ The page calls these, under the base path if one is set. They answer `GET` unles
 - `GET /api/map/stream` - the live stream (server-sent events)
 - `GET /assets/:name` - a map picture (a file of the assets folder)
 - `GET /healthz` - the health check, for a proxy or a monitor
+- `GET /extra.css` - your own style sheet, only when `KYNES_EXTRA_CSS_FILE` is set; otherwise there is no such route
 - `GET /auth/steam/login` - starts the Steam sign-in, when it is switched on
 - `GET /auth/steam/return` - where Steam sends the visitor back
 - `POST /auth/logout` - signs the visitor out
@@ -99,6 +100,7 @@ The settings a site that embeds the map sets. All of them are environment variab
 
 - `KYNES_BASE_PATH` - serve and embed the map under a path prefix of a larger site
 - `KYNES_FRAME_SELF` - let pages of the same origin show the map in a frame
+- `KYNES_EXTRA_CSS_FILE` - one style sheet of your own, served at `/extra.css` and loaded after the map's style sheet
 - `KYNES_HOME_URL` - the address of the "back to home" link
 - `KYNES_PUBLIC_URL` - the public address of the site (for the Steam sign-in)
 - `KYNES_HOST` - the address the service listens on

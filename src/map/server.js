@@ -512,8 +512,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, no
   // handler below is told to serve no index file, so the raw file is never what a visitor gets. Without a prefix the file is served as it is.
   const extraCss = config.extraCss || null; // #137
   if (extraCss) {
-    app.use((req, res, next) => {
-      if ((req.method !== "GET" && req.method !== "HEAD") || req.path.toLowerCase() !== "/extra.css") return next();
+    app.get("/extra.css", (req, res) => {
       res.setHeader("cache-control", PAGE_CACHE);
       res.setHeader("etag", extraCss.tag);
       if (etagMatches(req.headers["if-none-match"], extraCss.tag)) return res.status(304).end();

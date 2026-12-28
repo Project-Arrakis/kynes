@@ -308,3 +308,46 @@ test("the marker icons are served by the page itself: 200 with an image type, th
     assert.equal((await s.get("/icons/../server.js")).status, 400, "a path with .. is refused");
   } finally { s.stop(); }
 });
+
+// #8: a loopback or self connection is exempt only when the request carries no trusted client-address header value. A same-host proxy sends the visitor's address
+// in the trusted header, so it is limited under that address; a health check sends none and stays exempt; a header can only remove the exemption, never grant one.
+const LOCAL = { [FAKE_REMOTE]: "127.0.0.1", [FAKE_LOCAL]: "127.0.0.1" };
+
+test("static budget (#8): a same-host proxy over loopback with a trusted header is limited per visitor address", async () => {
+  const s = await start(baseConfig({ clientIpHeader: "x-forwarded-for" }), { t: 100_000 });
+  const via = (ip) => ({ ...LOCAL, "x-forwarded-for": ip });
+  try {
+    for (let i = 0; i < 10; i += 1) assert.equal((await s.get("/healthz", via("198.51.100.1"))).status, 200);
+    assert.equal((await s.get("/healthz", via("198.51.100.1"))).status, 429, "the visitor behind the proxy is limited");
+    assert.equal((await s.get("/healthz", via("198.51.100.2"))).status, 200, "another visitor behind the same proxy is not affected");
+    // a connection to the machine's own address counts the same way
+    const self = { [FAKE_REMOTE]: "10.0.0.5", [FAKE_LOCAL]: "10.0.0.5", "x-forwarded-for": "198.51.100.1" };
+    assert.equal((await s.get("/healthz", self)).status, 429, "a self connection with a trusted header is limited too");
+  } finally { s.stop(); }
+});
+
+test("static budget (#8): a health check from the same machine with no header stays exempt, and so does one whose header is not an address", async () => {
+  const s = await start(baseConfig({ clientIpHeader: "x-forwarded-for" }), { t: 100_000 });
+  try {
+    for (let i = 0; i < 40; i += 1) assert.equal((await s.get("/healthz", LOCAL)).status, 200, `no header, request ${i}`);
+    for (const junk of ["", "not-an-ip", "198.51.100.1, nonsense", "999.1.1.1", "x".repeat(60)]) {
+      for (let i = 0; i < 12; i += 1) assert.equal((await s.get("/healthz", { ...LOCAL, "x-forwarded-for": junk })).status, 200, `header "${junk.slice(0, 12)}" is not a trusted value`);
+    }
+  } finally { s.stop(); }
+});
+
+test("static budget (#8): with no trusted header configured, a header never changes the exemption of a local connection", async () => {
+  const s = await start(baseConfig(), { t: 100_000 });
+  try {
+    for (let i = 0; i < 40; i += 1) assert.equal((await s.get("/healthz", { ...LOCAL, "x-forwarded-for": "198.51.100.1" })).status, 200);
+  } finally { s.stop(); }
+});
+
+test("static budget (#8): a forged header from a non-local socket never grants an exemption", async () => {
+  const s = await start(baseConfig({ clientIpHeader: "x-forwarded-for" }), { t: 100_000 });
+  try {
+    for (let i = 0; i < 10; i += 1) assert.equal((await s.get("/healthz", { ...OUTSIDE, "x-forwarded-for": "127.0.0.1" })).status, 200);
+    assert.equal((await s.get("/healthz", { ...OUTSIDE, "x-forwarded-for": "127.0.0.1" })).status, 429, "an outside caller claiming to be loopback is limited under 127.0.0.1");
+    assert.equal((await s.get("/healthz", { ...OUTSIDE })).status, 200, "its own socket address has its own allowance, which is limited the same way");
+  } finally { s.stop(); }
+});

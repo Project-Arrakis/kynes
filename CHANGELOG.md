@@ -10,6 +10,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **The Deep Desert layout is read from the Console (#20).** The service reads `coriolisLayout` (a whole number 0 to 11; `null` or anything else is unknown) from the Console's `/api/map/markers` once a minute, with the key it already uses (no new credential; only that field is read, with a size cap and If-None-Match), so nobody has to change `KYNES_DD_LAYOUT` after each Coriolis storm. While the layout is unknown the page shows nothing layout-specific, as before. If a read fails the last layout is kept for 15 minutes and then dropped. A change is logged as `map.dd_layout_changed` (the layout number only). `KYNES_DD_LAYOUT` stays as a manual override: when it is set, the Console is not asked. **Not checked against the live Console** (the field is read as the docs describe it). A page opened before a storm keeps the old picture until it is reloaded. Upgrade: nothing to set; an operator who set `KYNES_DD_LAYOUT` keeps that number until they unset it.
 
+#### Map
+
+- **A storm shows which way it is heading (#133).** A small arrow on the storm's marker points the way the game reports the storm is heading (its yaw), on the Deep Desert, the Hagga Basin and the Polar Sink (the blizzard), and on a Coriolis storm. It is a light line with a dark outline so it reads in both themes and on every skin, the same size at every zoom, drawn above the cloud and the marks, and it is not a pointer target: hover and click still pick the storm. A storm whose heading is not reported has no arrow. This takes over the job of the compass card, which was removed in 0.3.x.
+
 ### Changed
 
 #### Release and checks
@@ -18,11 +22,17 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
+#### Map
+
+- **A search term no longer follows you to another map (#9).** Typed on one map, the term hid every mark that did not match; on the next map the chart looked empty and nothing said why. Switching to another map now clears the search box and the term (and the `q` of the page link). A link that opens with a search keeps it, and switching sietch on the same map keeps it too.
+
 #### Sign-in
 
 - **A sign-in that presents a live session is no longer refused because the session store is full (#255).** The full-store check ran before Steam was asked and did not count the presented session, so the allowance for it in the code could never apply. It now does: the presented session's place is the new one's place. A visitor who presents nothing is still refused when the store is full and nobody is pushed out. The accepted limits of the per-visitor Steam budget are now written in `docs/deploy.md`.
 
 #### Service
+
+- **A proxy on the same machine is limited per visitor by the static budget (#8).** A connection from loopback or from the machine's own address stays exempt from `KYNES_STATIC_RATE` only when the request carries no trusted client-address header value. A same-host proxy or tunnel names its visitor in `KYNES_CLIENT_IP_HEADER` (with `KYNES_CLIENT_IP_HEADER_OVERWRITTEN=1`), so it is now limited under that address; a health check from the same machine sends none and stays exempt. The header can only remove the exemption, never grant one. Operators who run a same-host proxy and relied on the old exemption should check their budget (default 600 a minute per visitor). **Take care with a chain** (a tunnel into a local web server that sets the header from its own peer): the header then holds the previous hop, `127.0.0.1`, and all visitors share ONE budget of 600 a minute (about six page loads a minute each); make the header carry the real visitor's address, or raise `KYNES_STATIC_RATE`. A proxy on another host is unchanged. Only the static budget has this exemption; the API and sign-in limits are untouched.
 
 - **A rejected object no longer takes one of the 8 sietch places (#247).** With more than 8 sietches on one map in one message, the 8 held are picked from the objects that are kept; before, one junk object (a wrong kind, a bad place or state) on a low sietch id took a place and pushed a real sietch out. The stream's pre-pass now reads each entry under the same guard as the feed's: an entry or source whose reading throws is skipped alone (the rest of the snapshot is used) and one `map.stream.object_unreadable` line a minute carries the count and the error's name, never the entry's text. No visible change with 8 sietches or fewer. No setting changes.
 

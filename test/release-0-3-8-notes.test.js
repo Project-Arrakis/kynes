@@ -35,8 +35,14 @@ test("0.3.8 notes: the operators' upgrade entry names every new setting, the rel
   const entry = section.slice(at, section.indexOf("\n", at));
   for (const name of ["KYNES_DYNAMIC_", "KYNES_MAX_OBJECTS", "KYNES_CLIENT_IP_HEADER"]) assert.ok(entry.includes(name), name);
   for (const name of ["KYNES_DYNAMIC_WORMS", "KYNES_DYNAMIC_STORMS", "KYNES_DYNAMIC_SHIPS", "KYNES_DYNAMIC_FIELDS"]) assert.ok(section.includes(`\`${name}\``), `${name} is described in the notes`);
-  assert.match(entry, /feed server before the reader/);
-  assert.match(entry, /Rollback is the previous release/);
+  assert.match(entry, /Rollback is the previous release; the limit then goes back to one limit for each message across all maps/);
+  assert.match(entry, /unsplit one, so the feed's objects carry no sietch and count as one group of 5,000 for each map/);
+  assert.match(entry, /from 5,000 for all maps together to 5,000 for each map/);
+  assert.match(entry, /share five Steam calls a minute \(before: all 60\)/);
+  assert.doesNotMatch(entry, /feed server before the reader|before, or together with|before, or with/i, "no feed order that this service cannot back up");
+  assert.doesNotMatch(section, /one combined (limit of )?5,000 for all sietches/);
+  assert.match(section, /A value other than `1`\/`0`, `true`\/`false`, `yes`\/`no` or blank/);
+  assert.match(section, /the storms from the Console's poll/, "the display-only known issue names where each dynamic comes from");
   assert.doesNotMatch(section, /KYNES_FEED_SNAPSHOT_MAX_AGE/, "the 60 seconds is a fixed value, not a setting");
 });
 

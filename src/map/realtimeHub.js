@@ -72,9 +72,15 @@ export function reasonFor(error) {
 export const UNTAGGED_ON_MULTI = "default";
 // How long a map-type view keeps its default copy while that copy is down, rather than switching to another world (review M3).
 export const DEFAULT_GRACE_MS = 10 * 60_000;
-// The feed sends a full snapshot every few seconds. A feed that stays connected but sends none that the service accepts for this long (only refused ones, #210) has its fields and ships
+// The feed sends a full snapshot at least every 10 s (a live-mode server repeats an unchanged one every 10 s, a memory-mode one every 2 s). A feed that stays connected but sends none that the service accepts for this long (only refused ones, #210) has its fields and ships
 // withdrawn: the bytes still arrive, so the link's own watchdog is satisfied and would keep old marks for ever (#226). A breach or a roaming worm is its own event and is not affected.
 export const FEED_SNAPSHOT_MAX_AGE_MS = 60_000;
+
+// The name of a thrown value for a log line, and nothing else of it (its message may carry the object's text). Total: a thrown null or undefined, a value with no name, and an error whose
+// `name` is itself a getter that throws all give "unknown" (a catch that threw would end the frame the catch exists to protect).
+function errorName(err) {
+  try { return typeof err?.name === "string" && err.name ? err.name.slice(0, 40) : "unknown"; } catch { return "unknown"; }
+}
 
 export function createRealtimeHub({
   client,
@@ -457,7 +463,7 @@ export function createRealtimeHub({
         const pt = partitionOf(o.pt);
         if (pt !== null) { obj.pt = pt; checkPt(m, pt, frame); }
         next.set(pt === null ? obj.i : `f:${pt}:${o.i}`, obj);
-      } catch (err) { skipped += 1; lastError = typeof err?.name === "string" ? err.name.slice(0, 40) : "unknown"; } // the error's name only (#227): its message may carry the object's text
+      } catch (err) { skipped += 1; lastError = errorName(err); } // the error's name only (#227): its message may carry the object's text
     }
     if (skipped > 0) { const t1 = now(); if (t1 - lastObjectSkippedLog >= 60_000) { lastObjectSkippedLog = t1; log("map.feed.object_unreadable", { skipped, error: lastError, note: "a feed object whose reading threw was skipped; the rest of the snapshot was used" }); } }
     for (const [id, o] of next) {

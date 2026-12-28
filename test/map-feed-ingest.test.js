@@ -193,3 +193,19 @@ test("feed source #210 M1: a frame with a toString-less object next to a good sh
   assert.deepEqual(ids(feedObjects()), ["f:good"]);
   source.stop();
 });
+
+// L8 of the review: the catch that names the error is total. A thrown null or undefined, a thrown value whose name is a getter that throws, a name that is not text or is very long never end the
+// frame; the object alone is skipped and the line says "unknown" (or the name cut to 40 characters).
+test("feed ingest #227: whatever an object throws when it is read, the frame goes on and the line names it safely", () => {
+  const thrower = (what) => Object.defineProperty({ i: "g", map: "HaggaBasin", c: "x", x: 1, y: 2, st: "falling" }, "k", { get() { throw what(); } });
+  const badName = () => Object.defineProperty({}, "name", { get() { throw new Error("name getter"); } });
+  const cases = [[() => null, "unknown"], [() => undefined, "unknown"], [badName, "unknown"], [() => ({ name: 5 }), "unknown"], [() => ({ name: "" }), "unknown"], [() => ({ name: "E".repeat(100) }), "E".repeat(40)], [() => "a string", "unknown"]];
+  for (const [what, want] of cases) {
+    const { hub, logs, feedObjects } = hubWith();
+    assert.doesNotThrow(() => hub.ingestFeed({ t: NOW, objects: [ship("good1"), thrower(what), ship("good2")] }));
+    assert.deepEqual(ids(feedObjects()), ["f:good1", "f:good2"], `the good objects stay (${want})`);
+    const line = logs.find(([n]) => n === "map.feed.object_unreadable");
+    assert.ok(line, "it is logged");
+    assert.equal(line[1].error, want);
+  }
+});

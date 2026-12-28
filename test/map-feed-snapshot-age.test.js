@@ -47,3 +47,15 @@ test("feed age #226: a good snapshot inside the limit keeps the marks, and one a
   hub.ingestFeed({ t: NOW, objects: [ship("b")] });
   assert.deepEqual(feedObjects().map((o) => o.i), ["f:b"]);
 });
+
+// L5 of the review: the limit is exact. Exactly FEED_SNAPSHOT_MAX_AGE_MS after the last accepted snapshot is not expired; one millisecond more is.
+test("feed age #226: exactly 60,000 ms since the last accepted snapshot keeps the marks, 60,001 ms withdraws them", () => {
+  assert.equal(FEED_SNAPSHOT_MAX_AGE_MS, 60_000);
+  const { hub, feedObjects, advance } = hubWith();
+  hub.setFeedConnected(true);
+  hub.ingestFeed({ t: NOW, objects: [ship("a")] });
+  advance(60_000);
+  assert.equal(feedObjects().length, 1, "60,000 ms: not expired");
+  advance(1);
+  assert.equal(feedObjects().length, 0, "60,001 ms: expired");
+});

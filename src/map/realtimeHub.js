@@ -610,7 +610,10 @@ export function createRealtimeHub({
     if (feedConnected === next && (next || feedReason === why)) return;
     feedConnected = next;
     feedReason = next ? "ok" : why || "network";
-    if (!next) { dropOwned(true, true); feedSnapAt = null; feedStale = false; }
+    if (!next) {
+      dropOwned(true, true); feedSnapAt = null;
+      if (feedStale) { feedStale = false; for (const key of Object.keys(MAPS)) membership.add(key); } // a different state now (the link is down): the page drops the "paused" line
+    }
     sendAll("status", status());
   }
 

@@ -291,7 +291,9 @@ export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = read
       url: feedUrl.href,
       pins: linkTls("KYNES_FEED_URL", feedUrl, env.KYNES_FEED_CERT_FILE, requireTls, readPlain),
       token: readFeedToken(env.KYNES_FEED_TOKEN_FILE, readFile),
-      kinds: list(env.KYNES_FEED_KINDS, FEED_KINDS, FEED_KINDS, "KYNES_FEED_KINDS")
+      kinds: list(env.KYNES_FEED_KINDS, FEED_KINDS, FEED_KINDS, "KYNES_FEED_KINDS"),
+      // 1: ask the feed for its stream split by instance (?split=partition), so its objects carry the tag `pt`. Default off: switch it on after the feed's own switches are on.
+      split: parseFlag(env.KYNES_FEED_SPLIT, "KYNES_FEED_SPLIT")
     };
   }
   // Optional second Console key (ownedmap:read only), the session secret and the public address.

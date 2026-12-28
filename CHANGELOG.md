@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+#### Operators
+
+- **`KYNES_FEED_SPLIT`: opt in to the feed's partition tags, stream first (see the issue "Opt in to the feed's partition tags").** With `KYNES_FEED_SPLIT=1` the feed reader opens the feed's stream as `/feed/v1/stream?split=partition`, so the feed tags each object with its sietch and each sietch shows its own worms, storms, fields and ships. Off by default: with it unset the request and the page are exactly what they were. Switch the feed's own partition switches on first and this one last; against a feed that was not switched on it is harmless (the stream is the plain one and its objects stay on the default sietch). The feed's resource lists are not split yet, so the known limit below still holds for them.
+
 ### Fixed
 
 #### Service

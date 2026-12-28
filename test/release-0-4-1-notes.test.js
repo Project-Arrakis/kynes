@@ -44,6 +44,7 @@ test("0.4.1 notes: the fixes name their issues, and the polled objects fix names
   assert.match(section, /`map\.polled\.object_unreadable`/);
   assert.match(section, /never the entry's text/);
   assert.match(section, /The Semgrep job runs Semgrep 1\.190\.0 \(#287\)/);
+  assert.match(section, /The `semgrep\/ci` job now scans, and fails when it cannot \(#292\)/);
 });
 
 test("0.4.1 known issues: the cave size entry says the sizes now take effect, the layout entry says the live check found none, and #275 is gone", () => {
@@ -60,7 +61,7 @@ test("0.4.1 pull requests: each row is short, and the release pull request is li
   const rows = table.split("\n").filter((l) => /^\| \d+ \|/.test(l));
   const numbers = rows.map((l) => Number(l.split("|")[1]));
   const others = numbers.slice(0, -1);
-  assert.deepEqual(others, [289, 290, 291], "every pull request since v0.4.0, in order, the release pull request apart");
+  assert.deepEqual(others, [289, 290, 291, 296], "every pull request since v0.4.0, in order, the release pull request apart");
   assert.equal(numbers[numbers.length - 1], 295, "the release pull request is the last row");
   for (const r of rows) assert.ok(r.split("|")[2].trim().length <= 160, r);
 });

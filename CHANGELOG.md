@@ -10,13 +10,17 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Operators
 
-- **Upgrading from 0.4.0.** One restart of the map service. There is no schema, stored-format or key change and no setting is required. Two behaviours change, both for the better. (1) If your fixed-places file was made with a size file (`--sizes`), its cave sizes now reach the page: before, the places file's cave rows were dropped as duplicates of the Console's, with their sizes, so no cave showed a size and the "Cave size" switches never appeared; now the size is copied onto the Console's nearest cave of the same kind (#288). Without sizes in the places file nothing changes. (2) One unreadable value in the Console's polled storms (a Console bug could send one) is now skipped alone instead of failing the whole poll (#275). The Semgrep change is to the project's own checks and does not touch a running site. The Console may report no Deep Desert layout (the first check against a live Console got none): keep `KYNES_DD_LAYOUT` set to the current layout, as before. Rollback is the previous release: nothing stored changes.
+- **Upgrading from 0.4.0.** One restart of the map service. There is no schema, stored-format or key change and no setting is required. Two behaviours change, both for the better. (1) If your fixed-places file was made with a size file (`--sizes`), its cave sizes now reach the page: before, the places file's cave rows were dropped as duplicates of the Console's, with their sizes, so no cave showed a size and the "Cave size" switches never appeared; now the size is copied onto the Console's nearest cave of the same kind (#288). Without sizes in the places file nothing changes. (2) One unreadable value in the Console's polled storms (a Console bug could send one) is now skipped alone instead of failing the whole poll (#275). The two Semgrep changes (the image, and the job now really scanning, #292) are to the project's own checks and do not touch a running site. The Console may report no Deep Desert layout (the first check against a live Console got none): keep `KYNES_DD_LAYOUT` set to the current layout, as before. Rollback is the previous release: nothing stored changes.
 
 #### Release and checks
 
 - **The Semgrep job runs Semgrep 1.190.0 (#287).** The pinned image goes from 1.189.0 to 1.190.0 (released 2026-12-17, more than the 7 days the release steps ask for), pinned by the digest of its multi-arch index. No workflow logic, rule or setting changes.
 
 ### Fixed
+
+#### Release and checks
+
+- **The `semgrep/ci` job now scans, and fails when it cannot (#292).** It ran `semgrep ci`, which needs an app token this repository does not have: the log said so, nothing was scanned and the job passed. It runs `semgrep scan` with the rule sets of the organisation's shared scan (`p/default`, `p/secrets`) and `--error`, so a finding of ERROR or WARNING severity fails it, and a scan that cannot run (a rule set that cannot be loaded) fails by itself. No secret is needed. `--strict` is not used because it also fails on Semgrep's own syntax warnings for the shell inside the workflow files, which are not findings. A test pins the command.
 
 #### Map
 
@@ -64,6 +68,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 | 289 | Cave size: copy the places file's size onto the Console's cave (#288) |
 | 290 | ci: Semgrep image 1.189.0 to 1.190.0, pinned by the index digest (#287) |
 | 291 | Polled objects: one unreadable source or entry no longer fails the whole poll (#275) |
+| 296 | CI: the semgrep/ci job scans, and fails when it cannot (#292) |
 | 295 | Release 0.4.1: version, changelog section, Discord text, known issues (#294) |
 
 ## [0.4.0] - 2026-12-28
@@ -119,10 +124,6 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **A design note for the left navigation (#59, steps 1 and 2).** `docs/design-navigation.md` compares the reference map's navigation with the Atlas panel (six real gaps), reviews the panel as rendered on desktop, tablet and phone in both looks, and proposes an order for 0.5.0. Nothing is built; nothing changes in this release.
 
 ### Fixed
-
-#### Release and checks
-
-- **The `semgrep/ci` job now scans, and fails when it cannot (#292).** It ran `semgrep ci`, which needs an app token this repository does not have: the log said so, nothing was scanned and the job passed. It runs `semgrep scan` with the rule sets of the organisation's shared scan (`p/default`, `p/secrets`) and `--error`, so a finding of ERROR or WARNING severity fails it, and a scan that cannot run (a rule set that cannot be loaded) fails by itself. No secret is needed. `--strict` is not used because it also fails on Semgrep's own syntax warnings for the shell inside the workflow files, which are not findings. A test pins the command.
 
 #### Map
 

@@ -258,8 +258,8 @@ export function createPanels(app) {
         const sub = h("div", { class: "lgroup" }, h("div", { class: "head sub-head" }, chev(layer.key, layer.label), h("span", { class: "name" }, layer.label), groupSwitch(keys, layer.label)));
         if (open) {
           const rows = h("div", { class: "items" }, layer.rows.map((r) => kindRow(r, { live: true })));
-          if (layer.key === "weather") rows.append(prefRow("stormArea", "Show storm area", STORM_AREA_TIP));
-          if (layer.key === "weather") rows.append(prefRow("lightning", "Storm lightning", "Now and then a short, faint purple flash inside a storm in the Thumper look: at most two flashes in a second for the whole map, however many storms are showing, in a small patch. Off until you switch it on, and never shown when your system asks for reduced motion."));
+          if (layer.key === "weather" && !switchedOff(s.config).has("storms")) rows.append(prefRow("stormArea", "Show storm area", STORM_AREA_TIP));
+          if (layer.key === "weather" && !switchedOff(s.config).has("storms")) rows.append(prefRow("lightning", "Storm lightning", "Now and then a short, faint purple flash inside a storm in the Thumper look: at most two flashes in a second for the whole map, however many storms are showing, in a small patch. Off until you switch it on, and never shown when your system asks for reduced motion."));
           sub.append(rows);
         }
         items.append(sub);

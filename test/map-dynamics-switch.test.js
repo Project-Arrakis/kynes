@@ -212,6 +212,12 @@ test("wiring: the panel hands Prescience and the tree both kinds of switch (the 
   assert.match(panels, /const dynamicsOff = \(\) => new Set\(\[\.\.\.switchedOff\(s\.config\), \.\.\.hiddenByRows\(view\.off\)\]\)/);
 });
 
+test("wiring: with storms switched off the two storm display options (storm area, lightning) are not offered either", () => {
+  const panels = read("src/map/web/js/panels.js");
+  assert.match(panels, /layer\.key === "weather" && !switchedOff\(s\.config\)\.has\("storms"\)\) rows\.append\(prefRow\("stormArea"/);
+  assert.match(panels, /layer\.key === "weather" && !switchedOff\(s\.config\)\.has\("storms"\)\) rows\.append\(prefRow\("lightning"/);
+});
+
 test("docs: every switch is in the settings table, in the example file, and in the changelog; the default is said to be on", () => {
   const doc = read("docs/map.md");
   const example = read(".env.example");

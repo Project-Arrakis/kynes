@@ -37,6 +37,11 @@ test("0.4.0 notes: the operators' upgrade entry names every new setting, what ch
   for (const name of ["KYNES_FEED_SPLIT", "KYNES_EXTRA_CSS_FILE", "KYNES_DD_LAYOUT", "KYNES_CLIENT_IP_HEADER", "KYNES_STATIC_RATE", "--sizes", "feedStale", "coriolisLayout"]) assert.ok(entry.includes(name), name);
   assert.match(entry, /There is no schema, stored-format or key change and no setting is required/);
   assert.match(entry, /Rollback is the previous release: nothing stored changes, and it ignores the new settings/);
+  assert.match(entry, /set it again before rolling back/);
+  assert.match(entry, /about a quarter narrower/);
+  assert.match(entry, /the answers of `\/api\/map\/status` and `\/api\/map\/config` gain `version`/);
+  assert.doesNotMatch(entry, /snapshot gains two/);
+  for (const refusal of ["does not end in `.css`", "not a regular file", "larger than 64 KiB", "same file as any other", "cannot be read", "not valid UTF-8"]) assert.ok(entry.includes(refusal), refusal);
 });
 
 test("0.4.0 notes: the Deep Desert layout read says it was not checked against the live Console, in the entry and in the known issues", () => {

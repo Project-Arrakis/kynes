@@ -16,6 +16,21 @@ export function contractItems(doc) {
   return out;
 }
 
+// Where a listed class lives (#150), from the mark after its name in "Parts of the page": "- `.lk-dark` (script) - ...". (markup): written in index.html; (script): set by the
+// page's own script (the skin and mode classes on body, for one); (markup, script): both. Only classes are marked, an id is always in the markup. Returns { ".class": ["markup"|"script", ...] }.
+const KINDS = { "markup": ["markup"], "script": ["script"], "markup, script": ["markup", "script"] };
+export function contractKinds(doc) {
+  const out = {};
+  let part = null;
+  for (const line of String(doc).split(/\r?\n/)) {
+    const h = /^## (.*?)\s*$/.exec(line);
+    if (h) { part = SECTIONS.find((s) => HEADINGS[s] === h[1]) || null; continue; }
+    const m = /^- `(\.[^`]+)` \((markup|script|markup, script)\)(?: |$)/.exec(line);
+    if (part === "parts" && m) out[m[1]] = KINDS[m[2]];
+  }
+  return out;
+}
+
 // The checks read the code, not its comments: block comments are cut out of the style sheet, and a line of the server file that starts with // is left out.
 function withoutBlockComments(text, start = "/*", end = "*/") {
   let out = "";
@@ -65,6 +80,43 @@ function usesClass(css, word) {
   return false;
 }
 
+// A class is in the markup where a class attribute holds it as a whole word (class="a foo b"); data-class or an id of that name is not one.
+function markupHasClass(html, word) {
+  for (const quote of ['"', "'"]) {
+    const open = `class=${quote}`;
+    for (let at = html.indexOf(open); at !== -1; at = html.indexOf(open, at + 1)) {
+      if (isNameChar(html[at - 1])) continue;
+      const end = html.indexOf(quote, at + open.length);
+      if (end !== -1 && html.slice(at + open.length, end).split(/\s+/).includes(word)) return true;
+    }
+  }
+  return false;
+}
+
+// A class is set by a script where a string literal of the code holds it as a whole word ("foo", 'btn foo', `foo`). The scanner knows the three quote marks only; a line of
+// code ends a ' or " string (a stray quote in a pattern cannot carry over), a template string may run over lines. A name outside a string, a comment or a longer name is not a use.
+function scriptSetsClass(js, word) {
+  let quote = null;
+  let text = "";
+  const held = () => text.split(/\s+/).includes(word);
+  for (let i = 0; i < js.length; i++) {
+    const c = js[i];
+    if (quote === null) {
+      if (c === '"' || c === "'" || c === "`") { quote = c; text = ""; }
+    } else if (c === "\\") {
+      text += js[i + 1] === undefined ? "" : js[i + 1]; i++;
+    } else if (c === quote) {
+      if (held()) return true;
+      quote = null;
+    } else if (c === "\n" && quote !== "`") {
+      quote = null;
+    } else {
+      text += c;
+    }
+  }
+  return false;
+}
+
 // A setting is in the example file on a line that starts with the name and "=", set or commented out (a "#" and spaces may come first).
 function listsSetting(env, name) {
   return env.split("\n").some((line) => {
@@ -102,8 +154,8 @@ export function removedItems(prev, now) {
 }
 
 // The problems of a list against the files ({css, html, server, env, mapDoc}): one sentence per listed item that is gone. Empty when the list is true.
-export function contractMissing(items, rawFiles) {
-  const files = { ...rawFiles, css: withoutBlockComments(rawFiles.css), html: withoutBlockComments(rawFiles.html, "<!--", "-->"), server: withoutLineComments(withoutBlockComments(rawFiles.server)), config: rawFiles.config };
+export function contractMissing(items, rawFiles, kinds = {}) {
+  const files = { ...rawFiles, css: withoutBlockComments(rawFiles.css), html: withoutBlockComments(rawFiles.html, "<!--", "-->"), server: withoutLineComments(withoutBlockComments(rawFiles.server)), config: rawFiles.config , scripts: withoutLineComments(withoutBlockComments(rawFiles.scripts || "")) };
   const problems = [];
   for (const name of items.variables) {
     if (!definesVariable(files.css, name)) problems.push(`variable ${name} is not defined in map.css`);
@@ -112,8 +164,12 @@ export function contractMissing(items, rawFiles) {
     const word = part.slice(1);
     if (part.startsWith("#")) {
       if (!hasAttribute(files.html, "id", word)) problems.push(`part ${part} is not in index.html`);
-    } else if (!usesClass(files.css, word)) {
-      problems.push(`part ${part} is not in map.css`);
+    } else {
+      if (!usesClass(files.css, word)) problems.push(`part ${part} is not in map.css`);
+      // a class with a mark is also read in the file where it lives; one with no mark is read in the style sheet only
+      const where = kinds[part] || [];
+      if (where.includes("markup") && !markupHasClass(files.html, word)) problems.push(`part ${part} is not in index.html`);
+      if (where.includes("script") && !scriptSetsClass(files.scripts, word)) problems.push(`part ${part} is not set by the page's script`);
     }
   }
   for (const route of items.routes) {

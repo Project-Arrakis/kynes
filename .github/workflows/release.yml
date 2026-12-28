@@ -6,8 +6,9 @@ name: release
 # publishing) and never moves the tag, so a failed attach does not burn the version. A tag with the stage alpha is checked and never published.
 #   verify  the tag check (shape, package.json and package-lock.json, CHANGELOG section, annotated, on main; a final = the commit of an -rc.N tag)
 #           and the check runs of the commit.
-#   release the release is made as a DRAFT, the notes come from the changelog section, a final promotes the candidate's assets (it never rebuilds;
-#           this repository has none today), then the draft is published: a candidate as a pre-release that is not Latest, a final as Latest.
+#   release a final first passes the candidate gate (the -rc.N release must exist, be published and have no assets; this repository has none today, and it
+#           never rebuilds), then the release is made as a DRAFT (so a run the gate stops leaves no draft behind), the notes come from the changelog
+#           section, then the draft is published: a candidate as a pre-release that is not Latest, a final as Latest.
 #   announce  only for a FINAL release that this run published (a re-run of an already published release announces nothing, a candidate is never
 #           announced): one message with the text of docs/discord/X.Y.Z.md and the link to the release page is posted to Discord through the webhook address in the
 #           secret DISCORD_RELEASE_WEBHOOK_URL of the environment discord-release (scripts/discord-announce.js; docs/RELEASING.md). The address is read only in that step, never printed.
@@ -81,8 +82,11 @@ jobs:
         env:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
+          set -euo pipefail
           node scripts/release-check.js check --tag "$TAG" --ref "refs/tags/$TAG"
-          echo "sha=$(git rev-parse "refs/tags/$TAG^{commit}")" >> "$GITHUB_OUTPUT"
+          # read the commit into a variable first: a failure inside `echo "sha=$(...)"` would not stop the step and an empty sha= would be written
+          sha=$(git rev-parse "refs/tags/$TAG^{commit}")
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: every check run of the commit finished and succeeded
         env:
@@ -125,32 +129,35 @@ jobs:
         run: |
           set -euo pipefail
           # the tag must still be at the commit that was verified (the tag rulesets make this true; this makes it checked)
-          [ "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$VERIFIED_SHA" ] || { echo "::error::the tag moved after it was verified"; exit 1; }
+          [ -n "$VERIFIED_SHA" ] && [ "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$VERIFIED_SHA" ] || { echo "::error::the tag moved after it was verified"; exit 1; }
 
-          # A draft is not found by `gh release view TAG`: list every release (drafts included) and look for the tag.
-          state=$(gh api "repos/$REPO/releases?per_page=100" --paginate --jq '.[] | select(.tag_name == env.TAG) | if .draft then "draft" else "published" end' | head -n 1)
+          # List every release, drafts included, and look for the tag: a draft is resumed, a published release is left alone, none is created. The whole answer is read into
+          # a variable and the first line taken afterwards: a pipe into `head -n 1` can stop `gh` with SIGPIPE under pipefail when a second release has the same tag.
+          if ! listing=$(gh api "repos/$REPO/releases?per_page=100" --paginate --jq '.[] | select(.tag_name == env.TAG) | if .draft then "draft" else "published" end'); then
+            echo "::error::the list of releases could not be read: nothing is created or published"
+            exit 1
+          fi
+          state=${listing%%$'\n'*}
           if [ "$state" = published ]; then
             echo "The release $TAG is already published: nothing to do (an immutable release cannot be changed)."
             exit 0
-          elif [ "$state" = draft ]; then
-            echo "Resuming the draft release $TAG."
-          else
-            if [ "$STAGE" = final ]; then
-              gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes "draft"
-            else
-              gh release create "$TAG" --draft --verify-tag --prerelease --latest=false --title "$TAG" --notes "draft"
-            fi
           fi
-          node scripts/release-check.js notes --tag "$TAG" --ref "refs/tags/$TAG" > "$RUNNER_TEMP/notes.md"
-          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
 
           if [ "$STAGE" = final ]; then
+            # The gate comes first, so that a run it stops leaves no draft release of the final behind.
             # Promote, never rebuild: the assets of the accepted candidate are attached to the final unchanged.
             rc=$(node scripts/release-check.js rc-for --tag "$TAG") || { echo "::error::no -rc.N tag on this commit"; exit 1; }
-            # The lookup is a plain assignment inside an `if`, so a candidate release that is missing, or a lookup that fails, is an error here and never reads as
-            # "no assets" (a lookup inside a command substitution that is only tested for being empty lets the final through unchecked).
-            if ! candidate=$(gh release view "$rc" --json isDraft,assets --jq '[.isDraft, (.assets | length)] | @tsv') || [ -z "$candidate" ]; then
-              echo "::error::the candidate release $rc could not be read (it does not exist, or the lookup failed): nothing is published"
+            # The lookup is a plain assignment inside an `if`, so a failed lookup is an error here and never reads as "no assets" (a lookup inside a command
+            # substitution that is only tested for being empty lets the final through unchecked). It reads the list of every release, drafts included, so that a
+            # lookup that failed, a candidate that does not exist and a candidate that is a draft each get their own message. The first line is taken after the
+            # read, not through a pipe (SIGPIPE under pipefail).
+            if ! candidates=$(RC="$rc" gh api "repos/$REPO/releases?per_page=100" --paginate --jq '.[] | select(.tag_name == env.RC) | [(.draft | tostring), (.assets | length)] | @tsv'); then
+              echo "::error::the candidate release $rc could not be read (the lookup failed): nothing is published"
+              exit 1
+            fi
+            candidate=${candidates%%$'\n'*}
+            if [ -z "$candidate" ]; then
+              echo "::error::the candidate release $rc does not exist: nothing is published"
               exit 1
             fi
             read -r candidate_draft candidate_assets <<< "$candidate"
@@ -165,6 +172,19 @@ jobs:
               exit 1
             fi
             echo "The candidate $rc has no assets: nothing to promote."
+          fi
+
+          if [ "$state" = draft ]; then
+            echo "Resuming the draft release $TAG."
+          elif [ "$STAGE" = final ]; then
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes "draft"
+          else
+            gh release create "$TAG" --draft --verify-tag --prerelease --latest=false --title "$TAG" --notes "draft"
+          fi
+          node scripts/release-check.js notes --tag "$TAG" --ref "refs/tags/$TAG" > "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+
+          if [ "$STAGE" = final ]; then
             gh release edit "$TAG" --draft=false --prerelease=false --latest
             echo "published=true" >> "$GITHUB_OUTPUT"
           else

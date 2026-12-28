@@ -77,3 +77,19 @@ test("render.js reads the steps through treatmentFor from the page's own style, 
   assert.match(text("docs/map.md"), /--map-treat-/);
   assert.match(text("CHANGELOG.md").split("## [0.3.8]")[0], /#137\b[^\n]*treatment|treatment[^\n]*#137\b/);
 });
+
+// The operator's decision (the coordinator, on the PR): today's values are DEFINED in map.css as the variables' defaults, so the table is visible in one place and the embedding contract
+// check finds the variables; reading them back through the page gives the same steps as the code's own table, so not one byte of output changes when nothing is set.
+test("map.css defines every default step as a variable, equal to the code's own table (and defines nothing the table does not have)", () => {
+  const css = text("src/map/web/map.css");
+  const defined = new Map([...css.matchAll(/(--map-treat-[a-z-]+-\d-(?:op|fill)):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  const expected = new Map();
+  for (const paint of PAINT_KEYS) MAP_TREATMENT[paint].forEach((step, i) => { expected.set(treatmentVar(paint, i + 1, "op"), step.op); expected.set(treatmentVar(paint, i + 1, "fill"), step.fill); });
+  assert.deepEqual([...defined].sort(), [...expected].sort());
+});
+
+test("read back through the page's own reader, map.css's defaults give exactly the table: nothing changes when nothing is set", () => {
+  const css = text("src/map/web/map.css");
+  const vars = Object.fromEntries([...css.matchAll(/(--map-treat-[a-z-]+-\d-(?:op|fill)):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  for (const paint of PAINT_KEYS) assert.deepEqual(treatmentFor(paint, reader(vars)), MAP_TREATMENT[paint], paint);
+});

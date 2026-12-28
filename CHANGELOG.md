@@ -8,6 +8,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Service
 
+- **A proxy on the same machine is limited per visitor by the static budget (#8).** A connection from loopback or from the machine's own address stays exempt from `KYNES_STATIC_RATE` only when the request carries no trusted client-address header value. A same-host proxy or tunnel names its visitor in `KYNES_CLIENT_IP_HEADER` (with `KYNES_CLIENT_IP_HEADER_OVERWRITTEN=1`), so it is now limited under that address; a health check from the same machine sends none and stays exempt. The header can only remove the exemption, never grant one. Operators who run a same-host proxy and relied on the old exemption should check their budget (default 600 a minute per visitor).
+
 - **The age of the feed's last snapshot no longer follows the wall clock (#241).** The 60-second rule that withdraws the feed's marks now measures the age with a monotonic clock, so a step of the server's time (a correction, a machine waking up) can no longer withdraw the marks early or keep them longer. The wall clock still stamps the data. The rule, its 60 seconds and its log line are unchanged; nothing to set.
 
 ## [0.3.8] - 2026-12-28

@@ -12,7 +12,7 @@ import { CATEGORIES } from "./names.js";
 import { at } from "./base.js";
 import { PAINT, badgeText, dotPaint, isHostile, isLandmark } from "./icons.js";
 import { icons } from "./iconPaint.js";
-import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, createClusterCache, fanOffset, fieldPx, groupMark, groupPx, levelIndexFor, nudgeOffset } from "./cluster.js";
+import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, LARGE_CAVE_PLUS, bigCave, createClusterCache, fanOffset, fieldPx, groupMark, groupPx, levelIndexFor, nudgeOffset } from "./cluster.js";
 import { CANONICAL } from "./kinds.js";
 import { itemShown } from "./filters.js";
 import { SECTOR_GRID } from "./place.js";
@@ -498,7 +498,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   const LANDMARK_PLUS = 6;
   const isSpice = (kk) => kk.startsWith("spice-");
   // The picture of a mark, in px: a spice field by its size class; a group by its count (a lone place is the base size, a landmark larger).
-  const markPx = (g, size, z) => (g.fold ? size : isSpice(g.kk) ? fieldPx(g.sub, z) : groupPx(isLandmark(g.kk) ? size + LANDMARK_PLUS : size, g.shown ?? g.n, z));
+  const markPx = (g, size, z) => (g.fold ? size : isSpice(g.kk) ? fieldPx(g.sub, z) : groupPx((isLandmark(g.kk) ? size + LANDMARK_PLUS : size) + (g.big ? LARGE_CAVE_PLUS : 0), g.shown ?? g.n, z));
   const sideFor = (size) => (size * dpr > 64 ? 128 : 64);
 
   // One marker: the registry's picture of the kind in this skin, or a dot (see dotPaint) when the kind has none or the view is too
@@ -661,7 +661,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       ctx.globalAlpha = alpha;
       const landmark = isLandmark(item.kk);
       const spice = item.group === "spice";
-      const msize = spice ? fieldPx(item.sub, z) : landmark ? size + LANDMARK_PLUS : size;
+      const msize = spice ? fieldPx(item.sub, z) : (landmark ? size + LANDMARK_PLUS : size) + (bigCave(item) ? LARGE_CAVE_PLUS : 0); // a cave is a landmark (+6); a large cave is 8 more
       const r = drawMark(item.kk, sx, sy, msize, level.dots);
       if (on && spotlight && !manyHalos) halo(sx, sy, Math.max(r, 7) * 2.4, CATEGORIES[item.cat].color, perf, reduced);
       ctx.globalAlpha = 1;

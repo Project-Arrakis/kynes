@@ -33,16 +33,17 @@ const GH = `#!/bin/bash
 # a stand-in for gh that behaves as the real one does where it matters here:
 #  - "api repos/.../releases" lists EVERY release, drafts included, from a JSON file ($FAKE_RELEASES) and applies the --jq filter asked for (the filters read env.TAG and
 #    env.RC); in the mode "error" the candidate lookup (the filter that reads env.RC) fails as the API does (HTTP 502)
-#  - "release view TAG" does NOT find a draft (the real one asks for the release by its tag, which a draft does not have): "release not found"; any other release answers
-#    with the fields and the --jq filter asked for
+#  - in the mode "listerror" the lookup of the tag's own state (the filter that reads env.TAG) fails the same way
+#  - "release view TAG" finds a release, a draft too (the real one does), and answers with the fields and the --jq filter asked for; a tag that is not in the list is "release not found"
 echo "gh $*" >> "$FAKE_LOG"
 filter=""; a=("$@"); for ((i = 0; i < \${#a[@]}; i++)); do if [ "\${a[$i]}" = --jq ]; then filter=\${a[$((i + 1))]}; fi; done
 if [ "$1" = api ]; then
   if [ "$FAKE_RC_MODE" = error ] && [[ "$filter" == *env.RC* ]]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi
+  if [ "$FAKE_RC_MODE" = listerror ] && [[ "$filter" == *env.TAG* ]]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi
   jq -r "$filter" "$FAKE_RELEASES"; exit 0
 fi
 if [ "$1 $2" = "release view" ]; then
-  if [ "$(jq -r --arg t "$3" '[.[] | select(.tag_name == $t and .draft)] | length' "$FAKE_RELEASES")" != 0 ]; then echo "release not found" >&2; exit 1; fi
+  if [ "$(jq -r --arg t "$3" '[.[] | select(.tag_name == $t)] | length' "$FAKE_RELEASES")" = 0 ]; then echo "release not found" >&2; exit 1; fi
   json='{"tagName":"'"$3"'","isDraft":false,"isPrerelease":false,"url":"u"}'
   if [ -n "$filter" ]; then echo "$json" | jq -r "$filter"; else echo "$json"; fi
   exit 0
@@ -52,6 +53,7 @@ exit 0
 const GIT = `#!/bin/bash
 if [ "$1" = rev-parse ]; then
   if [ "$FAKE_GIT" = fail ]; then echo "fatal: ambiguous argument" >&2; exit 128; fi
+  if [ "$FAKE_GIT" = empty ]; then echo ""; exit 0; fi
   echo "$FAKE_SHA"; exit 0
 fi
 exit 0
@@ -70,7 +72,7 @@ const RC = 'v0.2.0-rc.1';
 const rcRelease = (extra = {}) => ({ tag_name: RC, draft: false, prerelease: true, assets: [], ...extra });
 
 // runs a step script of the workflow under bash with the stand-ins; `releases` is what the releases list holds (drafts included)
-function run({ mode = 'ok', releases = [rcRelease()], tag = 'v0.2.0', stage = 'final', step = undefined, git = 'ok', node = 'ok' } = {}) {
+function run({ mode = 'ok', releases = [rcRelease()], tag = 'v0.2.0', stage = 'final', step = undefined, git = 'ok', node = 'ok', verified = 'abc123' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'release-promotion-'));
   try {
     const bin = join(dir, 'bin');
@@ -81,7 +83,7 @@ function run({ mode = 'ok', releases = [rcRelease()], tag = 'v0.2.0', stage = 'f
     const env = {
       PATH: `${bin}:${process.env.PATH}`, HOME: dir, RUNNER_TEMP: dir, GITHUB_OUTPUT: join(dir, 'out'), FAKE_LOG: join(dir, 'log'),
       FAKE_RC: RC, FAKE_RC_MODE: mode, FAKE_RELEASES: join(dir, 'releases.json'), FAKE_SHA: 'abc123', FAKE_GIT: git, FAKE_NODE: node,
-      GH_TOKEN: 'x', REPO: 'o/r', TAG: tag, STAGE: stage, VERIFIED_SHA: 'abc123'
+      GH_TOKEN: 'x', REPO: 'o/r', TAG: tag, STAGE: stage, VERIFIED_SHA: verified
     };
     writeFileSync(env.GITHUB_OUTPUT, '');
     writeFileSync(env.FAKE_LOG, '');
@@ -130,13 +132,45 @@ test('promotion: a tag with no -rc.N tag on the commit stops the run before any 
   assert.ok(!r.created && !r.edited && !r.published, r.log);
 });
 
-test('promotion: a candidate that is still a DRAFT gets the clear message, as the same lookup that finds a draft (and `gh release view` does not) is used (#145)', opts, () => {
+test('promotion: a candidate that is still a DRAFT gets its own message, not "could not be read" (the list of every release tells the three cases apart) (#145)', opts, () => {
   const r = run({ releases: [rcRelease({ draft: true })] });
   assert.notEqual(r.status, 0, 'the run must fail');
   assert.match(r.text, /::error::the candidate release v0\.2\.0-rc\.1 is a draft/);
   assert.doesNotMatch(r.text, /could not be read/, 'a draft must not read as "could not be read"');
   assert.ok(!r.created && !r.edited && !r.published, r.log);
-  assert.doesNotMatch(r.log, /gh release view v0\.2\.0-rc\.1/, 'the candidate is looked up in the list of every release, not by `gh release view`');
+  assert.doesNotMatch(r.log, /gh release view v0\.2\.0-rc\.1/, 'the candidate is looked up in the list of every release');
+});
+
+test('promotion: a failed lookup of the tag\'s own state stops the step with its own message and creates, changes and publishes nothing (#145)', opts, () => {
+  const r = run({ mode: 'listerror' });
+  assert.notEqual(r.status, 0, 'the run must fail');
+  assert.match(r.text, /::error::the list of releases could not be read/);
+  assert.ok(!r.created && !r.edited && !r.published, r.log);
+  assert.doesNotMatch(r.log, /rc-for/, 'the gate is not reached');
+  assert.doesNotMatch(r.output, /published=true/);
+});
+
+test('promotion: two releases with the same tag in the list are read in full and the first one decides (no pipe into head, so no SIGPIPE under pipefail) (#145)', opts, () => {
+  const many = Array.from({ length: 400 }, () => ({ tag_name: 'v0.2.0', draft: true, assets: [] }));
+  const r = run({ releases: [rcRelease(), ...many, { tag_name: 'v0.2.0', draft: false, assets: [] }] });
+  assert.equal(r.status, 0, r.text);
+  assert.match(r.text, /Resuming the draft release v0\.2\.0/);
+  const two = run({ releases: [rcRelease(), rcRelease()] });
+  assert.equal(two.status, 0, two.text);
+  assert.ok(two.published, two.log);
+});
+
+test('promotion: an empty verified commit stops the step before the tag-moved comparison can pass on two empty values (#145)', opts, () => {
+  const r = run({ verified: '', git: 'empty' });
+  assert.notEqual(r.status, 0, 'the run must fail');
+  assert.match(r.text, /::error::the tag moved after it was verified/);
+  assert.ok(!r.created && !r.edited && !r.published, r.log);
+});
+
+test('the release lookups of the step never pipe into head under pipefail (#145)', () => {
+  const script = stepScript();
+  assert.match(script, /set -euo pipefail/);
+  assert.doesNotMatch(script, /\|\s*head\b/, 'no pipe into head');
 });
 
 test('promotion: a candidate that has files still stops, as before (the checksum check is not written yet)', opts, () => {

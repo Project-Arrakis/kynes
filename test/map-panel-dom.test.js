@@ -212,6 +212,69 @@ test("#304: a saved filter of a map is in the list when that map opens, and not 
   });
 });
 
+const nameField = (sets) => sets.querySelectorAll("input").find((i) => i.getAttribute("aria-label") === "Name for the filter");
+const key = (k, extra = {}) => { const calls = { prevented: 0, stopped: 0 }; return { calls, ev: { key: k, preventDefault() { calls.prevented += 1; }, stopPropagation() { calls.stopped += 1; }, ...extra } }; };
+
+test("#314: Enter in the name field saves the filter exactly as the Save button does (trimmed to 30 letters), and the new one is the picked one", () => {
+  const store = memory();
+  withStorage(store, () => {
+    const { panels, $ } = mount();
+    panels.openMap("HaggaBasin", null);
+    fire(buttonNamed($("sets"), "Save as…"), "click");
+    const field = nameField($("sets"));
+    field.value = `  ${"N".repeat(40)}  `;
+    const { calls, ev } = key("Enter");
+    fire(field, "keydown", ev);
+    const saved = JSON.parse(store.getItem("kynes.sets.v1.HaggaBasin"));
+    assert.deepEqual(saved.list.map((x) => x.name), ["N".repeat(30)], "saved, trimmed to 30");
+    assert.equal(calls.prevented, 1, "Enter does not also submit anything else");
+    assert.deepEqual($("sets").querySelector("select").children.map((o) => o.textContent), ["Saved filters", "N".repeat(30)]);
+  });
+});
+
+test("#314: Enter in an empty name field saves nothing, as an empty Save does; other keys, and Enter while a letter is still being composed, do nothing", () => {
+  const store = memory();
+  withStorage(store, () => {
+    const { panels, $ } = mount();
+    panels.openMap("HaggaBasin", null);
+    fire(buttonNamed($("sets"), "Save as…"), "click");
+    const field = nameField($("sets"));
+    field.value = "   ";
+    fire(field, "keydown", key("Enter").ev);
+    assert.equal(store.getItem("kynes.sets.v1.HaggaBasin"), null, "an empty name saves nothing");
+    field.value = "Mine";
+    fire(field, "keydown", key("a").ev);
+    fire(field, "keydown", key("Enter", { isComposing: true }).ev);
+    assert.equal(store.getItem("kynes.sets.v1.HaggaBasin"), null, "not a save yet");
+    fire(buttonNamed($("sets"), "Save"), "click");
+    assert.deepEqual(JSON.parse(store.getItem("kynes.sets.v1.HaggaBasin")).list.map((x) => x.name), ["Mine"], "the Save button still works");
+  });
+});
+
+test("#314: Escape in the name field closes it without saving, as Cancel does, and stays in the panel", () => {
+  const store = memory();
+  withStorage(store, () => {
+    const { panels, $ } = mount();
+    panels.openMap("HaggaBasin", null);
+    fire(buttonNamed($("sets"), "Save as…"), "click");
+    const row = $("sets").querySelector(".namerow");
+    assert.equal(row.hidden, false, "open");
+    const field = nameField($("sets"));
+    field.value = "Mine";
+    const { calls, ev } = key("Escape");
+    fire(field, "keydown", ev);
+    assert.equal(row.hidden, true, "closed");
+    assert.equal(store.getItem("kynes.sets.v1.HaggaBasin"), null, "nothing saved");
+    assert.equal(calls.stopped, 1, "the page's own Escape does not also run");
+  });
+});
+
+test("#314: the changelog says it, and that an embed needs the new pin", () => {
+  const log = readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8").split("\n## [0.4.2]")[0];
+  assert.match(log, /#314\b/);
+  assert.match(log, /new pin/);
+});
+
 test("#302: Also use on...: waits for a picked filter, lists the other maps, copies to the chosen ones and says where", () => {
   const store = memory();
   seedSet(store, "HaggaBasin", "Mine", ["res-basalt"]);

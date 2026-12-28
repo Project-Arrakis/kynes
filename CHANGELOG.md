@@ -12,6 +12,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
+#### Map
+
+- **Enter in the "Name this filter" field saves the filter, Escape closes it (#314).** After Save as…, only the Save button saved. Now Enter in the field does what Save does (the name trimmed to 30 letters, an empty name saves nothing; not while a letter is still being composed), and Escape closes the field as Cancel does, without saving, and puts the focus back on Save as…. A page that pins the map's files (an embed) needs the new pin to get it.
+
 #### Service
 
 - **The resource lists for each sietch (`KYNES_FEED_SPLIT`, #273) wait only for a first load and ask the Console once (#312).** With the setting on, a sietch look no longer waits for a new attempt on every look while one of the Console's lists keeps failing and the other is held (the map's own entry already answered at once from what it held), the map's own look and a sietch's share one refresh of the places and fields, and the fallback line says `none` (no copy: not asked for yet, or pushed out and asked for less than 30 seconds ago) or `held` (the feed was found not to serve `pt`). Nothing changes with the setting off.

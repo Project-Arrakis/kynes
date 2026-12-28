@@ -342,10 +342,16 @@ export function createPanels(app) {
       h("option", { value: "" }, data.list.length ? "Saved filters" : "No saved filters yet"),
       ...data.list.map((x) => h("option", { value: x.name, selected: x.name === pickedSet }, x.name + (data.def === x.name ? " (default)" : ""))));
     const name = h("input", { type: "text", placeholder: "Name this filter", maxlength: "30", "aria-label": "Name for the filter", autocomplete: "off", spellcheck: "false" });
+    const saveName = () => { const n = name.value.trim().slice(0, 30); if (!n) return; saveSets(storage, mapKey(), withSet(data, n, { off: view.off, opts: view.layers })); pickedSet = n; refreshSets(); };
     const nameRow = h("div", { class: "namerow", hidden: true }, name,
-      h("button", { type: "button", class: "btn", onclick: () => { const n = name.value.trim().slice(0, 30); if (!n) return; saveSets(storage, mapKey(), withSet(data, n, { off: view.off, opts: view.layers })); pickedSet = n; refreshSets(); } }, "Save"),
+      h("button", { type: "button", class: "btn", onclick: saveName }, "Save"),
       h("button", { type: "button", class: "btn", onclick: () => { nameRow.hidden = true; } }, "Cancel"));
     const saveBtn = h("button", { type: "button", class: "btn", onclick: () => { nameRow.hidden = false; name.focus(); } }, "Save as…");
+    // Enter saves, as the Save button does (not while a letter is still being composed); Escape closes the field as Cancel does and stays in the panel (#314).
+    name.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveName(); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); nameRow.hidden = true; saveBtn.focus(); }
+    });
     const del = h("button", { type: "button", class: "btn", disabled: !pickedSet, title: pickedSet ? `Delete ${pickedSet}` : "Pick a saved filter first", onclick: () => { saveSets(storage, mapKey(), withoutSet(data, pickedSet)); pickedSet = ""; refreshSets(); } }, "Delete");
     const def = h("input", { type: "checkbox", class: "tsw", disabled: !pickedSet, checked: Boolean(pickedSet) && data.def === pickedSet, "aria-label": "Default for this map", onchange: (e) => { saveSets(storage, mapKey(), { list: data.list, def: e.target.checked ? pickedSet : null }); refreshSets(); } });
     // "Also use on..." (#302): copy the picked filter to other maps, by the map list the service sent.

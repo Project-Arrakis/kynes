@@ -496,6 +496,13 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     return out;
   }
 
+  // Waits for a read, but never longer than this: a visitor is not held by a feed that has stopped answering (#343).
+  const WAIT_MS = 5_000;
+  function atMost(run) {
+    let timer;
+    return Promise.race([run.catch(() => {}), new Promise((done) => { timer = setTimeout(done, WAIT_MS); timer.unref?.(); })]).finally(() => clearTimeout(timer));
+  }
+
   // Starts a refresh of an entry and says whether it asks the feed's plain list (a refresh for a sietch reads the Console's places and fields only, #316).
   function startRefresh(e, feed) {
     e.inflightFeed = feed;
@@ -506,6 +513,7 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
   async function serve(e, opts = {}) {
     const key = e.key;
     const fresh = e.poi && e.spice && now() - e.poi.at < POI_TTL_MS && now() - e.spice.at < SPICE_TTL_MS && !resources?.due(key, null);
+    const lapsed = Boolean(resources?.lapsed?.(key, null)); // asked before the refresh below starts
     // A feed copy that has gone stale or past its grace (or was replaced) changes what is shown even when nothing new was fetched.
     if (e.view && (e.modeSeen !== resourceMode(e) || e.layoutSeen !== layout() || e.copySeen !== (resources ? resources.peek(key, null).copy : null))) rebuild(e);
     if (!fresh) {
@@ -519,6 +527,7 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
       }
       // Stale-while-revalidate: only a first-ever load makes the visitor wait (and the first look after the places were read for a sietch only: the plain list was not asked for then).
       if (!e.view || !e.feedTried) await run;
+      else if (lapsed) await atMost(run);
       else run.catch(() => {});
     }
     return answer(e, opts);
@@ -547,14 +556,17 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     e.spice = m.spice;
     if (!e.view || changed || e.modeSeen !== resourceMode(e) || e.layoutSeen !== layout() || e.copySeen !== resources.peek(key, e.pt).copy) {
       if (resources.due(key, e.pt)) {
+        const lapsed = Boolean(resources.lapsed?.(key, e.pt));
         const run = e.inflight || (e.inflight = resources.ensure(key, e.pt).finally(() => { e.inflight = null; }));
         if (!e.view) await run; // the first look at a sietch waits for its list, as the first look at a map does
+        else if (lapsed) await atMost(run); // and so does the first look after a quiet spell (#343)
         else run.catch(() => {});
       }
       rebuild(e);
     } else if (resources.due(key, e.pt)) {
+      const lapsed = Boolean(resources.lapsed?.(key, e.pt));
       const run = e.inflight || (e.inflight = resources.ensure(key, e.pt).finally(() => { e.inflight = null; }));
-      run.catch(() => {});
+      if (lapsed) { await atMost(run); rebuild(e); } else run.catch(() => {});
     }
     return answer(e, opts);
   }
@@ -569,7 +581,8 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     while (fallbackSaid.size > 64) fallbackSaid.delete(fallbackSaid.keys().next().value); // a few sietches ever run; the cap keeps a stream of odd ones from growing it
     const st = resources.inspect?.(key, partition) || { state: "none" };
     // "held": the feed was found not to serve `pt` (nothing is asked for a while); "none": there is no copy of this sietch's list (not asked for yet, or pushed out and asked for less than 30 seconds ago)
-    const why = st.state === "none" ? (resources.perSietchAvailable?.(key) === false ? "held" : "none") : st.state === "live" || st.state === "stale" ? "empty" : st.state;
+    // "expired": the copy held is past its grace (#343); "empty": a usable list with no usable row for this sietch
+    const why = st.state === "none" ? (resources.perSietchAvailable?.(key) === false ? "held" : "none") : st.state === "live" || st.state === "stale" ? (st.used === false ? "expired" : "empty") : st.state;
     log("map.resources.sietch_fallback", { map: key, partition, why, ...(st.reason ? { reason: st.reason } : {}) });
   }
 

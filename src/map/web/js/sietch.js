@@ -115,7 +115,7 @@ export function defaultMovedNotice(list, instance, before, now) {
   if (!name) return "";
   const old = nameOf(list, before);
   const gone = !old || list.find((i) => i.partition === before)?.running === false;
-  return gone ? `Now showing ${name}: ${old || "the sietch shown before"} is not running.` : `Now showing ${name} again.`;
+  return gone ? `Now showing ${name}: ${old || "the sietch shown before"} is not running.` : `Now showing ${name}.`;
 }
 
 // The lines under the Live layers and Resources groups (#213 and the operator's rule of 2026-12-24): on a map with two or more copies, the default

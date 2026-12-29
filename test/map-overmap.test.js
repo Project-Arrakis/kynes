@@ -13,6 +13,7 @@ import { createMapApp } from "../src/map/server.js";
 import { DEFAULT_PUBLIC_KINDS, STATIC_TYPES } from "../src/map/config.js";
 import { createStore } from "../src/map/web/js/store.js";
 import { classifyStatic } from "../src/map/web/js/names.js";
+import { iconFile } from "../src/map/web/js/icons.js";
 import { canonicalFor } from "../src/map/web/js/kinds.js";
 import { buildTree } from "../src/map/web/js/filters.js";
 import { convertExport } from "../scripts/places-from-export.js";
@@ -183,4 +184,14 @@ test("converter: an export's Overmap list becomes chart rows, by the allow-list"
   assert.throws(() => convertExport({ places: { ...exported, Overmap: [{ id: "c", type: "poi", subtype: "Cave", x: 1, y: 2 }] } }), /Overmap/, "only chart kinds go on the chart");
   assert.throws(() => convertExport({ places: { ...exported, Overmap: [], HaggaBasin: [{ id: "d", type: "poi", subtype: "OvermapCity", name: "n", x: 1, y: 2 }] } }), /Overmap/, "and chart kinds go nowhere else");
   assert.throws(() => convertExport({ places: { ...exported, Overmap: [{ id: "e", type: "poi", subtype: "OvermapCity", x: 1, y: 2 }] } }), /name/, "a chart place is its name");
+});
+
+// The game draws its overland places as four coloured category diamonds; a dot there read as a missing picture.
+test("page: every Overmap place wears its category's diamond, never a dot, and The Facility keeps its own marker", () => {
+  const files = Object.fromEntries(ROWS.map(classifyStatic).map((i) => [i.kindLabel, iconFile(i.kk)]));
+  assert.deepEqual(files, {
+    Cities: "chartlocation.webp", Regions: "chartlocation.webp", "Story places": "chartstory.webp",
+    "Minor landmarks": "chartlandmark.webp", Dungeons: "chartdungeon.webp"
+  });
+  assert.equal(iconFile("poi-dungeon"), "dungeon.png");
 });

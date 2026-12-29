@@ -21,6 +21,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **Reading ahead stops at the first "too many requests" answer (#348).**
 - **Resource nodes read on their own (#351):** a short link no longer shows live things it does not list while the places load; reading ahead goes by each map's own filters; a failed read of the nodes waits before it is tried again; the service works out the nodes' counts once, not at every refresh.
 - **Embedding contract:** `docs/embedding.md` now says that a proxy must pass the query value `nodes` on. The routes are unchanged.
+- **Just after a restart, tagged breaches and storm requests of two sietches count as proof of two (#340).** `docs/map.md` says what else about named sietches cannot be known from the feed.
 
 ## [0.5.1] - 2026-12-28
 

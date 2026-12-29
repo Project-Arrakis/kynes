@@ -3,7 +3,7 @@
   "sources": {
     "game-texture": "the game's own map-marker texture named in the texture field (a white glyph, tinted by the game at run time)",
     "console-marker-set": "copied unchanged from console/web/public/images/maps/ of https://github.com/Red-Blink/dune-awakening-selfhost-docker (the Dune Docker Console, which draws them as its map markers); the game texture name is not recorded. The same files are published, under the same notice, by another project of the maintainer",
-    "framed-game-texture": "a diamond frame drawn by this project round the game's own map-marker glyph (the texture named in the texture field), so that a plant or water mark has the same shape as the ore marks beside it; the frame colours are this project's own. The Overmap's four category diamonds (chart*.webp) are the game's overland diamond T_UI_IconMapFullDiamondBG_D, tinted by this project in colours read from pictures of the game's map, with the category glyph named in the texture field"
+    "framed-game-texture": "a diamond frame drawn by this project round the game's own map-marker glyph (the texture named in the texture field), so that a plant or water mark has the same shape as the ore marks beside it; the frame colours are this project's own. The Overmap's four category diamonds (chart*.webp) are composed by this project differently: they are the game's overland diamond T_UI_IconMapFullDiamondBG_D, tinted by this project in colours matched by eye to the game's own map, with the category glyph named in the texture field"
   },
   "files": [
     {

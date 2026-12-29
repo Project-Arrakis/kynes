@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const html = read("src/map/web/index.html");
 const css = read("src/map/web/map.css");
-const rule = (sel) => { const m = css.match(new RegExp(`^${sel.replace(/[.[\]"=]/g, "\\$&")} \\{([^}]*)\\}`, "m")); assert.ok(m, `a rule for ${sel}`); return m[1]; };
+const rule = (sel) => { const line = css.split("\n").find((l) => l.startsWith(`${sel} {`)); assert.ok(line, `a rule for ${sel}`); return line.slice(line.indexOf("{") + 1, line.indexOf("}")); };
 
 test("markup: the caption says Sietch and the name is under it", () => {
   const button = /<button type="button" class="sietch-btn" id="sietch-btn"[\s\S]*?<\/button>/.exec(html)[0];

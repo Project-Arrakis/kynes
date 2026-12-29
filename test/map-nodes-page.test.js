@@ -183,6 +183,22 @@ test("when the places are of another copy, the nodes of the one before are dropp
   assert.equal(r.store.s.items.length, 4);
 });
 
+// The places' entity tag does not tell copies apart: a 304 would leave the page not knowing whose places it holds, and every nodes answer refused.
+test("a nodes answer of another copy than the places has the places read in full again, so they say whose they are", async () => {
+  const r = await opened();
+  r.asked[0].ok(places("HaggaBasin", "n1")); await settle(); // the server did not know the copy yet: the places name none
+  r.last("only").ok(of(nodes("HaggaBasin", "n1"), 1)); await settle();
+  r.store.refreshStatic(); await tick();
+  assert.equal(r.last("apart").headers["if-none-match"], undefined, "no entity tag: a full answer");
+  r.last("apart").ok(of(places("HaggaBasin", "n1"), 1)); await settle();
+  r.last("only").ok(of(nodes("HaggaBasin", "n1"), 1)); await settle();
+  assert.equal(r.store.s.items.length, 3);
+  r.store.refreshStatic(); await tick();
+  assert.ok(r.last("apart").headers["if-none-match"], "once they agree the tag is used again");
+  r.last("apart").notModified(); await settle();
+  assert.equal(r.count("only"), 2);
+});
+
 test("the read-ahead does not keep the nodes of another copy than its places", async () => {
   const r = await opened();
   r.asked[0].ok(places("HaggaBasin", "n1")); await settle();

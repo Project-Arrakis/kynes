@@ -515,14 +515,19 @@ test("sietch review L8: a feed tag that names no running copy is logged once", (
   assert.equal(fieldsOf(viewer(hub, "HaggaBasin", 1).snap()), 0);
 });
 
-test("sietch rule (operator, 2026-12-24): the default copy's feed layers are noted from one sietch, not named yet; another copy's as not available per sietch", () => {
-  const { feedNotes, FROM_ONE_SIETCH, RESOURCES_FROM_ONE_SIETCH, NOT_PER_SIETCH, RESOURCES_NOT_PER_SIETCH } = sietchPage;
-  assert.deepEqual(feedNotes({ untaggedHere: true, multi: true, resourcesHere: "from-one-sietch", feedLayers: true }), { live: FROM_ONE_SIETCH, resources: RESOURCES_FROM_ONE_SIETCH });
-  assert.deepEqual(feedNotes({ untaggedHere: false, multi: true, resourcesHere: "not-per-sietch", feedLayers: true }), { live: NOT_PER_SIETCH, resources: RESOURCES_NOT_PER_SIETCH });
-  assert.deepEqual(feedNotes({ untaggedHere: true, multi: false, resourcesHere: null, feedLayers: true }), { live: null, resources: null }, "one copy: no line");
-  assert.deepEqual(feedNotes({ untaggedHere: true, multi: true, resourcesHere: null, feedLayers: false }), { live: null, resources: null }, "no feed layers on this server: no line");
-  assert.match(FROM_ONE_SIETCH, /from one sietch, not named yet/);
-  assert.match(RESOURCES_FROM_ONE_SIETCH, /from one sietch, not named yet/);
+test("sietch rule: the default copy shows one line that live things may be from another sietch; another copy says they are not available per sietch", () => {
+  const { feedNotes, FEED_STALE, MAY_BE_OTHER_SIETCH, NOT_PER_SIETCH, RESOURCES_NOT_PER_SIETCH } = sietchPage;
+  assert.equal(MAY_BE_OTHER_SIETCH, "Live spice, ships, worms and harvest status may be from a different sietch.");
+  const base = { untaggedHere: true, multi: true, feedLayers: true };
+  assert.deepEqual(feedNotes({ ...base, resourcesHere: "from-one-sietch" }), { live: MAY_BE_OTHER_SIETCH, resources: null }, "both apply: the line is said once");
+  assert.deepEqual(feedNotes(base), { live: MAY_BE_OTHER_SIETCH, resources: null }, "only the live layers");
+  assert.deepEqual(feedNotes({ ...base, multi: false, resourcesHere: "from-one-sietch" }), { live: MAY_BE_OTHER_SIETCH, resources: null }, "only the harvest state");
+  assert.deepEqual(feedNotes({ ...base, feedLayers: false, resourcesHere: "from-one-sietch" }), { live: MAY_BE_OTHER_SIETCH, resources: null });
+  assert.deepEqual(feedNotes({ ...base, feedStale: true, resourcesHere: "from-one-sietch" }), { live: FEED_STALE, resources: MAY_BE_OTHER_SIETCH }, "paused layers keep their own line; the harvest state still says it may differ");
+  assert.deepEqual(feedNotes({ ...base, untaggedHere: false, resourcesHere: "not-per-sietch" }), { live: NOT_PER_SIETCH, resources: RESOURCES_NOT_PER_SIETCH });
+  assert.deepEqual(feedNotes({ ...base, multi: false, resourcesHere: null }), { live: null, resources: null }, "one copy: no line");
+  assert.deepEqual(feedNotes({ ...base, feedLayers: false, resourcesHere: null }), { live: null, resources: null }, "no feed layers on this server: no line");
+  assert.doesNotMatch(NOT_PER_SIETCH + RESOURCES_NOT_PER_SIETCH, /\bfeed\b/i, "a player is not told about the feed");
 });
 
 // ---- the delta review (91a3818..2a7494b) -----------------------------------------------------------

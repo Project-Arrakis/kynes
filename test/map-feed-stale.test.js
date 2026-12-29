@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRealtimeHub, FEED_SNAPSHOT_MAX_AGE_MS } from "../src/map/realtimeHub.js";
 import { DEFAULT_PUBLIC_KINDS, FEED_KINDS } from "../src/map/config.js";
-import { feedNotes, FEED_STALE, NOT_PER_SIETCH, FROM_ONE_SIETCH } from "../src/map/web/js/sietch.js";
+import { feedNotes, FEED_STALE, NOT_PER_SIETCH, MAY_BE_OTHER_SIETCH } from "../src/map/web/js/sietch.js";
 
 const text = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const NOW = 1_796_618_507_000;
@@ -71,7 +71,7 @@ test("the page note: one line, the words decided; it wins over \"from one sietch
   assert.equal(feedNotes({ feedStale: true, feedLayers: true, untaggedHere: false, multi: true }).live, NOT_PER_SIETCH, "on a sietch the feed does not serve, \"paused\" would be a false hope");
   assert.equal(feedNotes({ feedStale: true, feedLayers: false }).live, null, "a map with no feed layers has nothing paused");
   assert.equal(feedNotes({ feedStale: false, feedLayers: true, untaggedHere: false }).live, NOT_PER_SIETCH, "the sietch notes are unchanged when not stale");
-  assert.equal(feedNotes({ feedLayers: true, multi: true }).live, FROM_ONE_SIETCH);
+  assert.equal(feedNotes({ feedLayers: true, multi: true }).live, MAY_BE_OTHER_SIETCH);
 });
 
 test("the page keeps the flag from the snapshot, only while the feed is connected, and renders the note again when it flips", () => {

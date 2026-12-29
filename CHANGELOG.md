@@ -23,6 +23,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **Embedding contract:** `docs/embedding.md` now says that a proxy must pass the query value `nodes` on. The routes are unchanged.
 - **The old sietch's trails no longer stay after the default sietch changes (#349).** The history answer now says which sietch it is for (`instance`), and the page drops another's.
 - **A resource list that got no answer says why in the log and the status (#343):** `timeout` or `network`.
+- **A first switch to the other sietch opens at once (#346).** Its places are read ahead, as the other maps' places already were (at most two other copies of the map on screen).
 
 ## [0.5.1] - 2026-12-28
 

@@ -239,7 +239,7 @@ export function createPanels(app) {
       if (treeSig !== "loading") {
         const host = $("layers");
         if (host.offsetHeight) host.style.minHeight = `${host.offsetHeight}px`;
-        host.replaceChildren(h("p", { class: "muted loading-note" }, "Loading this map's filters…"));
+        host.replaceChildren(h("p", { class: "loading-note" }, "Loading this map's filters…"));
         $("fcount").textContent = "";
         treeSig = "loading";
       }

@@ -206,7 +206,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     if (view.layers.trails) drawTrails(objects, S, wall);
 
     drawn = [];
-    if (!waiting) drawStatic(S, perf, storms, reduced);
+    drawStatic(S, perf, storms, reduced);
     plates = [];
     liveLabels = [];
     const chips = [];
@@ -622,6 +622,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   const buckets = [[], [], [], [], [], []]; // regular, danger, landmark; groups before lone places in each
 
   function drawStatic(S, perf, storms, reduced) {
+    if (store.s.ready === false) return; // #328: no places of a map that is still being read
     const z = cam.zoom / cam.fitZoom;
     const rect = { l: -40, t: -40, r: cam.w + 40, b: cam.h + 40 };
     const labelBoxes = [];

@@ -49,8 +49,9 @@ function chart({ off = new Set(), tokens = [], live = [] } = {}) {
   const view = { skin: "survey", reduced: false, layers: { trails: false, counts: false, labels: true, grid: false, picture: false, rings: true, stormArea: true, iceShelf: false }, off, tokens, hoverKind: null, hoverUid: null, selectedUid: null, mine: [], origin: null, focus: null };
   const renderer = createRenderer({ canvas: makeCanvas(), cam, store, view, onNeedFrame() {} });
   renderer.resize(1000, 1000, 1, { l: 0, t: 0, r: 0, b: 0 });
-  // one frame warms the shared icon painter and the grain, so what is compared is the chart's own drawing
-  const frame = (perf = 1300) => { renderer.draw(perf, 0); calls.length = 0; renderer.draw(perf, 0); return [...calls]; };
+  // one frame warms the shared icon painter and the grain, so what is compared is the chart's own drawing. As JSON: a gradient is a fresh object each
+  // time, with a function of its own, which a deep comparison would call different in two identical frames.
+  const frame = (perf = 1300) => { renderer.draw(perf, 0); calls.length = 0; renderer.draw(perf, 0); return JSON.parse(JSON.stringify(calls)); };
   return { renderer, cam, view, frame };
 }
 // the burst's own colours: its ring and its sparks

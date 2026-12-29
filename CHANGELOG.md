@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+#### Operators
+
+- **The Deep Desert layout is read from the Console (#338).** The service asked without naming the Deep Desert, so the Console answered for the Hagga Basin and the layout was always unknown; only `KYNES_DD_LAYOUT` worked, and it went stale at each Coriolis cycle. It now asks for the Deep Desert. **Remove `KYNES_DD_LAYOUT`** to let the live layout apply; while it is set it still wins. A Console restarted since the Deep Desert server last started may report no layout until that server's next start.
+
 ## [0.4.3] - 2026-12-28
 
 ### Added

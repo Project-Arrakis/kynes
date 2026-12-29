@@ -4,10 +4,15 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+- **A map with two or more copies shows nothing that names no copy (#335).** Hagga Basin sietches, Deep Desert copies and Polar Sinks each list only their own. The feed's fields, ships, roaming worms, breaches, storm requests and resource list are no longer shown on the default sietch while the feed does not say which copy they are from; they are shown on none, and the page says they are not available per sietch yet. A map with one copy is unchanged.
+
 ### Fixed
 
-#### Operators
-
+- **With the feed split by sietch (`KYNES_FEED_SPLIT=1`), each sietch says and shows only what is its own (#335).** A sietch the feed names no longer says its live layers are unavailable. While the service knows of no running copy (just after a restart, or with the Console unreachable) and the feed's tags show two, the default view carries nothing of either. Roaming worms from the feed are kept for a sietch even when the Console's stream carries worms for another one. The fixed places and resources are read again at once when a copy starts or stops.
+- **A second Deep Desert whose game log is not read says so** instead of showing no breaches or storm warnings without a word (#335).
+- **An internal map name such as `PolarCap_1_0` is not shown as a copy's name (#335):** the copy is numbered instead.
 - **The Deep Desert layout is read from the Console (#338).** The service asked without naming the Deep Desert, so the Console answered for the Hagga Basin and the layout was always unknown; only `KYNES_DD_LAYOUT` worked, and it went stale at each Coriolis cycle. It now asks for the Deep Desert. **If you set the layout by hand** (`KYNES_DD_LAYOUT`, or its old name `MENTAT_MAP_DD_LAYOUT`), remove that line and restart the map service after upgrading: while it is set it still wins, and it goes stale at the next Coriolis cycle. A Console restarted since the Deep Desert server last started may report no layout until that server's next start.
 
 ## [0.4.3] - 2026-12-28

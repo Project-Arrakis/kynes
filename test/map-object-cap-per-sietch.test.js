@@ -105,17 +105,27 @@ test("the stream: a message naming 30 sietches on every map holds at most limit 
   assert.ok(hub.status().objects <= 2 * 8 * MAP_COUNT, `${hub.status().objects} held`);
 });
 
-// M2: a view that knows no instance (a map-type key, before any instance runs or is named) is sent the objects of every sietch; it is bounded to the limit of each source, as before sietches had
-// their own: at most maxObjects feed objects and at most maxObjects from the stream, in the order the hub holds them (the order they arrived).
-test("a view with no instance known is sent at most the limit of feed objects, whatever the number of sietches", () => {
+// M2: a view that knows no instance (a map-type key, before any instance runs or is named) is bounded to the limit of each source, as before sietches had their own: at most maxObjects feed
+// objects and at most maxObjects from the stream, in the order the hub holds them (the order they arrived). Objects tagged for two or more sietches prove the copies and are sent to no
+// such view (review of #336), so what can exceed the limit there is one sietch's beside the untagged ones.
+test("a view with no instance known is sent at most the limit of feed objects", () => {
+  const hub = hubOf({ maxObjects: 20 });
+  const all = viewerOf(hub, null);
+  const objects = [];
+  for (let n = 0; n < 20; n += 1) objects.push(field(`field:${n},0`), field(`field:${n},1`, 1));
+  hub.ingestFeed({ t: NOW, objects });
+  assert.equal(hub.status().objects, 40, "both buckets are held");
+  assert.equal(feedOf(all()).length, 20, `${feedOf(all()).length} sent`);
+});
+
+test("a view with no instance known is sent nothing of eight sietches' tagged objects", () => {
   const hub = hubOf({ maxObjects: 20 });
   const all = viewerOf(hub, null);
   const objects = [];
   for (let pt = 1; pt <= 8; pt += 1) for (let n = 0; n < 20; n += 1) objects.push(field(`field:${n},${pt}`, pt));
   hub.ingestFeed({ t: NOW, objects });
   assert.equal(hub.status().objects, 160, "all eight sietches are held");
-  assert.ok(feedOf(all()).length <= 20, `${feedOf(all()).length} sent`);
-  assert.ok(feedOf(all()).length > 0);
+  assert.deepEqual(feedOf(all()), []);
 });
 
 // L1: copies of one id are one object: they do not use up the limit (the old check counted unique ids).

@@ -28,7 +28,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **The Deep Desert layout is read from the Console (#338, PR 339).** The service asked without naming the Deep Desert, so the Console answered for the Hagga Basin and the layout was always unknown; only a layout set by hand worked, and it went stale at each Coriolis cycle. Not checked against a live Console since the fix. A Console restarted since the Deep Desert server last started may report no layout until that server's next start.
 - **Roaming worms are kept copy by copy (#335, PR 336).** A worm the Console's stream carries for one copy no longer hides the feed's roaming worms of another.
-- **While no copy is known (#335, PR 336)** (just after a restart, or with the Console unreachable) and the feed's tags show two, the default view carries nothing of either.
+- **A view of no particular copy carries nothing of either (#335, PR 336).** Just after a restart, or with the Console unreachable, when the feed's tags show two copies, the default view shows none of their data.
 
 ### Known issues
 

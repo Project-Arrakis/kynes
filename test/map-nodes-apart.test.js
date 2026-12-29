@@ -132,3 +132,15 @@ test("nodes (346): the parameter is written down, and the embedding list is unto
   for (const word of ["nodes=apart", "nodes=only"]) assert.ok(read("docs/map.md").includes(word), word);
   assert.ok(!read("docs/embedding.md").includes("nodes="));
 });
+
+// #351: the nodes' tag and counts are worked out once for a set of nodes, not at every rebuild of the map's view.
+test("a rebuild with the same nodes reuses their counts and tag", async () => {
+  const { store, queue, clock } = await liveStore();
+  const first = await store.get("HaggaBasin", { nodes: "apart" });
+  clock.t += 45_000; queue.push({ notModified: true });
+  await store.get("HaggaBasin", { nodes: "apart" });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const second = await store.get("HaggaBasin", { nodes: "apart" });
+  assert.equal(second.nodes.tag, first.nodes.tag);
+  assert.equal(second.nodes.kinds, first.nodes.kinds, "the same list, not one made again");
+});

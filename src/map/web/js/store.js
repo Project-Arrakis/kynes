@@ -129,6 +129,9 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
 
   const nodesUrl = (key) => at(`/api/map/data?map=${encodeURIComponent(key)}&nodes=only`);
 
+  // A read of the nodes that failed (#351): not tried again before `until`, the wait doubling each time, a minute after "too many requests".
+  let nodesFail = null;
+
   // The nodes of the map shown, when the places left them out and something needs them. One read at a time: what changed while it was on its way is
   // asked for when it is in. One that fails is asked again by the next read of the places (the words "Resources are still loading" stay until then).
   async function ensureNodes() {
@@ -144,8 +147,9 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     const mark = `${gen}:${cg}`;
     const placesOf = s.placesOf;
     if (nodesAsked === mark) return;
-    nodesAsked = mark;
     const key = apiMapKey(s.mapKey, s.instance);
+    if (nodesFail?.key === key && now() < nodesFail.until) return;
+    nodesAsked = mark;
     s.nodesLoading = !s.nodeItems.length;
     emit("nodes", s);
     try {
@@ -165,9 +169,13 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       const held = cache.get(key);
       if (held) Object.assign(held, { nodeItems: items, nodesTag: s.nodesTag });
       compose();
+      nodesFail = null;
       emit("static", s);
       emit("nodes", s);
-    } catch { /* the next read of the places asks again */ } finally {
+    } catch (e) { // a later read of the places asks again, after the wait
+      const wait = e?.status === 429 ? 60_000 : nodesFail?.key === key ? Math.min(nodesFail.wait * 2, 120_000) : 10_000;
+      nodesFail = { key, wait, until: now() + wait };
+    } finally {
       if (nodesAsked === mark) {
         nodesAsked = null;
         // new places came in meanwhile (another tag or copy): their nodes now. The same ones are not asked for again here, so no answer can loop.
@@ -214,7 +222,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
         if (cache.has(key)) continue;
         const entry = { ...readPlaces(r.body, r.etag), nodeItems: [], nodesTag: null };
         cache.set(key, entry); // the places open at once from here; the nodes follow
-        if (!entry.nodes?.count || !wantsNodes(entry.nodes)) continue;
+        if (!entry.nodes?.count || !wantsNodes(entry.nodes, map.key)) continue;
         const n = await getJson(nodesUrl(key));
         if (copyOf(n.body) !== entry.placesOf) continue; // the default moved between the two reads
         const items = await classifyInSlices(n.body.rows, () => true);

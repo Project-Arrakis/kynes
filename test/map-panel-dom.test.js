@@ -104,7 +104,7 @@ function mount({ mapKey = "HaggaBasin", items = [], live = [], maps = MAPS } = {
   const panels = createPanels(app);
   panels.refreshLayers(true);
   panels.refreshPrescience();
-  return { panels, s, $: (id) => document.getElementById(id) };
+  return { panels, s, view, $: (id) => document.getElementById(id) };
 }
 const ship = (st, i) => Object.assign(classifyLive({ i: `f:ship:${i}`, k: "ship", c: "smallshipwreck", x: 1000 * i, y: 2000, z: 0 }), { st, x: 1000 * i, y: 2000 });
 const place = (type, subtype, i) => classifyStatic({ id: `${subtype}-${i}`, type, subtype, name: subtype, x: 100 * i, y: 200, z: 0 });
@@ -355,4 +355,14 @@ test("#303: the default-for-this-map row has the button too", () => {
     assert.ok(row.querySelector("button.info"), "info button on the default row");
     assert.equal(row.querySelector("button.info").getAttribute("aria-label"), "About Default for this map");
   });
+});
+
+// #351: a short link lists the kinds that are on. Live objects are drawn as soon as the stream sends them, before the list is resolved against the map's
+// kinds, so the live kinds it does not list are off from the start.
+test("a short link hides the live kinds it does not list before the places are in", () => {
+  const { panels, view } = mount();
+  panels.openMap("HaggaBasin", { only: new Set(["poi-cave", "live-storm"]), off: new Set(), opts: {} });
+  for (const key of ["live-worm", "live-ship", "spice-large", "spice-medium", "spice-small"]) assert.ok(view.off.has(key), key);
+  assert.ok(!view.off.has("live-storm"));
+  assert.ok(!view.pendingBase || view.pendingBase.has("live-worm"), "and that is not counted as the visitor's own switching");
 });

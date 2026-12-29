@@ -82,6 +82,8 @@ The page calls these, under the base path if one is set. They answer `GET` unles
 - `GET /api/map/config` - what the page needs to start: the maps and the settings it shows, and the running `version`
 - `GET /api/map/data` - the places and live objects of one map; these routes take `map=<map>` (its default sietch) or `map=<map>-<partition>` (one running sietch, see "One map per running sietch" in docs/map.md). A page link `#map=HaggaBasin` keeps working
 
+  A proxy in front of the map must pass the query value `nodes` on with `map`: the page asks for the places and for the resource nodes apart (`nodes=apart`, `nodes=only`)
+
   `map=Overmap` is answered by this route alone, and only where the install has an Overmap (see "The Overmap" in docs/map.md): `#map=Overmap` opens it. The stream, history and plant routes do not take it
 - `GET /api/map/plants` - the plant spots of one map
 - `GET /api/map/history` - what a place was before

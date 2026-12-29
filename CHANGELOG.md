@@ -19,6 +19,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **A stopped sietch no longer leaves its last objects in the view opened after it (#348).**
 - **The `[` and `]` keys open a map as the Map list does (#348),** so its places read ahead are used on a map with two or more sietches.
 - **Reading ahead stops at the first "too many requests" answer (#348).**
+- **Resource nodes read on their own (#351):** a short link no longer shows live things it does not list while the places load; reading ahead goes by each map's own filters; a failed read of the nodes waits before it is tried again; the service works out the nodes' counts once, not at every refresh.
+- **Embedding contract:** `docs/embedding.md` now says that a proxy must pass the query value `nodes` on. The routes are unchanged.
 
 ## [0.5.1] - 2026-12-28
 

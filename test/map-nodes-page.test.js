@@ -28,7 +28,7 @@ function rig({ wants = true, splits = false } = {}) {
     if (url.includes("/history")) return Promise.resolve(answer({ frames: [] }));
     const map = /map=([^&]+)/.exec(url)[1];
     const part = /nodes=([a-z]+)/.exec(url)?.[1] || "full";
-    return new Promise((done) => asked.push({ map, part, headers: headers || {}, ok: (body) => done(answer(body)), notModified: () => done({ ok: false, status: 304, headers: { get: () => null } }), fail: () => done(answer({}, 503)) }));
+    return new Promise((done) => asked.push({ map, part, headers: headers || {}, ok: (body) => done(answer(body)), notModified: () => done({ ok: false, status: 304, headers: { get: () => null } }), fail: () => done(answer({}, 503)), status: (code) => done(answer({}, code)) }));
   };
   class Stream {
     constructor(url) { this.url = url; this.on = {}; streams.push(this); }
@@ -143,6 +143,7 @@ test("a nodes answer that fails is asked again at the next read", async () => {
   const r = await opened();
   r.snap(); r.asked[0].ok(places("HaggaBasin", "n1")); await settle();
   r.last("only").fail(); await settle();
+  r.advance(15_000); // the next read of the places is a poll later
   r.store.refreshStatic(); await tick();
   r.last("apart").notModified(); await settle();
   assert.equal(r.count("only"), 2);
@@ -330,4 +331,55 @@ test("page: the loading words say what is still to come, and the live objects ar
   assert.doesNotMatch(read("src/map/web/js/render.js"), /waiting \? \[\]/);
   assert.match(main, /setWantsNodes/);
   assert.match(main, /ensureNodes/);
+});
+
+// ---- #351 ----------------------------------------------------------------------------------------------------------------
+test("a failed nodes read is not tried again at once: it waits, longer each time", async () => {
+  const r = await opened();
+  r.snap(); r.asked[0].ok(places("HaggaBasin", "n1")); await settle();
+  r.last("only").fail(); await settle();
+  const again = async () => { r.store.refreshStatic(); await tick(); r.last("apart").notModified(); await settle(); };
+  await r.store.ensureNodes(); // a filter change right after
+  await again();
+  assert.equal(r.count("only"), 1, "not asked again at once");
+  r.advance(11_000); await again();
+  assert.equal(r.count("only"), 2, "asked again after the wait");
+  r.last("only").fail(); await settle();
+  r.advance(11_000); await again();
+  assert.equal(r.count("only"), 2, "the second wait is longer");
+  r.advance(10_000); await again();
+  assert.equal(r.count("only"), 3);
+  r.last("only").ok(nodes("HaggaBasin", "n1")); await settle();
+  assert.equal(r.store.s.items.length, 3);
+});
+
+test("after \"too many requests\" the nodes are left alone for a minute", async () => {
+  const r = await opened();
+  r.snap(); r.asked[0].ok(places("HaggaBasin", "n1")); await settle();
+  r.last("only").status(429); await settle();
+  r.advance(59_000); await r.store.ensureNodes(); await tick();
+  assert.equal(r.count("only"), 1);
+  r.advance(2_000); void r.store.ensureNodes(); await tick();
+  assert.equal(r.count("only"), 2);
+});
+
+test("the read-ahead asks whether the OTHER map needs its nodes, not the open one", async () => {
+  const r = await opened();
+  const askedFor = [];
+  r.store.setWantsNodes((about, map) => { askedFor.push(map ?? "open"); return map !== "DeepDesert"; });
+  r.snap(); r.asked[0].ok(places("HaggaBasin", "n1")); await settle();
+  r.last("only").ok(nodes("HaggaBasin", "n1")); await settle();
+  const done = r.store.prefetch();
+  await tick();
+  r.last("apart", "DeepDesert").ok(places("DeepDesert", "d1")); await done;
+  assert.equal(r.asked.filter((a) => a.map === "DeepDesert" && a.part === "only").length, 0);
+  assert.ok(askedFor.includes("DeepDesert"), askedFor.join(" "));
+});
+
+test("filters: what another map will show when opened comes from its own saved filters", () => {
+  const kept = new Map([["kynes.filter.v1.DeepDesert", JSON.stringify({ off: ["res-basalt"], opts: {}, open: [] })]]);
+  const storage = { getItem: (k) => kept.get(k) ?? null, setItem: () => {} };
+  assert.ok(filters.startOff(storage, "DeepDesert").has("res-basalt"));
+  assert.ok(!filters.startOff(storage, "HaggaBasin").has("res-basalt"), "a map with nothing saved starts as the default view");
+  assert.match(read("src/map/web/js/main.js"), /startOff\(/);
 });

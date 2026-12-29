@@ -318,6 +318,9 @@ export function copySetToMaps(storage, fromKey, name, toKeys) {
 }
 
 // Which state a map opens with: the link, else the map's default saved filter, else what the browser remembered, else the default view.
+// The kinds that will be off when a map other than the open one is opened (#351): its default saved filter, else what was remembered, else the default view.
+export const startOff = (storage, mapKey) => new Set(openingState({ link: null, sets: loadSets(storage, mapKey), remembered: loadRemembered(storage, mapKey) }).state.off);
+
 export function openingState({ link, sets, remembered }) {
   if (link) return { state: link, from: "link" };
   const def = sets?.def && sets.list.find((s) => s.name === sets.def);

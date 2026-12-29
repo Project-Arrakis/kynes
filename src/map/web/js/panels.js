@@ -8,7 +8,7 @@ import { fieldAlert } from "./alerts.js";
 import { hiddenByRows, switchedOff } from "./dynamics.js";
 import { bubbleAbout, bloomTimeLeft } from "./bubbling.js";
 import { icons } from "./iconPaint.js";
-import { DEFAULT_OFF } from "./kinds.js";
+import { DEFAULT_OFF, LIVE_LAYERS, SPICE_SIZES } from "./kinds.js";
 import { shareOf } from "./shipLook.js";
 import { iconFile } from "./icons.js";
 import { allKinds, buildTree, carryIntoOnly, copySetToMaps, hideAll, liveCountText, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
@@ -124,6 +124,8 @@ export function createPanels(app) {
     const opening = openingState({ link, sets: loadSets(storage, key), remembered: loadRemembered(storage, key) });
     view.off = new Set(opening.state.off);
     view.pendingOnly = opening.from === "link" && opening.state.only ? new Set(opening.state.only) : null; // a short link (only=): resolved when the map's kinds are known
+    // #351: the live objects are drawn before the link's list can be resolved, so the live kinds it does not list are off from the start
+    if (view.pendingOnly) for (const k of [...LIVE_LAYERS.flatMap((l) => l.rows.map((r) => r.key)), ...SPICE_SIZES.map((r) => r[0])]) if (!view.pendingOnly.has(k)) view.off.add(k);
     view.pendingBase = view.pendingOnly ? new Set(view.off) : null;
     view.allKinds = null; // the previous map's kinds must never be written into this map's link
     Object.assign(view.layers, opening.state.opts);

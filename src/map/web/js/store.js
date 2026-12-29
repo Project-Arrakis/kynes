@@ -210,7 +210,8 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     }
   }
 
-  // #328: read the places of the maps not open yet, one after another, so a first switch to them opens at once. A read that fails is left to the switch itself.
+  // #328: read the places of the maps not open yet, one after another, so a first switch to them opens at once. A read that fails is left to the switch itself,
+  // and a 429 ends the whole read-ahead: the visitor's own requests come first (#348).
   async function prefetch() {
     for (const map of s.config.maps) {
       // the key the Map list opens it by: the default copy of a map with two or more (#330), else the map type
@@ -226,7 +227,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
         if (copyOf(n.body) !== entry.placesOf) continue; // the default moved between the two reads
         const items = await classifyInSlices(n.body.rows, () => true);
         Object.assign(entry, { nodeItems: items, nodesTag: n.body.nodes?.tag ?? entry.nodes.tag });
-      } catch { /* the switch reads it */ }
+      } catch (e) { if (e?.status === 429) return; /* else the switch reads it */ }
     }
   }
 
@@ -273,7 +274,12 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     s.feedTagged = p.feedTagged === true; // #335: the feed names the copy shown
     if (Array.isArray(p.instances)) {
       const sig = JSON.stringify(p.instances);
-      if (sig !== s.instancesSig) { s.instancesSig = sig; s.instances = p.instances; emit("instances", s); }
+      if (sig !== s.instancesSig) {
+        s.instancesSig = sig; s.instances = p.instances;
+        const gen = s.gen;
+        emit("instances", s);
+        if (gen !== s.gen) return; // #348: the page opened another view from that announcement: the rest of this snapshot belongs to the old one
+      }
     }
     s.stormSpawn = Number.isFinite(p.stormSpawn) ? p.stormSpawn : null; // when the game last asked for a sandstorm here (the server's ms), or null
     const sn = serverNow();

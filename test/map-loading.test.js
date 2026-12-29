@@ -23,7 +23,7 @@ function rig({ etag = 'W/"a"', instances } = {}) {
     if (url.includes("/config")) return Promise.resolve(answer({ maps: MAPS, historyMinutes: 60, ...(instances ? { instances } : {}) }));
     if (url.includes("/history")) return Promise.resolve(answer({ frames: [] }));
     const map = /map=([^&]+)/.exec(url)[1];
-    return new Promise((done, fail) => asked.push({ map, headers: headers || {}, ok: (rows) => done(answer({ map, rows })), notModified: () => done({ ok: false, status: 304, headers: { get: () => null } }), fail: () => fail(new Error("down")) }));
+    return new Promise((done, fail) => asked.push({ map, headers: headers || {}, ok: (rows) => done(answer({ map, rows })), notModified: () => done({ ok: false, status: 304, headers: { get: () => null } }), fail: () => fail(new Error("down")), status: (code) => done(answer({ error: "no" }, code)) }));
   };
   class Stream {
     constructor(url) { this.url = url; this.on = {}; this.closed = false; streams.push(this); }
@@ -166,4 +166,34 @@ test("page: the map says it is loading, the chart draws no markers until then, a
   assert.match(main, /store\.on\("ready"/);
   assert.match(read("src/map/web/js/panels.js"), /s\.ready === false/);
   assert.match(read("src/map/web/js/render.js"), /store\.s\.ready === false/);
+});
+
+// ---- #348 ----------------------------------------------------------------------------------------------------------------
+test("a snapshot that makes the page open another view writes nothing into that view", async () => {
+  const r = await opened();
+  r.asked[0].ok([row("HaggaBasin", 1)]); r.snap(); await tick();
+  // the page does this when the copy it looks at has left the list: it opens the default view from inside the announcement
+  r.store.on("instances", () => { r.store.openMap("DeepDesert"); });
+  r.streams.at(-1).on.snap({ data: JSON.stringify({ objects: [{ i: "old", k: "worm", x: 1, y: 2, z: 0 }], instances: [{ partition: 9, name: "Other", default: true }], stormSpawn: 5, serverT: 1_000_000 }) });
+  assert.equal(r.store.s.mapKey, "DeepDesert");
+  assert.equal(r.store.s.live.size, 0, "no object of the old view");
+  assert.equal(r.store.s.snapSeen, false, "and the new view has not had its own snapshot yet");
+  assert.equal(r.store.s.stormSpawn, null);
+});
+
+test("prefetch: the first 429 ends the read-ahead", async () => {
+  const r = await opened();
+  r.asked[0].ok([row("HaggaBasin", 1)]); r.snap(); await tick();
+  const done = r.store.prefetch();
+  await tick();
+  r.asked[1].status(429);
+  await done;
+  assert.deepEqual(r.asked.slice(1).map((a) => a.map), ["DeepDesert"], "the next map is not asked for");
+});
+
+test("page: the [ and ] keys open a map as the Map list does, by its default copy where it has two or more", () => {
+  const main = read("src/map/web/js/main.js");
+  const keys = main.slice(main.indexOf('case "[": case "]":'), main.indexOf("default: return;", main.indexOf('case "[": case "]":')));
+  assert.match(keys, /instancesOf\(store\.s\.config, next\)\.length >= 2 \? defaultPartition\(store\.s\.config, next\) : null/);
+  assert.match(keys, /pickMap\(next, /);
 });

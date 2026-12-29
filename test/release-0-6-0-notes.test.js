@@ -26,6 +26,8 @@ test("0.6.0 notes: the upgrade entry says the restart, the optional Overmap file
   const entry = section.slice(at, section.indexOf("\n", at));
   for (const name of ["`overmap.webp`", "`\"Overmap\"` list", "`instance`", "Rollback is the previous release: nothing stored changes"]) assert.ok(entry.includes(name), name);
   assert.match(entry, /There is no schema, stored-format or key change and no setting is required/);
+  // an older page cannot show the chart: the order in which to add it, and what a proxy must pass, are part of the upgrade
+  for (const name of ["only after every pinned page is 0.6.0", "`/api/map/data?map=Overmap&nodes=apart`", "`/assets/overmap.webp`"]) assert.ok(entry.includes(name), name);
 });
 
 test("0.6.0 notes: one short row for each pull request since 0.5.1, each with its issue", () => {

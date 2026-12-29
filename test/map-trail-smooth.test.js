@@ -146,3 +146,18 @@ test("chart: a worm's trail and a followed object's trail are drawn as curves th
     }
   }
 });
+
+// The "last position somewhere else" is found step by step, so tiny steps can bring it back to where the point is: a
+// handle of no length divided by itself is not a number, and canvas drops the whole piece (a gap in the trail).
+test("smooth: tiny steps that come back to a position already reported give finite numbers", () => {
+  const found = [[9, 0], [10.5, 0], [9.6, 0], [9, 0], [20, 0]];
+  const paths = [found, [...found].reverse(), found.map(([x, y]) => [y, x])];
+  let seed = 327;
+  const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  for (let n = 0; n < 2000; n += 1) {
+    paths.push(Array.from({ length: 3 + Math.floor(next() * 8) }, () => [9 + Math.floor(next() * 6) * 0.6, Math.floor(next() * 3) * 0.6]));
+  }
+  for (const pts of paths) {
+    for (const handles of smoothTrail(pts)) assert.ok(handles.every(Number.isFinite), `${JSON.stringify(pts)} gave ${handles}`);
+  }
+});

@@ -50,7 +50,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     config: null, mapKey: null, mapDef: null,
     // #213: the instance (sietch) asked for (its partition, or null for the map's default), the one the server shows, the map's running
     // instances as the last snapshot listed them, whether objects of no known instance are shown here, and the data's word on resources.
-    instance: null, shown: null, instances: null, untaggedHere: true, resourcesHere: null,
+    instance: null, shown: null, instances: null, historyOf: null, untaggedHere: true, resourcesHere: null,
     items: [], byUid: new Map(),
     live: new Map(), // id -> { ...classifyLive, x, y, z, px, py, t0 }
     frames: [], seed: null, nextCycleAt: null, stale: false, resources: null, resourcesOmitted: 0,
@@ -227,6 +227,11 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     const cg = copyGen;
     const r = await getJson(at(`/api/map/history?map=${encodeURIComponent(apiMapKey(s.mapKey, s.instance))}`));
     if (gen !== s.gen || cg !== copyGen) return;
+    // #349: trails of another sietch than the one shown by now (the default moved) are not used
+    const of = Number.isInteger(r.body.instance) ? r.body.instance : null;
+    const showing = s.instance ?? s.shown ?? s.placesOf;
+    if (of !== null && showing !== null && of !== showing) return;
+    s.historyOf = of;
     s.frames = (r.body.frames || []).concat(s.frames);
     emit("history", s);
   }

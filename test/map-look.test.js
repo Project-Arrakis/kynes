@@ -20,9 +20,10 @@ test("look: the four paints, and which theme and mode make each", () => {
   assert.deepEqual([...PAINT_KEYS].sort(), ["survey", "survey-dark", "thumper", "thumper-light"]);
 });
 
-test("look: a visitor who has chosen no mode keeps today's look, whatever the device says (Survey light, Thumper dark)", () => {
+test("look: with no mode chosen both themes are dark, whatever the device says (#333: the default is Survey, dark)", () => {
   for (const systemDark of [false, true]) {
-    assert.deepEqual(resolveLook({ theme: "survey", mode: null, systemDark }), { theme: "survey", dark: false, paint: "survey", mode: "light", saved: false });
+    assert.deepEqual(resolveLook({ theme: "survey", mode: null, systemDark }), { theme: "survey", dark: true, paint: "survey-dark", mode: "dark", saved: false });
+    assert.deepEqual(resolveLook({ theme: startingTheme({ stored: null, systemDark }), mode: null, systemDark }).paint, "survey-dark", "a first visit");
     assert.deepEqual(resolveLook({ theme: "thumper", mode: null, systemDark }), { theme: "thumper", dark: true, paint: "thumper", mode: "dark", saved: false });
   }
 });
@@ -41,14 +42,15 @@ test("look: a saved mode always beats the device; Auto follows the device and fo
   assert.equal(resolveLook({ theme: "survey", mode: "system", systemDark: true }).saved, true);
 });
 
-test("look: what a browser remembers is read safely; the starting theme is the old rule (a stored theme wins, else a dark device starts in Thumper)", () => {
+test("look: what a browser remembers is read safely; a stored theme wins, else the page starts in Survey on any device (#333)", () => {
   const store = (o) => (k) => (k in o ? o[k] : null);
   assert.deepEqual(readChoice(store({})), { theme: null, mode: null });
   assert.deepEqual(readChoice(store({ [STORAGE.theme]: "thumper", [STORAGE.mode]: "dark" })), { theme: "thumper", mode: "dark" });
   assert.deepEqual(readChoice(store({ [STORAGE.theme]: "neon", [STORAGE.mode]: "purple" })), { theme: null, mode: null }, "unknown values are ignored");
   assert.equal(STORAGE.theme, "arrakisSurvey.skin", "the theme keeps its old key, so an existing visitor's choice survives");
   assert.equal(startingTheme({ stored: "survey", systemDark: true }), "survey");
-  assert.equal(startingTheme({ stored: null, systemDark: true }), "thumper");
+  assert.equal(startingTheme({ stored: null, systemDark: true }), "survey");
+  assert.equal(startingTheme({ stored: "thumper", systemDark: false }), "thumper");
   assert.equal(startingTheme({ stored: null, systemDark: false }), "survey");
   assert.deepEqual(readChoice(() => { throw new Error("storage blocked"); }), { theme: null, mode: null }, "a browser that blocks its storage remembers nothing, and the page still opens");
 });
@@ -158,4 +160,10 @@ test("nav rows: a row's name is never clipped to an ellipsis, in any look (the m
   assert.ok(!rule.includes("overflow: hidden"), "nothing hidden: " + rule);
   // the count beside it stays on one line and keeps its width, so the name is what gives way
   assert.ok(css.includes(".layers .head .n, .layers .sub .n { flex: none;"), "the count does not shrink");
+});
+
+test("look: the markup is already in the default look, so a first visit does not flash light before the script runs (#333)", () => {
+  const html = readFileSync(new URL("../src/map/web/index.html", import.meta.url), "utf8");
+  assert.match(html, /<body class="skin-survey lk-dark">/);
+  assert.equal(/<meta name="theme-color" content="(#[0-9a-f]{6})">/.exec(html)?.[1], THEME_COLOR["survey-dark"], "the address bar matches too");
 });

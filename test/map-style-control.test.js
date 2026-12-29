@@ -29,7 +29,7 @@ test("styleName: every paint has a plain name made of the theme and the brightne
   assert.equal(styleName("thumper"), "Thumper, dark");
   assert.equal(styleName("thumper-light"), "Thumper, light");
   for (const k of PAINT_KEYS) assert.match(styleName(k), /^(Survey|Thumper), (light|dark)$/, k);
-  assert.equal(styleName("nonsense"), "Survey, light", "an unknown paint falls back to the page's default look");
+  assert.equal(styleName("nonsense"), "Survey, dark", "an unknown paint falls back to the page's default look");
 });
 
 test("main.js fills the button's style from the paint every time the look is applied", () => {

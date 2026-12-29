@@ -10,7 +10,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Map
 
-- **A map or sietch switch no longer sits empty while a large map's places download (#346).** Worms, storms, ships and spice fields are drawn as soon as the live feed sends them. The places are read without the ore, scrap and plant nodes (on a large Hagga Basin about 900 places against 24,000 points), and the nodes are added when they arrive. The map says what is still coming, in words under the top bar: "Places are still loading…", then "Resources are still loading…". The resource counts are right from the start. With every resource switched off the nodes are not downloaded until a resource is switched on, something is searched for or a card is opened.
+- **A map or sietch switch no longer sits empty while a large map's places download (#346).** Worms, storms, ships and spice fields are drawn as soon as the live feed sends them. The places are read without the ore, scrap and plant nodes (on a large Hagga Basin about 900 places against 24,000 points), and the nodes are added when they arrive. The map says what is still coming, in words under the top bar: "Places are still loading…", then "Resources are still loading…". The resource counts are right from the start. With every resource switched off the nodes are not downloaded until a resource is switched on, something is searched for, a card is opened or a link names a place.
 
 #### Operators
 

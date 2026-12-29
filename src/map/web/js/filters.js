@@ -106,10 +106,19 @@ export function allKinds(tree) {
 }
 
 // Are the ore, scrap and plant nodes of a map needed (#346)? Yes while a kind of them is on, or something else needs them (a search, an open card,
-// a link). `about` is the server's count of them; before it is in (null), the kinds the map's data can have stand in (flour sand is not a node).
-export function nodesWanted({ about, mapKey, off, needed = false }) {
+// a link to a place). `about` is the server's count of them; before it is in (null), the kinds the map's data can have stand in (flour sand is not a
+// node). `only` is a short link's list of the kinds shown, while it is not resolved yet: `off` is not yet what the visitor will see then.
+export function nodesWanted({ about, mapKey, off, only = null, needed = false }) {
   const kinds = about ? about.kinds.map((k) => k.item.kk) : (MAP_RESOURCES[mapKey] || []).filter((s) => s !== "flour").map((s) => `res-${s}`);
-  return needed || kinds.some((kk) => !off.has(kk));
+  return needed || kinds.some((kk) => (only ? only.has(kk) : !off.has(kk)));
+}
+
+// A link to a place (sel=), when places are in: the place if it is there; else the link is kept while the place may still come (the places or the
+// nodes are not in) and given up when everything is in, so it does not keep the nodes wanted for the rest of the visit.
+export function linkedPlace(sel, s) {
+  const item = sel ? s.byUid.get(sel) || null : null;
+  const whole = s.loadedStaticOnce && (!s.nodes || s.nodesTag === s.nodes.tag);
+  return { item, sel: !sel || item || whole ? null : sel };
 }
 
 // What a count says. Zero never reads as "0 / 0": it says there is nothing, and "N of M shown" says what the second number is.

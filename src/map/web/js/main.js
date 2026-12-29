@@ -13,7 +13,7 @@ import { hintMayShow } from "./hint.js";
 import { stormLook } from "./stormZones.js";
 import { describeMark, markIconKind } from "./describe.js";
 import { createStepper } from "./stepper.js";
-import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown, nodesWanted } from "./filters.js";
+import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown, linkedPlace, nodesWanted } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
 import { afterStop, afterRefused, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, mapChoices, resolveStart, shownWords } from "./sietch.js";
@@ -680,14 +680,14 @@ async function boot() {
   pendingSel = hs.sel; pendingFilters = hs.filters;
 
   // #346: the ore, scrap and plant nodes are read only when something needs them: a kind of them that is on, a search, an open card, or a link
-  store.setWantsNodes((about) => nodesWanted({ about, mapKey: store.s.mapKey, off: view.off, needed: Boolean(view.tokens.length || view.selectedUid || pendingSel || view.pendingOnly) }));
+  store.setWantsNodes((about) => nodesWanted({ about, mapKey: store.s.mapKey, off: view.off, only: view.pendingOnly, needed: Boolean(view.tokens.length || view.selectedUid || pendingSel) }));
   store.on("nodes", () => { paintLoading(); panels.refreshResults(); if (!store.s.nodesLoading) panels.refreshDossier(); }); // "Within 1 km" counts them
   store.on("ready", () => { paintLoading(); panels.refreshAll(); dirty = true; prefetchSoon(); });
   // the copy shown changed under a map-type view (#344): what was picked or followed belongs to the other one
   store.on("moved", () => { view.selectedUid = null; view.followUid = null; panels.showDossier(null); paintLoading(); panels.refreshAll(); dirty = true; });
   store.on("static", () => {
     paintLoading(); panels.refreshResults(); panels.refreshLayers(); dirty = true;
-    if (pendingSel && store.s.byUid.has(pendingSel)) { const item = store.s.byUid.get(pendingSel); pendingSel = null; app.selectItem(item); }
+    if (pendingSel) { const link = linkedPlace(pendingSel, store.s); pendingSel = link.sel; if (link.item) app.selectItem(link.item); }
   });
   let liveTimer = null;
   store.on("live", () => { paintLoading(); dirty = true; if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = null; panels.refreshLayers(); panels.refreshResults(); }, 2500); });

@@ -24,6 +24,7 @@ async function classifyInSlices(rows, still) {
   }
   return out;
 }
+const copyOf = (body) => (Number.isInteger(body.instance) ? body.instance : null); // the copy an answer is of (null: not said)
 // What the server says of the nodes it left out: how many of each kind there are, classified like a row, for the filter list.
 const readNodes = (about) => (about && Array.isArray(about.kinds) ? { count: about.count, tag: about.tag, kinds: about.kinds.map(({ n, ...row }) => ({ item: classifyStatic({ ...row, id: "0", x: 0, y: 0 }), n })) } : null);
 const noNodes = () => ({ baseItems: [], nodes: null, nodeItems: [], nodesTag: null, nodesLoading: false });
@@ -66,7 +67,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   let copyGen = 0; // grows when the copy a map-type view shows changes: answers asked for the old one are not used
   let wantsNodes = () => true; // main.js says when nothing on the page needs the nodes (#346)
   const setWantsNodes = (fn) => { wantsNodes = fn; };
-  let nodesAsked = null; // the nodes read in flight: one at a time for one map and one tag
+  let nodesAsked = null; // the nodes read in flight: one at a time for one map and copy
   let early = null; // the nodes asked for beside the places, when a map is opened: { gen, p }
 
   // #328: a map is shown when its places and its live objects are both in; a source that failed is not waited for.
@@ -99,7 +100,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       seed: body.seed || null, nextCycleAt: body.nextCycleAt || null, stale: Boolean(body.stale),
       resourcesOmitted: resources && Number.isInteger(body.resourcesOmitted) && body.resourcesOmitted > 0 ? body.resourcesOmitted : 0, // nodes the feed left out for its size cap (plants first)
       resourcesHere: ["not-per-sietch", "from-one-sietch"].includes(body.resourcesHere) ? body.resourcesHere : null,
-      placesOf: Number.isInteger(body.instance) ? body.instance : null // the copy these places are of (null: not said)
+      placesOf: copyOf(body) // the copy these places are of
     };
   }
 
@@ -111,6 +112,8 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
 
   function showPlaces({ at: _readAt, items, nodeItems, nodesTag, ...meta }) {
     const previousActive = new Set(s.items.filter((i) => i.cat === "spice_active").map((i) => i.uid));
+    // places of another copy than before (the default moved and the stream could not say so): the nodes held are not theirs
+    if (!nodeItems && meta.placesOf !== s.placesOf) Object.assign(s, { nodeItems: [], nodesTag: null });
     Object.assign(s, meta, { baseItems: items });
     if (nodeItems) Object.assign(s, { nodeItems, nodesTag }); // kept from an earlier read of this map
     if (!s.nodes || !s.nodes.count) Object.assign(s, { nodeItems: [], nodesTag: s.nodes?.tag ?? null, nodesLoading: false });
@@ -126,19 +129,20 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
 
   const nodesUrl = (key) => at(`/api/map/data?map=${encodeURIComponent(key)}&nodes=only`);
 
-  // The nodes of the map shown, when the places left them out and something needs them. One read at a time; one that fails is asked again by the
-  // next read of the places (the words "Resources are still loading" stay until then).
+  // The nodes of the map shown, when the places left them out and something needs them. One read at a time: what changed while it was on its way is
+  // asked for when it is in. One that fails is asked again by the next read of the places (the words "Resources are still loading" stay until then).
   async function ensureNodes() {
     const about = s.nodes;
     if (!about || s.nodesTag === about.tag) return;
     if (!wantsNodes(about)) {
-      if (s.nodesLoading && !nodesAsked) { s.nodesLoading = false; emit("nodes", s); } // after a failed read: nothing is waited for any more
+      if (s.nodesLoading && nodesAsked !== `${s.gen}:${copyGen}`) { s.nodesLoading = false; emit("nodes", s); } // after a failed read: nothing is waited for any more
       return;
     }
     const gen = s.gen;
     const cg = copyGen;
     const still = () => gen === s.gen && cg === copyGen;
-    const mark = `${gen}:${cg}:${about.tag}`;
+    const mark = `${gen}:${cg}`;
+    const placesOf = s.placesOf;
     if (nodesAsked === mark) return;
     nodesAsked = mark;
     const key = apiMapKey(s.mapKey, s.instance);
@@ -148,9 +152,10 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       const beside = early?.gen === gen ? early.p : null;
       early = null;
       const r = (beside && await beside) || await getJson(nodesUrl(key));
-      if (!still() || otherCopy(Number.isInteger(r.body.instance) ? r.body.instance : null)) return;
+      const ofCopy = () => still() && !otherCopy(copyOf(r.body)) && copyOf(r.body) === s.placesOf; // the copy of the places on the screen
+      if (!ofCopy()) return;
       const items = await classifyInSlices(r.body.rows, still);
-      if (!items || !still()) return;
+      if (!items || !ofCopy()) return;
       Object.assign(s, { nodeItems: items, nodesTag: r.body.nodes?.tag ?? about.tag, nodesLoading: false });
       const held = cache.get(key);
       if (held) Object.assign(held, { nodeItems: items, nodesTag: s.nodesTag });
@@ -158,7 +163,11 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       emit("static", s);
       emit("nodes", s);
     } catch { /* the next read of the places asks again */ } finally {
-      if (nodesAsked === mark) nodesAsked = null;
+      if (nodesAsked === mark) {
+        nodesAsked = null;
+        // new places came in meanwhile (another tag or copy): their nodes now. The same ones are not asked for again here, so no answer can loop.
+        if (still() && s.nodes && (s.nodes.tag !== about.tag || s.placesOf !== placesOf)) void ensureNodes();
+      }
     }
   }
 
@@ -201,6 +210,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
         cache.set(key, entry); // the places open at once from here; the nodes follow
         if (!entry.nodes?.count || !wantsNodes(entry.nodes)) continue;
         const n = await getJson(nodesUrl(key));
+        if (copyOf(n.body) !== entry.placesOf) continue; // the default moved between the two reads
         const items = await classifyInSlices(n.body.rows, () => true);
         Object.assign(entry, { nodeItems: items, nodesTag: n.body.nodes?.tag ?? entry.nodes.tag });
       } catch { /* the switch reads it */ }

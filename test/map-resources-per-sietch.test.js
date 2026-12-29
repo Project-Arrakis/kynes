@@ -579,3 +579,15 @@ test("#273 wiring: main.js gives the resource source the setting; the docs and t
   assert.doesNotMatch(doc, /a cave with no size is always shown/);
   assert.match(text("docs/KNOWN-ISSUES.md"), /with `KYNES_FEED_SPLIT` on and a feed that serves `pt`/);
 });
+
+// #343: a request that got no answer said only `status: 0`; it now says whether it timed out or could not connect.
+test("a list that got no answer is logged with why: a time-out or the network", async () => {
+  const { createConsoleClient } = await import("../src/map/consoleClient.js");
+  for (const [thrown, why] of [[Object.assign(new Error("x"), { name: "TimeoutError" }), "timeout"], [new Error("ECONNREFUSED 10.0.0.1"), "network"]]) {
+    const client = createConsoleClient({ baseUrl: "http://127.0.0.1:1", apiKey: "k".repeat(20), fetchImpl: async () => { throw thrown; } });
+    const logs = [];
+    const source = createResourceSource({ client, log: (e, f) => logs.push([e, f]) });
+    await source.ensure("HaggaBasin");
+    assert.deepEqual(logs, [["map.resources.refresh_failed", { map: "HaggaBasin", status: 0, reason: why }]]);
+  }
+});

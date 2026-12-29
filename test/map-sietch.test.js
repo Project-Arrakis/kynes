@@ -794,7 +794,7 @@ test("sietch default by name: an open map-type view is sent the new sietch when 
   hub.tick();
   assert.equal(typeOnly.snap()?.instance, 37);
   assert.deepEqual(ids(typeOnly.snap()), worms(1, 200).map((o) => o.i));
-  assert.equal(picked.snap(), undefined, "a view that names its sietch is left alone");
+  assert.equal(picked.snap().instance, 1, "a view that names its sietch stays on it (its list gets the names)");
   typeOnly.sent.length = 0;
   hub.tick();
   assert.equal(typeOnly.snap(), undefined, "and it is sent once");

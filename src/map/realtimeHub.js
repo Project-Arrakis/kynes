@@ -352,7 +352,6 @@ export function createRealtimeHub({
 
   function sendSnap(viewer) {
     const pt = viewPt(viewer);
-    viewer.sentPt = pt; // the copy this viewer was last sent
     const untagged = untaggedOn(viewer.map, pt);
     const sources = sourcesByMap.get(viewer.map) || [];
     viewer.send("snap", {
@@ -874,9 +873,8 @@ export function createRealtimeHub({
       deltas.set(o.m, list);
     }
     for (const v of viewers) {
+      if (membership.has(v.map)) { sendSnap(v); continue; }
       const pt = viewPt(v);
-      // a map-type view's copy can move with nothing on the map changing (the sietch names arrive, or one is renamed): it is sent whole again
-      if (membership.has(v.map) || pt !== v.sentPt) { sendSnap(v); continue; }
       const untagged = untaggedOn(v.map, pt);
       const d = (deltas.get(v.map) || []).filter((o) => shownOn(o, pt, untagged)).map((o) => [o.i, o.x, o.y, o.z]);
       if (d.length) v.send("pos", { t, d });

@@ -137,6 +137,11 @@ export function createResourceSource({ client, now = Date.now, log = () => {}, s
       if (e?.failedAt && t - e.failedAt < FAIL_RETRY_MS) return false;
       return true;
     },
+    // The copy is past its grace only because nobody has asked for a while (#343): the last ask did not fail, so a new one is worth waiting for.
+    lapsed(key, pt = null) {
+      const e = entries.get(slotKey(key, pt));
+      return Boolean(e?.copy?.complete && !e.failedAt && now() - e.copy.at > GRACE_MS && this.due(key, pt));
+    },
     // Brings the copy up to date when it is due (one ask at a time per map). Never throws: a failure leaves the last copy in place.
     async ensure(key, pt = null) {
       if (!this.due(key, pt)) return;

@@ -756,9 +756,14 @@ test("sietch default by name: the other maps still open on their lowest running 
 });
 
 test("sietch default by name: case is ignored, numbers count as numbers, and copies with no name keep partition order", () => {
-  const lower = hubOf({ names: named("beta", "Alpha") });
+  // by code points "Beta" would come before "alpha": only a comparison that ignores case puts alpha first (#345)
+  const lower = hubOf({ names: named("Beta", "alpha") });
   lower.ingest(twoHagga());
   assert.equal(lower.defaultPartition("HaggaBasin"), 37);
+  // the same name in two cases is a tie, broken by partition: a comparison that sees case would put the lower case one first
+  const same = hubOf({ names: named("Sietch", "sietch") });
+  same.ingest(twoHagga());
+  assert.equal(same.defaultPartition("HaggaBasin"), 1);
   const numbered = hubOf({ names: named("Sietch 10", "Sietch 9") });
   numbered.ingest(twoHagga());
   assert.equal(numbered.defaultPartition("HaggaBasin"), 37);

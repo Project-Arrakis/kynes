@@ -197,3 +197,27 @@ test("page: the [ and ] keys open a map as the Map list does, by its default cop
   assert.match(keys, /instancesOf\(store\.s\.config, next\)\.length >= 2 \? defaultPartition\(store\.s\.config, next\) : null/);
   assert.match(keys, /pickMap\(next, /);
 });
+
+// #345: the Map list says which layout the Deep Desert has; the picture drawn must be that layout's.
+test("a config read again gives the open map its new picture and layout", async () => {
+  let layout = 5;
+  const answer = (body) => ({ ok: true, status: 200, json: async () => body, headers: { get: () => null } });
+  const fetchImpl = async (url) => answer(url.includes("/config")
+    ? { maps: [{ key: "DeepDesert", label: "Deep Desert", layout, image: `/assets/deep-desert-0${layout}.webp` }], historyMinutes: 60 }
+    : url.includes("/history") ? { frames: [] } : { map: "DeepDesert", rows: [] });
+  class Stream { addEventListener() {} close() {} }
+  const store = createStore({ fetchImpl, EventSourceImpl: Stream, now: () => 0 });
+  await store.loadConfig();
+  void store.openMap("DeepDesert");
+  layout = 6;
+  await store.loadConfig();
+  assert.equal(store.s.mapDef.layout, 6);
+  assert.equal(store.s.mapDef.image, "/assets/deep-desert-06.webp");
+  clearInterval(store.s.poll); clearInterval(store.s.framer);
+});
+
+test("page: the treated picture is kept by the picture it was made from, and a list read again redraws the map", () => {
+  assert.match(read("src/map/web/js/render.js"), /const key = `\$\{def\.image\}\|\$\{paintName\}`;/);
+  const main = read("src/map/web/js/main.js");
+  assert.match(main.slice(main.indexOf("async function reloadChoices"), main.indexOf("function refreshSietch")), /dirty = true/);
+});

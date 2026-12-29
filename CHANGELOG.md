@@ -32,7 +32,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Operators
 
-- **Upgrading from 0.5.1.** One restart of the map service. There is no schema, stored-format or key change and no setting is required. The Overmap is optional: it appears once `overmap.webp` is in the assets folder or an `"Overmap"` list is in the places file, both made from your own game files (see "The Overmap" in `docs/map.md`). `GET /api/map/history` also says `instance`; a pinned older page ignores it. Rollback is the previous release: nothing stored changes, and 0.5.1 ignores an `"Overmap"` list and picture.
+- **Upgrading from 0.5.1.** One restart of the map service. There is no schema, stored-format or key change and no setting is required. The Overmap is optional: it appears once `overmap.webp` is in the assets folder or an `"Overmap"` list is in the places file, both made from your own game files (see "The Overmap" in `docs/map.md`). Add the Overmap's picture or places only after every pinned page is 0.6.0, and any proxy in front lets `/api/map/data?map=Overmap&nodes=apart` and `/assets/overmap.webp` through: an older page lists the Overmap but cannot show it, and stays on "Connecting". `GET /api/map/history` also says `instance`; a pinned older page ignores it. Rollback is the previous release: nothing stored changes, and 0.5.1 ignores an `"Overmap"` list and picture.
 
 ### Known issues
 

@@ -16,7 +16,7 @@ import { createStepper } from "./stepper.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown, linkedPlace, nodesWanted } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
-import { afterStop, afterRefused, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, mapChoices, resolveStart, shownWords } from "./sietch.js";
+import { afterStop, afterRefused, defaultPartition, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, mapChoices, resolveStart, shownWords } from "./sietch.js";
 import { versionChip } from "./versionChip.js";
 import { createMapPicker } from "./mapPicker.js";
 
@@ -210,6 +210,7 @@ function paintLoading() {
 }
 
 // #328: once a map is up, the other maps' places are read quietly, so their first switch is instant; not where data or memory is short.
+// Those limits are only what a browser says (#348): Safari and Firefox report neither the connection nor the memory, so there it always reads ahead.
 let prefetched = false;
 function prefetchSoon() {
   const line = navigator.connection;
@@ -408,7 +409,9 @@ document.addEventListener("keydown", (e) => {
     case "[": case "]": {
       const keys = store.s.config.maps.map((m) => m.key);
       const i = keys.indexOf(store.s.mapKey);
-      switchMap(keys[(i + (e.key === "]" ? 1 : keys.length - 1)) % keys.length]);
+      const next = keys[(i + (e.key === "]" ? 1 : keys.length - 1)) % keys.length];
+      // as the Map list opens it (#348): the default copy of a map with two or more, else the map
+      void pickMap(next, instancesOf(store.s.config, next).length >= 2 ? defaultPartition(store.s.config, next) : null);
       return;
     }
     default: return;

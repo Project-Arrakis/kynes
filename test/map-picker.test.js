@@ -140,6 +140,30 @@ test("picker: a list that changes while open keeps the focus on its entry; an un
   assert.equal(active(), options().find((o) => o.getAttribute("id") === "tab-HaggaBasin-38"), "on the new element");
 });
 
+// A copy starting or stopping changes the ids ("tab-DeepDesert" becomes "tab-DeepDesert-8" and back): focus must not drop out of the open list (#335).
+test("picker: a map that gains or loses a second copy while the list is open keeps the focus on that map's entry", () => {
+  const { show, button, options } = mount();
+  show("HaggaBasin", 37, { HaggaBasin: TWO });
+  button.fire("click");
+  options().find((o) => o.getAttribute("id") === "tab-DeepDesert").focus();
+  const two = [{ partition: 8, name: "Deep Desert 1", default: true }, { partition: 12, name: "Deep Desert 2" }];
+  show("HaggaBasin", 37, { HaggaBasin: TWO, DeepDesert: two });
+  assert.equal(active().getAttribute("id"), "tab-DeepDesert-8", "the default copy of the same map");
+  active().focus(); options().find((o) => o.getAttribute("id") === "tab-DeepDesert-12").focus();
+  show("HaggaBasin", 37, { HaggaBasin: TWO });
+  assert.equal(active().getAttribute("id"), "tab-DeepDesert", "back to one: the map's entry");
+});
+
+test("picker: a focused copy that stops while others of its map remain hands the focus to that map's default", () => {
+  const { show, button, options } = mount();
+  const three = [...TWO, { partition: 39, name: "Sietch Kadir" }];
+  show("HaggaBasin", 37, { HaggaBasin: three });
+  button.fire("click");
+  options().find((o) => o.getAttribute("id") === "tab-HaggaBasin-39").focus();
+  show("HaggaBasin", 37, { HaggaBasin: TWO });
+  assert.equal(active().getAttribute("id"), "tab-HaggaBasin-37");
+});
+
 test("picker: arrows, Home and End move in the list and wrap, and the key does not reach the map under it", () => {
   const { show, button, list, options } = mount();
   show("DeepDesert"); button.fire("click"); // the first of the list

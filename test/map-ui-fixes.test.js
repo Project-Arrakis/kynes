@@ -53,23 +53,24 @@ test("#36 first skin: a stored choice wins, otherwise a dark system scheme start
   assert.match(main, /setSkin\(view\.skin, false\);/, "the starting skin is not stored as a choice");
 });
 
-test("#37 touch targets: on a coarse pointer at any width the tabs, skin buttons, help button and row arrows are 44px", () => {
+test("#37 touch targets: on a coarse pointer at any width the map picker, skin buttons, help button and row arrows are 44px", () => {
   const css = web("map.css");
   const touch = css.slice(css.indexOf("@media (pointer: coarse)"));
   assert.match(touch, /--tap: 44px/);
-  for (const sel of [".tabs button", ".look-btn", ".look-opt", ".icon-btn", ".chev-btn"]) {
+  for (const sel of [".map-btn", ".map-opt", ".look-btn", ".look-opt", ".icon-btn", ".chev-btn"]) {
     assert.match(touch, new RegExp(`${sel.replace(".", "\\.")} \\{[^}]*(min-height|height): 44px`), sel);
   }
   assert.match(touch, /\.rail-tab \{[^}]*width: 44px/);
 });
 
-test("#38 wording: the status pill names its unit, the legend says how a spice field shows its size, the missing picture is said plainly, the layout name is a deliberate second line on a phone", () => {
+test("#38 wording: the status pill names its unit, the legend says how a spice field shows its size, the missing picture is said plainly, the layout number stays beside the map name", () => {
   const panels = web("js/panels.js");
-  assert.match(panels, /Live · \$\{st\.objects\} \$\{st\.objects === 1 \? "object" : "objects"\}/);
+  assert.match(panels, /el\.replaceChildren\(h\("span", null, `Live · \$\{st\.objects\}`, h\("span", \{ class: "unit" \}, st\.objects === 1 \? " object" : " objects"\)\)\)/); // one element: the pill lays its children out side by side
   assert.doesNotMatch(web("index.html"), /<b>L<\/b>, <b>M<\/b>/, "no size letters are explained: there are none");
   assert.match(web("js/notice.js"), /Map picture not available/);
   assert.doesNotMatch(web("js/notice.js"), /No map picture loaded/);
-  assert.match(phoneBlock(web("map.css")), /\.tabs \.tab-layout \{[^}]*display: block/);
+  assert.match(web("map.css"), /\.tabs \.tab-layout \{ margin-left: 8px;/);
+  assert.doesNotMatch(web("map.css"), /\.tab-layout \{[^}]*display: block/, "beside the name, not under it (#321)");
 });
 
 test("#35 text size: the bars grow with the text (heights in rem), so a larger setting is not clipped", () => {

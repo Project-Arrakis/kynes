@@ -4,6 +4,25 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+#### Map
+
+- **One Map list replaces the row of map tabs and the sietch button (#321, #330).** The button reads "Map" with the map shown under it, and the sietch on a map that runs two or more ("Hagga Basin · Sietch Tabr"). The list has one entry per running sietch of each map, a map with one copy under its name alone, flat and A to Z, with a tick on the current entry; "The Deep Desert" is now listed as "Deep Desert". Arrows, Home and End move in it, Escape closes it and returns to the button, and `[` and `]` still step through the maps. A phone's top bar is one row shorter on a server with two sietches.
+  **Embedding contract:** `#tabs` holds the map picker (one button and its list) instead of a row of tab buttons, and `#sietch`, `#sietch-btn` and `#sietch-list` are gone: the sietches are entries of the same list. `#tabs` and its id stay, and the page's script builds the picker inside it, so a site that serves its own copy of the page needs no markup change (a `#sietch` left in that copy stays hidden). A style that selected the tab buttons by `aria-selected` no longer matches: the current entry carries `aria-current="true"`. A style on `.sietch-btn` or `.sietch-list` no longer matches.
+- **With no link, the Hagga Basin opens on the first sietch by name (#330).** `KYNES_DEFAULT_INSTANCE` still wins, and a link that names a sietch still opens it. The Deep Desert and the Polar Sink open as before.
+- **Poor ice is named "Poor ice" (#322)**, after the game's resource-spawner group, instead of "Unnamed resource".
+- **A dungeon is drawn with the game's dungeon marker (#324)** instead of a plain dot.
+- **The "not available per sietch yet" note no longer mentions the feed (#330).**
+- **"Plants thinned: N not drawn" is gone from the panel.** The tooltip of the Resources count says "Not every plant is shown".
+
+### Fixed
+
+#### Map
+
+- **The "Live" status on a narrow phone is readable again.** At 320 px it was crushed into a tall oval with its words cut. On the narrowest screens the version chip now leaves the top bar (Help names the version) and the status reads "Live · 14".
+- **The "Within 1 km" line counts in words that fit the number (#323):** "1 dungeon", "3 dungeons". "Trading", "houses", "ore", "scrap" and "spice" now name what is counted ("trading places", "House representatives", "ore nodes", "scrap piles", "spice fields").
+
 ## [0.4.4] - 2026-12-28
 
 ### Changed

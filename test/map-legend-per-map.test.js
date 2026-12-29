@@ -54,7 +54,7 @@ test("legend (83): nodes the Console files as ore on the Polar Sink have rows of
   for (const [slug, info] of Object.entries(RESOURCE_INFO)) if (info.ore) assert.equal(staticKind("ore", `${slug}Ore`, "").key, `res-${slug}`, slug);
   assert.equal(oreSlug("MysteryOre"), null);
   assert.deepEqual(staticKind("ore", "MysteryOre", "Mystery Ore"), { key: "res-mysteryore", group: "resource", label: "Mystery Ore" }, "no catch-all: an unnamed type has its own row");
-  for (const [sub, key, label] of [["CoreFragment", "res-corefragment", "Core Fragments"], ["PoorIce", "res-poorice", "Unnamed resource"]]) {
+  for (const [sub, key, label] of [["CoreFragment", "res-corefragment", "Core Fragments"], ["PoorIce", "res-poorice", "Poor ice"]]) {
     const it = classifyStatic({ id: "x", type: "ore", subtype: sub, x: 0, y: 0 });
     assert.equal(it.kk, key, sub); assert.equal(it.title, label, `${sub}: the game has no name for it (core fragments: the item "Core Fragments"; poor ice: none, so no invented name)`); assert.ok(Object.hasOwn(PLAIN_KINDS, key), `${key} is plain on purpose`);
   }

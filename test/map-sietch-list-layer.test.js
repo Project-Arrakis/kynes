@@ -1,4 +1,4 @@
-// The sietch list on a phone (#230): the list is a child of the top bar, so its own z-index (9) counts only inside the bar's layer (5). Anything over the map at a
+// The list of maps and sietches on a phone (#230): the list is a child of the top bar, so its own z-index (9) counts only inside the bar's layer (5). Anything over the map at a
 // layer of 6 or more (the first-visit card at 7, the Map style panel at 8) lay over the list, and a tap on the second sietch landed on the card. While the list is
 // open the bar must be above every one of them. Source-level check (the suite has no browser); the phone view was looked at in a real browser.
 import test from "node:test";
@@ -10,8 +10,8 @@ const lines = css.split("\n");
 // z-index of the first one-line rule whose selector is exactly `sel` (the rules here are one line each); null when it has none.
 const zOf = (sel) => { const l = lines.find((x) => x.startsWith(`${sel} {`)); const m = l && l.match(/z-index:\s*(-?\d+)/); return m ? Number(m[1]) : null; };
 
-test("#230 the open sietch list lifts the top bar above the first-visit card, the Map style panel and the sheets", () => {
-  const open = lines.find((l) => /^\.bar:has\(#sietch-btn\[aria-expanded="true"\]\) \{/.test(l));
+test("#230 the open list of maps and sietches lifts the top bar above the first-visit card, the Map style panel and the sheets", () => {
+  const open = lines.find((l) => /^\.bar:has\(#map-btn\[aria-expanded="true"\]\) \{/.test(l));
   assert.ok(open, "a rule that raises the bar only while the list is open");
   const z = Number(open.match(/z-index:\s*(\d+)/)?.[1]);
   for (const sel of [".hint", ".look", ".panel", ".rail", ".alerts", ".strip", ".dock", ".maptools"]) {

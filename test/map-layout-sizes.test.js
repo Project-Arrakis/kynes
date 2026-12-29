@@ -63,17 +63,19 @@ test("guard: the layout check keeps its fixed list of sizes, text sizes and stat
   assert.doesNotMatch(check, /compass/i, "no compass to check");
 });
 
-// The sietch button and the maps in the top bar (#218): at about 1024 px the button took its width first and the second map's label was cut. The maps keep their width,
-// the button gives up its own text (an ellipsis), and the check measures the maps' row at every size, with a long sietch name.
-test("top bar: the maps never give up width to the sietch button (#218)", () => {
+// A long sietch name and the top bar (#218): at about 1024 px a long name once took its width first and a map's label was cut. The map's name and the
+// right-hand items keep their width, the sietch name gives up its end (an ellipsis), and the check measures the bar at every size with a long name.
+test("top bar: the one map button keeps the map's name whole and cuts the sietch name (#218, #330)", () => {
   const rule = (sel) => { const at = `\n${sel} {`; const i = css.indexOf(at); return i < 0 ? "" : css.slice(i + at.length, css.indexOf("}", i)); }; // plain text search: no pattern built from a variable
-  assert.match(rule(".tabs"), /flex: 1 0 auto/, "the row of maps keeps the width its three buttons need");
-  assert.match(rule(".sietch"), /flex: 0 1 auto/, "the sietch button may shrink");
-  assert.match(rule(".sietch"), /min-width: 0/);
-  assert.match(rule(".bar-end"), /flex: none/, "the status, Map style and Help keep their size: with a long name the sietch button is the one that gives way (the green run at 920 px found Map style squeezed)");
-  assert.match(rule(".sietch-btn"), /max-width: 100%/, "the button never outgrows its box");
-  assert.match(rule(".sietch-now"), /white-space: nowrap/, "its name is one line with an ellipsis");
-  assert.match(rule(".sietch-now"), /min-width: 0/);
+  assert.match(rule(".tabs"), /flex: 0 0 auto/, "without a sietch the button keeps the width its words need");
+  assert.match(rule(".tabs:has(.map-btn-sietch)"), /flex: 0 1 auto/, "with one it may shrink");
+  assert.match(rule(".tabs:has(.map-btn-sietch)"), /min-width: 13rem/, "but not under the map's own name");
+  assert.doesNotMatch(rule(".tabs"), /overflow/, "nothing clips the list that drops below the bar");
+  assert.match(rule(".bar-end"), /margin-left: auto/, "the right-hand items stay at the right without the map row stretching");
+  assert.match(rule(".bar-end"), /flex: none/, "the status, Map style and Help keep their size (the green run at 920 px found Map style squeezed)");
+  assert.match(rule(".map-btn"), /max-width: 100%/, "the button never outgrows its box");
+  assert.match(rule(".map-btn-now"), /white-space: nowrap/, "one line, at every size");
+  assert.match(rule(".map-btn-sietch"), /min-width: 0/);
   assert.match(css, /@media \(max-width: 75em\) \{[^}]*\.brand-sub \{ display: none; \}/, "the strapline under the name goes on a bar that is not wide: it is what pushed the maps out");
 });
 
@@ -81,23 +83,13 @@ test("layout check: the maps' row is measured at 375 px, with a long sietch name
   assert.match(check, /\("phone-375x667", 375, 667\)/, "375 px is in the size list");
   assert.match(check, /\("sietch-long-name", \["longname"\]\)/, "a state with a long sietch name");
   assert.match(check, /Sietch of the Deep Southern Wind Rock/);
-  assert.match(check, /the map buttons are wider than their row/, "a row of maps that scrolls fails");
-  assert.match(check, /is not wholly inside the row of maps/);
+  assert.match(check, /the map button is wider than its box/, "a map button that is cut fails");
+  assert.match(check, /the map button is not wholly inside its box/);
   assert.match(check, /the map button "' \+ t\.textContent \+ '" is cut/);
-  assert.match(check, /the sietch button has no room for its name/);
-});
-
-// The phone layout of the sietch button (#222): #219 put max-width: 16rem on the container, so on a phone the button stopped at 256 px instead of filling its row.
-test("phone layout: the sietch container fills its row, no cap (#222)", () => {
-  const phone = css.slice(css.indexOf("@media (max-width: 900px), (max-width: 56.25em)"));
-  assert.ok(phone.length < css.length, "the phone block is found");
-  assert.ok(phone.includes("\n  .sietch { grid-area: 3 / 1 / 4 / 5; max-width: none; }"), "the phone block lifts the cap that the wide bar puts on the container");
-  assert.ok(phone.includes("\n  .sietch-list { left: 0; right: 0; min-width: 0; max-width: none; }"), "the list keeps the row's width");
-});
-
-test("layout check: a phone layout fails when the sietch button does not fill its row (#222)", () => {
-  assert.match(check, /it does not fill its row/);
-  assert.match(check, /getComputedStyle\(bar\)\.display === 'grid'/, "only the grid (phone) layout is held to it");
+  assert.match(check, /\("map-open", \["map"\]\)/, "the open list of maps is measured (#321)");
+  assert.match(check, /320, 568/, "and at 320 px");
+  assert.match(check, /the sietch name has no room on the map button/);
+  assert.match(check, /the name of the map is cut on the button/);
 });
 
 // The first-visit card never hides the zoom card (#201): at 320 px wide with 150 % text the card sat under a two-line Alerts strip and covered the zoom card until "Got it".

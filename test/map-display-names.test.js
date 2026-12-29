@@ -61,7 +61,7 @@ test("display names (86): the names are the game's marker-table text, generated 
   // a type that is no material is named by its own marker when the game has one (GraniteOre is the game's Pumice Stone), and by the game's item name or none when it has none
   assert.equal(displayName("GraniteOre"), "Pumice Stone");
   assert.equal(displayName("CoreFragment"), "Core Fragments", "the game's item (its XX_ prefix never shows)");
-  assert.equal(displayName("PoorIce"), "Unnamed resource", "the game has no name for poor ice, and none is invented");
+  assert.equal(displayName("PoorIce"), "Poor ice", "the name of the game's resource-spawner group (#322)");
 });
 
 test("display names (86): a subtype not in the table still finds its resource by its beginning, and an unknown one is tidied, never internal", () => {

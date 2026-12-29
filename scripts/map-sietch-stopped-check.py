@@ -10,7 +10,7 @@ The stale list is made in the browser: the page's own request for /api/map/confi
 does not run, as a cache in front of the map would. The link #map=HaggaBasin-38 then names it. The server refuses that copy (a 400 for data and stream).
 
 What is checked:
-- the notice says the sietch is not running and names the default sietch, in the toast, and the page does not stay on an empty map: the sietch button shows the default
+- the notice says the sietch is not running and names the default sietch, in the toast, and the page does not stay on an empty map: the map button names the default
   sietch, the status line is not the "reconnecting" one, and the map's places are loaded (the Atlas lists items);
 - the page link no longer names the stopped copy (the hash says HaggaBasin, not HaggaBasin-38), and the stopped sietch is not shown as the current one;
 - a link to a sietch that runs (HaggaBasin-37) still opens that sietch with no notice (the fix does not move a good link).
@@ -27,8 +27,8 @@ except ImportError:
     sys.exit(3)
 
 GONE = {"key": "HaggaBasin-38", "partition": 38, "name": "Sietch Gone", "default": False}
-STATE = """() => ({ hash: location.hash, now: (document.getElementById('sietch-now') || {}).textContent || '',
-  boxHidden: document.getElementById('sietch') ? document.getElementById('sietch').hidden : null, status: (document.getElementById('status') || {}).textContent || '',
+STATE = """() => ({ hash: location.hash, now: (document.querySelector('#map-btn .map-btn-sietch') || {}).textContent || '',
+  noName: !document.querySelector('#map-btn .map-btn-sietch'), status: (document.getElementById('status') || {}).textContent || '',
   items: document.querySelectorAll('#results li, #results button, .result').length })"""
 
 
@@ -71,8 +71,8 @@ def main():
         print("stopped sietch link:", json.dumps(gone)[:400])
         if not any("not running" in t.lower() for t in gone["toasts"]):
             fails.append("no notice that the sietch is not running (toasts: %r)" % gone["toasts"][:3])
-        if gone["boxHidden"] or "Gone" in gone["now"] or "not running" in gone["now"].lower():
-            fails.append("the sietch button does not show the default sietch (it says %r)" % gone["now"])
+        if gone["noName"] or "Gone" in gone["now"] or "not running" in gone["now"].lower():
+            fails.append("the map button does not show the default sietch (it says %r)" % gone["now"])
         if "connecting" in gone["status"].lower() or not gone["status"].lower().startswith("live"):
             fails.append("the page stays on an empty map (its status is %r, not live)" % gone["status"])
         if "HaggaBasin-38" in gone["hash"]:

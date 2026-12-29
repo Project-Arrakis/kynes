@@ -385,7 +385,7 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
   // one instance running, so data whose instance is not known is shown. The feed's resource list is ONE game process's: it is used where its tag `pt`
   // names this instance, or, untagged, only while the map has one instance; elsewhere the Console's own places are shown, without a live state, and
   // the answer says why (resourcesHere).
-  // `multi`: the map has two or more copies, so an untagged list shown here (the default copy) is "from one sietch, not named yet"; part of
+  // `multi`: the map has two or more copies, so an untagged list shown here (the default copy) may be from a different sietch; part of
   // the answer and so of its entity tag (delta review N4: a 304 never keeps a note that no longer holds, or hides one that does).
   function viewFor(e, partition, untagged, multi = false) {
     const P = e.parts;

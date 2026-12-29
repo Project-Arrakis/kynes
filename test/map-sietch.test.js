@@ -243,7 +243,7 @@ test("sietch server: the stream, history and data routes take a running sietch's
 
   const cfg = await (await fetch(`${base}/api/map/config`)).json();
   assert.deepEqual(cfg.maps.map((m) => m.key), ["HaggaBasin", "DeepDesert", "PolarCap"]); // the three map types, as before
-  assert.deepEqual(cfg.instances.HaggaBasin.map((i) => [i.key, i.name, i.default]), [["HaggaBasin-1", "Sietch Tabr", true], ["HaggaBasin-37", "Sietch Jacurutu", false]]);
+  assert.deepEqual(cfg.instances.HaggaBasin.map((i) => [i.key, i.name, i.default]), [["HaggaBasin-1", "Sietch Tabr", false], ["HaggaBasin-37", "Sietch Jacurutu", true]]); // the first by name is the default
   assert.ok(!JSON.stringify(cfg).includes("marker_count"));
 
   for (const bad of ["HaggaBasin-99", "HaggaBasin-1x", "<script>-1"]) {
@@ -262,7 +262,7 @@ test("sietch server: the stream, history and data routes take a running sietch's
   const s37 = await rowsOf("HaggaBasin-37");
   assert.ok(s1.length > 0 && s37.length > 0);
   assert.ok(s1.every((r) => r.pt === 1) && s37.every((r) => r.pt === 37));
-  assert.deepEqual(await rowsOf("HaggaBasin"), s1); // the type key is the default sietch
+  assert.deepEqual(await rowsOf("HaggaBasin"), s37); // the type key is the default sietch: Jacurutu, the first by name
   // flour sand carries its sietch as the blooming fields do (the fake sends partition_id on both, as the Console does)
   const flourOf = async (key) => (await (await fetch(`${base}/api/map/data?map=${key}`)).json()).rows.filter((r) => r.type === "flour_sand");
   const f1 = await flourOf("HaggaBasin-1");
@@ -515,14 +515,19 @@ test("sietch review L8: a feed tag that names no running copy is logged once", (
   assert.equal(fieldsOf(viewer(hub, "HaggaBasin", 1).snap()), 0);
 });
 
-test("sietch rule (operator, 2026-12-24): the default copy's feed layers are noted from one sietch, not named yet; another copy's as not available per sietch", () => {
-  const { feedNotes, FROM_ONE_SIETCH, RESOURCES_FROM_ONE_SIETCH, NOT_PER_SIETCH, RESOURCES_NOT_PER_SIETCH } = sietchPage;
-  assert.deepEqual(feedNotes({ untaggedHere: true, multi: true, resourcesHere: "from-one-sietch", feedLayers: true }), { live: FROM_ONE_SIETCH, resources: RESOURCES_FROM_ONE_SIETCH });
-  assert.deepEqual(feedNotes({ untaggedHere: false, multi: true, resourcesHere: "not-per-sietch", feedLayers: true }), { live: NOT_PER_SIETCH, resources: RESOURCES_NOT_PER_SIETCH });
-  assert.deepEqual(feedNotes({ untaggedHere: true, multi: false, resourcesHere: null, feedLayers: true }), { live: null, resources: null }, "one copy: no line");
-  assert.deepEqual(feedNotes({ untaggedHere: true, multi: true, resourcesHere: null, feedLayers: false }), { live: null, resources: null }, "no feed layers on this server: no line");
-  assert.match(FROM_ONE_SIETCH, /from one sietch, not named yet/);
-  assert.match(RESOURCES_FROM_ONE_SIETCH, /from one sietch, not named yet/);
+test("sietch rule: the default copy shows one line that live things may be from another sietch; another copy says they are not available per sietch", () => {
+  const { feedNotes, FEED_STALE, MAY_BE_OTHER_SIETCH, NOT_PER_SIETCH, RESOURCES_NOT_PER_SIETCH } = sietchPage;
+  assert.equal(MAY_BE_OTHER_SIETCH, "Live spice, ships, worms and harvest status may be from a different sietch.");
+  const base = { untaggedHere: true, multi: true, feedLayers: true };
+  assert.deepEqual(feedNotes({ ...base, resourcesHere: "from-one-sietch" }), { live: MAY_BE_OTHER_SIETCH, resources: null }, "both apply: the line is said once");
+  assert.deepEqual(feedNotes(base), { live: MAY_BE_OTHER_SIETCH, resources: null }, "only the live layers");
+  assert.deepEqual(feedNotes({ ...base, multi: false, resourcesHere: "from-one-sietch" }), { live: MAY_BE_OTHER_SIETCH, resources: null }, "only the harvest state");
+  assert.deepEqual(feedNotes({ ...base, feedLayers: false, resourcesHere: "from-one-sietch" }), { live: MAY_BE_OTHER_SIETCH, resources: null });
+  assert.deepEqual(feedNotes({ ...base, feedStale: true, resourcesHere: "from-one-sietch" }), { live: FEED_STALE, resources: MAY_BE_OTHER_SIETCH }, "paused layers keep their own line; the harvest state still says it may differ");
+  assert.deepEqual(feedNotes({ ...base, untaggedHere: false, resourcesHere: "not-per-sietch" }), { live: NOT_PER_SIETCH, resources: RESOURCES_NOT_PER_SIETCH });
+  assert.deepEqual(feedNotes({ ...base, multi: false, resourcesHere: null }), { live: null, resources: null }, "one copy: no line");
+  assert.deepEqual(feedNotes({ ...base, feedLayers: false, resourcesHere: null }), { live: null, resources: null }, "no feed layers on this server: no line");
+  assert.doesNotMatch(NOT_PER_SIETCH + RESOURCES_NOT_PER_SIETCH, /\bfeed\b/i, "a player is not told about the feed");
 });
 
 // ---- the delta review (91a3818..2a7494b) -----------------------------------------------------------
@@ -652,7 +657,7 @@ test("sietch review M3: a map-type view whose copy changed says so once on the p
   const list = [{ partition: 37, name: "Sietch Jacurutu", default: true }];
   assert.equal(sietchPage.defaultMovedNotice(list, null, 1, 37), "Now showing Sietch Jacurutu: the sietch shown before is not running.");
   const back = [{ partition: 1, name: "Sietch Tabr", default: true }, { partition: 37, name: "Sietch Jacurutu", default: false }];
-  assert.equal(sietchPage.defaultMovedNotice(back, null, 37, 1), "Now showing Sietch Tabr again.");
+  assert.equal(sietchPage.defaultMovedNotice(back, null, 37, 1), "Now showing Sietch Tabr.", "the other one still runs: nothing is said to be 'again'");
   assert.equal(sietchPage.defaultMovedNotice(back, 37, 1, 37), "", "a view that names its copy moves only when asked");
   assert.equal(sietchPage.defaultMovedNotice(back, null, 1, 1), "");
 });
@@ -708,4 +713,94 @@ test("sietch #217: the browser check exists, makes the stale list in the page, a
   assert.match(src, /the page stays on an empty map/);
   assert.match(src, /a link to a running sietch got the not-running notice/);
   assert.match(readFileSync(new URL("../scripts/README.md", import.meta.url), "utf8"), /map-sietch-stopped-check\.py/);
+});
+
+// ---- on the Hagga Basin the default is the first sietch by name (operator, 2026-12-28); with two copies, feed data naming none is on neither ------
+const named = (a, b) => ({ rows: (type) => (type === "HaggaBasin" ? [{ partition: 1, name: a, alive: true }, { partition: 37, name: b, alive: true }] : []), listed: () => true });
+const oneField = { objects: [{ i: "field:1,1", k: "field", c: "large", map: "HaggaBasin", x: 5, y: 5, st: "pre", e: 0, f: 0.5 }] };
+const fieldsIn = (snap) => snap.objects.filter((o) => o.k === "field").length;
+
+test("sietch default by name: with no operator's choice a map-type view shows the first sietch A to Z, and the feed's unnamed fields are on neither", () => {
+  let t = 1_000_000;
+  const hub = hubOf({ names: named("Sietch Tabr", "Sietch Jacurutu"), now: () => t });
+  hub.ingest(twoHagga());
+  hub.ingestFeed(oneField);
+  assert.equal(hub.defaultPartition("HaggaBasin"), 37, "Jacurutu is before Tabr");
+  assert.deepEqual(hub.instances("HaggaBasin").map((i) => [i.partition, i.default]), [[1, false], [37, true]]);
+  const typeOnly = viewer(hub, "HaggaBasin").snap();
+  assert.equal(typeOnly.instance, 37);
+  assert.equal(fieldsIn(typeOnly), 0, "the feed does not say whose field it is");
+  assert.equal(typeOnly.untaggedHere, false, "and the page says so");
+  assert.equal(fieldsIn(viewer(hub, "HaggaBasin", 1).snap()), 0);
+  hub.tick();
+  assert.deepEqual(hub.history("HaggaBasin", 0), hub.history("HaggaBasin-37", 0), "the type key's history is the shown sietch's");
+});
+
+test("sietch default by name: KYNES_DEFAULT_INSTANCE still wins, whatever the names", () => {
+  const hub = hubOf({ names: named("Sietch Tabr", "Sietch Jacurutu"), defaultInstances: { HaggaBasin: 1 } });
+  hub.ingest(twoHagga());
+  assert.equal(hub.defaultPartition("HaggaBasin"), 1);
+  assert.equal(viewer(hub, "HaggaBasin").snap().instance, 1);
+  const other = hubOf({ names: named("Sietch Jacurutu", "Sietch Tabr"), defaultInstances: { HaggaBasin: 37 } });
+  other.ingest(twoHagga());
+  assert.equal(other.defaultPartition("HaggaBasin"), 37);
+});
+
+// The name order is the Hagga Basin's alone: the Deep Desert's copies are "PvE" and "PvP", and a link that names the map only opened the lower
+// partition before the one Map list. Nobody asked for that to change.
+test("sietch default by name: the other maps still open on their lowest running partition", () => {
+  const rows = [{ partition: 8, name: "PvP", alive: true }, { partition: 87, name: "PvE", alive: true }];
+  const hub = hubOf({ names: { rows: (type) => (type === "DeepDesert" ? rows : []), listed: () => true } });
+  hub.ingest({ event: "snap", data: JSON.stringify({ sources: [{ map: "DeepDesert_1", partition: 8, ready: true }, { map: "DeepDesert_1", partition: 87, ready: true }], objects: [] }) });
+  assert.equal(hub.defaultPartition("DeepDesert"), 8);
+});
+
+test("sietch default by name: case is ignored, numbers count as numbers, and copies with no name keep partition order", () => {
+  const lower = hubOf({ names: named("beta", "Alpha") });
+  lower.ingest(twoHagga());
+  assert.equal(lower.defaultPartition("HaggaBasin"), 37);
+  const numbered = hubOf({ names: named("Sietch 10", "Sietch 9") });
+  numbered.ingest(twoHagga());
+  assert.equal(numbered.defaultPartition("HaggaBasin"), 37);
+  const unnamed = hubOf();
+  unnamed.ingest(twoHagga());
+  assert.equal(unnamed.defaultPartition("HaggaBasin"), 1);
+});
+
+test("sietch default by name: the shown default is held while it is down", () => {
+  let t = 1_000_000;
+  const rows = [{ partition: 1, name: "Sietch Tabr", alive: true }, { partition: 37, name: "Sietch Jacurutu", alive: true }];
+  const hub = hubOf({ names: { rows: (type) => (type === "HaggaBasin" ? rows : []), listed: () => true }, now: () => t, defaultGraceMs: 600_000 });
+  hub.ingest(twoHagga());
+  assert.equal(hub.defaultPartition("HaggaBasin"), 37);
+  rows[1].alive = false;
+  hub.ingest({ event: "snap", data: JSON.stringify({ sources: [{ map: "Survival_1", partition: 1, ready: true }], objects: [] }) });
+  t += 60_000;
+  assert.equal(hub.defaultPartition("HaggaBasin"), 37, "held");
+  t += 600_000;
+  assert.equal(hub.defaultPartition("HaggaBasin"), 1, "then the one that runs");
+});
+
+test("sietch default by name: an open map-type view is sent the new sietch when only the names change (the list arrives, a rename)", () => {
+  let rows = [];
+  const hub = hubOf({ names: { rows: (type) => (type === "HaggaBasin" ? rows : []), listed: () => rows.length > 0 } });
+  hub.ingest(twoHagga());
+  const typeOnly = viewer(hub, "HaggaBasin");
+  const picked = viewer(hub, "HaggaBasin", 1);
+  hub.tick();
+  assert.equal(typeOnly.snap().instance, 1, "no names yet: the lowest partition");
+  rows = named("Sietch Tabr", "Sietch Jacurutu").rows("HaggaBasin");
+  typeOnly.sent.length = 0; picked.sent.length = 0;
+  hub.tick();
+  assert.equal(typeOnly.snap()?.instance, 37);
+  assert.deepEqual(ids(typeOnly.snap()), worms(1, 200).map((o) => o.i));
+  assert.equal(picked.snap().instance, 1, "a view that names its sietch stays on it (its list gets the names)");
+  typeOnly.sent.length = 0;
+  hub.tick();
+  assert.equal(typeOnly.snap(), undefined, "and it is sent once");
+});
+
+test("sietch default by name: the Deep Desert is labelled as the reference map labels it", async () => {
+  const { MAPS } = await import("../src/map/catalog.js");
+  assert.equal(MAPS.DeepDesert.label, "Deep Desert");
 });

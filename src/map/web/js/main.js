@@ -16,8 +16,9 @@ import { createStepper } from "./stepper.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
-import { afterStop, afterRefused, heldNotice, defaultMovedNotice, focusLeavesSietch, instancesOf, linkMapKey, resolveStart } from "./sietch.js";
+import { afterStop, afterRefused, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, mapChoices, resolveStart } from "./sietch.js";
 import { versionChip } from "./versionChip.js";
+import { createMapPicker } from "./mapPicker.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
@@ -148,22 +149,26 @@ document.addEventListener("pointerdown", (e) => { if (!lookSheet.hidden && !look
 for (const m of MODES) document.querySelector(`[data-mode="${m}"]`).addEventListener("click", () => setMode(m));
 
 // ---- maps ---------------------------------------------------------------------------------
-function buildTabs() {
-  const tabs = $("tabs");
-  tabs.replaceChildren(...store.s.config.maps.map((m) => h("button", { type: "button", role: "tab", dataset: null, "aria-selected": "false", id: `tab-${m.key}`, onclick: () => switchMap(m.key) }, m.label, Number.isInteger(m.layout) && h("span", { class: "tab-layout" }, `Layout ${m.layout}`))));
+let picker = null; // the map button and its list (#321), built once the maps are known
+function buildMapPicker() {
+  picker = createMapPicker({ root: $("tabs"), onPick: (key, partition) => { void pickMap(key, partition); }, onOpen: () => { void reloadChoices(); } });
 }
+document.addEventListener("pointerdown", (e) => { if (picker?.isOpen() && !$("tabs").contains(e.target)) picker.close(); });
 // ---- the sietch: which running instance of the map is shown (#213) -----------------------------------------------------------
-// One button beside the maps, shown only when the map has two or more running instances; it opens the short list of them (named by the sietch
-// name the Console reports). Exactly one is shown at a time. The list follows the server: each snapshot carries it.
-const sietchBtn = $("sietch-btn"); const sietchMenu = $("sietch-list");
+// The one Map list has an entry per running copy (#330), named by the sietch name the Console reports. Exactly one is shown at a time. The shown
+// map's copies follow the server (each snapshot carries them); the other maps' are as the page last read them.
 function sietchList() { return store.s.instances ?? instancesOf(store.s.config, store.s.mapKey); }
 const currentSietch = () => store.s.instance ?? store.s.shown;
 let warnedStopped = false;
 let lastShown = { map: null, pt: null }; // the copy a map-type view showed last (review M3: a change is said once)
-function setSietchOpen(open) {
-  if (sietchMenu.hidden === !open) return;
-  sietchMenu.hidden = !open; sietchBtn.setAttribute("aria-expanded", String(open));
-  if (open) (sietchMenu.querySelector('[aria-current="true"]') || sietchMenu.querySelector("button"))?.focus();
+function showChoices() {
+  const choices = mapChoices(store.s.config.maps, (key) => (key === store.s.mapKey ? sietchList() : instancesOf(store.s.config, key)));
+  picker.show({ choices, key: store.s.mapKey, partition: currentSietch() });
+}
+// a sietch of another map may have started or stopped since the page read it: the list is read again when it is opened
+async function reloadChoices() {
+  try { await store.loadConfig(); } catch { return; } // the list stays as it was
+  showChoices();
 }
 function refreshSietch() {
   const list = sietchList();
@@ -180,34 +185,13 @@ function refreshSietch() {
     if (moved) app.toast(moved);
     lastShown = { map: store.s.mapKey, pt: store.s.shown };
   }
-  const box = $("sietch");
-  box.hidden = list.length < 2;
-  if (box.hidden) { setSietchOpen(false); return; }
-  const cur = currentSietch();
-  const here = list.find((i) => i.partition === cur);
-  const name = here ? (here.running === false ? `${here.name} (not running)` : here.name) : cur !== null ? "This sietch is not running" : (list.find((i) => i.default) || list[0]).name;
-  $("sietch-now").textContent = name;
-  sietchBtn.setAttribute("aria-label", `Sietch: ${name}, ${store.s.mapDef?.label || ""}. Change`);
-  sietchMenu.replaceChildren(...list.map((i) => h("button", { type: "button", class: "sietch-opt", "aria-current": i.partition === cur ? "true" : "false", onclick: () => pickSietch(i.partition) },
-    h("span", { "aria-hidden": "true" }, i.partition === cur ? "\u25cf" : "\u25cb"), h("span", { class: "name" }, i.running === false ? `${i.name} (not running)` : i.name))));
+  showChoices();
 }
-async function pickSietch(partition) {
-  setSietchOpen(false); sietchBtn.focus();
-  if (partition === currentSietch()) return;
-  const name = sietchList().find((i) => i.partition === partition)?.name || "";
-  await switchMap(store.s.mapKey, { keepView: true, partition });
-  $("status").textContent = `Showing ${name}, ${store.s.mapDef?.label || ""}`; // said once through the status line (a live region); the next status replaces it
+async function pickMap(key, partition) {
+  const name = (key === store.s.mapKey ? sietchList() : instancesOf(store.s.config, key)).find((i) => i.partition === partition)?.name || "";
+  await switchMap(key, { keepView: key === store.s.mapKey, partition });
+  if (name) $("status").textContent = `Showing ${name}, ${store.s.mapDef?.label || ""}`; // said once through the status line (a live region); the next status replaces it
 }
-sietchBtn.addEventListener("click", () => setSietchOpen(sietchMenu.hidden));
-sietchMenu.addEventListener("keydown", (e) => {
-  const opts = [...sietchMenu.querySelectorAll("button")];
-  const i = opts.indexOf(document.activeElement);
-  const go = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: opts.length - 1 }[e.key];
-  if (go === undefined || !opts.length) return;
-  e.preventDefault(); opts[(go + opts.length) % opts.length].focus();
-});
-sietchMenu.addEventListener("focusout", (e) => { if (focusLeavesSietch($("sietch"), e.relatedTarget)) setSietchOpen(false); }); // not on a loss with no new target (a phone that gives a tapped button no focus, #230)
-document.addEventListener("pointerdown", (e) => { if (!sietchMenu.hidden && !$("sietch").contains(e.target)) setSietchOpen(false); });
 
 let openedMap = null; // the map the page showed before this call (null: none yet, so a link that carries a search term keeps it)
 async function switchMap(key, { keepView = false, partition = null } = {}) {
@@ -215,11 +199,6 @@ async function switchMap(key, { keepView = false, partition = null } = {}) {
   // A search term does not follow the visitor to another map (#9): it would hide every mark there. A sietch switch inside one map keeps it.
   if (openedMap !== null && openedMap !== def.key && view.query) { $("q").value = ""; setQuery(""); }
   openedMap = def.key;
-  for (const b of $("tabs").children) {
-    const on = b.id === `tab-${def.key}`;
-    b.setAttribute("aria-selected", String(on));
-    if (on) $("tabs").scrollLeft = Math.max(0, b.offsetLeft - 12);
-  }
   view.selectedUid = null; view.followUid = null; panels?.showDossier(null);
   // This map's own filters: the page link (first load only), its default saved filter, what this browser remembered.
   panels.openMap(def.key, pendingFilters); pendingFilters = null;
@@ -377,7 +356,7 @@ canvas.addEventListener("keydown", stepper.keydown);
 document.addEventListener("keydown", (e) => {
   const typing = e.target instanceof HTMLElement && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA");
   if (e.key === "Escape") {
-    if (!sietchMenu.hidden) { setSietchOpen(false); sietchBtn.focus(); return; }
+    if (picker?.isOpen()) { picker.close(); picker.button.focus(); return; }
     if (!lookSheet.hidden) { setLookOpen(false); lookBtn.focus(); return; }
     if (!$("hint").hidden) hideHint();
     if (typing) { $("q").value = ""; setQuery(""); $("q").blur(); }
@@ -652,11 +631,11 @@ async function boot() {
     $("status").textContent = "The table could not be lit. Try again shortly."; return;
   }
   const cfg = store.s.config;
-  { const chip = versionChip(cfg.version); const ver = $("ver"); if (chip) { ver.textContent = chip.text; ver.title = chip.title; ver.hidden = false; } } // the running version (#106)
+  { const chip = versionChip(cfg.version); const ver = $("ver"); if (chip) { ver.textContent = chip.text; ver.title = chip.title; ver.hidden = false; const help = $("help-ver"); if (help) { help.textContent = chip.title; help.hidden = false; } } } // the running version (#106), in Help too: the narrowest phones have no chip
   if (cfg.homeUrl) { const home = $("home"); home.href = cfg.homeUrl; home.hidden = false; }
   renderer = createRenderer({ canvas, cam, store, view, onNeedFrame: () => { dirty = true; } });
   panels = createPanels(app);
-  buildTabs();
+  buildMapPicker();
   const hs = readHash();
   if (hs.skin === "thumper" || hs.skin === "survey") view.skin = hs.skin;
   setSkin(view.skin, false);

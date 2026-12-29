@@ -163,6 +163,82 @@ test("the words about the resources go when nothing needs them any more, not whi
   assert.equal(r.count("only"), 1);
 });
 
+// Review M1: a map-type view whose stream is refused never learns which copy it shows; the places then say whose they are.
+const of = (body, instance) => ({ ...body, instance });
+
+test("when the places are of another copy, the nodes of the one before are dropped, and only that copy's nodes are taken", async () => {
+  const r = await opened();
+  r.asked[0].ok(of(places("HaggaBasin", "n1"), 1)); await settle();
+  r.last("only").ok(of(nodes("HaggaBasin", "n1"), 1)); await settle();
+  assert.equal(r.store.s.items.length, 3);
+  r.store.refreshStatic(); await tick();
+  r.last("apart").ok(of(places("HaggaBasin", "n2", 3), 2)); await settle();
+  assert.equal(r.store.s.items.length, 1, "no node of copy 1 is drawn with the places of copy 2");
+  assert.equal(r.store.s.nodesLoading, true);
+  r.last("only").ok(of(nodes("HaggaBasin", "n1"), 1)); await settle();
+  assert.equal(r.store.s.items.length, 1, "a late answer of copy 1 is not used");
+  r.store.refreshStatic(); await tick();
+  r.last("apart").notModified(); await settle();
+  r.last("only").ok(of(nodes("HaggaBasin", "n2", 3), 2)); await settle();
+  assert.equal(r.store.s.items.length, 4);
+});
+
+test("the read-ahead does not keep the nodes of another copy than its places", async () => {
+  const r = await opened();
+  r.asked[0].ok(places("HaggaBasin", "n1")); await settle();
+  const done = r.store.prefetch();
+  await tick();
+  r.last("apart", "DeepDesert").ok(of(places("DeepDesert", "d1"), 8)); await settle();
+  r.last("only", "DeepDesert").ok(of(nodes("DeepDesert", "d1"), 9)); await done;
+  r.store.openMap("DeepDesert");
+  assert.equal(r.store.s.items.length, 1);
+});
+
+// Review M2
+test("one nodes read at a time: a newer tag is asked for when the read on its way is in", async () => {
+  const r = await opened();
+  r.asked[0].ok(places("HaggaBasin", "n1")); await settle();
+  r.store.refreshStatic(); await tick();
+  r.last("apart").ok(places("HaggaBasin", "n2", 3)); await settle();
+  assert.equal(r.count("only"), 1, "no second download beside the first");
+  r.last("only").ok(nodes("HaggaBasin", "n1")); await settle();
+  assert.equal(r.store.s.items.length, 3, "what arrived is shown meanwhile");
+  assert.equal(r.count("only"), 2);
+  r.last("only").ok(nodes("HaggaBasin", "n2", 3)); await settle();
+  assert.equal(r.store.s.items.length, 4);
+  assert.equal(r.count("only"), 2);
+});
+
+test("a nodes answer with a tag the places do not know is not asked for again at once", async () => {
+  const r = await opened();
+  r.asked[0].ok(places("HaggaBasin", "n1")); await settle();
+  r.last("only").ok(nodes("HaggaBasin", "n0")); await settle();
+  assert.equal(r.count("only"), 1, "the next read of the places asks, so a stale cache in between cannot make a loop");
+});
+
+// Review M3
+test("page: a short link (only=) wants the nodes only when it names a resource kind", () => {
+  const about = { kinds: [{ item: { kk: "res-basalt" }, n: 3 }] };
+  for (const a of [null, about]) {
+    assert.equal(filters.nodesWanted({ about: a, mapKey: "HaggaBasin", off: new Set(), only: new Set(["worm", "cave"]) }), false);
+    assert.equal(filters.nodesWanted({ about: a, mapKey: "HaggaBasin", off: new Set(["res-basalt"]), only: new Set(["res-basalt"]) }), true);
+    assert.equal(filters.nodesWanted({ about: a, mapKey: "HaggaBasin", off: new Set(), only: new Set(), needed: true }), true);
+  }
+  assert.match(read("src/map/web/js/main.js"), /only: view\.pendingOnly/);
+  assert.doesNotMatch(read("src/map/web/js/main.js"), /needed: Boolean\([^)]*view\.pendingOnly/);
+});
+
+test("page: a link to a place (sel=) is given up when everything is in and the place is not there", () => {
+  const at = (more) => ({ byUid: new Map([["a", { uid: "a" }]]), loadedStaticOnce: true, nodes: { tag: "n1" }, nodesTag: "n1", ...more });
+  assert.deepEqual(filters.linkedPlace("a", at()), { item: { uid: "a" }, sel: null });
+  assert.deepEqual(filters.linkedPlace("gone", at()), { item: null, sel: null });
+  assert.deepEqual(filters.linkedPlace("gone", at({ nodes: null, nodesTag: null })), { item: null, sel: null });
+  assert.deepEqual(filters.linkedPlace("later", at({ nodesTag: null })), { item: null, sel: "later" }, "it may be a node");
+  assert.deepEqual(filters.linkedPlace("later", at({ loadedStaticOnce: false })), { item: null, sel: "later" }, "the places failed or are not in");
+  assert.deepEqual(filters.linkedPlace(null, at()), { item: null, sel: null });
+  assert.match(read("src/map/web/js/main.js"), /linkedPlace\(pendingSel, store\.s\)/);
+});
+
 test("a map read before opens at once with places and nodes; a late answer of a map left behind is not used", async () => {
   const r = await opened();
   r.snap(); r.asked[0].ok(places("HaggaBasin", "n1")); await settle();

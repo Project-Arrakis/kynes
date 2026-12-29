@@ -111,6 +111,10 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     };
   }
 
+  // #377, for a selection: the row a live field stands for, and what shows the place a uid names now (a covered row's live field; null when it is gone)
+  const rowOf = (uid) => { for (const [row, live] of s.covered) if (live.uid === uid) return row; return null; };
+  const shownUid = (uid) => s.covered.get(uid)?.uid ?? (s.byUid.has(uid) ? uid : null);
+
   // the places and, when they are in, the nodes: one list for the chart, the filters and the search
   function compose() {
     s.items = s.nodeItems.length ? s.baseItems.concat(s.nodeItems) : s.baseItems;
@@ -132,9 +136,10 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       if (!live) continue;
       covered.set(row.uid, live);
       live.liveHay ??= live.hay;
-      if (row.sz) Object.assign(live, { sz: row.sz, sub: row.sub, title: `${row.sub.charAt(0).toUpperCase()}${row.sub.slice(1)} spice field` });
+      if (row.sz) live.sz = row.sz;
+      if (row.sz && row.sub) Object.assign(live, { sub: row.sub, title: `${row.sub.charAt(0).toUpperCase()}${row.sub.slice(1)} spice field` }); // a row with no size word keeps the feed's
       live.sector = row.sector;
-      live.hay = `${live.liveHay} ${row.title} ${row.sector || ""}`.toLowerCase();
+      live.hay = `${live.liveHay} ${row.hay}`; // whatever finds the row finds the live field
     }
     s.liveAt = placeKey(fields);
     s.covered = covered;
@@ -541,5 +546,5 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   // How long ago a breach's current state began, on the server's clock.
   const breachAge = (item) => serverNow() - item.e;
 
-  return { s, on, serverNow, breachAge, loadConfig, openMap, prefetch, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen), ensureNodes, setWantsNodes };
+  return { s, on, serverNow, breachAge, loadConfig, openMap, prefetch, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen), ensureNodes, setWantsNodes, rowOf, shownUid };
 }

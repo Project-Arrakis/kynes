@@ -82,6 +82,26 @@ test("flour sand and spice do not take each other's place, and a far field takes
   assert.deepEqual(r.covered(), ["s:flour_sand:s>l:f1"]);
 });
 
+test("a selection follows the place through a bloom and back, and the link keeps the place", async () => {
+  const r = await rig([spice("a", 100_000)]);
+  assert.equal(r.store.shownUid("s:spice_active:a"), "s:spice_active:a");
+  r.snap([field("f1", 100_000)]);
+  assert.equal(r.store.shownUid("s:spice_active:a"), "l:f1", "the card moves to the live field");
+  assert.equal(r.store.rowOf("l:f1"), "s:spice_active:a", "and the link can still name the place");
+  r.snap([]);
+  assert.equal(r.store.shownUid("s:spice_active:a"), "s:spice_active:a", "the field is gone from the feed: back to the row");
+  assert.equal(r.store.rowOf("l:f1"), null);
+  assert.equal(r.store.shownUid("s:spice_active:zz"), null);
+});
+
+test("whatever finds the row finds the live field, and a row with no size word leaves the live title", async () => {
+  const r = await rig([{ type: "spice_active", id: "n", name: "Spice", subtype: "", x: 100_000, y: 0, z: 0, sector: "D6" }, spice("b", 200_000, "spice", "Large")]);
+  r.snap([field("f1", 100_000, "medium"), field("f2", 200_000)]);
+  assert.equal(r.store.s.live.get("f1").title, "Medium spice field");
+  const row = r.store.s.items.find((i) => i.uid === "s:spice:b");
+  for (const word of row.hay.split(" ").filter(Boolean)) assert.ok(r.store.s.live.get("f2").hay.includes(word), word);
+});
+
 test("the chart, the search and the card use the live field for a covered row (read from the page code)", () => {
   const read = (f) => readFileSync(new URL(`../src/map/web/js/${f}`, import.meta.url), "utf8");
   assert.ok(read("render.js").includes("if (twin && visible(twin)) continue;"));
@@ -91,4 +111,6 @@ test("the chart, the search and the card use the live field for a covered row (r
   assert.equal(read("panels.js").split("covered: s.covered })").length, 3);
   assert.ok(read("main.js").includes("uid = store.s.covered.get(uid)?.uid ?? uid;"));
   assert.ok(read("main.js").includes("item = store.s.covered.get(item.uid) || item;"));
+  assert.ok(read("main.js").includes("if (now && now !== view.selectedUid) app.select(view.selectedRow || view.selectedUid);"));
+  assert.ok(read("main.js").includes('if (sel && !sel.startsWith("l:")) p.set("sel", sel);'));
 });

@@ -86,7 +86,7 @@ const app = {
     dirty = true;
   },
   follow(item) { view.followUid = item ? item.uid : null; if (item) store.followTrail(item.id, true); dirty = true; },
-  setOrigin(pt) { view.origin = pt; app.toast("Origin set. Distances now measure from here."); panels.refreshResults(); dirty = true; }
+  setOrigin(pt) { if (store.s.mapDef?.chart) return; view.origin = pt; app.toast("Origin set. Distances now measure from here."); panels.refreshResults(); dirty = true; }
 };
 
 // ---- hash state ---------------------------------------------------------------------
@@ -231,6 +231,7 @@ async function switchMap(key, { keepView = false, partition = null } = {}) {
   icons().setLook(stormLook(def.key)); // the Polar Sink draws its storm as a blizzard (#234)
   cam.setBounds(def.bounds);
   if (!keepView) cam.fit();
+  $("scale").hidden = Boolean(def.chart); // no distances on a chart (#326)
   warnedStopped = false;
   const opening = store.openMap(def.key, partition);
   refreshSietch();
@@ -347,7 +348,7 @@ function hover(x, y, e) {
   const inside = b && wx >= b.minX && wx <= b.maxX && wy >= b.minY && wy <= b.maxY;
   const sector = store.s.mapDef?.grid ? sectorForWorldPoint(wx, wy) : null;
   // the status bar under the map: the Cursor (the square first), and the Sector (what the map shows in that square)
-  $("cursor").textContent = cursorText(inside, sector, wx, wy);
+  $("cursor").textContent = cursorText(inside && !store.s.mapDef.chart, sector, wx, wy); // a chart's units are not distances (#326)
   const line = inside && sector ? sectorText(sector, sectorTable()) : "—";
   const cell = $("sector-read");
   if (cell.textContent !== line) { cell.textContent = line; cell.title = line === "—" ? "" : line; }

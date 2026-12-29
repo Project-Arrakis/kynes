@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { join, dirname, sep, posix } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MAPS, MAP_KEYS, mapEntry, parseMapParam, instanceKey } from "./catalog.js";
+import { MAPS, MAP_KEYS, CHARTS, chartKey, chartEntry, mapEntry, parseMapParam, instanceKey } from "./catalog.js";
 import { PLANTS_MAX_Z } from "./plantIndex.js";
 import { sseFrame } from "./sse.js";
 import { createRateLimiter } from "./rateLimit.js";
@@ -297,13 +297,16 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, la
     return { type: k.type, partition, requested: k.partition, untagged, multi: hub.singleInstance ? !hub.singleInstance(k.type) : false };
   }
 
+  // A chart (#326) is offered only when this install has something of it: its picture, or places of it. An install with neither is as before.
+  const chartOffered = (chart, files) => files.has(chart.image) || Boolean(store.chart?.(chart.key)?.rows.length);
+
   api.get("/config", (_req, res) => {
     const files = assetFiles();
     // icon key (lower-case name without extension) -> file name
-    const icons = Object.fromEntries([...files].filter((f) => !/^(hagga-basin|deep-desert|polar-sink)/.test(f)).map((f) => [f.replace(/\.[^.]+$/, "").toLowerCase(), f]));
+    const icons = Object.fromEntries([...files].filter((f) => !/^(hagga-basin|deep-desert|polar-sink|overmap)/.test(f)).map((f) => [f.replace(/\.[^.]+$/, "").toLowerCase(), f]));
     res.json({
       version: VERSION, // the build's own (#106): the page's version chip shows it
-      maps: MAP_KEYS.map((key) => mapEntry(MAPS[key], files, layout() ?? null)),
+      maps: [...MAP_KEYS.map((key) => mapEntry(MAPS[key], files, layout() ?? null)), ...Object.values(CHARTS).filter((c) => chartOffered(c, files)).map((c) => chartEntry(c, files))],
       icons,
       kinds: [...config.publicKinds, ...(config.feed?.kinds || [])],
       types: config.publicTypes,
@@ -353,14 +356,16 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, la
   }
 
   api.get("/data", async (req, res) => {
-    const want = resolveMap(req.query.map);
+    const ck = chartKey(req.query.map);
+    const chart = ck && chartOffered(CHARTS[ck], assetFiles()) ? store.chart?.(ck) : null;
+    const want = chart ? { type: ck, partition: null, untagged: true } : resolveMap(req.query.map);
     if (!want) return res.status(400).json({ error: "unknown map" });
     try {
       // ?plants=area: the plants are left out of the rows and asked for by area (/plants); any other value is the full answer the page has always had
       // ?nodes=apart and ?nodes=only (#346): the same answer in two parts, the places first and the ore, scrap and plant nodes on their own
-      const nodes = req.query.nodes === "apart" || req.query.nodes === "only" ? req.query.nodes : null;
-      const area = !nodes && req.query.plants === "area";
-      const data = await store.get(want.type, { ...(area ? { plants: "area" } : {}), ...(nodes ? { nodes } : {}), partition: want.partition, untagged: want.untagged, multi: want.multi });
+      const nodes = !chart && (req.query.nodes === "apart" || req.query.nodes === "only") ? req.query.nodes : null; // a chart has no nodes and no plants
+      const area = !chart && !nodes && req.query.plants === "area";
+      const data = chart || await store.get(want.type, { ...(area ? { plants: "area" } : {}), ...(nodes ? { nodes } : {}), partition: want.partition, untagged: want.untagged, multi: want.multi });
       // The two encodings are different representations of the same data, so each has its own entity tag.
       const wantGzip = acceptsGzip(req.headers["accept-encoding"]);
       const etag = wantGzip ? data.etag.replace(/"$/, '-gz"') : data.etag;

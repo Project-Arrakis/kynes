@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+- **With the feed split by sietch (`KYNES_FEED_SPLIT=1`), each sietch says and shows only what is its own (#335).** A sietch whose live data the feed names no longer says it is "from one sietch, not named yet" or "not available per sietch yet". Roaming worms from the feed are kept for a sietch even when the Console's stream carries worms for another one (the Console's worms now hide the feed's on their own sietch only). Once the feed reads two sietches apart, its untagged resource list is shown on neither: a sietch whose own list is not ready shows the places without live state. With the setting off nothing changes.
+
 ## [0.4.3] - 2026-12-28
 
 ### Added

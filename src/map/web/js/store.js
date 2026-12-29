@@ -244,7 +244,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     early = null;
     cache.delete(apiMapKey(s.mapKey, null));
     s.followTrails.clear();
-    Object.assign(s, noNodes(), { items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, loadedStaticOnce: false, placesOf: null, resources: null, resourcesHere: null, resourcesOmitted: 0 });
+    Object.assign(s, noNodes(), { items: [], byUid: new Map(), live: new Map(), frames: [], historyOf: null, etag: null, loadedStaticOnce: false, placesOf: null, resources: null, resourcesHere: null, resourcesOmitted: 0 });
     emit("moved", s);
     emit("static", s);
     emit("history", s);
@@ -262,12 +262,15 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     const moved = s.instance === null && shown !== null && was !== null && shown !== was;
     s.shown = shown;
     if (moved) forgetCopy();
+    // #349: trails read before the stream said which sietch is shown, and they are another's
+    const wrongTrails = !moved && shown !== null && s.historyOf !== null && s.historyOf !== shown;
+    if (wrongTrails) { s.frames = []; s.historyOf = null; emit("history", s); }
     const changed = s.untaggedHere !== (p.untaggedHere !== false) || s.multi !== (p.multi === true);
     s.untaggedHere = p.untaggedHere !== false;
     s.multi = p.multi === true;
     s.logQuiet = p.logQuiet === true; // #335: nothing has come from this copy's game log
     if (changed || moved) void refreshStatic(s.gen); // a copy started or stopped, or another is shown: what the fixed places and resources may show changed with it
-    if (moved) readHistory(s.gen).catch(() => { /* the trails start again from the live objects */ });
+    if (moved || wrongTrails) readHistory(s.gen).catch(() => { /* the trails start again from the live objects */ });
     s.feedTagged = p.feedTagged === true; // #335: the feed names the copy shown
     if (Array.isArray(p.instances)) {
       const sig = JSON.stringify(p.instances);
@@ -411,7 +414,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     const gen = s.gen;
     s.es?.close();
     clearInterval(s.poll); clearInterval(s.framer);
-    Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, feedTagged: false, logQuiet: false, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, feedStale: false, stormSpawn: null, noStatic: false, resources: null, resourcesOmitted: 0, ready: false, snapSeen: false, quietOnce: false, placesOf: null }, noNodes());
+    Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, feedTagged: false, logQuiet: false, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], historyOf: null, etag: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, feedStale: false, stormSpawn: null, noStatic: false, resources: null, resourcesOmitted: 0, ready: false, snapSeen: false, quietOnce: false, placesOf: null }, noNodes());
     clearTimeout(readyTimer);
     const chart = Boolean(def.chart); // #326: fixed places only: no stream, history, trails or nodes
     if (chart) { s.status = { connected: false, reason: "chart", objects: 0 }; s.snapSeen = true; }

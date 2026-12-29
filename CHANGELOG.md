@@ -19,6 +19,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **A stopped sietch no longer leaves its last objects in the view opened after it (#348).**
 - **The `[` and `]` keys open a map as the Map list does (#348),** so its places read ahead are used on a map with two or more sietches.
 - **Reading ahead stops at the first "too many requests" answer (#348).**
+- **The old sietch's trails no longer stay after the default sietch changes (#349).** The history answer now says which sietch it is for (`instance`), and the page drops another's.
 
 ## [0.5.1] - 2026-12-28
 

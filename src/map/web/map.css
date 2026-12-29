@@ -517,10 +517,11 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 
 /* The narrowest phones (in em, so a larger text size gets this sooner): the status pill and the version chip shared one column too narrow for both, and the
    pill was crushed. The chip goes (Help names the version) and the pill's unit word is for screen readers only. */
-@media (max-width: 22em) {
+@media (max-width: 23em) {
   #ver { display: none; }
   .bar:has(#ver:not([hidden])) #status { max-width: 100%; }
-  #status { position: relative; }
+  #status { position: relative; padding: 3px 6px; }
+  #status::before { display: none; } /* the live dot is decoration: the words say Live */
   #status .unit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 

@@ -56,7 +56,7 @@ Every class carries a mark that says where it lives. **(markup)** the class is w
 - `#rail` - the column on the right that holds the details card
 - `#look` - the Look panel
 - `#look-btn` - the button that opens the Look panel
-- `#ver` - the version chip in the bar: the running version as `v0.4.0`, plain text; hidden when the service reports no plain version; not drawn on the narrowest screens (22em wide and under), where Help names the version
+- `#ver` - the version chip in the bar: the running version as `v0.4.0`, plain text; hidden when the service reports no plain version; not drawn on the narrowest screens (23em wide and under), where Help names the version
 - `#tabs` - the map picker: one button that names the map shown and the list that changes it (the page's script builds both inside this element)
 - `#sietch` - the sietch button and its list beside the map picker, shown only when a map runs two or more copies
 - `#q` - the search field

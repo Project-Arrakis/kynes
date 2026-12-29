@@ -38,7 +38,7 @@ async function start(t, { split = true, ...upstreamOpts } = {}) {
   for (;;) {
     try {
       const cfg = await (await fetch(`${base}/api/map/config`)).json();
-      if (COPIES.every((c) => cfg.instances[c.key]?.some((i) => i.partition === c.pt && i.named))) break;
+      if (upstreamOpts.noCopies || COPIES.every((c) => cfg.instances[c.key]?.some((i) => i.partition === c.pt && i.named))) break;
     } catch { /* not up yet */ }
     assert.ok(Date.now() < end, `the service did not come up: ${log}`);
     await sleep(100);
@@ -233,12 +233,63 @@ test("notes: a named copy says neither line, a paused feed still says so, and th
 
 test("hub: a map with two copies shows nothing untagged on any of them", () => assert.equal(UNTAGGED_ON_MULTI, "none"));
 
-test("notes: a quiet copy of a map with two or more is not called unavailable while its own resource list is shown", () => {
+// A resource list is read by a different request from the live layers: it says nothing about the layers that are hidden (review of #336).
+test("notes: a copy of a map with two whose live layers are hidden says so, even while its own resource list is shown", () => {
   const quiet = { untaggedHere: false, multi: true, feedLayers: true };
-  assert.equal(feedNotes({ ...quiet, resources: "live", resourcesHere: null }).live, null);
-  assert.equal(feedNotes({ ...quiet, resources: "stale", resourcesHere: null }).live, null);
-  assert.match(feedNotes({ ...quiet, resources: null, resourcesHere: "not-per-sietch" }).live, /not available per sietch yet/);
-  assert.match(feedNotes({ ...quiet, resources: null, resourcesHere: null }).live, /not available per sietch yet/);
+  for (const resources of ["live", "stale", null]) assert.match(feedNotes({ ...quiet, resources, resourcesHere: null }).live, /not available per sietch yet/, String(resources));
+  assert.equal(feedNotes({ ...quiet, resources: "live", resourcesHere: null }).resources, null, "its resources are not called unavailable");
+});
+
+// ---- a view with no copy known (review of #336): a restart before the Console's first answer, the Console unreachable, every copy down ------
+test("no copy known: the feed's own tags prove the copies, and nothing of any copy is sent", () => {
+  const hub = hubOf();
+  hub.ingestFeed({ objects: [field(1), field(37), field(null)] });
+  const view = watch(hub, null);
+  const snap = view();
+  assert.equal(snap.instance, null);
+  assert.deepEqual(snap.objects, []);
+  assert.equal(snap.untaggedHere, false);
+  assert.equal(snap.multi, true);
+});
+
+test("no copy known: no untagged storm request on a map the feed shows two copies of, and no position of either", () => {
+  const hub = hubOf();
+  const sent = [];
+  hub.subscribe({ map: "DeepDesert", pt: null, send: (event, payload) => sent.push([event, payload]) });
+  hub.ingestFeed({ objects: [ddField(8, 1), ddField(12, 2)] });
+  hub.ingestStormSpawn({ map: "DeepDesert", at: Math.floor(Date.now() / 1000) });
+  hub.tick();
+  assert.equal(sent.filter(([e]) => e === "snap").at(-1)[1].stormSpawn, null);
+  hub.ingestFeed({ objects: [{ ...ddField(8, 1), y: 900 }, ddField(12, 2)] });
+  hub.tick();
+  assert.deepEqual(sent.filter(([e]) => e === "pos"), []);
+});
+
+test("every copy down and never seen running together: the feed's tags still prove the copies", () => {
+  const rows = [{ partition: 1, name: "A", alive: false }, { partition: 37, name: "B", alive: false }];
+  const hub = createRealtimeHub({ client: {}, allowedKinds: DEFAULT_PUBLIC_KINDS, feedKinds: ["field"], names: { rows: () => rows, listed: () => true }, timers: noTimers });
+  hub.ingestFeed({ objects: [field(1), field(37)] });
+  assert.deepEqual(watch(hub, null)().objects, []);
+});
+
+test("no copy known on a map with one: unchanged, whether the feed tags its one copy or not", () => {
+  for (const pt of [1, null]) {
+    const hub = hubOf();
+    hub.ingestFeed({ objects: [field(pt)] });
+    assert.equal(watch(hub, null)().objects.length, 1, String(pt));
+  }
+});
+
+test("the service, while the Console says nothing about copies: the default view carries nothing of either copy", async (t) => {
+  const { base } = await start(t, { noCopies: true });
+  for (const key of ["HaggaBasin", "DeepDesert"]) {
+    const snap = await snapOf(base, key);
+    assert.equal(snap.instance, null, key);
+    assert.deepEqual(snap.objects, [], `${key}: live objects`);
+    assert.equal(snap.stormSpawn, null, `${key}: storm request`);
+    const data = await dataOf(base, key);
+    assert.deepEqual(data.rows.filter((r) => ["spice_active", "flour_sand", "ore"].includes(r.type)), [], `${key}: rows of a copy`);
+  }
 });
 
 // ---- copies that start and stop while a page is open ---------------------------------------------------------------------------------------

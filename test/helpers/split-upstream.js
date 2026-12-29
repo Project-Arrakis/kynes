@@ -18,9 +18,10 @@ const at = (c, k) => c.n * 10_000 + k;
 
 // options (all may be changed while it runs): tagged (the feed's partition switches are on), notReady (Set of "Map:pt" lists that answer 503),
 // consoleWorms (Set of partitions the Console's stream carries a worm for), untaggedEvents (also send a breach and a storm request with no pt),
-// logPts (Set of Deep Desert partitions whose game log the feed reads; null: all of them)
-export function startUpstream({ port = 0, tagged = true, notReady = new Set(), consoleWorms = new Set(), untaggedEvents = false, logPts = null, tickMs = 300 } = {}) {
-  const opts = { tagged, notReady, consoleWorms, untaggedEvents, logPts };
+// logPts (Set of Deep Desert partitions whose game log the feed reads; null: all of them),
+// noCopies (the Console says nothing about copies: its partition list and its stream answer 503)
+export function startUpstream({ port = 0, tagged = true, notReady = new Set(), consoleWorms = new Set(), untaggedEvents = false, logPts = null, noCopies = false, tickMs = 300 } = {}) {
+  const opts = { tagged, notReady, consoleWorms, untaggedEvents, logPts, noCopies };
   const asks = [];
   const born = Math.floor(Date.now() / 1000);
   const streamSnap = () => ({
@@ -57,6 +58,7 @@ export function startUpstream({ port = 0, tagged = true, notReady = new Set(), c
     const url = new URL(req.url, "http://x");
     if (req.headers.authorization !== `Bearer ${TOKEN}`) { res.writeHead(401); return res.end(); }
     const q = url.searchParams;
+    if (opts.noCopies && (url.pathname === "/api/map/partitions" || url.pathname === "/api/realtime/stream")) return json(res, 503, { error: "not ready" });
     if (url.pathname === "/api/map/partitions") return json(res, 200, { rows: COPIES.map((c) => ({ map: c.actor, partition_id: c.pt, name: c.name, alive: true, ready: true, marker_count: 1 })) });
     if (url.pathname === "/api/map/poi") return json(res, 200, { rows: [{ id: "place", type: "poi", name: "Cave", subtype: "Cave", map: q.get("map"), x: 1000, y: 1000, z: 0 }] });
     if (url.pathname === "/api/map/spice") {

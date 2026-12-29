@@ -213,19 +213,28 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     }
   }
 
-  // #328: read the places of the maps not open yet, one after another, so a first switch to them opens at once. A read that fails is left to the switch itself,
+  // #346: the other copies of the map on screen. Two at most: the server holds few sietch lists, and each one read ahead is one more it asks the feed for.
+  function otherCopies() {
+    const copies = instancesOf(s.config, s.mapKey);
+    if (copies.length < 2) return [];
+    const shown = s.instance ?? defaultPartition(s.config, s.mapKey);
+    return copies.filter((c) => c.partition !== shown).slice(0, 2).map((c) => [s.mapKey, apiMapKey(s.mapKey, c.partition)]);
+  }
+
+  // #328: read the places of what is not open yet, one after another (first the other copy of the map on screen, then the other maps), so a first switch opens at once. A read that fails is left to the switch itself,
   // and a 429 ends the whole read-ahead: the visitor's own requests come first (#348).
   async function prefetch() {
-    for (const map of s.config.maps) {
-      // the key the Map list opens it by: the default copy of a map with two or more (#330), else the map type
-      const key = apiMapKey(map.key, instancesOf(s.config, map.key).length >= 2 ? defaultPartition(s.config, map.key) : null);
-      if (map.key === s.mapKey || cache.has(key)) continue;
+    // the key the Map list opens a map by: the default copy of a map with two or more (#330), else the map type
+    const maps = s.config.maps.filter((m) => m.key !== s.mapKey)
+      .map((m) => [m.key, apiMapKey(m.key, instancesOf(s.config, m.key).length >= 2 ? defaultPartition(s.config, m.key) : null)]);
+    for (const [mapKey, key] of [...otherCopies(), ...maps]) {
+      if (cache.has(key)) continue;
       try {
         const r = await getJson(at(`/api/map/data?map=${encodeURIComponent(key)}&nodes=apart`));
         if (cache.has(key)) continue;
         const entry = { ...readPlaces(r.body, r.etag), nodeItems: [], nodesTag: null };
         cache.set(key, entry); // the places open at once from here; the nodes follow
-        if (!entry.nodes?.count || !wantsNodes(entry.nodes, map.key)) continue;
+        if (!entry.nodes?.count || !wantsNodes(entry.nodes, mapKey)) continue;
         const n = await getJson(nodesUrl(key));
         if (copyOf(n.body) !== entry.placesOf) continue; // the default moved between the two reads
         const items = await classifyInSlices(n.body.rows, () => true);

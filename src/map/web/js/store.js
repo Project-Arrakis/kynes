@@ -27,6 +27,7 @@ async function classifyInSlices(rows, still) {
 const copyOf = (body) => (Number.isInteger(body.instance) ? body.instance : null); // the copy an answer is of (null: not said)
 // What the server says of the nodes it left out: how many of each kind there are, classified like a row, for the filter list.
 const readNodes = (about) => (about && Array.isArray(about.kinds) ? { count: about.count, tag: about.tag, kinds: about.kinds.map(({ n, ...row }) => ({ item: classifyStatic({ ...row, id: "0", x: 0, y: 0 }), n })) } : null);
+const SAME_FIELD = 500; // map units (5 m): a live field and a field row this close are one field; two fields are never this close (#377)
 const noNodes = () => ({ baseItems: [], nodes: null, nodeItems: [], nodesTag: null, nodesLoading: false });
 
 // A storm's position arrives once per poll (about every 7 s), not 2 times a second like a worm's. Between two polls the page carries it along the way it was
@@ -51,7 +52,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     // #213: the instance (sietch) asked for (its partition, or null for the map's default), the one the server shows, the map's running
     // instances as the last snapshot listed them, whether objects of no known instance are shown here, and the data's word on resources.
     instance: null, shown: null, instances: null, historyOf: null, untaggedHere: true, resourcesHere: null,
-    items: [], byUid: new Map(),
+    items: [], byUid: new Map(), liveAt: "", covered: "", // #377
     live: new Map(), // id -> { ...classifyLive, x, y, z, px, py, t0 }
     frames: [], seed: null, nextCycleAt: null, stale: false, resources: null, resourcesOmitted: 0,
     status: { connected: false, reason: "connecting", objects: 0 },
@@ -107,14 +108,29 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     };
   }
 
+  // #377: a field the live feed shows and a field row at the same place are one field. The live one says more, so the row is left out of what is listed,
+  // counted and drawn (byUid keeps it, for a link or an open card). A settled live field draws nothing and takes no row's place.
+  const liveFields = () => [...s.live.values()].filter((o) => o.cat === "field" && o.st !== "post");
+  const placeKey = (fields) => fields.map((f) => `${f.sz === "res-flour" ? "f" : "s"}:${Math.round(f.x)}:${Math.round(f.y)}`).sort().join("|");
+  const ROW_CATS = new Set(["spice", "spice_active", "flour"]);
+
   // the places and, when they are in, the nodes: one list for the chart, the filters and the search
   function compose() {
-    s.items = s.nodeItems.length ? s.baseItems.concat(s.nodeItems) : s.baseItems;
-    s.byUid = new Map(s.items.map((i) => [i.uid, i]));
+    const all = s.nodeItems.length ? s.baseItems.concat(s.nodeItems) : s.baseItems;
+    s.byUid = new Map(all.map((i) => [i.uid, i]));
+    const fields = liveFields();
+    s.liveAt = placeKey(fields);
+    const covered = [];
+    s.items = !fields.length ? all : all.filter((i) => {
+      if (!ROW_CATS.has(i.cat) || !fields.some((f) => (f.sz === "res-flour") === (i.cat === "flour") && Math.hypot(f.x - i.x, f.y - i.y) <= SAME_FIELD)) return true;
+      covered.push(i.uid);
+      return false;
+    });
+    s.covered = covered.join("|");
   }
 
   function showPlaces({ at: _readAt, items, nodeItems, nodesTag, ...meta }) {
-    const previousActive = new Set(s.items.filter((i) => i.cat === "spice_active").map((i) => i.uid));
+    const previousActive = new Set([...s.byUid.values()].filter((i) => i.cat === "spice_active").map((i) => i.uid));
     // places of another copy than before (the default moved and the stream could not say so): the nodes held are not theirs
     if (!nodeItems && meta.placesOf !== s.placesOf) Object.assign(s, { nodeItems: [], nodesTag: null });
     Object.assign(s, meta, { baseItems: items });
@@ -122,7 +138,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     if (!s.nodes || !s.nodes.count) Object.assign(s, { nodeItems: [], nodesTag: s.nodes?.tag ?? null, nodesLoading: false });
     compose();
     if (s.loadedStaticOnce && !s.quietOnce) {
-      for (const item of s.items) if (item.cat === "spice_active" && !previousActive.has(item.uid)) emit("bloom", item);
+      for (const item of s.byUid.values()) if (item.cat === "spice_active" && !previousActive.has(item.uid)) emit("bloom", item);
     }
     s.quietOnce = false;
     s.loadedStaticOnce = true;
@@ -331,6 +347,11 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       next.set(id, old);
     }
     s.live = next;
+    if (placeKey(liveFields()) !== s.liveAt) { // a live field came, went or settled: which rows it stands for changes with it (#377)
+      const before = s.covered;
+      compose();
+      if (s.covered !== before) emit("static", s);
+    }
     s.snapSeen = true; // before "live": the loading words change with the first live objects on the screen (#346)
     emit("live", s);
     checkReady();

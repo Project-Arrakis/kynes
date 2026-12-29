@@ -340,7 +340,7 @@ function nearWords(wx, wy) {
 let tallySig = "";
 let tally = new Map();
 function sectorTable() {
-  const sig = `${store.s.mapKey}|${store.s.items.length}|${[...view.off].join(",")}|${view.tokens.join(" ")}`;
+  const sig = `${store.s.mapKey}|${store.s.items.length}|${store.s.covered}|${[...view.off].join(",")}|${view.tokens.join(" ")}`;
   if (sig !== tallySig) { tallySig = sig; tally = sectorTally(store.s.items, (item) => itemShown(item, view.off, view.tokens)); }
   return tally;
 }

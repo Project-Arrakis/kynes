@@ -4,7 +4,7 @@
 import { classifyStatic, classifyLive } from "./names.js";
 import { breachLook } from "./breach.js";
 import { at } from "./base.js";
-import { apiMapKey } from "./sietch.js";
+import { apiMapKey, defaultPartition, instancesOf } from "./sietch.js";
 import { dynamicOfCat, switchedOff } from "./dynamics.js";
 
 const HISTORY_KINDS = new Set(["worm", "storm", "coriolis", "breach"]);
@@ -113,7 +113,8 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   // #328: read the places of the maps not open yet, one after another, so a first switch to them opens at once. A read that fails is left to the switch itself.
   async function prefetch() {
     for (const map of s.config.maps) {
-      const key = apiMapKey(map.key, null);
+      // the key the Map list opens it by: the default copy of a map with two or more (#330), else the map type
+      const key = apiMapKey(map.key, instancesOf(s.config, map.key).length >= 2 ? defaultPartition(s.config, map.key) : null);
       if (map.key === s.mapKey || cache.has(key)) continue;
       try {
         const r = await getJson(at(`/api/map/data?map=${encodeURIComponent(key)}`));

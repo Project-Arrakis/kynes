@@ -2,7 +2,7 @@
 
 What is wrong or unfinished in the map today, kept honest at every release. The release notes of each version carry a copy of this list as it stood on the day (its "Known issues" section); this file is the living one. If a problem is not here, it is not known: tell us on the issue tracker.
 
-As of 2026-12-29 (version 0.6.1).
+As of 2026-12-29 (version 0.6.2).
 
 ## Data
 
@@ -15,6 +15,7 @@ As of 2026-12-29 (version 0.6.1).
 
 ## Live data
 
+- **The Deep Desert field lists can miss Large fields** (#374). A Large field is listed only where it has been seen in game; with a list in use, one that is not listed shows only while it is up, marked as not listed.
 - **Two resource refreshes in ten failed once on a running server, and why is not known** (#343). Since 0.6.0 a failed read with no answer says whether it timed out or could not connect, so the next one can be told apart.
 - **The Overmap's picture is laid under its places by a fit that was checked by eye only** (#326). Its units are not distances on Arrakis, so the page shows no distance or sector there.
 - **The feed's live fields and ships are withdrawn now and then for a minute or more, and the cause is not known** (#310, diagnostics in #306). A live deployment logged the expiry (`map.feed.snapshot_expired`) 33 times in 12 hours with one disconnect. This release adds to that log line what is needed to tell a feed that sends only heartbeats, a stalled event loop and a frame the service cannot read apart, and a tick that finds itself late skips the expiry once; it does not remove a cause, because none is found yet ("What the service logs about the feed's snapshots" in `docs/map.md`).

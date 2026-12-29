@@ -16,6 +16,14 @@ export function sectorForWorldPoint(x, y) {
   return `${String.fromCharCode(65 + row)}${column + 1}`;
 }
 
+// The id of a field keeps each coordinate in 20 bits and a sign bit, and the Console reads the place from the id, so a coordinate past +-1,048,575 comes out 2^20
+// away from the true one (part of the Deep Desert is that far out). This is what the Console shows for a true coordinate.
+const AXIS_HALF = 2 ** 20;
+export function storedAxis(v) {
+  if (Math.abs(v) < AXIS_HALF) return v;
+  return v > 0 ? v - AXIS_HALF : v + AXIS_HALF;
+}
+
 const DIRECTIONS = [
   ["north-west", "north", "north-east"],
   ["west", "", "east"],

@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+#### Map
+
+- **A far field is listed once, at its true place (#382).** The server reads a field's place from its id, which shifts places far from the centre of the Deep Desert, so such a flour sand field showed twice. When the live feed shows the field, the listed one is moved to the true place. Without the live feed the true place cannot be told.
+
 ## [0.6.3] - 2026-12-29
 
 ### Fixed

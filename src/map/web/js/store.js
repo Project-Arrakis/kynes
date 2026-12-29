@@ -2,6 +2,7 @@
 // No DOM in here: the renderer and the panels read it and subscribe to it.
 
 import { classifyStatic, classifyLive } from "./names.js";
+import { sectorForWorldPoint, storedAxis } from "./place.js";
 import { breachLook } from "./breach.js";
 import { at } from "./base.js";
 import { apiMapKey, defaultPartition, instancesOf } from "./sietch.js";
@@ -56,6 +57,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     items: [], byUid: new Map(),
     // #377: covered is row uid -> the live field that stands for it; coverSig says which rows, liveAt which live fields it was worked out from
     covered: new Map(), coverSig: "", liveAt: "",
+    truePlace: new Map(), // #382: row uid -> [x, y] of a far field the server lists at a shifted place, once the live feed has shown where it is
     live: new Map(), // id -> { ...classifyLive, x, y, z, px, py, t0 }
     frames: [], seed: null, nextCycleAt: null, stale: false, resources: null, resourcesOmitted: 0,
     status: { connected: false, reason: "connecting", objects: 0 },
@@ -127,12 +129,39 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   // row's size and sector so the same switches and searches reach it. A settled live field draws nothing and stands for no row.
   const liveFields = () => [...s.live.values()].filter((o) => o.cat === "field" && o.st !== "post");
   const placeKey = (fields) => fields.map((f) => `${f.uid}:${Math.round(f.x)}:${Math.round(f.y)}`).sort().join("|");
+  const sameKind = (f, row) => (f.sz === "res-flour") === (row.cat === "flour");
+  // #382: a far row is moved to the true place (its sector with it), so the sector counts, "nearby", the chart and the search all have it there
+  function moveRow(row, [x, y]) {
+    if (row.x === x && row.y === y) return;
+    const was = row.sector?.toLowerCase();
+    const sector = sectorForWorldPoint(x, y);
+    Object.assign(row, { x, y, sector });
+    if (was) row.hay = row.hay.split(" ").map((w) => (w === was ? sector?.toLowerCase() ?? "" : w)).join(" ");
+  }
   function cover() {
     const fields = liveFields();
     const covered = new Map();
-    if (fields.length) for (const row of s.items) {
-      if (!ROW_CATS.has(row.cat)) continue;
-      const live = fields.find((f) => (f.sz === "res-flour") === (row.cat === "flour") && Math.hypot(f.x - row.x, f.y - row.y) <= SAME_FIELD);
+    const rows = s.items.filter((row) => ROW_CATS.has(row.cat));
+    for (const row of rows) if (s.truePlace.has(row.uid)) moveRow(row, s.truePlace.get(row.uid));
+    const standing = new Map(); // row -> the live field that stands on it
+    for (const row of rows) {
+      const live = fields.find((f) => sameKind(f, row) && Math.hypot(f.x - row.x, f.y - row.y) <= SAME_FIELD);
+      if (live) standing.set(row, live);
+    }
+    // a live field on no row may be listed at the shifted place its id gives (#382): true places are matched first, so a row is never taken for another's
+    const placed = new Set(standing.values());
+    for (const f of fields) {
+      if (placed.has(f)) continue;
+      const [x, y] = [storedAxis(f.x), storedAxis(f.y)];
+      if (x === f.x && y === f.y) continue;
+      const row = rows.find((r) => !standing.has(r) && sameKind(f, r) && Math.hypot(x - r.x, y - r.y) <= SAME_FIELD);
+      if (!row) continue;
+      s.truePlace.set(row.uid, [f.x, f.y]);
+      moveRow(row, [f.x, f.y]);
+      standing.set(row, f);
+    }
+    for (const row of rows) {
+      const live = standing.get(row);
       if (!live) continue;
       covered.set(row.uid, live);
       live.liveHay ??= live.hay;
@@ -297,7 +326,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     early = null;
     cache.delete(apiMapKey(s.mapKey, null));
     s.followTrails.clear();
-    Object.assign(s, noNodes(), { items: [], byUid: new Map(), live: new Map(), frames: [], historyOf: null, etag: null, loadedStaticOnce: false, placesOf: null, resources: null, resourcesHere: null, resourcesOmitted: 0 });
+    Object.assign(s, noNodes(), { items: [], byUid: new Map(), truePlace: new Map(), live: new Map(), frames: [], historyOf: null, etag: null, loadedStaticOnce: false, placesOf: null, resources: null, resourcesHere: null, resourcesOmitted: 0 });
     emit("moved", s);
     emit("static", s);
     emit("history", s);
@@ -472,7 +501,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     const gen = s.gen;
     s.es?.close();
     clearInterval(s.poll); clearInterval(s.framer);
-    Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, feedTagged: false, logQuiet: false, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], historyOf: null, etag: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, feedStale: false, stormSpawn: null, noStatic: false, resources: null, resourcesOmitted: 0, ready: false, snapSeen: false, quietOnce: false, placesOf: null }, noNodes());
+    Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, feedTagged: false, logQuiet: false, mapDef: def, items: [], byUid: new Map(), truePlace: new Map(), live: new Map(), frames: [], historyOf: null, etag: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, feedStale: false, stormSpawn: null, noStatic: false, resources: null, resourcesOmitted: 0, ready: false, snapSeen: false, quietOnce: false, placesOf: null }, noNodes());
     clearTimeout(readyTimer);
     const chart = Boolean(def.chart); // #326: fixed places only: no stream, history, trails or nodes
     if (chart) { s.status = { connected: false, reason: "chart", objects: 0 }; s.snapSeen = true; }

@@ -13,7 +13,7 @@
 
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
-import { MAPS, partitionOf } from "./catalog.js";
+import { MAPS, CHARTS, partitionOf } from "./catalog.js";
 import { RESOURCE_PT_COPIES } from "./resourceSource.js";
 
 // The frame the plants' cells are laid over: the map's own bounds (the Deep Desert layout picture has another frame in /config, so every answer says which one it used).
@@ -127,7 +127,8 @@ export function mergeResources(consoleRows, feedRows, usable) {
 // Extra places an operator generated from their own game files (scripts/places-from-export.js writes the file):
 //   { "HaggaBasin": [ { "id": "x", "type": "poi", "subtype": "Cave", "name": "...", "x": 1, "y": 2 } ],
 //     "DeepDesert": { "06": [ ... ] },       // one list per layout, "00" to "11"; a plain list is also accepted
-//     "PolarCap": [ ... ] }
+//     "PolarCap": [ ... ],
+//     "Overmap": [ ... ] }                    // a chart: these rows are all it shows (#326)
 // Same sanitiser and the same public-type allow-list as the Console's rows; a row the Console also reports at the same
 // place (within 90 uu) is not doubled.
 //
@@ -143,7 +144,7 @@ export function parsePlacesFile(text) {
   try { data = JSON.parse(text); } catch { return { reason: "not_json" }; }
   if (!data || typeof data !== "object" || Array.isArray(data)) return { reason: "not_an_object" };
   const byMap = {};
-  for (const key of Object.keys(MAPS)) {
+  for (const key of [...Object.keys(MAPS), ...Object.keys(CHARTS)]) {
     if (!Object.hasOwn(data, key)) continue;
     const v = data[key];
     if (Array.isArray(v)) { byMap[key] = v; continue; }
@@ -563,7 +564,20 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     log("map.resources.sietch_fallback", { map: key, partition, why, ...(st.reason ? { reason: st.reason } : {}) });
   }
 
+  const charts = new Map(); // key -> { places, view }
   return {
+    // A chart (#326) is the operator's places of it and nothing else: the Console and the feed are never asked. Only places ("poi") are taken.
+    // Null for a key that is no chart. Built once for each version of the places file.
+    chart(key) {
+      if (!Object.hasOwn(CHARTS, key)) return null;
+      const placesNow = places();
+      const held = charts.get(key);
+      if (held && held.places === placesNow) return held.view;
+      const rows = clean(placesForMap(placesNow, key, null), key, "places").filter((r) => r.type === "poi").map((r) => ({ ...r, id: `p-${r.id}`.slice(0, 64) }));
+      const view = { rows, etag: `"${createHash("sha1").update(key).update(JSON.stringify(rows)).digest("hex").slice(0, 16)}"`, stale: false, seed: null, nextCycleAt: null, resources: null, omitted: 0, resourcesHere: null };
+      charts.set(key, { places: placesNow, view });
+      return view;
+    },
     // Where each map's resource list comes from and why, for the status: { HaggaBasin: { state, ... }, ... } (counts and words only)
     // A complete list that holds no usable row is `empty` and not used: the store, not the source, knows that the Console's rows were kept.
     resourceStates() {

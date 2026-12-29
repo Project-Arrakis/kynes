@@ -59,6 +59,23 @@ export function mapEntry(map, files, ddLayout = null) {
 
 export const MAP_KEYS = Object.freeze(Object.keys(MAPS));
 
+// Charts (#326): a map with the game's fixed places and nothing live. Deliberately NOT in MAPS: the hub, the feed reader and the Console readers
+// take their map names from MAPS, so none of them can put anything on a chart. The Overmap's units are its own, not distances on Arrakis; the frame
+// is the one of the chart picture (the game's overland map texture fitted onto the level's coordinates).
+export const CHARTS = Object.freeze({
+  Overmap: Object.freeze({ key: "Overmap", label: "Overmap", image: "overmap.webp", minX: -147037.9, maxX: 165236.9, minY: -155847.7, maxY: 99507.9 })
+});
+export const chartKey = (raw) => (typeof raw === "string" && Object.hasOwn(CHARTS, raw) ? raw : null);
+// What the page is told about one chart; `files` is the set of picture names the install has.
+export function chartEntry(chart, files) {
+  return {
+    key: chart.key, label: chart.label, grid: false, chart: true,
+    bounds: { minX: chart.minX, maxX: chart.maxX, minY: chart.minY, maxY: chart.maxY },
+    image: files.has(chart.image) ? `/assets/${chart.image}` : null,
+    overlays: {}
+  };
+}
+
 // "Survival_1" -> "HaggaBasin". Story maps, hubs, dungeons and the overmap are
 // not on this page, so they map to null and their objects are dropped.
 export function mapKeyForRealtime(name) {

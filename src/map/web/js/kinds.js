@@ -55,9 +55,18 @@ const SPICE_ROWS = [...SPICE_SIZES, INACTIVE_ROW];
 const resourceRows = (slugs) => slugs.map((s) => [`res-${s}`, resourceName(s)]);
 // Every resource the game has (the list when no map is named)...
 export const CANONICAL = Object.freeze({ spice: SPICE_ROWS, resource: resourceRows(Object.keys(RESOURCE_INFO)) });
+// The maps that are charts (#326): fixed places only, so no Spice, Resources or live rows.
+export const CHART_KEYS = Object.freeze(new Set(["Overmap"]));
+// The Overmap's places, by their subtype: their own rows, whatever the category their words would give them.
+const CHART_KINDS = Object.freeze({
+  overmapcity: ["poi-city", "Cities"], overmapregion: ["poi-region", "Regions"], overmapstory: ["poi-story", "Story places"],
+  overmaplandmark: ["poi-minor", "Minor landmarks"], overmapdungeon: ["poi-dungeon", "Dungeons"]
+});
+
 // ...and the rows of one map: Spice is listed unless the map has none; resources are listed from the map's data only (a row appears when the data has that resource, as in
 // the operator's own map), never from a hand-kept list.
 export function canonicalFor(mapKey) {
+  if (CHART_KEYS.has(mapKey)) return { spice: [], resource: [] };
   const list = MAP_RESOURCES[mapKey];
   // a map known to have no spice has no Spice rows (and the panel then has no Spice group); an unknown map keeps them
   return list ? { spice: MAP_HAS_SPICE[mapKey] === false ? [] : SPICE_ROWS, resource: [] } : CANONICAL;
@@ -84,6 +93,7 @@ export function oreSlug(sub) {
 export function staticKind(cat, sub, title) {
   const s = slug(sub);
   const row = (key, group, label) => ({ key, group, label });
+  if (Object.hasOwn(CHART_KINDS, s)) return row(CHART_KINDS[s][0], "poi", CHART_KINDS[s][1]);
   switch (cat) {
     case "spice_active": return row("spice-active", "spice", "Active blows");
     case "spice": return row("spice-idle", "spice", "Idle spice fields");

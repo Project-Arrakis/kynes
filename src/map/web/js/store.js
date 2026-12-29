@@ -402,7 +402,11 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     clearInterval(s.poll); clearInterval(s.framer);
     Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, feedTagged: false, logQuiet: false, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, feedStale: false, stormSpawn: null, noStatic: false, resources: null, resourcesOmitted: 0, ready: false, snapSeen: false, quietOnce: false, placesOf: null }, noNodes());
     clearTimeout(readyTimer);
+    const chart = Boolean(def.chart); // #326: fixed places only: no stream, history, trails or nodes
+    if (chart) { s.status = { connected: false, reason: "chart", objects: 0 }; s.snapSeen = true; }
+    else if (s.status.reason === "chart") s.status = { connected: false, reason: "connecting", objects: 0 };
     emit("map", s);
+    emit("status", s);
     // #328: places read a short while ago are shown at once; a map not read yet says it is loading, for a limited time.
     const held = cache.get(apiMapKey(def.key, s.instance));
     const wanted = s.instance ?? defaultPartition(s.config, def.key);
@@ -415,13 +419,13 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       readyTimer = setTimeout(() => { if (gen === s.gen) setReady(); }, LOAD_LIMIT_MS);
       readyTimer?.unref?.();
       // #346: asked beside the places where the service splits them and something here will need them; one that fails is asked again after the places
-      early = s.config.nodesApart && wantsNodes(null) ? { gen, p: getJson(nodesUrl(apiMapKey(def.key, s.instance))).catch(() => null) } : null;
+      early = !chart && s.config.nodesApart && wantsNodes(null) ? { gen, p: getJson(nodesUrl(apiMapKey(def.key, s.instance))).catch(() => null) } : null;
     }
-    connect(gen);
-    await Promise.allSettled([refreshStatic(gen), readHistory(gen)]);
+    if (!chart) connect(gen);
+    await Promise.allSettled(chart ? [refreshStatic(gen)] : [refreshStatic(gen), readHistory(gen)]);
     if (gen !== s.gen) return; // another map was opened meanwhile: its own call starts the timers (#328)
-    s.poll = setInterval(() => refreshStatic(gen), 15000);
-    s.framer = setInterval(recordFrame, FRAME_MS);
+    s.poll = setInterval(() => refreshStatic(gen), chart ? 300_000 : 15000);
+    if (!chart) s.framer = setInterval(recordFrame, FRAME_MS);
     s.poll?.unref?.(); s.framer?.unref?.(); // (a timer in the tests must not keep the process running)
   }
 

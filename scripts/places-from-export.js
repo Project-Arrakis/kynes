@@ -49,12 +49,18 @@ export const SUBTYPES = Object.freeze({
   AqlSietchDoor: { type: "poi", label: () => "Trial of Aql: Sietch Ta'lab door", step: trialStep },
   PentashieldKey: { type: "poi", label: () => "Pentashield key" },
   Intel: { type: "poi", label: () => "Intel pickup" },
-  SecretDoor: { type: "poi", label: () => "Secret door" }
+  SecretDoor: { type: "poi", label: () => "Secret door" },
+  // The Overmap's places (#326): each is named by its own name, and these kinds go on no other map.
+  OvermapCity: { type: "poi", chart: true, label: (r) => text(r.name, 80) },
+  OvermapRegion: { type: "poi", chart: true, label: (r) => text(r.name, 80) },
+  OvermapStory: { type: "poi", chart: true, label: (r) => text(r.name, 80) },
+  OvermapLandmark: { type: "poi", chart: true, label: (r) => text(r.name, 80) },
+  OvermapDungeon: { type: "poi", chart: true, label: (r) => text(r.name, 80) }
 });
 // A Deep Desert lab the game calls "Buried ..." is its own kind.
 const BURIED = /^buried/i;
 
-const MAP_KEYS = ["HaggaBasin", "DeepDesert", "PolarCap"];
+const MAP_KEYS = ["HaggaBasin", "DeepDesert", "PolarCap", "Overmap"];
 const LAYOUT_KEY = /^(0\d|1[01])$/;
 const MAX_ID = 60; // the service prefixes "p-" and keeps 64 characters
 const isObject = (v) => v && typeof v === "object" && !Array.isArray(v);
@@ -103,6 +109,10 @@ export function convertList(rows, where, sizes = null, report = null) {
     const size = sizes && isObject(row) && typeof row.id === "string" && sizes.has(row.id) ? sizes.get(row.id) : undefined;
     const r = convertRow(row, `${where}[${i}]`, size);
     if (size !== undefined) { report.seen.add(row.id); if (r && "caveSize" in r) report.applied += 1; else report.notCave += 1; }
+    const onChart = where === "Overmap";
+    if (r && Boolean(SUBTYPES[row.subtype].chart) !== onChart) throw new ExportError(`${where}[${i}]: ${onChart ? "only the Overmap's own kinds go on it" : "an Overmap kind goes on the Overmap only"}`);
+    if (r && onChart && !r.name) throw new ExportError(`${where}[${i}]: an Overmap place needs a name`);
+    if (!r && onChart) throw new ExportError(`${where}[${i}]: only the Overmap's own kinds go on it`);
     if (!r) { const k = String(row.subtype); skipped[k] = (skipped[k] || 0) + 1; return; }
     if (seen.has(r.id)) throw new ExportError(`${where}[${i}]: duplicate id`);
     seen.add(r.id);
@@ -131,7 +141,7 @@ export function convertExport({ places, layouts, sizes }) {
   const result = {};
   const counts = {};
   const skipped = {};
-  for (const key of ["HaggaBasin", "PolarCap"]) {
+  for (const key of ["HaggaBasin", "PolarCap", "Overmap"]) {
     if (!(key in places)) continue;
     const r = convertList(places[key], key, sizeMap, report);
     result[key] = r.rows;
@@ -165,7 +175,7 @@ export function convertExport({ places, layouts, sizes }) {
       for (const [s, n] of Object.entries(r.skipped)) skipped.DeepDesert[s] = (skipped.DeepDesert[s] || 0) + n;
     }
   }
-  if (!MAP_KEYS.some((k) => k in result)) throw new ExportError("nothing to write: the export has none of HaggaBasin, DeepDesert, PolarCap");
+  if (!MAP_KEYS.some((k) => k in result)) throw new ExportError("nothing to write: the export has none of HaggaBasin, DeepDesert, PolarCap, Overmap");
   const sizeReport = sizeMap ? { applied: report.applied, notCave: report.notCave, unknownId: sizeMap.size - report.seen.size } : null;
   return { result, counts, skipped, sizeReport };
 }

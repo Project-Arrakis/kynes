@@ -13,7 +13,7 @@ export const LOAD_LIMIT_MS = 6000; // the longest a map is held back as "Loading
 export const CACHE_MS = 600_000; // a map's places read no longer ago than this open at once, and are read again behind
 
 // The nodes of a large map are tens of thousands (#346): they are read in slices with a breath between, so the page answers while they come in.
-const SLICE = 1_500;
+const SLICE = 4_000; // a slice is some tens of milliseconds on a slow phone; fewer, so fewer frames are drawn in between
 async function classifyInSlices(rows, still) {
   if (rows.length <= SLICE) return rows.map(classifyStatic);
   const out = [];
@@ -67,6 +67,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   let wantsNodes = () => true; // main.js says when nothing on the page needs the nodes (#346)
   const setWantsNodes = (fn) => { wantsNodes = fn; };
   let nodesAsked = null; // the nodes read in flight: one at a time for one map and one tag
+  let early = null; // the nodes asked for beside the places, when a map is opened: { gen, p }
 
   // #328: a map is shown when its places and its live objects are both in; a source that failed is not waited for.
   function setReady() {
@@ -123,6 +124,8 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     checkReady();
   }
 
+  const nodesUrl = (key) => at(`/api/map/data?map=${encodeURIComponent(key)}&nodes=only`);
+
   // The nodes of the map shown, when the places left them out and something needs them. One read at a time; one that fails is asked again by the
   // next read of the places (the words "Resources are still loading" stay until then).
   async function ensureNodes() {
@@ -138,7 +141,9 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     s.nodesLoading = !s.nodeItems.length;
     emit("nodes", s);
     try {
-      const r = await getJson(at(`/api/map/data?map=${encodeURIComponent(key)}&nodes=only`));
+      const beside = early?.gen === gen ? early.p : null;
+      early = null;
+      const r = (beside && await beside) || await getJson(nodesUrl(key));
       if (!still() || otherCopy(Number.isInteger(r.body.instance) ? r.body.instance : null)) return;
       const items = await classifyInSlices(r.body.rows, still);
       if (!items || !still()) return;
@@ -191,7 +196,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
         const entry = { ...readPlaces(r.body, r.etag), nodeItems: [], nodesTag: null };
         cache.set(key, entry); // the places open at once from here; the nodes follow
         if (!entry.nodes?.count || !wantsNodes(entry.nodes)) continue;
-        const n = await getJson(at(`/api/map/data?map=${encodeURIComponent(key)}&nodes=only`));
+        const n = await getJson(nodesUrl(key));
         const items = await classifyInSlices(n.body.rows, () => true);
         Object.assign(entry, { nodeItems: items, nodesTag: n.body.nodes?.tag ?? entry.nodes.tag });
       } catch { /* the switch reads it */ }
@@ -211,6 +216,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   // of each copy may share an id).
   function forgetCopy() {
     copyGen += 1;
+    early = null;
     cache.delete(apiMapKey(s.mapKey, null));
     s.followTrails.clear();
     Object.assign(s, noNodes(), { items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, loadedStaticOnce: false, placesOf: null, resources: null, resourcesHere: null, resourcesOmitted: 0 });
@@ -389,6 +395,8 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     } else {
       readyTimer = setTimeout(() => { if (gen === s.gen) setReady(); }, LOAD_LIMIT_MS);
       readyTimer?.unref?.();
+      // #346: asked beside the places where the service splits them and something here will need them; one that fails is asked again after the places
+      early = s.config.nodesApart && wantsNodes(null) ? { gen, p: getJson(nodesUrl(apiMapKey(def.key, s.instance))).catch(() => null) } : null;
     }
     connect(gen);
     await Promise.allSettled([refreshStatic(gen), readHistory(gen)]);

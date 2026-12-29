@@ -170,6 +170,7 @@ function showChoices() {
 async function reloadChoices() {
   try { await store.loadConfig(); } catch { return; } // the list stays as it was
   showChoices();
+  dirty = true; // the picture of a new layout is drawn (#345)
 }
 function refreshSietch() {
   const list = sietchList();

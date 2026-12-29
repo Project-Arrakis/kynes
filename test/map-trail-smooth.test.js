@@ -131,7 +131,7 @@ test("chart: a worm's trail and a followed object's trail are drawn as curves th
   const other = path.map(([t, x, y]) => [t, -x - 100000, -y]);
   const items = [
     { id: "w1", uid: "w1", cat: "worm", title: "Sandworm", x: 40000, y: 40000 },
-    { id: "v1", uid: "v1", cat: "vehicle", kind: "vehicle", title: "Vehicle", x: -140000, y: -40000 }
+    { id: "v1", uid: "v1", cat: "ship", kind: "ship", title: "Ship", x: -140000, y: -40000 }
   ];
   const { calls, cam } = draw(items, { w1: path, v1: other });
   for (const [what, trail] of [["worm", path], ["followed", other]]) {

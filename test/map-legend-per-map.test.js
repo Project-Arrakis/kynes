@@ -37,7 +37,8 @@ test("legend (83): Glacial Ice, Salvaged Plastic and Irradiated Parts have their
   assert.equal(byKey["res-glacialice"], "Glacial Ice");
   assert.equal(byKey["res-salvagedplastic"], "Salvaged Plastic");
   assert.ok(byKey["res-irradiatedparts"], "Irradiated Parts has a row");
-  assert.ok(!("res-jasmium" in byKey) && !("res-titanium" in byKey), "and nothing the map lacks");
+  assert.ok(!("res-titanium" in byKey) && !("res-stravidium" in byKey), "and nothing the map lacks");
+  assert.equal(byKey["res-jasmium"], "Jasmium Crystal", "#93: the live Polar Sink server has Jasmium nodes");
   for (const slug of ["glacialice", "salvagedplastic", "irradiatedparts"]) assert.ok(MAP_RESOURCES.PolarCap.includes(slug), slug);
 });
 
@@ -73,12 +74,13 @@ test("per-map filter (83): the ice is kept on the Polar Sink and dropped from th
 });
 
 // ---- the per-map legend (84): each map lists only what its own data has ------------------------------------------------------------------------
-// The kinds the three maps' public data held on 2026-12-13 (every ore, scrap and plant row run through the page's own classifier). When a map's data
+// The kinds the three maps' public data held on 2026-12-13 (every ore, scrap and plant row run through the page's own classifier), and Jasmium on the
+// Polar Sink, seen in the live list of its game server on 2026-12-28 (#93; the list there had none before). When a map's data
 // gains or loses a resource, change this census AND the map's list in resources.js together: a test that fails on a difference is the point.
 const CENSUS = {
   HaggaBasin: ["azurite", "basalt", "bauxite", "brittlebush", "dolomite", "erythrite", "flour", "fuelcell", "jasmium", "magnetite", "primrose", "rhyolite", "saguaro", "scrapmetal"],
   DeepDesert: ["azurite", "basalt", "bauxite", "brittlebush", "dolomite", "erythrite", "flour", "fuelcell", "magnetite", "rhyolite", "saguaro", "scrapmetal", "stravidium", "titanium"],
-  PolarCap: ["azurite", "basalt", "brittlebush", "erythrite", "fuelcell", "glacialice", "irradiatedparts", "primrose", "rhyolite", "salvagedplastic", "scrapmetal"]
+  PolarCap: ["azurite", "basalt", "brittlebush", "erythrite", "fuelcell", "glacialice", "irradiatedparts", "jasmium", "primrose", "rhyolite", "salvagedplastic", "scrapmetal"]
 };
 
 test("legend (84): each map's allowed set is exactly what its data has", () => {

@@ -373,6 +373,8 @@ export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = read
     assetsDir: String(env.KYNES_ASSETS_DIR || "").trim(),
     // Optional JSON file of extra fixed places (see docs/map.md). Same sanitiser as the Console's rows.
     placesFile: String(env.KYNES_PLACES_FILE || "").trim(),
+    // Optional JSON file of the spice fields of each Deep Desert layout (#372, see docs/map.md).
+    spiceFieldsFile: String(env.KYNES_SPICE_FIELDS_FILE || "").trim(),
     // Which running instance a link without one (#map=HaggaBasin, the pinned portal page) opens, per map: "HaggaBasin-37,DeepDesert-8" (#213).
     // Unset, or that instance not running: the lowest running partition. A bad entry is left out and reported, never stops the service.
     defaultInstances: parseDefaultInstances(env.KYNES_DEFAULT_INSTANCE).map,

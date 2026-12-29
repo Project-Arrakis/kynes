@@ -12,6 +12,7 @@ import { createRealtimeHub } from "./realtimeHub.js";
 import { createLoopDelay } from "./loopDelay.js";
 import { createInstanceNames } from "./instances.js";
 import { createStaticStore, createPlacesLoader } from "./staticStore.js";
+import { createSpiceFieldsLoader } from "./spiceFields.js";
 import { createMapApp } from "./server.js";
 import { createAuth } from "./auth.js";
 import { createOwnedSource } from "./ownedSource.js";
@@ -54,7 +55,8 @@ const resources = config.feed
   : null;
 const store = createStaticStore({
   client, publicTypes: config.publicTypes, log,
-  places: createPlacesLoader(config.placesFile, { log }), layout: () => layoutSource.current(), resources
+  places: createPlacesLoader(config.placesFile, { log }), layout: () => layoutSource.current(), resources,
+  spiceFields: createSpiceFieldsLoader(config.spiceFieldsFile, { log })
 });
 // Sign-in is off unless all three settings are present (see docs/map.md "Sign-in").
 const auth = config.signIn ? createAuth({ publicUrl: config.signIn.publicUrl, secret: config.signIn.secret, ttlMs: config.signIn.sessionHours * 3_600_000, notBefore: config.signIn.notBefore, basePath: config.basePath }) : null;

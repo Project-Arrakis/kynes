@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+#### Map
+
+- **A hidden spice field stays hidden when it erupts (#370).** With its size row (or the Flour sand row) switched off, or left out by a search, a field no longer plays the eruption burst. With the row switched off it also has no line in the Alerts strip or the Prescience card.
+
 ## [0.6.1] - 2026-12-29
 
 ### Fixed

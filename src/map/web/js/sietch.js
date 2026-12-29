@@ -120,12 +120,18 @@ export function defaultMovedNotice(list, instance, before, now) {
 
 // The lines under the Live layers and Resources groups (#213 and the operator's rule of 2026-12-24): on a map with two or more copies, the default
 // copy shows the feed's layers with one line that they may be from a different sietch; another copy says they are not available per sietch. null: no line.
-export function feedNotes({ untaggedHere = true, multi = false, resourcesHere = null, feedLayers = false, feedStale = false } = {}) {
+// `feedTagged`: the feed names the copy shown (#335), so its layers are this copy's own. A live resource list says nothing about them: it is read
+// by another request (review of #336).
+// `logQuiet`: a Deep Desert copy whose game log has sent nothing: one more line (`log`, present only then).
+export const LOG_QUIET = "No worm breaches or storm warnings have come from this Deep Desert yet: the feed may not be reading its log.";
+export function feedNotes({ logQuiet = false, feedTagged = false, untaggedHere = true, multi = false, resourcesHere = null, feedLayers = false, feedStale = false } = {}) {
   // the one line stands under Live layers when either the layers or the harvest state may be another sietch's, and is never said twice
-  const mayDiffer = untaggedHere !== false && ((feedLayers && multi === true) || resourcesHere === "from-one-sietch");
-  const live = feedLayers && untaggedHere === false ? NOT_PER_SIETCH : feedLayers && feedStale === true ? FEED_STALE : mayDiffer ? MAY_BE_OTHER_SIETCH : null;
+  const layersMayDiffer = feedLayers && multi === true && !feedTagged;
+  const mayDiffer = untaggedHere !== false && (layersMayDiffer || resourcesHere === "from-one-sietch");
+  const hidden = feedLayers && !feedTagged && untaggedHere === false;
+  const live = hidden ? NOT_PER_SIETCH : feedLayers && feedStale === true ? FEED_STALE : mayDiffer ? MAY_BE_OTHER_SIETCH : null;
   const resources = resourcesHere === "not-per-sietch" ? RESOURCES_NOT_PER_SIETCH : resourcesHere === "from-one-sietch" && live !== MAY_BE_OTHER_SIETCH ? MAY_BE_OTHER_SIETCH : null;
-  return { live, resources };
+  return logQuiet ? { live, resources, log: LOG_QUIET } : { live, resources };
 }
 
 // Does a focus loss in the sietch list mean the list is left (#230)? Only when focus moved to something outside the sietch box. A loss with no new target is

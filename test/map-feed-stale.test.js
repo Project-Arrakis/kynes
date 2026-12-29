@@ -80,7 +80,7 @@ test("the page keeps the flag from the snapshot, only while the feed is connecte
   const panels = text("src/map/web/js/panels.js");
   assert.match(panels, /const notes = \(\) => feedNotes\(\{[^}]*feedStale: s\.feedStale/, "the panel hands the flag to feedNotes (fails on the base, which did not)");
   // the render signature already holds the note's text (notes().live), so a flip redraws; this is the existing behaviour the new note relies on
-  assert.match(panels, /notes\(\)\.live, notes\(\)\.resources\]/);
+  assert.match(panels, /notes\(\)\.live, notes\(\)\.resources, notes\(\)\.log\]/);
 });
 
 test("docs: the wire key, the page line and the known-issues line is gone", () => {

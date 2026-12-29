@@ -66,10 +66,10 @@ export function reasonFor(error) {
 }
 
 // What a map with two or more copies does with an object that names no copy (the feed's, until it sends `pt`), in one place (#213 review M1):
-// "default" (the operator's decision, 2026-12-24) shows it on the map's default copy only, where the page notes "from one sietch, not named
-// yet"; "none" would show it on no copy. Changing this constant (or the hub option) is all it takes: the page reads `untaggedHere` and
+// "none" (the operator's decision, 2026-12-28: each map lists only its own) shows it on no copy, and the page says the layer is not
+// available per sietch; "default" (their rule of 2026-12-24 until then) shows it on the default copy, noted "from one sietch, not named yet". Changing this constant (or the hub option) is all it takes: the page reads `untaggedHere` and
 // `multi` from each snapshot.
-export const UNTAGGED_ON_MULTI = "default";
+export const UNTAGGED_ON_MULTI = "none";
 // How long a map-type view keeps its default copy while that copy is down, rather than switching to another world (review M3).
 export const DEFAULT_GRACE_MS = 10 * 60_000;
 // The feed sends a full snapshot at least every 10 s (a live-mode server repeats an unchanged one every 10 s, a memory-mode one every 2 s). A feed that stays connected but sends none that the service accepts for this long (only refused ones, #210) has its fields and ships
@@ -109,6 +109,14 @@ export function createRealtimeHub({
   let feedReason = feedAllowed.size ? "starting" : "off";
   let feedAt = 0;
   const ageClock = monotonic ?? (now === Date.now ? () => performance.now() : now);
+  // The copies the feed's own reading has named (`pt` on an object of a snapshot or on a roaming worm) since it connected, map type -> Set of partitions
+  // (#335). A tag on a breach or a storm request comes from a game log and names no read copy, so it does not count.
+  const named = new Map();
+  const nameCopy = (type, pt) => { let set = named.get(type); if (!set) named.set(type, (set = new Set())); if (set.size < 64) set.add(pt); };
+  // The copies a tagged breach or storm request has come from since the feed connected ("map|partition"). The feed reads one game log per configured
+  // copy, so a copy with none may not be read at all: its page says so (`logQuiet`, the Deep Desert only, the one map whose log the feed reads).
+  const logged = new Set();
+  const nameLog = (type, pt) => { const k = `${type}|${pt}`; if (logged.size < 256 && !logged.has(k)) { logged.add(k); membership.add(type); } };
   let feedSnapAt = null; // the monotonic time of the feed's last accepted snapshot (null: none held), for FEED_SNAPSHOT_MAX_AGE_MS
   let snapshotExpiredLogged = false;
   let feedDiag = null; // the feed source's reader of what the expiry line says about it (#306): () => ({ bytesAgeMs, framesThrew })
@@ -154,8 +162,7 @@ export function createRealtimeHub({
   const together = new Map();
   const notListed = new Set(); // "type|partition" logged once: a stream partition the Console's list does not have (review M4)
   const unknownPt = new Set(); // "type|partition" logged once: a feed tag that names no running copy (review L8)
-  const viewHold = new Map(); // map type -> { pt, at }: the default copy last shown, and when it last ran (review M3)
-  const feedHold = new Map(); // the same for the copy the untagged feed data is drawn on
+  const defaultHold = new Map(); // map type -> { pt, at }: the default copy last told, and when it last ran (review M3)
   const listRows = (type) => names?.rows(type) || [];
   // The Console's list is in use when its last good answer had rows (an older Console answers 404: then the stream is believed).
   const listInUse = () => (typeof names?.listed === "function" ? names.listed() : Boolean(names));
@@ -191,22 +198,26 @@ export function createRealtimeHub({
   // one copy makes the map single again. Without the list, latched until a restart (a copy removed for good is not seen to go).
   function multi(type, list = running(type)) {
     if (list.length >= 2) return true;
+    // With no copy running that we know of (a restart before the Console's first answer, the Console unreachable, every copy down), the feed's own
+    // tags are the proof of two (review of #336). Only then: a one-copy map whose partition id changed has two tags too, and stays single.
+    if (!list.length && (named.get(type)?.size || 0) >= 2) return true;
     const both = together.get(type) || new Set();
     if (listInUse()) return listRows(type).filter((r) => r.alive || both.has(r.partition)).length >= 2;
     return both.size >= 2;
   }
-  function chosen(type, holds, order) {
+  function defaultPartition(type) {
     const list = running(type);
     const wanted = defaultInstances?.[type];
-    const pick = list.includes(wanted) ? wanted : order(list)[0] ?? null;
+    // the Hagga Basin opens on the first sietch by name (operator, 2026-12-28); the other maps on their lowest running partition, as before
+    const pick = list.includes(wanted) ? wanted : byName(type, list)[0] ?? null;
     const t = now();
-    const hold = holds.get(type);
+    const hold = defaultHold.get(type);
     if (hold && list.includes(hold.pt)) { hold.at = t; hold.multi = multi(type, list); }
     // the previous default of a map with two or more copies is briefly down: keep it (its view shows nothing live) rather than show another
     // copy's world under the same link (review M3). A one-copy map is never held (delta review N1, N2): a new partition id is the same world
     // renumbered, and a stream that is down knows no copy at all (the view then is the whole map, as before).
     if (hold && hold.multi && hold.pt !== pick && !list.includes(hold.pt) && t - hold.at < defaultGraceMs) return hold.pt;
-    if (pick !== null && (!hold || hold.pt !== pick)) holds.set(type, { pt: pick, at: t, multi: multi(type, list) });
+    if (pick !== null && (!hold || hold.pt !== pick)) defaultHold.set(type, { pt: pick, at: t, multi: multi(type, list) });
     return pick;
   }
   // A copy's name as the pages show it, before repeats are told apart (instances()): the Console's, else the map and the copy's place in its list.
@@ -222,11 +233,6 @@ export function createRealtimeHub({
     const name = new Map(list.map((pt) => [pt, plainName(type, pt, rows, list)]));
     return [...list].sort((a, b) => name.get(a).localeCompare(name.get(b), "en", { numeric: true, sensitivity: "base" }) || a - b);
   }
-  // The copy a map-type view shows: KYNES_DEFAULT_INSTANCE while it runs, else the first running copy by sietch name (operator, 2026-12-28).
-  const defaultPartition = (type) => chosen(type, viewHold, (list) => byName(type, list));
-  // The copy the feed's objects that name none are drawn on: KYNES_DEFAULT_INSTANCE while it runs, else the lowest running partition. A name does
-  // not change which process the feed reads, so this does not follow the view's default.
-  const feedPartition = (type) => chosen(type, feedHold, (list) => list);
   // The default copy held while it is down (above), or null.
   function heldDefault(type) {
     const pt = defaultPartition(type);
@@ -271,10 +277,13 @@ export function createRealtimeHub({
     if (pt !== null && list.length && !list.includes(pt)) return false;
     if (pt !== null && !list.length && (seen.get(type)?.size || 0) > 0 && !(seen.get(type).has(pt))) return false;
     if (!multi(type)) return true;
-    return untaggedOnMulti === "default" && pt !== null && pt === feedPartition(type);
+    return untaggedOnMulti === "default" && pt !== null && pt === defaultPartition(type);
   }
-  // Is an object shown on instance `pt` of its map? `untagged`: what untaggedOn says for this view.
-  const shownOn = (o, pt, untagged) => (o.pt === undefined ? untagged : pt === null || o.pt === pt);
+  // Is object `o` of the same copy of `map` as tag `pt`? A side that names no copy stands for every copy of the map.
+  const sameCopy = (o, map, pt) => o.m === map && (o.pt === undefined || pt === undefined || o.pt === pt);
+  // Is an object shown on instance `pt` of its map? `untagged`: what untaggedOn says for this view. A view with no copy (`pt` null) is one of a map
+  // with one, or of none in particular: there a tagged object is shown only where untagged ones are, so never on a map with two.
+  const shownOn = (o, pt, untagged) => (o.pt === undefined || pt === null ? untagged : o.pt === pt);
   // A feed tag that names no running copy of its map: logged once (the object is then shown on no copy that runs). `frame`: the running copies
   // worked out once for one feed message (delta review N8).
   function checkPt(type, pt, frame) {
@@ -360,6 +369,10 @@ export function createRealtimeHub({
       // When the game last asked for a sandstorm on this instance (ms), or null: the page counts its window from it. A request that names no
       // instance is told only while the map has one running (see shownOn).
       stormSpawn: (pt !== null ? stormSpawns.get(instanceKey(viewer.map, pt)) : undefined) ?? (untagged ? stormSpawns.get(viewer.map) : undefined) ?? null,
+      // #335, additive: present (true) when the feed names the copy shown, so its live layers are this copy's own and neither note is said.
+      ...(pt !== null && named.get(viewer.map)?.has(pt) ? { feedTagged: true } : {}),
+      // #335, additive: present (true) on a Deep Desert copy of two or more whose log has sent nothing, so silence is not read as "no worms, no storms".
+      ...(feedConnected && pt !== null && viewer.map === BREACH_MAP && (feedAllowed.has("worm") || feedAllowed.has("storm-spawn")) && multi(viewer.map) && !logged.has(`${viewer.map}|${pt}`) ? { logQuiet: true } : {}),
       // #213, additive: the instance shown (its partition, or null), the map's running instances with their names, and whether the
       // objects that carry no instance (the feed's, until it tags them) are shown here; when not, the page says those layers are not
       // available per sietch yet.
@@ -462,9 +475,9 @@ export function createRealtimeHub({
       index.set(id, o);
       byAgent.set(o.i, byAgent.has(o.i) ? null : id);
     }
-    // One source per kind: a map whose Console stream carries worms does not also show the feed's roaming ones.
-    const consoleWormMaps = new Set([...next.values()].filter((o) => o.k === "worm").map((o) => o.m));
-    for (const [id, o] of index) if (o.r && consoleWormMaps.has(o.m)) { index.delete(id); dirty.delete(id); membership.add(o.m); }
+    // One source per kind, copy by copy: a copy whose Console stream carries worms does not also show the feed's roaming ones (#335). A side that names no copy stands for all of the map's.
+    const consoleWorms = [...next.values()].filter((o) => o.k === "worm");
+    for (const [id, o] of index) if (o.r && consoleWorms.some((w) => sameCopy(w, o.m, o.pt))) { index.delete(id); dirty.delete(id); membership.add(o.m); }
     const byMap = new Map();
     sources.forEach((s) => {
       try { // a source whose reading throws is skipped alone, like an object (#247)
@@ -477,7 +490,7 @@ export function createRealtimeHub({
     });
     if (skipped > 0) { const t1 = now(); if (t1 - lastStreamSkippedLog >= 60_000) { lastStreamSkippedLog = t1; log("map.stream.object_unreadable", { skipped, error: lastError, note: "a stream entry whose reading threw was skipped; the rest of the snapshot was used" }); } }
     sourcesByMap = byMap;
-    for (const type of Object.keys(MAPS)) { defaultPartition(type); feedPartition(type); } // the copies seen running, and the two default copies, are remembered as they arrive (review M1, M3)
+    for (const type of Object.keys(MAPS)) defaultPartition(type); // the copies seen running, and the default copy, are remembered as they arrive (review M1, M3)
     for (const key of byMap.keys()) membership.add(key);
   }
 
@@ -572,6 +585,13 @@ export function createRealtimeHub({
       } catch (err) { skipped += 1; lastError = errorName(err); } // the error's name only (#227): its message may carry the object's text
     }
     if (skipped > 0) { const t1 = now(); if (t1 - lastObjectSkippedLog >= 60_000) { lastObjectSkippedLog = t1; log("map.feed.object_unreadable", { skipped, error: lastError, note: "a feed object whose reading threw was skipped; the rest of the snapshot was used" }); } }
+    // A map whose objects in this snapshot carry no tag at all is read unsplit again (the feed's switch is off): its copies are no longer named.
+    const tags = new Map(); // map -> the tags of its objects in this snapshot
+    for (const o of next.values()) { let set = tags.get(o.m); if (!set) tags.set(o.m, (set = new Set())); set.add(o.pt ?? null); }
+    for (const [m, set] of tags) {
+      if (set.size === 1 && set.has(null)) { if (named.delete(m)) membership.add(m); continue; }
+      for (const pt of set) if (pt !== null && !named.get(m)?.has(pt)) { nameCopy(m, pt); membership.add(m); }
+    }
     for (const [id, o] of next) {
       const old = index.get(id);
       if (!old || old.m !== o.m || old.pt !== o.pt || old.st !== o.st || old.e !== o.e || old.f !== o.f || old.fp !== o.fp || old.x !== o.x || old.y !== o.y) membership.add(o.m);
@@ -657,7 +677,7 @@ export function createRealtimeHub({
       polled.set(si.map, [...(polled.get(si.map) || []), si.pt]);
     }
     polledSources = polled;
-    for (const type of Object.keys(MAPS)) { defaultPartition(type); feedPartition(type); }
+    for (const type of Object.keys(MAPS)) defaultPartition(type);
     polledConnected = true;
     return true;
   }
@@ -678,7 +698,7 @@ export function createRealtimeHub({
     feedConnected = next;
     feedReason = next ? "ok" : why || "network";
     if (!next) {
-      dropOwned(true, true); feedSnapAt = null;
+      dropOwned(true, true); feedSnapAt = null; named.clear(); logged.clear();
       if (feedStale) { feedStale = false; for (const key of Object.keys(MAPS)) membership.add(key); } // a different state now (the link is down): the page drops the "paused" line
     }
     sendAll("status", status());
@@ -711,7 +731,7 @@ export function createRealtimeHub({
     // behind is drawn for its full 45 s (the page names it Gone at once).
     const e = b.state === "gone" && old ? old.e : b.at * 1000;
     const o = { i: key, k: "breach", c: "", m: BREACH_MAP, x: b.x, y: b.y, z: 0, st: b.state, e, f: -1 };
-    if (pt !== null) o.pt = pt;
+    if (pt !== null) { o.pt = pt; nameLog(BREACH_MAP, pt); }
     index.set(key, o);
     membership.add(BREACH_MAP);
     feedAt = t;
@@ -731,6 +751,7 @@ export function createRealtimeHub({
     if (badPt(rawPt)) return malformedPt();
     const pt = partitionOf(rawPt); // the feed's instance tag, when it sends one (#213): kept per instance
     checkPt(s.map, pt);
+    if (pt !== null) nameLog(s.map, pt);
     const slot = pt === null ? s.map : instanceKey(s.map, pt);
     if (ms <= (stormSpawns.get(slot) ?? 0)) return;
     stormSpawns.set(slot, ms);
@@ -753,10 +774,11 @@ export function createRealtimeHub({
       if (t - lastRejectLog >= 60_000) { lastRejectLog = t; log("map.feed.rejected", { events: 1 }); }
       return;
     }
-    // One source per kind: where the Console's own stream carries worms, the feed's are not drawn twice.
-    for (const o of index.values()) if (o.k === "worm" && !o.r && !o.p && o.m === r.map) return;
     if (badPt(rawPt)) return malformedPt();
     const pt = partitionOf(rawPt); // the feed's instance tag, when it sends one (#213)
+    if (pt !== null && !named.get(r.map)?.has(pt)) { nameCopy(r.map, pt); membership.add(r.map); }
+    // One source per kind: where the Console's own stream carries this copy's worms, the feed's are not drawn twice.
+    for (const o of index.values()) if (o.k === "worm" && !o.r && !o.p && sameCopy(o, r.map, pt ?? undefined)) return;
     checkPt(r.map, pt);
     const key = pt === null ? `r:${r.id}` : `r:${pt}:${r.id}`;
     const old = index.get(key);

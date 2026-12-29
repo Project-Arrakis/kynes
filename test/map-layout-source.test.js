@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLayoutSource, readLayout, LAYOUT_GRACE_MS, LAYOUT_POLL_MS } from "../src/map/layoutSource.js";
 import { createMapApp } from "../src/map/server.js";
+import { createConsoleClient } from "../src/map/consoleClient.js";
 import { DEFAULT_PUBLIC_KINDS } from "../src/map/config.js";
 
 const text = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -43,8 +44,27 @@ test("the Console's coriolisLayout is the layout; the route is /api/map/markers;
   await src.refresh();
   assert.equal(src.current(), 6, "a 304 keeps it");
   assert.equal(calls[0].path, "/api/map/markers");
+  assert.deepEqual(calls[0].query, { map: "DeepDesert", static: "0" }, "the Deep Desert is asked for by name (#338), without the static rows");
   assert.ok(calls[0].maxBytes > 0 && calls[0].maxBytes <= 16_000_000, "the answer is read with a size cap");
   assert.equal(calls[1].etag, "e1", "the second read is conditional");
+});
+
+// #338: the Console answers for the Hagga Basin when no map is named, and only a Deep Desert server logs a layout. So an unnamed read is null for ever.
+test("against a Console that answers as the real one does, the layout is read: it must be asked for the Deep Desert", async () => {
+  const asked = [];
+  const console_ = createServer((req, res) => {
+    const url = new URL(req.url, "http://console.invalid");
+    asked.push(`${url.pathname}${url.search}`);
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ coriolisLayout: url.searchParams.get("map") === "DeepDesert" ? 8 : null, rows: [] }));
+  });
+  await new Promise((resolve) => console_.listen(0, "127.0.0.1", resolve));
+  try {
+    const client = createConsoleClient({ baseUrl: `http://127.0.0.1:${console_.address().port}`, apiKey: "test-key" });
+    const src = createLayoutSource({ client, timers: idle });
+    await src.refresh();
+    assert.equal(src.current(), 8, asked.join(" "));
+  } finally { console_.closeAllConnections?.(); console_.close(); }
 });
 
 test("unknown stays unknown: null, a missing field, a value out of range or of another type, an unreadable answer: nothing layout-specific", async () => {

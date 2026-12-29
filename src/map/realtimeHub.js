@@ -200,7 +200,8 @@ export function createRealtimeHub({
     if (list.length >= 2) return true;
     // With no copy running that we know of (a restart before the Console's first answer, the Console unreachable, every copy down), the feed's own
     // tags are the proof of two (review of #336). Only then: a one-copy map whose partition id changed has two tags too, and stays single.
-    if (!list.length && (named.get(type)?.size || 0) >= 2) return true;
+    // Tags of the game log (a breach, a storm request) count here too (#340).
+    if (!list.length && new Set([...(named.get(type) || []), ...[...logged].filter((k) => k.startsWith(`${type}|`)).map((k) => Number(k.slice(type.length + 1)))]).size >= 2) return true;
     const both = together.get(type) || new Set();
     if (listInUse()) return listRows(type).filter((r) => r.alive || both.has(r.partition)).length >= 2;
     return both.size >= 2;

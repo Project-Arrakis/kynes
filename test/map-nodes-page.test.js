@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { createStore } from "../src/map/web/js/store.js";
-import { buildTree } from "../src/map/web/js/filters.js";
+import * as filters from "../src/map/web/js/filters.js";
+import { MAP_RESOURCES } from "../src/map/web/js/resources.js";
 import { classifyStatic } from "../src/map/web/js/names.js";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
@@ -183,9 +184,22 @@ test("thousands of nodes are read in slices, so the page can be used meanwhile",
 
 test("filters: the kinds are listed with their counts before the nodes are in, and switched-off ones count as not shown", () => {
   const pending = [{ item: classifyStatic({ type: "ore", subtype: "BasaltOre", id: "0", x: 0, y: 0 }), n: 40 }, { item: classifyStatic({ type: "ore", subtype: "BasaltOre", spent: true, id: "0", x: 0, y: 0 }), n: 5 }];
-  const row = (off) => buildTree({ pending, mapKey: "HaggaBasin", off: new Set(off) }).groups.find((g) => g.key === "resource").rows.find((x) => x.key === "res-basalt");
+  const row = (off) => filters.buildTree({ pending, mapKey: "HaggaBasin", off: new Set(off) }).groups.find((g) => g.key === "resource").rows.find((x) => x.key === "res-basalt");
   assert.deepEqual([row([]).n, row([]).v, row([]).sp], [45, 45, 5]);
   assert.deepEqual([row(["res-basalt"]).n, row(["res-basalt"]).v], [45, 0]);
+});
+
+test("page: the nodes are wanted while a kind of them is on, before the server has said what there is and after", () => {
+  const off = (map) => new Set(MAP_RESOURCES[map].map((s) => `res-${s}`));
+  const about = { kinds: [{ item: { kk: "res-basalt" }, n: 3 }, { item: { kk: "res-something-new" }, n: 1 }] };
+  for (const map of Object.keys(MAP_RESOURCES)) {
+    assert.equal(filters.nodesWanted({ about: null, mapKey: map, off: new Set() }), true, map);
+    assert.equal(filters.nodesWanted({ about: null, mapKey: map, off: off(map) }), false, `${map}: everything off`);
+    assert.equal(filters.nodesWanted({ about: null, mapKey: map, off: off(map), needed: true }), true, "a search, a card or a link needs them");
+  }
+  assert.equal(filters.nodesWanted({ about, mapKey: "HaggaBasin", off: off("HaggaBasin") }), true, "a kind the server counts is on");
+  assert.equal(filters.nodesWanted({ about, mapKey: "HaggaBasin", off: new Set(["res-basalt", "res-something-new"]) }), false);
+  assert.match(read("src/map/web/js/main.js"), /nodesWanted\(/);
 });
 
 test("page: the loading words say what is still to come, and the live objects are not held for the places", () => {

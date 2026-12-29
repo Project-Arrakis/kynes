@@ -150,7 +150,7 @@ test("the true place outlives a switch of maps and a field going from idle to ac
   assert.equal(r.store.s.byUid.get("s:spice_active:now").x, FAR, "and so does the field under its new, active row");
   r.store.openMap("DeepDesert");
   await tick();
-  assert.equal(r.store.s.byUid.get("s:flour_sand:s")?.x ?? FAR, FAR);
+  assert.equal(r.store.s.byUid.get("s:flour_sand:s").x, FAR, "and it is still there when the map is opened again");
 });
 
 test("a live field at the listed place takes the row back", async () => {

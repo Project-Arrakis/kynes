@@ -10,7 +10,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
-- **With the feed split by sietch (`KYNES_FEED_SPLIT=1`), each sietch says and shows only what is its own (#335).** A sietch the feed names, or whose own live resources are shown, no longer says anything is unavailable. Roaming worms from the feed are kept for a sietch even when the Console's stream carries worms for another one. The fixed places and resources are read again at once when a copy starts or stops.
+- **With the feed split by sietch (`KYNES_FEED_SPLIT=1`), each sietch says and shows only what is its own (#335).** A sietch the feed names no longer says its live layers are unavailable. While the service knows of no running copy (just after a restart, or with the Console unreachable) and the feed's tags show two, the default view carries nothing of either. Roaming worms from the feed are kept for a sietch even when the Console's stream carries worms for another one. The fixed places and resources are read again at once when a copy starts or stops.
 - **A second Deep Desert whose game log is not read says so** instead of showing no breaches or storm warnings without a word (#335).
 - **An internal map name such as `PolarCap_1_0` is not shown as a copy's name (#335):** the copy is numbered instead.
 

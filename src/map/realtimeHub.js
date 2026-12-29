@@ -198,6 +198,9 @@ export function createRealtimeHub({
   // one copy makes the map single again. Without the list, latched until a restart (a copy removed for good is not seen to go).
   function multi(type, list = running(type)) {
     if (list.length >= 2) return true;
+    // With no copy running that we know of (a restart before the Console's first answer, the Console unreachable, every copy down), the feed's own
+    // tags are the proof of two (review of #336). Only then: a one-copy map whose partition id changed has two tags too, and stays single.
+    if (!list.length && (named.get(type)?.size || 0) >= 2) return true;
     const both = together.get(type) || new Set();
     if (listInUse()) return listRows(type).filter((r) => r.alive || both.has(r.partition)).length >= 2;
     return both.size >= 2;
@@ -267,8 +270,9 @@ export function createRealtimeHub({
   }
   // Is object `o` of the same copy of `map` as tag `pt`? A side that names no copy stands for every copy of the map.
   const sameCopy = (o, map, pt) => o.m === map && (o.pt === undefined || pt === undefined || o.pt === pt);
-  // Is an object shown on instance `pt` of its map? `untagged`: what untaggedOn says for this view.
-  const shownOn = (o, pt, untagged) => (o.pt === undefined ? untagged : pt === null || o.pt === pt);
+  // Is an object shown on instance `pt` of its map? `untagged`: what untaggedOn says for this view. A view with no copy (`pt` null) is one of a map
+  // with one, or of none in particular: there a tagged object is shown only where untagged ones are, so never on a map with two.
+  const shownOn = (o, pt, untagged) => (o.pt === undefined || pt === null ? untagged : o.pt === pt);
   // A feed tag that names no running copy of its map: logged once (the object is then shown on no copy that runs). `frame`: the running copies
   // worked out once for one feed message (delta review N8).
   function checkPt(type, pt, frame) {

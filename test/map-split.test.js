@@ -63,7 +63,7 @@ const slug = (c) => `${c.key}-${c.pt}`;
 const whose = (rows) => [...new Set(rows.map((r) => copyOf(r.x)?.pt ?? "?"))].sort((a, b) => a - b);
 const kindOf = (o) => (o.k === "worm" ? (o.st ? "roam" : "console-worm") : o.k);
 // The two notes exactly as panels.js asks for them.
-const notesOf = (snap, data) => feedNotes({ feedTagged: snap.feedTagged === true, untaggedHere: snap.untaggedHere !== false, multi: snap.multi === true, resourcesHere: data.resourcesHere ?? null, resources: data.resources ?? null, logQuiet: snap.logQuiet === true, feedLayers: true, feedStale: false });
+const notesOf = (snap, data) => feedNotes({ feedTagged: snap.feedTagged === true, untaggedHere: snap.untaggedHere !== false, multi: snap.multi === true, resourcesHere: data.resourcesHere ?? null, logQuiet: snap.logQuiet === true, feedLayers: true, feedStale: false });
 
 async function lookAll(base) {
   const out = [];

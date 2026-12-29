@@ -197,7 +197,7 @@ export function createPanels(app) {
   // so it is shown on none of them; the rows say so instead of "none right now".
   const FEED_LAYER_KINDS = ["field", "ship", "roam"];
   const feedLayers = () => (s.config?.kinds || []).some((k) => FEED_LAYER_KINDS.includes(k));
-  const notes = () => feedNotes({ feedStale: s.feedStale, feedTagged: s.feedTagged, logQuiet: s.logQuiet, resources: s.resources, untaggedHere: s.untaggedHere, multi: s.multi, resourcesHere: s.resourcesHere, feedLayers: feedLayers() });
+  const notes = () => feedNotes({ feedStale: s.feedStale, feedTagged: s.feedTagged, logQuiet: s.logQuiet, untaggedHere: s.untaggedHere, multi: s.multi, resourcesHere: s.resourcesHere, feedLayers: feedLayers() });
   const notPerSietch = () => notes().live === NOT_PER_SIETCH;
   // #208: the dynamics Prescience leaves out: the ones the deployment switched off, and the ones whose row this visitor switched off
   const dynamicsOff = () => new Set([...switchedOff(s.config), ...hiddenByRows(view.off)]);

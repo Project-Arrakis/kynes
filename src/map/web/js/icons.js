@@ -35,6 +35,9 @@ export const ICON_BY_KIND = Object.freeze({
   "poi-cave": "cave.webp", "poi-sietch": "sietch.webp", "poi-station": "ecolab.webp", "poi-buriedstation": "ecolab.webp", "poi-wreck": "shipwreck.webp",
   "poi-aql": "explorationpointofinterest.png",
   "poi-dungeon": "dungeon.png", // the game's marker table gives The Facility T_UI_IconMapMarkerDungeon_D (#324)
+  // the Overmap's places: the game's own four category diamonds (#366); a region shares the places' diamond, as in the game
+  "poi-city": "chartlocation.webp", "poi-region": "chartlocation.webp", "poi-story": "chartstory.webp", "poi-minor": "chartlandmark.webp",
+  "poi-chartdungeon": "chartdungeon.webp", // a dungeon on the Overmap; The Facility keeps the dungeon marker above
   // objectives and intel
   "obj-explorationpointofinterest": "explorationpointofinterest.png", "obj-pentashieldkey": "objective.png", "obj-secretdoor": "objective.png", "intel-intel": "intel.png",
   // enemy bases
@@ -61,10 +64,6 @@ export const ICON_BY_KIND = Object.freeze({
 // marker; these are the ones that are known and decided.)
 export const PLAIN_KINDS = Object.freeze({
   "trade-landing": "travel destinations keep a plain marker",
-  "poi-city": "the Overmap's cities have pictures on the game's overland screen, not map markers (#326)",
-  "poi-region": "a region is a way to another map, with no marker of its own (#326)",
-  "poi-story": "the Overmap's story places have no map marker (#326)",
-  "poi-minor": "the Overmap's minor landmarks have no map marker (#326)",
   "obj-surveypoint": "the game's own map has no picture for a survey point",
   "res-corefragment": "the game's own picture for core fragments is its question-mark placeholder",
   "res-poorice": "the game has no name, item or picture for poor ice (it is only a resource-spawner group)"

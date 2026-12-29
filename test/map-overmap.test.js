@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -120,7 +120,7 @@ test("service: the chart's data is the places, with a tag; it has no stream, no 
 test("page: a chart's places have their own rows, named by their own names", () => {
   const items = ROWS.map(classifyStatic);
   assert.deepEqual(items.map((i) => i.title), ["Invented City", "Invented Region", "Invented Story", "Invented Rock", "Invented Station No. 1"]);
-  assert.deepEqual(items.map((i) => [i.kk, i.kindLabel, i.group]), [["poi-city", "Cities", "poi"], ["poi-region", "Regions", "poi"], ["poi-story", "Story places", "poi"], ["poi-minor", "Minor landmarks", "poi"], ["poi-dungeon", "Dungeons", "poi"]]);
+  assert.deepEqual(items.map((i) => [i.kk, i.kindLabel, i.group]), [["poi-city", "Cities", "poi"], ["poi-region", "Regions", "poi"], ["poi-story", "Story places", "poi"], ["poi-minor", "Minor landmarks", "poi"], ["poi-chartdungeon", "Dungeons", "poi"]]);
 });
 
 test("page: the chart's filter list has the places and nothing else: no spice, resources or live layers", () => {
@@ -194,4 +194,10 @@ test("page: every Overmap place wears its category's diamond, never a dot, and T
     "Minor landmarks": "chartlandmark.webp", Dungeons: "chartdungeon.webp"
   });
   assert.equal(iconFile("poi-dungeon"), "dungeon.png");
+});
+
+// The radar rings are a look, not a measure, on a chart.
+test("page: the radar rings are not labelled with a distance on a chart", () => {
+  const src = readFileSync(new URL("../src/map/web/js/render.js", import.meta.url), "utf8");
+  assert.match(src, /if \(!store\.s\.mapDef\?\.chart\) ctx\.fillText\(m >= 1000/);
 });

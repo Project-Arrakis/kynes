@@ -3,7 +3,7 @@
   "sources": {
     "game-texture": "the game's own map-marker texture named in the texture field (a white glyph, tinted by the game at run time)",
     "console-marker-set": "copied unchanged from console/web/public/images/maps/ of https://github.com/Red-Blink/dune-awakening-selfhost-docker (the Dune Docker Console, which draws them as its map markers); the game texture name is not recorded. The same files are published, under the same notice, by another project of the maintainer",
-    "framed-game-texture": "a diamond frame drawn by this project round the game's own map-marker glyph (the texture named in the texture field), so that a plant or water mark has the same shape as the ore marks beside it; the frame colours are this project's own"
+    "framed-game-texture": "a diamond frame drawn by this project round the game's own map-marker glyph (the texture named in the texture field), so that a plant or water mark has the same shape as the ore marks beside it; the frame colours are this project's own. The Overmap's four category diamonds (chart*.webp) are the game's overland diamond T_UI_IconMapFullDiamondBG_D, tinted by this project in colours read from pictures of the game's map, with the category glyph named in the texture field"
   },
   "files": [
     {
@@ -35,6 +35,30 @@
       "source": "console-marker-set",
       "texture": null,
       "sha256": "1b5b0086f5c914a06047a015783729aca4195b2080fd1c8da975eb486676dc5d"
+    },
+    {
+      "file": "chartdungeon.webp",
+      "source": "framed-game-texture",
+      "texture": "T_UI_CatIconDungeon_D",
+      "sha256": "c49bab6f5977d7cc84c72f47750e41e2c3c10941d5e3ef90a5bc542aa5d17e5d"
+    },
+    {
+      "file": "chartlandmark.webp",
+      "source": "framed-game-texture",
+      "texture": "T_UI_CatIconLandmarks_D",
+      "sha256": "c83bb60118c36677a9ad186c142b1e6abeeab379297ce427c5d1d4f50fa6da8c"
+    },
+    {
+      "file": "chartlocation.webp",
+      "source": "framed-game-texture",
+      "texture": "T_UI_CatIconLocation_D",
+      "sha256": "af3a44106372e2dc9f94261e23efb9673b96d24045d33cf108d8604d7930f92f"
+    },
+    {
+      "file": "chartstory.webp",
+      "source": "framed-game-texture",
+      "texture": "T_UI_CatIconJourney_D",
+      "sha256": "56fe803c4fc2f115752ff533688fdcabddc50f15789d3a1158c78d603cc9d80e"
     },
     {
       "file": "dolomiterock.webp",

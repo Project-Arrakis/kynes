@@ -269,7 +269,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const r = m * 100 * cam.zoom;
       if (r < 36 || r > diag) continue;
       ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke();
-      ctx.fillText(m >= 1000 ? `${m / 1000} km` : `${m} m`, cx + 4, cy - r - 3);
+      if (!store.s.mapDef?.chart) ctx.fillText(m >= 1000 ? `${m / 1000} km` : `${m} m`, cx + 4, cy - r - 3); // a chart's units are not distances (#366)
     }
     if (!reduced) {
       const a = ((perf / 7000) % 1) * TAU;

@@ -60,7 +60,7 @@ export const CHART_KEYS = Object.freeze(new Set(["Overmap"]));
 // The Overmap's places, by their subtype: their own rows, whatever the category their words would give them.
 const CHART_KINDS = Object.freeze({
   overmapcity: ["poi-city", "Cities"], overmapregion: ["poi-region", "Regions"], overmapstory: ["poi-story", "Story places"],
-  overmaplandmark: ["poi-minor", "Minor landmarks"], overmapdungeon: ["poi-dungeon", "Dungeons"]
+  overmaplandmark: ["poi-minor", "Minor landmarks"], overmapdungeon: ["poi-chartdungeon", "Dungeons"]
 });
 
 // ...and the rows of one map: Spice is listed unless the map has none; resources are listed from the map's data only (a row appears when the data has that resource, as in

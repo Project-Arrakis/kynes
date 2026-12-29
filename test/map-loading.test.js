@@ -197,3 +197,31 @@ test("page: the [ and ] keys open a map as the Map list does, by its default cop
   assert.match(keys, /instancesOf\(store\.s\.config, next\)\.length >= 2 \? defaultPartition\(store\.s\.config, next\) : null/);
   assert.match(keys, /pickMap\(next, /);
 });
+
+// #346: a first switch to the other sietch of the map on screen waited for its places; it is read ahead too, before the other maps.
+test("prefetch: the other copy of the map on screen is read ahead first, so switching sietch opens at once", async () => {
+  const instances = { HaggaBasin: [{ partition: 1, name: "One", default: true }, { partition: 37, name: "Two" }] };
+  const r = await opened({ instances });
+  r.asked[0].ok([row("HaggaBasin", 1)]); r.snap(); await tick();
+  const done = r.store.prefetch();
+  await tick();
+  assert.equal(r.asked[1].map, "HaggaBasin-37", "the other sietch, not the one on screen");
+  r.asked[1].ok([row("HaggaBasin", 37)]); await tick(); await tick();
+  assert.equal(r.asked[2].map, "DeepDesert");
+  r.asked[2].ok([row("DeepDesert", 1)]); await tick(); await tick();
+  r.asked[3].ok([row("PolarCap", 1)]); await done;
+  assert.equal(r.asked.length, 4, "one copy more, never the one on screen");
+  r.store.openMap("HaggaBasin", 37);
+  assert.equal(r.store.s.ready, true);
+  assert.deepEqual(ids(r.store), ["s:poi:HaggaBasin-37"]);
+});
+
+test("prefetch: at most two other copies of the map on screen are read ahead", async () => {
+  const instances = { HaggaBasin: [1, 2, 3, 4, 5].map((n) => ({ partition: n, name: `S${n}`, default: n === 1 })) };
+  const r = await opened({ instances });
+  r.asked[0].ok([row("HaggaBasin", 1)]); r.snap(); await tick();
+  void r.store.prefetch();
+  for (let i = 1; i <= 3; i += 1) { await tick(); await tick(); r.asked[i].ok([row("HaggaBasin", i)]); }
+  await tick(); await tick();
+  assert.deepEqual(r.asked.slice(1, 4).map((a) => a.map), ["HaggaBasin-2", "HaggaBasin-3", "DeepDesert"]);
+});

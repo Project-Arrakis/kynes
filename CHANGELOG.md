@@ -4,6 +4,16 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+#### Map
+
+- **The map opens in "Survey, dark" (#333).** A visitor who has not chosen a style gets Survey, dark, on a light or a dark device (before, a dark device got Thumper and others got Survey light). A saved theme or mode still wins, links that name a theme still work, and Light, Auto and Thumper are still in Map style. A visitor who once picked the Survey theme and never a mode now sees it dark; Light in Map style brings it back.
+
+#### Embedding
+
+- **Survey dark is the default look (#333).** `body` carries `lk-dark` unless a visitor chose light. A style sheet that sets the Survey variables on `.skin-survey` alone is outranked by Kynes' own dark rules: set them on `.skin-survey.lk-dark` too.
+
 ## [0.4.3] - 2026-12-28
 
 ### Added

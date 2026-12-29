@@ -30,12 +30,11 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage
 
 const PHONE = matchMedia("(max-width: 900px), (max-width: 56.25em)"); // the same two widths as the stylesheet: a larger text size gets the sheets earlier
 // The look is two choices: the theme (Survey or Thumper, view.skin) and the mode (Auto, Light or Dark, view.mode; null until one is chosen). A
-// theme the visitor chose before wins; with none yet, a dark system scheme starts in Thumper (dark glass), otherwise Survey. A visitor who has
-// chosen no mode keeps today's look: Survey is light and Thumper is dark (look.js).
+// theme the visitor chose before wins; with none yet the page starts in Survey. With no mode chosen it is dark: the default is Survey, dark (look.js).
 const DARK = matchMedia("(prefers-color-scheme: dark)");
 const choice = readChoice(lsGet);
 const view = {
-  skin: startingTheme({ stored: choice.theme, systemDark: DARK.matches }), mode: choice.mode, paint: "survey",
+  skin: startingTheme({ stored: choice.theme }), mode: choice.mode, paint: "survey",
   layers: { ...OPT_DEFAULTS }, off: new Set(DEFAULT_OFF), open: new Set(["live", "creatures", "weather", "ships", "spice"]), hoverKind: null,
   mine: [], tokens: [], query: "", selectedUid: null, hoverUid: null, followUid: null, origin: null,
   reduced: motion.matches, selectedWorld: null, selectedItem: null

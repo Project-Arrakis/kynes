@@ -508,7 +508,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .bar:has(#sietch:not([hidden])) { grid-template-rows: repeat(2, minmax(2.75rem, 1fr)); }
   :root:has(#sietch:not([hidden])) { --bar-h: 6.25rem; }
   .bar:has(#sietch:not([hidden])) .tabs { grid-area: 2 / 1 / 3 / 4; }
-  .sietch { grid-area: 2 / 4 / 3 / 5; min-width: 0; max-width: 40vw; }
+  .sietch { grid-area: 2 / 4 / 3 / 5; min-width: 0; max-width: 30vw; }
   .bar:has(#sietch:not([hidden])) .auth { grid-area: 3 / 1 / 4 / 5; }
   .bar:has(#sietch:not([hidden])):has(#auth:not([hidden])) { grid-template-rows: repeat(3, minmax(2.75rem, 1fr)); }
   :root:has(#sietch:not([hidden])):has(#auth:not([hidden])) { --bar-h: 9.25rem; }

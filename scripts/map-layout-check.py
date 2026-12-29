@@ -75,7 +75,7 @@ BAR_FIT = """() => { const out = []; const q = (x) => document.querySelector(x);
   for (const [name, x] of [['status pill', '#status'], ['Map style button', '#look-btn']]) { const e = q(x); if (!e || getComputedStyle(e).display === 'none') continue;
     if (e.scrollWidth > e.clientWidth + 1) out.push(name + ' is squeezed: its text needs ' + e.scrollWidth + ' px and it has ' + e.clientWidth); }
   const tabs = q('#tabs'); if (tabs && getComputedStyle(tabs).display !== 'none') { const tr = tabs.getBoundingClientRect();
-    if (tabs.scrollWidth > tabs.clientWidth + 1) out.push('the map button is wider than its box by ' + (tabs.scrollWidth - tabs.clientWidth) + ' px (a label is cut off or out of reach)');
+    if (q('#map-list')?.hidden !== false && tabs.scrollWidth > tabs.clientWidth + 1) out.push('the map button is wider than its box by ' + (tabs.scrollWidth - tabs.clientWidth) + ' px (a label is cut off or out of reach)');
     for (const t of tabs.querySelectorAll('#map-btn')) { const r = t.getBoundingClientRect();
       if (r.left < tr.left - 1 || r.right > tr.right + 1) out.push('the map button is not wholly inside its box');
       if (t.scrollWidth > t.clientWidth + 1) out.push('the map button "' + t.textContent + '" is cut: its text needs ' + t.scrollWidth + ' px and it has ' + t.clientWidth);

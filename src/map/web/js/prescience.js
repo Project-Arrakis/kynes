@@ -4,6 +4,7 @@
 import { stormWindow, stormWindowText } from "./stormSpawn.js";
 import { bubbleShort } from "./bubbling.js";
 import { stormWords } from "./stormZones.js";
+import { offKeys } from "./filters.js";
 
 export const PRESC_MAX = 8;
 
@@ -19,12 +20,12 @@ export function leftText(ms) {
   return `${Math.floor(hours / 24)} d ${hours % 24} h`;
 }
 
-// { nextCycleAt (ISO text or null), items (the map's places), now (ms), coriolis (false on a map that has no Coriolis storm: the Polar Sink), connected (false while the stream is down), off (the dynamics switched off, from dynamics.js: "storms" drops both storm rows, "ships" the ship rows, "fields" the spice rows) } -> rows, soonest first.
+// { nextCycleAt (ISO text or null), items (the map's places), now (ms), coriolis (false on a map that has no Coriolis storm: the Polar Sink), connected (false while the stream is down), off (the dynamics switched off, from dynamics.js: "storms" drops both storm rows, "ships" the ship rows, "fields" the spice rows), rowsOff (the kind keys the visitor switched off: a field whose size row, or Flour sand row, is off has no row) } -> rows, soonest first.
 // A row: { key, kind, name, left (ms or null), x, y (when it has a place), title }. Rows the page cannot stand behind are left out: a cycle time that is past or more than a week away; a spice field while the
 // stream is down (the list would be a frozen snapshot) or overdue by more than a minute; a field without a place.
 export const MAX_AHEAD_MS = 7 * 86400_000;
 export const GRACE_MS = 60_000;
-export function prescienceRows({ nextCycleAt, items = [], now, coriolis = true, connected = true, stormSpawnAt = null, feedLive = false, mapKey = null, off = new Set() }) {
+export function prescienceRows({ nextCycleAt, items = [], now, coriolis = true, connected = true, stormSpawnAt = null, feedLive = false, mapKey = null, off = new Set(), rowsOff = new Set() }) {
   const rows = [];
   // The next ordinary sandstorm: only from a spawn request the feed reported, only while the feed is live, and only while the claim still holds (stormWindow says nothing once it is long past).
   const win = feedLive && stormSpawnAt !== null ? stormWindow(stormSpawnAt, now) : null;
@@ -36,7 +37,7 @@ export function prescienceRows({ nextCycleAt, items = [], now, coriolis = true, 
   }
   if (connected) {
     for (const item of items) {
-      if (item.cat !== "field" || item.st !== "pre" || off.has("fields")) continue;
+      if (item.cat !== "field" || item.st !== "pre" || off.has("fields") || offKeys(item, rowsOff).length) continue;
       if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
       const left = item.e ? item.e - now : null;
       if (left !== null && left < -GRACE_MS) continue;

@@ -8,6 +8,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Map
 
+- **A hidden spice field stays hidden when it erupts (#370).** With its size row (or the Flour sand row) switched off, or left out by a search, a field no longer plays the eruption burst. With the row switched off it also has no line in the Alerts strip or the Prescience card.
 - **The Deep Desert can draw the live layout's spice fields, not earlier weeks' (#372).** The idle fields were the ones the Console had seen active and remembered, which can hold fields of the week before and miss most of this week's. With the new optional `KYNES_SPICE_FIELDS_FILE` (one list per layout, made from the operator's own game files with `scripts/spice-fields-from-export.js`; no list is part of this repository) and the layout known, the Deep Desert draws that layout's fields, the server's rows say which are active, and fields past 1,048,575 units, which the Console shows at a wrong place, are drawn where they are. An active field on no listed place is drawn with "Position: unsure, not listed". Without the file nothing changes.
 
 #### Operators

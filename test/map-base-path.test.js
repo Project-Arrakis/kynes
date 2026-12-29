@@ -239,7 +239,7 @@ test("script: the store asks for the config, the data, the stream, and the histo
       await store.loadConfig();
       await store.openMap("HaggaBasin");
       await new Promise((r) => setTimeout(r, 30));
-      for (const part of ["/api/map/config", "/api/map/data?map=HaggaBasin", "/api/map/stream?map=HaggaBasin", "/api/map/history?map=HaggaBasin"]) assert.ok(asked.some((u) => u.endsWith(part)), `the store asked for ${part}: ${asked.join(", ")}`);
+      for (const part of ["/api/map/config", "/api/map/data?map=HaggaBasin&nodes=apart", "/api/map/stream?map=HaggaBasin", "/api/map/history?map=HaggaBasin"]) assert.ok(asked.some((u) => u.endsWith(part)), `the store asked for ${part}: ${asked.join(", ")}`);
       assert.ok(!asked.some((u) => /chronicle/.test(u)), "the Chronicle is not asked for any more");
       for (const url of asked) assert.ok(url.startsWith("/map/api/map/"), `${url} is under the prefix`);
     } finally { stopStore(store); }
@@ -271,7 +271,7 @@ test("no prefix: the page loads and every address the scripts ask for is exactly
     await store.openMap("HaggaBasin");
     await new Promise((r) => setTimeout(r, 30));
     assert.ok(asked.includes("/api/map/config"));
-    assert.ok(asked.includes("/api/map/data?map=HaggaBasin"));
+    assert.ok(asked.includes("/api/map/data?map=HaggaBasin&nodes=apart"));
     assert.ok(asked.includes("/api/map/stream?map=HaggaBasin"));
     assert.ok(asked.every((u) => u.startsWith("/api/map/")), asked.join(", "));
   } finally { stopStore(store); }

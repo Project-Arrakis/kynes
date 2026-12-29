@@ -13,7 +13,7 @@ import { hintMayShow } from "./hint.js";
 import { stormLook } from "./stormZones.js";
 import { describeMark, markIconKind } from "./describe.js";
 import { createStepper } from "./stepper.js";
-import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown, linkedPlace, nodesWanted } from "./filters.js";
+import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown, linkedPlace, nodesWanted, startOff } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
 import { afterStop, afterRefused, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, mapChoices, resolveStart, shownWords } from "./sietch.js";
@@ -681,7 +681,10 @@ async function boot() {
   pendingSel = hs.sel; pendingFilters = hs.filters;
 
   // #346: the ore, scrap and plant nodes are read only when something needs them: a kind of them that is on, a search, an open card, or a link
-  store.setWantsNodes((about) => nodesWanted({ about, mapKey: store.s.mapKey, off: view.off, only: view.pendingOnly, needed: Boolean(view.tokens.length || view.selectedUid || pendingSel) }));
+  const kept = (() => { try { return window.localStorage; } catch { return null; } })();
+  store.setWantsNodes((about, map) => (map && map !== store.s.mapKey
+    ? nodesWanted({ about, mapKey: map, off: startOff(kept, map) }) // the read-ahead of another map: by that map's own filters (#351)
+    : nodesWanted({ about, mapKey: store.s.mapKey, off: view.off, only: view.pendingOnly, needed: Boolean(view.tokens.length || view.selectedUid || pendingSel) })));
   store.on("nodes", () => { paintLoading(); panels.refreshResults(); if (!store.s.nodesLoading) panels.refreshDossier(); }); // "Within 1 km" counts them
   store.on("ready", () => { paintLoading(); panels.refreshAll(); dirty = true; prefetchSoon(); });
   // the copy shown changed under a map-type view (#344): what was picked or followed belongs to the other one

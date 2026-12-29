@@ -233,9 +233,6 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 | 336 | A map with two or more copies lists only its own; notes, worms and names copy by copy (#335) |
 | 339 | The Deep Desert layout is read from the Console (#338) |
 | 342 | Release 0.4.4: version, changelog section, Discord text, known issues (#341) |
-=======
-- **A map switch no longer shows a half-loaded map (#328).** The map says "Loading <map>" until its places and its live objects are in, then shows markers, filter rows and the forecast together; after six seconds it shows what it has. A map seen in the last ten minutes opens at once and is read again behind.
->>>>>>> 0134caf
 
 ## [0.4.3] - 2026-12-28
 

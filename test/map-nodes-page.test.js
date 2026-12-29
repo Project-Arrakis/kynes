@@ -17,13 +17,13 @@ const nodes = (map, tag, n = 2) => ({ map, rows: Array.from({ length: n }, (_, i
 const tick = () => new Promise((ok) => setImmediate(ok));
 const settle = async () => { for (let i = 0; i < 60; i += 1) await new Promise((ok) => setTimeout(ok, 0)); };
 
-function rig({ wants = true, prefetchable = false } = {}) {
+function rig({ wants = true, splits = false } = {}) {
   let clock = 1_000_000;
   const asked = [];
   const streams = [];
   const answer = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, headers: { get: (n) => (n === "etag" ? `W/"${body?.nodes?.tag}-${body?.rows?.length}"` : null) } });
   const fetchImpl = (url, { headers } = {}) => {
-    if (url.includes("/config")) return Promise.resolve(answer({ maps: MAPS, historyMinutes: 60 }));
+    if (url.includes("/config")) return Promise.resolve(answer({ maps: MAPS, historyMinutes: 60, ...(splits ? { nodesApart: true } : {}) }));
     if (url.includes("/history")) return Promise.resolve(answer({ frames: [] }));
     const map = /map=([^&]+)/.exec(url)[1];
     const part = /nodes=([a-z]+)/.exec(url)?.[1] || "full";
@@ -70,6 +70,30 @@ test("the places are asked for without the nodes, shown, and the nodes follow", 
   assert.equal(r.store.s.byUid.size, 3);
   assert.equal(r.store.s.nodesLoading, false);
   assert.deepEqual(r.statics, [1, 3]);
+});
+
+test("a server that says it splits them is asked for the places and the nodes at once, one that says nothing only for the places", async () => {
+  const r = await opened({ splits: true });
+  assert.deepEqual(r.asked.map((a) => a.part).sort(), ["apart", "only"]);
+  r.snap();
+  r.last("only").ok(nodes("HaggaBasin", "n1"));
+  await settle();
+  assert.equal(r.store.s.items.length, 0, "the nodes wait for the places they belong to");
+  r.last("apart").ok(places("HaggaBasin", "n1"));
+  await settle();
+  assert.equal(r.store.s.items.length, 3);
+  assert.equal(r.count("only"), 1);
+  assert.equal((await opened({ splits: true, wants: false })).asked.length, 1);
+  assert.equal((await opened()).asked.length, 1);
+});
+
+test("asked at once and failed: the nodes are asked again when the places are in", async () => {
+  const r = await opened({ splits: true });
+  r.snap();
+  r.last("only").fail();
+  r.last("apart").ok(places("HaggaBasin", "n1"));
+  await settle();
+  assert.equal(r.count("only"), 2);
 });
 
 test("a server that knows nothing of the question sends everything, and nothing more is asked", async () => {

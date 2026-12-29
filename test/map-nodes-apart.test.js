@@ -66,6 +66,14 @@ test("nodes (346): without the question, or with another word, the answer holds 
   } finally { s.stop(); }
 });
 
+test("nodes (346): the config says the service splits them, so a page may ask for both at once", async () => {
+  const { store } = await liveStore();
+  const s = await serve(store);
+  try {
+    assert.equal(JSON.parse((await s.get("/api/map/config")).text).nodesApart, true);
+  } finally { s.stop(); }
+});
+
 test("nodes (346): apart and only split the full answer in two, a wreck stays with the places, and each kind is counted", async () => {
   const { store } = await liveStore();
   const s = await serve(store);

@@ -54,7 +54,7 @@ SAFE_ITEMS = """() => { const out = []; const vis = (e) => { const cs = getCompu
   for (const p of document.querySelectorAll('.panel')) if (vis(p)) for (const c of p.children) if (vis(c)) { const r = c.getBoundingClientRect(); const cs = getComputedStyle(c); out.push(['the open sheet "' + (p.id || p.className) + '", its part "' + lab(c) + '"', r.left + parseFloat(cs.paddingLeft), r.right - parseFloat(cs.paddingRight)]); } // a part that carries its own padding (the Prescience sheet's head and list) is measured at its content
   return out; }"""
 TEXT_PX = [16, 20, 24]  # the browser's default font size: 100 %, 125 %, 150 %
-STATES = [("default", []), ("map-open", ["map"]), ("sietch-long-name", ["longname"]), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"]), ("dossier-open", ["dossier"]), ("atlas-sheet-open", ["atlas"]), ("hint-shown", ["hint"])]
+STATES = [("default", []), ("map-open", ["map"]), ("map-open-long-name", ["longname", "map"]), ("sietch-long-name", ["longname"]), ("prescience-sheet-open", ["presc"]), ("atlas-shut", ["atlas-shut"]), ("look-open", ["look"]), ("prescience-sheet-open-and-look-open", ["presc", "look"]), ("dossier-open", ["dossier"]), ("atlas-sheet-open", ["atlas"]), ("hint-shown", ["hint"])]
 PANELS = {"tools": "#maptools", "strip": "#strip", "rail": ".dossier:not([hidden])", "presc": "#prescience", "atlas": "#atlas", "filters": "#filters", "look": ".look", "bar": "#bar", "dock": "#dock", "alerts": "#alerts",
           "home": "#home", "brand": ".brand", "tabs": "#tabs", "auth": "#auth", "pill": "#status", "lookbtn": "#look-btn", "help": "#help-btn", "hint": "#hint", "maplist": "#map-list"}
 NO_OVERLAP = [("tools", "presc"), ("tools", "atlas"), ("tools", "bar"), ("tools", "dock"), ("tools", "strip"), ("tools", "rail"), ("strip", "atlas"), ("strip", "dock"), ("presc", "bar"), ("presc", "dock"), ("atlas", "dock"), ("look", "presc"), ("strip", "presc"), ("strip", "rail"), ("strip", "look"), ("alerts", "tools"), ("alerts", "strip"), ("alerts", "atlas"), ("alerts", "presc"), ("alerts", "rail"), ("alerts", "look"), ("alerts", "bar"), ("alerts", "dock"), ("alerts", "lookbtn"), ("alerts", "hint"), ("tools", "hint")]
@@ -148,8 +148,9 @@ def open_state(pg, narrow, acts):
         elif act == "hint":
             pg.evaluate("document.getElementById('hint').hidden = false")
         elif act == "longname":
-            # a long sietch name (#218): the button must cut that name (an ellipsis), never the map's, and keep the bar's other items whole
-            pg.evaluate("const n = document.querySelector('#map-btn .map-btn-sietch'); if (n) n.textContent = '\u00a0\u00b7\u00a0Sietch of the Deep Southern Wind Rock'")
+            # a long sietch name (#218): the button must cut that name (an ellipsis), never the map's, and keep the bar's other items whole; in the open
+            # list the name is read whole, on one line on a wide screen (#330)
+            pg.evaluate("for (const n of [document.querySelector('#map-btn .map-btn-sietch'), document.querySelector('#map-list .map-btn-sietch')]) if (n) n.textContent = '\u00a0\u00b7\u00a0Sietch of the Deep Southern Wind Rock'")
         elif act == "map":
             pg.evaluate("document.getElementById('map-btn')?.click()")
         elif act == "atlas-shut":

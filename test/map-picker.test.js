@@ -213,4 +213,5 @@ test("style: the open list is as wide as its longest name on a wide screen, and 
   assert.match(css, /\.map-list \{ left: 0; right: 0; width: auto; /, "on a phone it fills the row instead");
   const check = readFileSync(new URL("../scripts/map-layout-check.py", import.meta.url), "utf8");
   assert.match(check, /wraps in the list on a wide screen/);
+  assert.match(check, /\("map-open-long-name", \["longname", "map"\]\)/, "with a name longer than the fake Console's");
 });

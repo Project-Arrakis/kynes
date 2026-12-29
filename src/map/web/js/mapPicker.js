@@ -57,7 +57,10 @@ export function createMapPicker({ root, onPick, onOpen }) {
       return { choice, el, tick };
     });
     list.replaceChildren(...options.map((o) => o.el));
-    if (focused) options.find((o) => idOf(o.choice) === idOf(focused.choice))?.el.focus();
+    if (!focused) return;
+    // a map that gains or loses a copy changes its entries' ids: the focus stays in the list, on that map (its default copy)
+    const same = options.filter((o) => o.choice.key === focused.choice.key);
+    (options.find((o) => idOf(o.choice) === idOf(focused.choice)) || same.find((o) => o.choice.default) || same[0])?.el.focus();
   }
   // choices: the list's entries; key and partition: the map and copy shown (partition null: none named yet, so the default one).
   function show({ choices, key, partition }) {

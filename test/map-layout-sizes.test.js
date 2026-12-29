@@ -89,7 +89,7 @@ test("layout check: the maps' row is measured at 375 px, with a long sietch name
   assert.match(check, /\("map-open", \["map"\]\)/, "the open list of maps is measured (#321)");
   assert.match(check, /320, 568/, "and at 320 px");
   assert.match(check, /the sietch name has no room on the map button/);
-  assert.match(check, /the map\\'s own name is cut on the button/);
+  assert.match(check, /the name of the map is cut on the button/);
 });
 
 // The first-visit card never hides the zoom card (#201): at 320 px wide with 150 % text the card sat under a two-line Alerts strip and covered the zoom card until "Got it".

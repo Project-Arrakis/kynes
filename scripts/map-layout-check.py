@@ -89,7 +89,7 @@ BAR_FIT = """() => { const out = []; const q = (x) => document.querySelector(x);
       if (!hit || !o.contains(hit)) out.push('the list entry "' + o.textContent + '" is under something else');
       if (matchMedia('(max-width: 900px), (max-width: 56.25em)').matches && r.height < 43.5) out.push('the list entry "' + o.textContent + '" is under 44 px tall'); } }
   const sn = q('#map-btn .map-btn-sietch'); if (sn) { if (sn.clientWidth < 24) out.push('the sietch name has no room on the map button (' + sn.clientWidth + ' px)');
-    const mn = q('#map-btn .map-btn-name'); if (mn && mn.scrollWidth > mn.clientWidth + 1) out.push('the map\'s own name is cut on the button'); }
+    const mn = q('#map-btn .map-btn-name'); if (mn && mn.scrollWidth > mn.clientWidth + 1) out.push('the name of the map is cut on the button'); }
   const b = q('#look-btn'); if (b && getComputedStyle(b).display !== 'none') for (const c of b.querySelectorAll('span')) { const cs = getComputedStyle(c); if (cs.display === 'none') continue;
     const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2; const h = c.getBoundingClientRect().height;
     if (h > lh * 1.6) out.push('the Map style button text "' + c.textContent + '" wraps to ' + Math.round(h / lh) + ' lines'); }

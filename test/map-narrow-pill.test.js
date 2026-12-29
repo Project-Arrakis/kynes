@@ -34,3 +34,7 @@ test("the layout check looks at the pill with a long count", () => {
   assert.match(check, /PILL_FIT = /);
   assert.match(check, /pg\.evaluate\(PILL_FIT\)/);
 });
+
+test("a phone held wide with two sietches: the sietch button leaves the status pill its column (a long sietch name took it)", () => {
+  assert.match(css, /\.sietch \{ grid-area: 2 \/ 4 \/ 3 \/ 5; min-width: 0; max-width: 30vw; \}/);
+});

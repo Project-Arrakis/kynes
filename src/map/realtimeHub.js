@@ -349,7 +349,7 @@ export function createRealtimeHub({
       instance: pt,
       instances: instances(viewer.map),
       untaggedHere: untagged,
-      // the map has two or more copies (latched, see multi): with untaggedHere the page notes that those objects are from one sietch, not named yet
+      // the map has two or more copies (latched, see multi): with untaggedHere the page notes that those objects may be from a different sietch
       multi: multi(viewer.map)
     });
   }

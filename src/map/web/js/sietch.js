@@ -69,13 +69,12 @@ export function defaultPartition(cfg, type) {
 }
 
 // The words the panel shows on a map with two or more running sietches while the feed does not tag its objects (#213).
-export const NOT_PER_SIETCH = "Live spice fields, ship crashes and roaming worms are not available per sietch yet: the feed does not yet say which sietch they are in.";
+export const NOT_PER_SIETCH = "Live spice fields, ship crashes and roaming worms are not available per sietch yet: it is not yet known which sietch they are in.";
 export const RESOURCES_NOT_PER_SIETCH = "Live resource state is not available per sietch yet: the places are shown, without which nodes are spent.";
 // The operator's interim rule (2026-12-24): on a map with two or more copies, what the feed reports is shown on the default copy only, noted so.
 // #240: the feed is connected but no snapshot has been accepted for a minute, so its fields and ships are withdrawn: say that, not nothing.
 export const FEED_STALE = "Live fields and ships are paused: waiting for fresh data from the feed.";
-export const FROM_ONE_SIETCH = "Live spice fields, ship crashes and roaming worms: from one sietch, not named yet.";
-export const RESOURCES_FROM_ONE_SIETCH = "Live resource state: from one sietch, not named yet.";
+export const MAY_BE_OTHER_SIETCH = "Live spice, ships, worms and harvest status may be from a different sietch.";
 
 const nameOf = (list, pt) => list.find((i) => i.partition === pt)?.name || "";
 
@@ -102,10 +101,12 @@ export function defaultMovedNotice(list, instance, before, now) {
 }
 
 // The lines under the Live layers and Resources groups (#213 and the operator's rule of 2026-12-24): on a map with two or more copies, the default
-// copy shows the feed's layers noted "from one sietch, not named yet"; another copy says they are not available per sietch. null: no line.
+// copy shows the feed's layers with one line that they may be from a different sietch; another copy says they are not available per sietch. null: no line.
 export function feedNotes({ untaggedHere = true, multi = false, resourcesHere = null, feedLayers = false, feedStale = false } = {}) {
-  const live = !feedLayers ? null : untaggedHere === false ? NOT_PER_SIETCH : feedStale === true ? FEED_STALE : multi === true ? FROM_ONE_SIETCH : null;
-  const resources = resourcesHere === "not-per-sietch" ? RESOURCES_NOT_PER_SIETCH : resourcesHere === "from-one-sietch" ? RESOURCES_FROM_ONE_SIETCH : null;
+  // the one line stands under Live layers when either the layers or the harvest state may be another sietch's, and is never said twice
+  const mayDiffer = untaggedHere !== false && ((feedLayers && multi === true) || resourcesHere === "from-one-sietch");
+  const live = feedLayers && untaggedHere === false ? NOT_PER_SIETCH : feedLayers && feedStale === true ? FEED_STALE : mayDiffer ? MAY_BE_OTHER_SIETCH : null;
+  const resources = resourcesHere === "not-per-sietch" ? RESOURCES_NOT_PER_SIETCH : resourcesHere === "from-one-sietch" && live !== MAY_BE_OTHER_SIETCH ? MAY_BE_OTHER_SIETCH : null;
   return { live, resources };
 }
 

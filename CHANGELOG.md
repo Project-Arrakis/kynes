@@ -12,6 +12,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
   **Embedding contract:** `#tabs` holds the map picker (one button and its list) instead of a row of tab buttons; the element and its id stay, and the page's script builds the picker inside it, so a site that serves its own copy of the page needs no markup change. A style that selected the tab buttons by `aria-selected` no longer matches: the current entry of the list carries `aria-current="true"`.
 - **Poor ice is named "Poor ice" (#322)**, after the game's resource-spawner group, instead of "Unnamed resource".
 - **A dungeon is drawn with the game's dungeon marker (#324)** instead of a plain dot.
+- **One short line about sietches.** On a map with two or more running sietches the two "from one sietch, not named yet" notes are one line under Live layers: "Live spice, ships, worms and harvest status may be from a different sietch." The "not available per sietch yet" note no longer mentions the feed.
+- **"Plants thinned: N not drawn" is gone from the panel.** The tooltip of the Resources count says "Not every plant is shown".
 
 ### Fixed
 

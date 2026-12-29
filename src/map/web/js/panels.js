@@ -279,7 +279,7 @@ export function createPanels(app) {
       const keys = g.rows.filter((r) => !r.option).map((r) => r.key); // an option box (Inactive fields) is not switched by its group's switch
       const open = view.open.has(g.key);
       const count = shownText(g.v, g.n, g.key === "resource" ? "none yet" : "none");
-      const thinned = g.key === "resource" ? plantsThinnedText(s.resourcesOmitted) : ""; // the plant layer is thinned on purpose: said in words, visibly (issue 81)
+      const thinned = g.key === "resource" ? plantsThinnedText(s.resourcesOmitted) : ""; // the plant layer is thinned on purpose: said in the count's tooltip (issue 81)
       // a group of one kind is drawn flat: it wears that kind's picture when it has one, and the catch-all Other says which kind it is
       // (#207: the Polar Sink's Heat Sources read "Other" by a grey dot)
       const only = g.rows.length === 1 ? g.rows[0] : null;
@@ -291,7 +291,6 @@ export function createPanels(app) {
       overCategory(head, keys);
       if (dot && (g.key === "enemy" || g.key === "hazard")) dot.dataset.hostile = "1";
       const grp = h("div", { class: "grp" }, head);
-      if (thinned) grp.append(h("p", { class: "grp-note" }, thinned));
       if (g.key === "resource" && notes().resources) grp.append(h("p", { class: "grp-note" }, notes().resources)); // #213
       if (open && g.rows.length > 1) grp.append(h("div", { class: "items" }, g.rows.map((r) => kindRow(r, { emptyWords: g.emptyWords, color: g.color }))));
       body.push(grp);

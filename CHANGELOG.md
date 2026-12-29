@@ -24,6 +24,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **The old sietch's trails no longer stay after the default sietch changes (#349).** The history answer now says which sietch it is for (`instance`), and the page drops another's.
 - **The first visit after a quiet spell shows the live resource list (#343).** A list nobody had looked at for ten minutes was left out of the first answer, which then showed the older markers without live state.
 - **A resource list that got no answer says why in the log and the status (#343):** `timeout` or `network`.
+- **A first switch to the other sietch opens at once (#346).** Its places are read ahead, as the other maps' places already were (at most two other copies of the map on screen).
 
 ## [0.5.1] - 2026-12-28
 

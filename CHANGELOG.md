@@ -4,6 +4,11 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+- **Overmap places wear the game's own markers (#366).** Cities, regions, story places, minor landmarks and dungeons are drawn as the game's four coloured diamonds, on the chart, in the filter list and in the cards, in place of plain dots. Restart the map service to update; nothing stored changes.
+- **Thumper shows no distances on the Overmap (#366).** Its rings were labelled in metres and kilometres, though the Overmap's units are not distances.
+
 ## [0.6.0] - 2026-12-29
 
 ### Added

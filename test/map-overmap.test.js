@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -13,6 +13,7 @@ import { createMapApp } from "../src/map/server.js";
 import { DEFAULT_PUBLIC_KINDS, STATIC_TYPES } from "../src/map/config.js";
 import { createStore } from "../src/map/web/js/store.js";
 import { classifyStatic } from "../src/map/web/js/names.js";
+import { iconFile } from "../src/map/web/js/icons.js";
 import { canonicalFor } from "../src/map/web/js/kinds.js";
 import { buildTree } from "../src/map/web/js/filters.js";
 import { convertExport } from "../scripts/places-from-export.js";
@@ -119,7 +120,7 @@ test("service: the chart's data is the places, with a tag; it has no stream, no 
 test("page: a chart's places have their own rows, named by their own names", () => {
   const items = ROWS.map(classifyStatic);
   assert.deepEqual(items.map((i) => i.title), ["Invented City", "Invented Region", "Invented Story", "Invented Rock", "Invented Station No. 1"]);
-  assert.deepEqual(items.map((i) => [i.kk, i.kindLabel, i.group]), [["poi-city", "Cities", "poi"], ["poi-region", "Regions", "poi"], ["poi-story", "Story places", "poi"], ["poi-minor", "Minor landmarks", "poi"], ["poi-dungeon", "Dungeons", "poi"]]);
+  assert.deepEqual(items.map((i) => [i.kk, i.kindLabel, i.group]), [["poi-city", "Cities", "poi"], ["poi-region", "Regions", "poi"], ["poi-story", "Story places", "poi"], ["poi-minor", "Minor landmarks", "poi"], ["poi-chartdungeon", "Dungeons", "poi"]]);
 });
 
 test("page: the chart's filter list has the places and nothing else: no spice, resources or live layers", () => {
@@ -183,4 +184,20 @@ test("converter: an export's Overmap list becomes chart rows, by the allow-list"
   assert.throws(() => convertExport({ places: { ...exported, Overmap: [{ id: "c", type: "poi", subtype: "Cave", x: 1, y: 2 }] } }), /Overmap/, "only chart kinds go on the chart");
   assert.throws(() => convertExport({ places: { ...exported, Overmap: [], HaggaBasin: [{ id: "d", type: "poi", subtype: "OvermapCity", name: "n", x: 1, y: 2 }] } }), /Overmap/, "and chart kinds go nowhere else");
   assert.throws(() => convertExport({ places: { ...exported, Overmap: [{ id: "e", type: "poi", subtype: "OvermapCity", x: 1, y: 2 }] } }), /name/, "a chart place is its name");
+});
+
+// The game draws its overland places as four coloured category diamonds; a dot there read as a missing picture.
+test("page: every Overmap place wears its category's diamond, never a dot, and The Facility keeps its own marker", () => {
+  const files = Object.fromEntries(ROWS.map(classifyStatic).map((i) => [i.kindLabel, iconFile(i.kk)]));
+  assert.deepEqual(files, {
+    Cities: "chartlocation.webp", Regions: "chartlocation.webp", "Story places": "chartstory.webp",
+    "Minor landmarks": "chartlandmark.webp", Dungeons: "chartdungeon.webp"
+  });
+  assert.equal(iconFile("poi-dungeon"), "dungeon.png");
+});
+
+// The radar rings are a look, not a measure, on a chart.
+test("page: the radar rings are not labelled with a distance on a chart", () => {
+  const src = readFileSync(new URL("../src/map/web/js/render.js", import.meta.url), "utf8");
+  assert.match(src, /if \(!store\.s\.mapDef\?\.chart\) ctx\.fillText\(m >= 1000/);
 });

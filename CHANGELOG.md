@@ -19,6 +19,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Map
 
+- **The "Live" status on a narrow phone is readable again.** At 320 px it was crushed into a tall oval with its words cut. On the narrowest screens the version chip now leaves the top bar (Help names the version) and the status reads "Live · 14".
 - **The "Within 1 km" line counts in words that fit the number (#323):** "1 dungeon", "3 dungeons". "Trading", "houses", "ore", "scrap" and "spice" now name what is counted ("trading places", "House representatives", "ore nodes", "scrap piles", "spice fields").
 
 ## [0.4.3] - 2026-12-28

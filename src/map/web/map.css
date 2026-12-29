@@ -514,6 +514,15 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .sietch-list { left: auto; right: 0; min-width: min(14rem, 90vw); }
 }
 
+/* The narrowest phones (in em, so a larger text size gets this sooner): the status pill and the version chip shared one column too narrow for both, and the
+   pill was crushed. The chip goes (Help names the version) and the pill's unit word is for screen readers only. */
+@media (max-width: 22em) {
+  #ver { display: none; }
+  .bar:has(#ver:not([hidden])) #status { max-width: 100%; }
+  #status { position: relative; }
+  #status .unit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
 @media (max-width: 380px) {
   .look-btn { padding: 0 9px; }
   .look-btn-now { display: none; }

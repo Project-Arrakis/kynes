@@ -1,14 +1,15 @@
-// A spice field the live feed reports and the field row the server holds at the same place are one field: it is listed, counted and drawn once, as
-// the live one (#377). A settled live field draws nothing, so it takes no row's place.
+// A spice field the live feed reports and the field row the server holds at the same place are one field: the filter counts, the chart, the search and
+// the card show it once, as the live one (#377). The row stays in the store's list, so the sector readout and "nearby" still count it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { createStore } from "../src/map/web/js/store.js";
-import { buildTree } from "../src/map/web/js/filters.js";
+import { buildTree, itemShown } from "../src/map/web/js/filters.js";
 
 const MAPS = [{ key: "DeepDesert", label: "Deep Desert" }];
 const tick = () => new Promise((ok) => setImmediate(ok));
-const spice = (id, x, type = "spice_active", subtype = "Small") => ({ type, id, name: `${subtype} Spice`, subtype, x, y: 0, z: 0 });
+const spice = (id, x, type = "spice_active", subtype = "Small") => ({ type, id, name: `${subtype} Spice`, subtype, x, y: 0, z: 0, sector: "D6" });
 const sand = (id, x) => ({ type: "flour_sand", id, name: "Flour Sand", x, y: 0, z: 0 });
 const field = (i, x, c = "small", st = "bloom") => ({ i, k: "field", c, st, x, y: 0, z: 0 });
 
@@ -29,49 +30,65 @@ async function rig(rows) {
   }
   const store = createStore({ fetchImpl, EventSourceImpl: Stream, now: () => 1_000_000 });
   store.on("static", () => events.push("static"));
-  store.on("bloom", (item) => events.push(`bloom:${item.uid}`));
   await store.loadConfig();
   store.openMap("DeepDesert");
   data[0]({ rows });
   await tick(); await tick();
   const snap = (objects) => streams.at(-1).on.snap({ data: JSON.stringify({ objects, serverT: 1_000_000 }) });
-  const listed = () => store.s.items.map((i) => i.uid).concat([...store.s.live.values()].filter((o) => o.st !== "post").map((o) => o.uid));
-  const spiceCount = () => buildTree({ items: store.s.items, live: [...store.s.live.values()], off: new Set(), mapKey: "DeepDesert" }).groups.find((g) => g.key === "spice").n;
-  return { store, snap, listed, spiceCount, events };
+  const covered = () => [...store.s.covered].map(([row, live]) => `${row}>${live.uid}`).sort();
+  const group = () => buildTree({ items: store.s.items, live: [...store.s.live.values()], off: new Set(), mapKey: "DeepDesert", covered: store.s.covered }).groups.find((g) => g.key === "spice");
+  return { store, snap, covered, group, events };
 }
 
-test("a blooming live field on a listed field is listed and counted once, as the live one", async () => {
-  const r = await rig([spice("a", 100_000), spice("b", 200_000, "spice"), spice("c", 300_000, "spice")]);
+test("a live field on a listed field is counted once, in the row's size", async () => {
+  const r = await rig([spice("a", 100_000), spice("b", 200_000, "spice", "Large"), spice("c", 300_000, "spice")]);
   r.snap([field("f1", 100_000), field("f2", 200_120, "medium", "pre")]);
-  assert.deepEqual(r.listed().sort(), ["l:f1", "l:f2", "s:spice:c"]);
-  assert.equal(r.spiceCount(), 3);
+  assert.deepEqual(r.covered(), ["s:spice:b>l:f2", "s:spice_active:a>l:f1"]);
+  assert.equal(r.group().n, 3);
+  assert.equal(r.group().rows.find((x) => x.key === "spice-large").n, 1, "the live field says medium: it is counted as the Large field it stands for");
+  assert.equal(r.group().rows.find((x) => x.key === "spice-medium")?.n ?? 0, 0);
 });
 
-test("the server row comes back when the live field goes, or has settled", async () => {
+test("the row stays listed, and the live field takes its sector and its size switch", async () => {
+  const r = await rig([spice("b", 200_000, "spice", "Large")]);
+  r.snap([field("f2", 200_000, "medium")]);
+  assert.deepEqual(r.store.s.items.map((i) => i.uid), ["s:spice:b"], "the sector readout and nearby lists still count it");
+  const live = r.store.s.live.get("f2");
+  assert.equal(live.sector, "D6");
+  assert.ok(itemShown(live, new Set(), ["d6"]), "a search by sector finds it");
+  assert.ok(!itemShown(live, new Set(["spice-large"]), []), "the Large switch hides it");
+});
+
+test("the row counts again when the live field goes or has settled, and nothing is announced while nothing changes", async () => {
   const r = await rig([spice("a", 100_000)]);
   r.snap([field("f1", 100_000)]);
-  assert.deepEqual(r.listed(), ["l:f1"]);
-  const before = r.events.filter((e) => e === "static").length;
+  const before = r.events.length;
   r.snap([field("f1", 100_000)]);
-  assert.equal(r.events.filter((e) => e === "static").length, before, "nothing changed: the places are not announced again");
+  assert.equal(r.events.length, before);
   r.snap([field("f1", 100_000, "small", "post")]);
-  assert.deepEqual(r.listed(), ["s:spice_active:a"]);
+  assert.deepEqual(r.covered(), []);
+  assert.equal(r.events.length, before + 1, "the places are announced, so counts and search are redone");
+  assert.equal(r.group().n, 1);
   r.snap([field("f1", 100_000)]);
   r.snap([]);
-  assert.deepEqual(r.listed(), ["s:spice_active:a"]);
+  assert.deepEqual(r.covered(), []);
 });
 
 test("flour sand and spice do not take each other's place, and a far field takes none", async () => {
   const r = await rig([spice("a", 100_000), sand("s", 200_000)]);
   r.snap([field("f1", 100_000, "flour"), field("f2", 200_000, "small")]);
-  assert.equal(r.listed().length, 4);
+  assert.deepEqual(r.covered(), []);
   r.snap([field("f1", 200_000, "flour"), field("f2", 101_000, "small")]);
-  assert.deepEqual(r.listed().sort(), ["l:f1", "l:f2", "s:spice_active:a"]);
+  assert.deepEqual(r.covered(), ["s:flour_sand:s>l:f1"]);
 });
 
-test("a covered row is still found by a link to it", async () => {
-  const r = await rig([spice("a", 100_000)]);
-  r.snap([field("f1", 100_000)]);
-  assert.equal(r.store.s.byUid.get("s:spice_active:a")?.uid, "s:spice_active:a");
-  assert.deepEqual(r.listed(), ["l:f1"]);
+test("the chart, the search and the card use the live field for a covered row (read from the page code)", () => {
+  const read = (f) => readFileSync(new URL(`../src/map/web/js/${f}`, import.meta.url), "utf8");
+  assert.ok(read("render.js").includes("if (twin && visible(twin)) continue;"));
+  assert.ok(read("render.js").includes("${view.tokens.join(\" \")}|${store.s.coverSig}`"));
+  assert.ok(read("render.js").includes("!store.s.covered.has(view.selectedUid)"));
+  assert.ok(read("panels.js").includes("if (!s.covered.has(item.uid)) out.push("));
+  assert.equal(read("panels.js").split("covered: s.covered })").length, 3);
+  assert.ok(read("main.js").includes("uid = store.s.covered.get(uid)?.uid ?? uid;"));
+  assert.ok(read("main.js").includes("item = store.s.covered.get(item.uid) || item;"));
 });

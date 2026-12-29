@@ -61,6 +61,7 @@ const app = {
   copy(text, message) { navigator.clipboard?.writeText(text).then(() => app.toast(message), () => app.toast("Copy blocked by the browser")); },
   copyLink() { writeHash(); app.copy(location.href, "Link copied"); },
   select(uid) {
+    uid = store.s.covered.get(uid)?.uid ?? uid; // a field the live feed shows: its card, not the row's (#377)
     view.selectedUid = uid; view.selectedWorld = null;
     if (!uid) { view.followUid = null; panels.showDossier(null); } else {
       const item = store.s.byUid.get(uid) || [...store.s.live.values()].find((o) => o.uid === uid);
@@ -70,6 +71,7 @@ const app = {
     dirty = true;
   },
   selectItem(item, { fly = false } = {}) {
+    item = store.s.covered.get(item.uid) || item;
     view.selectedUid = item.uid; view.selectedWorld = null;
     panels.showDossier(item);
     store.ensureNodes();
@@ -340,7 +342,7 @@ function nearWords(wx, wy) {
 let tallySig = "";
 let tally = new Map();
 function sectorTable() {
-  const sig = `${store.s.mapKey}|${store.s.items.length}|${store.s.covered}|${[...view.off].join(",")}|${view.tokens.join(" ")}`;
+  const sig = `${store.s.mapKey}|${store.s.items.length}|${[...view.off].join(",")}|${view.tokens.join(" ")}`;
   if (sig !== tallySig) { tallySig = sig; tally = sectorTally(store.s.items, (item) => itemShown(item, view.off, view.tokens)); }
   return tally;
 }
@@ -695,6 +697,7 @@ async function boot() {
   store.on("moved", () => { view.selectedUid = null; view.followUid = null; panels.showDossier(null); paintLoading(); panels.refreshAll(); dirty = true; });
   store.on("static", () => {
     paintLoading(); panels.refreshResults(); panels.refreshLayers(); dirty = true;
+    if (view.selectedUid && store.s.covered.has(view.selectedUid)) app.select(view.selectedUid); // the picked field started to show live: the card follows (#377)
     if (pendingSel) { const link = linkedPlace(pendingSel, store.s); pendingSel = link.sel; if (link.item) app.selectItem(link.item); }
   });
   let liveTimer = null;

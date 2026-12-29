@@ -81,7 +81,7 @@ export function createPanels(app) {
   // ---- candidate list -------------------------------------------------------------
   function candidates() {
     const out = [];
-    for (const item of s.items) out.push({ item, x: item.x, y: item.y });
+    for (const item of s.items) if (!s.covered.has(item.uid)) out.push({ item, x: item.x, y: item.y }); // a covered field is listed once, as the live one (#377)
     for (const o of s.live.values()) { const [x, y] = store.livePos(o, Date.now()); out.push({ item: o, x, y }); }
     return out;
   }
@@ -253,12 +253,12 @@ export function createPanels(app) {
       return;
     }
     if ($("layers").style) $("layers").style.minHeight = "";
-    tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config) });
+    tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config), covered: s.covered });
     view.allKinds = allKinds(tree); // what the page link may name (filters.js encodeFilters)
     if (view.pendingOnly && s.loadedStaticOnce) {
       view.off = offFromOnly(view.pendingOnly, view.allKinds); view.pendingOnly = null;
       saveRemembered(storage, mapKey(), { off: view.off, opts: view.layers }, view.open);
-      tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config) });
+      tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config), covered: s.covered });
       app.filtersChanged();
     }
     const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, notes().live, notes().resources, notes().log]);

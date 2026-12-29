@@ -24,7 +24,7 @@ export const offKeys = (item, off) => [item.sz, item.cs, item.kk && !STATE_ONLY.
 
 // ---- the tree -------------------------------------------------------------------------------------------------
 // items: the static places; live: the live objects (any array of items). Returns the live layers and the category groups.
-export function buildTree({ items = [], pending = [], live = [], off = new Set(), mapKey = null, switchedOff = new Set() }) {
+export function buildTree({ items = [], pending = [], live = [], off = new Set(), mapKey = null, switchedOff = new Set(), covered = null }) {
   const rows = new Map(); // key -> row
   const groups = new Map(GROUPS.map((g) => [g.key, { ...g, rows: new Map() }]));
   const addRow = (groupKey, key, label, sample) => {
@@ -36,7 +36,7 @@ export function buildTree({ items = [], pending = [], live = [], off = new Set()
   };
   for (const [groupKey, list] of Object.entries(mapKey ? canonicalFor(mapKey) : CANONICAL)) for (const [key, label] of list) addRow(groupKey, key, label, null);
   for (const item of items) {
-    if (!item.kk || BETA_HIDDEN.has(item.cat)) continue;
+    if (!item.kk || BETA_HIDDEN.has(item.cat) || covered?.has(item.uid)) continue; // a covered field row: the live field counted below stands for it (#377)
     // a spice field is a count of its size row (the size rows of the Spice group), and of the Inactive fields box too when it is not blooming
     const sz = item.sz || (item.group === "spice" ? spiceSizeKey(item.sub) : "");
     const row = sz ? addRow(item.group, sz, SIZE_LABEL[sz] || item.kindLabel, item) : addRow(item.group, item.kk, item.kindLabel, item);

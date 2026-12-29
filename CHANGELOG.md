@@ -9,6 +9,9 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 #### Map
 
 - **The Polar Sink shows its Jasmium (#93).** The live list of its game server has Jasmium nodes, and the map left them out as a resource that map does not have.
+- **A stopped sietch no longer leaves its last objects in the view opened after it (#348).**
+- **The `[` and `]` keys open a map as the Map list does (#348),** so its places read ahead are used on a map with two or more sietches.
+- **Reading ahead stops at the first "too many requests" answer (#348).**
 
 ## [0.5.1] - 2026-12-28
 

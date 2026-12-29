@@ -63,7 +63,8 @@ export function createConsoleClient({ baseUrl, apiKey, fetchImpl = globalThis.fe
           signal: AbortSignal.timeout(timeoutMs)
         });
       } catch (error) {
-        throw new ConsoleError(`Console ${path} failed (${error?.name === "TimeoutError" ? "timeout" : "network"}).`, { route: path });
+        const reason = error?.name === "TimeoutError" ? "timeout" : "network"; // no answer at all (status 0): the log and the status say which (#343)
+        throw new ConsoleError(`Console ${path} failed (${reason}).`, { route: path, reason });
       }
       if (response.status === 304) {
         await response.body?.cancel?.().catch(() => {});

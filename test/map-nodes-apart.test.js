@@ -126,11 +126,12 @@ test("nodes (346): a node that is mined changes the nodes' tag, and so the tag o
   assert.equal((await store.get("HaggaBasin", { nodes: "only" })).nodes.tag, after.nodes.tag);
 });
 
-test("nodes (346): the parameter is written down, and the embedding list is untouched", async () => {
+// 0.5.1 was a patch release and left the embedding list alone; 0.6.0 is a minor one, and says that a proxy must pass the value on (#351).
+test("nodes (346): the parameter is written down, and the embedding list says a proxy must pass it on", async () => {
   const { readFileSync } = await import("node:fs");
   const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
   for (const word of ["nodes=apart", "nodes=only"]) assert.ok(read("docs/map.md").includes(word), word);
-  assert.ok(!read("docs/embedding.md").includes("nodes="));
+  for (const word of ["nodes=apart", "nodes=only"]) assert.ok(read("docs/embedding.md").includes(word), word);
 });
 
 // #351: the nodes' tag and counts are worked out once for a set of nodes, not at every rebuild of the map's view.

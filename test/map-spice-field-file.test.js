@@ -72,7 +72,7 @@ test("a row at a field's true place wins over one that only stands where another
 test("a row near a field matches it, and one 6 metres off does not", () => {
   const rows = [{ id: "a", type: "spice_active", subtype: "Small", x: 10_499, y: 20_000 }, { id: "b", type: "spice_active", subtype: "Small", x: 10_000, y: 20_600 }];
   const out = applyFieldList(rows, [one], { layout: 3 });
-  assert.deepEqual(out.map((r) => [r.id, r.x, r.y]), [["a", 10_000, 20_000], ["b", 10_000, 20_600]]);
+  assert.deepEqual(out.map((r) => [r.id, r.x, r.y, r.confidence]), [["a", 10_000, 20_000, undefined], ["b", 10_000, 20_600, "unsure, not listed"]]);
 });
 
 // ---- the script -------------------------------------------------------------------------------------------------
@@ -121,7 +121,7 @@ test("the script writes one file outside the repository, says the counts and no 
   assert.equal(JSON.parse(readFileSync(join(dir, "out", "spice-fields.json"), "utf8")).DeepDesert["03"].length, 3);
   const text = said.join("\n");
   assert.match(text, /layout 03: 3 fields \(Large 1, Medium 1, Small 1\)/);
-  assert.match(text, /layout 04: 1 fields \(Large 0, Medium 0, Small 1\); no Large or Medium field: the server's rows of that size are shown as they are/);
+  assert.match(text, /layout 04: 1 fields \(Large 0, Medium 0, Small 1\); no Large or Medium field: such a field shows only while it is active/);
   assert.match(text, /not written \(the service knows layouts 00 to 11\): 12, 16/);
   assert.doesNotMatch(text, /10000|20000|310000/, "no place is printed");
 

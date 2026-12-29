@@ -49,17 +49,18 @@ test("a field past the edge of the field id's range is matched where the server 
   assert.equal(got.rows.filter((r) => r.type === "spice").length, 4, "no second mark for that field, and none at the server's place");
 });
 
-test("an active row that stands on no listed field stays as the server says, and is not added to the known fields", async () => {
+test("an active row that stands on no listed field stays where the server says, marked unsure, and is not added to the known fields", async () => {
   const got = await storeOf([active("a9", "Small", 700_000, 700_000)]).get("DeepDesert");
   const one = got.rows.find((r) => r.id === "a9");
   assert.deepEqual([one.type, one.x, one.y], ["spice_active", 700_000, 700_000]);
+  assert.equal(one.confidence, "unsure, not listed", "the card says the place is not to be relied on");
   assert.deepEqual(at(got.rows.filter((r) => r.id !== "a9")), listed("03"));
 });
 
-test("a size the list holds none of is left as the server has it", async () => {
+test("the server's idle rows are never drawn beside a list, not even of a size the list holds none of", async () => {
   const lists = { "03": [field("Small", 10_000, 20_000)] };
   const got = await storeOf([pool("big", "Large", 600_000, 0), pool("old", "Small", 650_000, 0)], { lists }).get("DeepDesert");
-  assert.deepEqual(at(got.rows), ["spice Large 600000 0", "spice Small 10000 20000"]);
+  assert.deepEqual(at(got.rows), ["spice Small 10000 20000"]);
 });
 
 test("other rows are untouched", async () => {

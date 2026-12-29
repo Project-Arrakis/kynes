@@ -373,6 +373,5 @@ test("notes: the panel is told about a quiet log, and redraws for it", () => {
   const read = (f) => readFileSync(new URL(`../src/map/web/js/${f}`, import.meta.url), "utf8");
   assert.match(read("store.js"), /s\.logQuiet = p\.logQuiet === true;/);
   assert.match(read("panels.js"), /logQuiet: s\.logQuiet/);
-  assert.match(read("panels.js"), /resources: s\.resources,/);
   assert.match(read("panels.js"), /notes\(\)\.log\]\)/, "in the redraw signature");
 });

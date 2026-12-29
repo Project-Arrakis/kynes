@@ -592,7 +592,7 @@ test("a list that got no answer is logged with why: a time-out or the network", 
   }
 });
 
-// #343: the `empty` fallback seen on a live server was a list nobody had looked at for a while. Past its grace the copy is not used, the store answered at
+// #343: a list nobody had looked at for a while was logged as `empty`, as seen (cause not confirmed) on a live server. Past its grace the copy is not used, the store answered at
 // once with the single list and said `empty`. The first look after a quiet spell waits for the new read, as the first look at a sietch does.
 test("#343 store: a sietch's list past its grace is read again before the answer, not answered without", async () => {
   const { store, logs, advance } = storeWith({ serve: byPt({ "": [ore("u1")], 37: [ore("b1")] }) });

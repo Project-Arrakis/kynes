@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+#### Map
+
+- **The Polar Sink shows its Jasmium (#93).** The live list of its game server has Jasmium nodes, and the map left them out as a resource that map does not have.
+
 ## [0.5.1] - 2026-12-28
 
 ### Fixed

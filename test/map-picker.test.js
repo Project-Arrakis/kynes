@@ -31,7 +31,7 @@ globalThis.document = { activeElement: null, createElement: (t) => new El(t), cr
 const { createMapPicker } = await import("../src/map/web/js/mapPicker.js");
 const { mapChoices } = await import("../src/map/web/js/sietch.js");
 
-const MAPS = [{ key: "HaggaBasin", label: "Hagga Basin" }, { key: "DeepDesert", label: "The Deep Desert", layout: 3 }, { key: "PolarCap", label: "Polar Sink" }, { key: "Overmap", label: "Overmap" }];
+const MAPS = [{ key: "HaggaBasin", label: "Hagga Basin" }, { key: "DeepDesert", label: "Deep Desert", layout: 3 }, { key: "PolarCap", label: "Polar Sink" }, { key: "Overmap", label: "Overmap" }];
 const TWO = [{ partition: 37, name: "Sietch Tabr", default: true }, { partition: 38, name: "Sietch Jacurutu", default: false }];
 const SEP = "\u00a0\u00b7\u00a0";
 const choicesOf = (lists = {}, maps = MAPS) => mapChoices(maps, (key) => lists[key] || []);
@@ -48,10 +48,12 @@ function mount() {
 const active = () => globalThis.document.activeElement;
 const ticks = (options) => options.map((o) => o.kids[0].textContent);
 
-test("choices: one entry per running copy, in the server's order; a map with one copy or none known is one entry with its name only", () => {
+test("choices: one entry per running copy, flat and A to Z by the name shown; a map with one copy or none known is one entry with its name only", () => {
   const got = choicesOf({ HaggaBasin: TWO, DeepDesert: [{ partition: 8, name: "Deep Desert 1", default: true }] });
-  assert.deepEqual(got.map((c) => [c.key, c.partition, c.sietch]), [["HaggaBasin", 37, "Sietch Tabr"], ["HaggaBasin", 38, "Sietch Jacurutu"], ["DeepDesert", null, ""], ["PolarCap", null, ""], ["Overmap", null, ""]]);
+  assert.deepEqual(got.map((c) => [c.key, c.partition, c.sietch]), [["DeepDesert", null, ""], ["HaggaBasin", 38, "Sietch Jacurutu"], ["HaggaBasin", 37, "Sietch Tabr"], ["Overmap", null, ""], ["PolarCap", null, ""]]);
   assert.equal(got[1].map, MAPS[0]);
+  const odd = choicesOf({ HaggaBasin: [{ partition: 1, name: "sietch beta" }, { partition: 2, name: "Sietch Alpha" }, { partition: 3, name: "Hagga Basin 2" }] });
+  assert.deepEqual(odd.filter((c) => c.key === "HaggaBasin").map((c) => c.partition), [3, 2, 1], "case is ignored, and a copy named after its map sorts by that name");
 });
 
 test("picker: one button and one list whatever the number of maps and copies, and the holder stops being a row of tabs", () => {
@@ -65,9 +67,9 @@ test("picker: one button and one list whatever the number of maps and copies, an
   assert.equal(button.getAttribute("aria-controls"), "map-list");
   assert.equal(list.getAttribute("id"), "map-list");
   assert.equal(list.hidden, true);
-  assert.deepEqual(options().map((o) => o.getAttribute("id")), ["tab-HaggaBasin-37", "tab-HaggaBasin-38", "tab-DeepDesert", "tab-PolarCap", "tab-Overmap"]);
-  assert.deepEqual(options().map((o) => o.getAttribute("data-map")), ["HaggaBasin", "HaggaBasin", "DeepDesert", "PolarCap", "Overmap"]);
-  assert.equal(list.kids.length, 5, "one group: no group header and no wrapper");
+  assert.deepEqual(options().map((o) => o.getAttribute("id")), ["tab-DeepDesert", "tab-HaggaBasin-38", "tab-HaggaBasin-37", "tab-Overmap", "tab-PolarCap"]);
+  assert.deepEqual(options().map((o) => o.getAttribute("data-map")), ["DeepDesert", "HaggaBasin", "HaggaBasin", "Overmap", "PolarCap"]);
+  assert.equal(list.kids.length, 5, "flat: no header and no wrapper");
 });
 
 test("picker: the button reads Map, then the map and the sietch shown; the list reads the same, with the tick on the current entry only", () => {
@@ -75,31 +77,31 @@ test("picker: the button reads Map, then the map and the sietch shown; the list 
   show("HaggaBasin", 38, { HaggaBasin: TWO });
   assert.equal(button.textContent, `MapHagga Basin${SEP}Sietch Jacurutu`);
   assert.equal(button.getAttribute("aria-label"), "Map: Hagga Basin, Sietch Jacurutu. Change");
-  assert.deepEqual(options().slice(0, 3).map((o) => o.textContent), [`Hagga Basin${SEP}Sietch Tabr`, `\u2713Hagga Basin${SEP}Sietch Jacurutu`, "The Deep DesertLayout 3"]);
+  assert.deepEqual(options().slice(0, 3).map((o) => o.textContent), ["Deep DesertLayout 3", `\u2713Hagga Basin${SEP}Sietch Jacurutu`, `Hagga Basin${SEP}Sietch Tabr`]);
   assert.deepEqual(options().map((o) => o.getAttribute("aria-current")), ["false", "true", "false", "false", "false"]);
   show("DeepDesert", null, { HaggaBasin: TWO });
-  assert.equal(button.textContent, "MapThe Deep DesertLayout 3");
-  assert.equal(button.getAttribute("aria-label"), "Map: The Deep Desert Layout 3. Change");
+  assert.equal(button.textContent, "MapDeep DesertLayout 3");
+  assert.equal(button.getAttribute("aria-label"), "Map: Deep Desert Layout 3. Change");
   show("PolarCap", 55);
   assert.equal(button.textContent, "MapPolar Sink", "a map with one copy shows just its name, whatever copy the server says it shows");
-  assert.deepEqual(ticks(options()), ["", "", "\u2713", ""]);
+  assert.deepEqual(ticks(options()), ["", "", "", "\u2713"]);
 });
 
-test("picker: with no copy named yet the default one is current", () => {
+test("picker: with no copy named yet the server's default one is current", () => {
   const { show, button, options } = mount();
   show("HaggaBasin", null, { HaggaBasin: [{ partition: 5, name: "Sietch Gara", default: false }, ...TWO] });
   assert.equal(button.textContent, `MapHagga Basin${SEP}Sietch Tabr`);
-  assert.deepEqual(ticks(options()).slice(0, 3), ["", "\u2713", ""]);
+  assert.deepEqual(options().filter((o) => o.getAttribute("aria-current") === "true").map((o) => o.getAttribute("id")), ["tab-HaggaBasin-37"]);
 });
 
 test("picker: a held copy says it is not running; a shown copy that left the list is named as such and nothing is ticked", () => {
   const { show, button, options } = mount();
   show("HaggaBasin", 37, { HaggaBasin: [{ partition: 37, name: "Sietch Tabr", default: true, running: false }, TWO[1]] });
   assert.equal(button.textContent, `MapHagga Basin${SEP}Sietch Tabr (not running)`);
-  assert.equal(options()[0].textContent, `\u2713Hagga Basin${SEP}Sietch Tabr (not running)`);
+  assert.equal(options().find((o) => o.getAttribute("id") === "tab-HaggaBasin-37").textContent, `\u2713Hagga Basin${SEP}Sietch Tabr (not running)`);
   show("HaggaBasin", 99, { HaggaBasin: TWO });
   assert.equal(button.textContent, `MapHagga Basin${SEP}This sietch is not running`);
-  assert.deepEqual(ticks(options()).slice(0, 2), ["", ""]);
+  assert.equal(options().filter((o) => o.getAttribute("aria-current") === "true").length, 0);
 });
 
 test("picker: a copy with no name of its own is not said twice (Hagga Basin 2, not Hagga Basin \u00b7 Hagga Basin 2)", () => {
@@ -107,16 +109,7 @@ test("picker: a copy with no name of its own is not said twice (Hagga Basin 2, n
   show("HaggaBasin", 38, { HaggaBasin: [{ partition: 37, name: "Hagga Basin 1", default: true }, { partition: 38, name: "Hagga Basin 2" }], DeepDesert: [{ partition: 8, name: "Deep Desert 1", default: true }, { partition: 9, name: "Deep Desert 2" }] });
   assert.equal(button.textContent, "MapHagga Basin 2");
   assert.equal(button.getAttribute("aria-label"), "Map: Hagga Basin 2. Change");
-  assert.equal(options()[3].textContent, "Deep Desert 2Layout 3");
-});
-
-test("picker: maps of two groups get a header each; one group gets none", () => {
-  const maps = [{ key: "HaggaBasin", label: "Hagga Basin", group: "Open world" }, { key: "Station", label: "Station 4", group: "Testing stations" }];
-  const { show, list, options } = mount();
-  show("HaggaBasin", null, {}, maps);
-  assert.deepEqual(list.kids.map((g) => [g.getAttribute("role"), g.getAttribute("aria-label")]), [["group", "Open world"], ["group", "Testing stations"]]);
-  assert.equal(list.kids[1].textContent, "Testing stationsStation 4");
-  assert.deepEqual(options().map((o) => o.getAttribute("id")), ["tab-HaggaBasin", "tab-Station"]);
+  assert.equal(options().find((o) => o.getAttribute("id") === "tab-DeepDesert-9").textContent, "Deep Desert 2Layout 3");
 });
 
 test("picker: a click opens the list with focus on the current entry and says it opened; a second click closes it", () => {
@@ -126,7 +119,7 @@ test("picker: a click opens the list with focus on the current entry and says it
   assert.equal(list.hidden, false);
   assert.equal(button.getAttribute("aria-expanded"), "true");
   assert.equal(picker.isOpen(), true);
-  assert.equal(active(), options()[1]);
+  assert.equal(active().getAttribute("id"), "tab-HaggaBasin-38");
   assert.equal(opened(), 1);
   button.fire("click");
   assert.equal(list.hidden, true);
@@ -140,11 +133,11 @@ test("picker: a list that changes while open keeps the focus on its entry; an un
   const before = options();
   show("HaggaBasin", 37, { HaggaBasin: TWO });
   assert.equal(options()[0], before[0], "the same element");
-  options()[1].focus();
+  options()[1].focus(); // Jacurutu
   show("HaggaBasin", 37, { HaggaBasin: [...TWO, { partition: 39, name: "Sietch Gara" }] });
   assert.equal(options().length, 6);
   assert.equal(active().getAttribute("id"), "tab-HaggaBasin-38");
-  assert.equal(active(), options()[1], "on the new element");
+  assert.equal(active(), options().find((o) => o.getAttribute("id") === "tab-HaggaBasin-38"), "on the new element");
 });
 
 test("picker: arrows, Home and End move in the list and wrap, and the key does not reach the map under it", () => {
@@ -165,14 +158,14 @@ test("picker: arrows, Home and End move in the list and wrap, and the key does n
 test("picker: choosing an entry closes the list, puts focus on the button and asks for that map and copy once; choosing the current one asks for nothing", () => {
   const { show, picked, button, list, options } = mount();
   show("HaggaBasin", 37, { HaggaBasin: TWO });
-  button.fire("click"); options()[1].fire("click");
+  button.fire("click"); options()[1].fire("click"); // Jacurutu
   assert.deepEqual(picked, [["HaggaBasin", 38]]);
   assert.equal(list.hidden, true);
   assert.equal(active(), button);
-  button.fire("click"); options()[2].fire("click");
+  button.fire("click"); options()[0].fire("click"); // Deep Desert
   assert.deepEqual(picked[1], ["DeepDesert", null]);
   show("DeepDesert", null, { HaggaBasin: TWO });
-  button.fire("click"); options()[2].fire("click");
+  button.fire("click"); options()[0].fire("click");
   assert.equal(picked.length, 2);
   assert.equal(list.hidden, true);
 });
@@ -210,4 +203,14 @@ test("page: main.js builds the one list in #tabs from every map's copies, closes
   assert.doesNotMatch(css, /#sietch|\.sietch/, "no style of the second button is left");
   assert.match(css, /^\.map-btn-sietch \{[^}]*min-width: 0;[^}]*overflow: hidden;[^}]*text-overflow: ellipsis/m, "a long sietch name gives up its end");
   assert.match(css, /^\.map-btn-name \{ flex: none; \}/m, "the map's name never does (#218)");
+});
+
+test("style: the open list is as wide as its longest name on a wide screen, and never wider than the window (operator, 1211 px)", () => {
+  const css = readFileSync(new URL("../src/map/web/map.css", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const rule = css.split("\n").find((l) => l.startsWith(".map-list {"));
+  assert.match(rule, /width: max-content;/);
+  assert.match(rule, /max-width: calc\(100vw - 2 \* var\(--gap\)\);/);
+  assert.match(css, /\.map-list \{ left: 0; right: 0; width: auto; /, "on a phone it fills the row instead");
+  const check = readFileSync(new URL("../scripts/map-layout-check.py", import.meta.url), "utf8");
+  assert.match(check, /wraps in the list on a wide screen/);
 });

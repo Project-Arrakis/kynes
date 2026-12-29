@@ -714,3 +714,72 @@ test("sietch #217: the browser check exists, makes the stale list in the page, a
   assert.match(src, /a link to a running sietch got the not-running notice/);
   assert.match(readFileSync(new URL("../scripts/README.md", import.meta.url), "utf8"), /map-sietch-stopped-check\.py/);
 });
+
+// ---- the view's default is the first sietch by name; the untagged feed data does not move with it (operator, 2026-12-28) --------------------------
+const named = (a, b) => ({ rows: (type) => (type === "HaggaBasin" ? [{ partition: 1, name: a, alive: true }, { partition: 37, name: b, alive: true }] : []), listed: () => true });
+const oneField = { objects: [{ i: "field:1,1", k: "field", c: "large", map: "HaggaBasin", x: 5, y: 5, st: "pre", e: 0, f: 0.5 }] };
+const fieldsIn = (snap) => snap.objects.filter((o) => o.k === "field").length;
+
+test("sietch default by name: with no operator's choice a map-type view shows the first sietch A to Z, and the feed's untagged fields stay on the lowest partition", () => {
+  let t = 1_000_000;
+  const hub = hubOf({ names: named("Sietch Tabr", "Sietch Jacurutu"), now: () => t });
+  hub.ingest(twoHagga());
+  hub.ingestFeed(oneField);
+  assert.equal(hub.defaultPartition("HaggaBasin"), 37, "Jacurutu is before Tabr");
+  assert.deepEqual(hub.instances("HaggaBasin").map((i) => [i.partition, i.default]), [[1, false], [37, true]]);
+  const typeOnly = viewer(hub, "HaggaBasin").snap();
+  assert.equal(typeOnly.instance, 37);
+  assert.equal(fieldsIn(typeOnly), 0, "the feed's field is not this sietch's, as far as anyone knows");
+  assert.equal(typeOnly.untaggedHere, false, "and the page says so");
+  assert.equal(fieldsIn(viewer(hub, "HaggaBasin", 1).snap()), 1, "it is still drawn where it was");
+  hub.tick();
+  assert.deepEqual(hub.history("HaggaBasin", 0), hub.history("HaggaBasin-37", 0), "the type key's history is the shown sietch's");
+});
+
+test("sietch default by name: KYNES_DEFAULT_INSTANCE still wins, for the view and the feed data alike", () => {
+  const hub = hubOf({ names: named("Sietch Tabr", "Sietch Jacurutu"), defaultInstances: { HaggaBasin: 1 } });
+  hub.ingest(twoHagga());
+  hub.ingestFeed(oneField);
+  assert.equal(hub.defaultPartition("HaggaBasin"), 1);
+  assert.equal(fieldsIn(viewer(hub, "HaggaBasin").snap()), 1);
+  const other = hubOf({ names: named("Sietch Jacurutu", "Sietch Tabr"), defaultInstances: { HaggaBasin: 37 } });
+  other.ingest(twoHagga());
+  other.ingestFeed(oneField);
+  assert.equal(other.defaultPartition("HaggaBasin"), 37);
+  assert.equal(fieldsIn(viewer(other, "HaggaBasin", 37).snap()), 1);
+  assert.equal(fieldsIn(viewer(other, "HaggaBasin", 1).snap()), 0);
+});
+
+test("sietch default by name: case is ignored, numbers count as numbers, and copies with no name keep partition order", () => {
+  const lower = hubOf({ names: named("beta", "Alpha") });
+  lower.ingest(twoHagga());
+  assert.equal(lower.defaultPartition("HaggaBasin"), 37);
+  const numbered = hubOf({ names: named("Sietch 10", "Sietch 9") });
+  numbered.ingest(twoHagga());
+  assert.equal(numbered.defaultPartition("HaggaBasin"), 37);
+  const unnamed = hubOf();
+  unnamed.ingest(twoHagga());
+  assert.equal(unnamed.defaultPartition("HaggaBasin"), 1);
+});
+
+test("sietch default by name: the shown default and the feed's copy are each held while down, on their own", () => {
+  let t = 1_000_000;
+  const rows = [{ partition: 1, name: "Sietch Tabr", alive: true }, { partition: 37, name: "Sietch Jacurutu", alive: true }];
+  const hub = hubOf({ names: { rows: (type) => (type === "HaggaBasin" ? rows : []), listed: () => true }, now: () => t, defaultGraceMs: 600_000 });
+  const only = (pt) => ({ event: "snap", data: JSON.stringify({ sources: [{ map: "Survival_1", partition: pt, ready: true }], objects: [] }) });
+  hub.ingest(twoHagga());
+  hub.ingestFeed(oneField);
+  // the shown default (37) goes down: it is kept, and the feed's data stays on 1
+  rows[1].alive = false; hub.ingest(only(1)); t += 60_000;
+  assert.equal(hub.defaultPartition("HaggaBasin"), 37, "held");
+  assert.equal(fieldsIn(viewer(hub, "HaggaBasin", 1).snap()), 1);
+  // the feed's copy (1) goes down: its data does not jump to another sietch
+  rows[1].alive = true; hub.ingest(twoHagga()); assert.equal(hub.defaultPartition("HaggaBasin"), 37);
+  rows[0].alive = false; hub.ingest(only(37)); t += 60_000;
+  assert.equal(fieldsIn(viewer(hub, "HaggaBasin", 37).snap()), 0);
+});
+
+test("sietch default by name: the Deep Desert is labelled as the reference map labels it", async () => {
+  const { MAPS } = await import("../src/map/catalog.js");
+  assert.equal(MAPS.DeepDesert.label, "Deep Desert");
+});

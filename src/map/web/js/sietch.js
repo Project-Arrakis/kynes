@@ -68,14 +68,22 @@ export function defaultPartition(cfg, type) {
   return defaultOf(instancesOf(cfg, type))?.partition ?? null;
 }
 
-// The entries of the one Map list (#330): one per running copy of a map, in the server's order. A map with one copy (or none known) is one entry,
-// with its name only and no partition, so its link stays the map type. listOf(key) is the map's copies as the page knows them.
+// What an entry is called: the map and the sietch. A copy with no name of its own is named after its map ("Hagga Basin 2"), so the map is not
+// said twice.
+export function entryName(map, sietch) {
+  return { map: sietch.startsWith(`${map.label} `) ? "" : map.label, sietch };
+}
+const shownName = (c) => Object.values(entryName(c.map, c.sietch)).filter(Boolean).join(" ");
+
+// The entries of the one Map list (#330): one per running copy of a map, flat and A to Z by the name shown, case ignored, numbers as numbers (as
+// the reference map lists them). A map with one copy (or none known) is one entry, with its name only and no partition, so its link stays the
+// map type. listOf(key) is the map's copies as the page knows them.
 export function mapChoices(maps, listOf) {
   return maps.flatMap((map) => {
     const list = listOf(map.key) || [];
     if (list.length < 2) return [{ key: map.key, partition: null, map, sietch: "", running: true, default: true }];
     return list.map((i) => ({ key: map.key, partition: i.partition, map, sietch: i.name, running: i.running !== false, default: Boolean(i.default) }));
-  });
+  }).sort((a, b) => shownName(a).localeCompare(shownName(b), "en", { numeric: true, sensitivity: "base" }));
 }
 
 // The words the panel shows on a map with two or more running sietches while the feed does not tag its objects (#213).

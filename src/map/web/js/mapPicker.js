@@ -3,21 +3,20 @@
 //
 // It builds itself inside the element it is given (the page's #tabs), so a site that serves its own copy of index.html gets the picker with
 // the scripts. Arrows, Home and End move in the list, it closes when focus or a press leaves it, and Escape (handled by the page) closes it and
-// puts focus back on the button. Maps that carry a `group` are listed under a header per group, once there is more than one.
+// puts focus back on the button. The list is flat: no headings.
 
 import { h } from "./panels.js";
-import { focusLeavesSietch as focusLeaves } from "./sietch.js";
+import { entryName, focusLeavesSietch as focusLeaves } from "./sietch.js";
 
 const layoutOf = (map) => (Number.isInteger(map.layout) ? `Layout ${map.layout}` : "");
 const idOf = (c) => `tab-${c.key}${c.partition === null ? "" : `-${c.partition}`}`;
 const SEP = "\u00a0\u00b7\u00a0"; // held to both names: a flex item drops ordinary spaces at its ends
 const NOT_RUNNING = "This sietch is not running";
 
-// What an entry says: the map's name, the sietch's, and the layout. A copy with no name of its own is named after its map ("Hagga Basin 2"), so
-// the map is not said twice.
+// What an entry says: the map's name, the sietch's (sietch.js entryName), and the layout.
 function words(map, sietch) {
-  const own = sietch && [map.label, map.label.replace(/^The /, "")].some((l) => sietch.startsWith(`${l} `));
-  return { name: own ? "" : map.label, sep: own || !sietch ? "" : SEP, sietch, layout: layoutOf(map) };
+  const name = entryName(map, sietch);
+  return { name: name.map, sep: name.map && sietch ? SEP : "", sietch, layout: layoutOf(map) };
 }
 const sietchOf = (c) => (c.sietch && !c.running ? `${c.sietch} (not running)` : c.sietch);
 const spoken = (w) => `${[w.name, w.sietch].filter(Boolean).join(", ")}${w.layout ? ` ${w.layout}` : ""}`;
@@ -48,7 +47,7 @@ export function createMapPicker({ root, onPick, onOpen }) {
   }
   // The buttons are made again only when the list changes, and then the focused entry keeps the focus.
   function build(choices) {
-    const sig = JSON.stringify(choices.map((c) => [idOf(c), words(c.map, sietchOf(c)), c.map.group || ""]));
+    const sig = JSON.stringify(choices.map((c) => [idOf(c), words(c.map, sietchOf(c))]));
     if (sig === built) return;
     built = sig;
     const focused = options.find((o) => o.el === document.activeElement);
@@ -57,9 +56,7 @@ export function createMapPicker({ root, onPick, onOpen }) {
       const el = h("button", { type: "button", class: "map-opt", id: idOf(choice), "data-map": choice.key, "aria-current": "false", onclick: () => pick(choice) }, tick, h("span", { class: "name" }, ...partsOf(words(choice.map, sietchOf(choice)))));
       return { choice, el, tick };
     });
-    const groups = [...new Set(choices.map((c) => c.map.group || ""))];
-    list.replaceChildren(...(groups.length < 2 ? options.map((o) => o.el) : groups.map((g) => h("div", { class: "map-group", role: "group", "aria-label": g },
-      h("div", { class: "map-group-name", "aria-hidden": "true" }, g), ...options.filter((o) => (o.choice.map.group || "") === g).map((o) => o.el)))));
+    list.replaceChildren(...options.map((o) => o.el));
     if (focused) options.find((o) => idOf(o.choice) === idOf(focused.choice))?.el.focus();
   }
   // choices: the list's entries; key and partition: the map and copy shown (partition null: none named yet, so the default one).

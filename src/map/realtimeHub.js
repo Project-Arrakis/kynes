@@ -154,7 +154,8 @@ export function createRealtimeHub({
   const together = new Map();
   const notListed = new Set(); // "type|partition" logged once: a stream partition the Console's list does not have (review M4)
   const unknownPt = new Set(); // "type|partition" logged once: a feed tag that names no running copy (review L8)
-  const defaultHold = new Map(); // map type -> { pt, at }: the default copy last told, and when it last ran (review M3)
+  const viewHold = new Map(); // map type -> { pt, at }: the default copy last shown, and when it last ran (review M3)
+  const feedHold = new Map(); // the same for the copy the untagged feed data is drawn on
   const listRows = (type) => names?.rows(type) || [];
   // The Console's list is in use when its last good answer had rows (an older Console answers 404: then the stream is believed).
   const listInUse = () => (typeof names?.listed === "function" ? names.listed() : Boolean(names));
@@ -194,20 +195,38 @@ export function createRealtimeHub({
     if (listInUse()) return listRows(type).filter((r) => r.alive || both.has(r.partition)).length >= 2;
     return both.size >= 2;
   }
-  function defaultPartition(type) {
+  function chosen(type, holds, order) {
     const list = running(type);
     const wanted = defaultInstances?.[type];
-    const pick = list.includes(wanted) ? wanted : list[0] ?? null;
+    const pick = list.includes(wanted) ? wanted : order(list)[0] ?? null;
     const t = now();
-    const hold = defaultHold.get(type);
+    const hold = holds.get(type);
     if (hold && list.includes(hold.pt)) { hold.at = t; hold.multi = multi(type, list); }
     // the previous default of a map with two or more copies is briefly down: keep it (its view shows nothing live) rather than show another
     // copy's world under the same link (review M3). A one-copy map is never held (delta review N1, N2): a new partition id is the same world
     // renumbered, and a stream that is down knows no copy at all (the view then is the whole map, as before).
     if (hold && hold.multi && hold.pt !== pick && !list.includes(hold.pt) && t - hold.at < defaultGraceMs) return hold.pt;
-    if (pick !== null && (!hold || hold.pt !== pick)) defaultHold.set(type, { pt: pick, at: t, multi: multi(type, list) });
+    if (pick !== null && (!hold || hold.pt !== pick)) holds.set(type, { pt: pick, at: t, multi: multi(type, list) });
     return pick;
   }
+  // A copy's name as the pages show it, before repeats are told apart (instances()): the Console's, else the map and the copy's place in its list.
+  function plainName(type, pt, rows, list) {
+    const name = rows.find((r) => r.partition === pt)?.name;
+    if (name) return name;
+    const n = (rows.length ? rows.map((r) => r.partition) : [...list]).sort((a, b) => a - b).indexOf(pt);
+    return `${shortLabel(type)} ${(n >= 0 ? n : list.indexOf(pt)) + 1}`;
+  }
+  // The copies A to Z by that name, case ignored, numbers as numbers.
+  function byName(type, list) {
+    const rows = listRows(type);
+    const name = new Map(list.map((pt) => [pt, plainName(type, pt, rows, list)]));
+    return [...list].sort((a, b) => name.get(a).localeCompare(name.get(b), "en", { numeric: true, sensitivity: "base" }) || a - b);
+  }
+  // The copy a map-type view shows: KYNES_DEFAULT_INSTANCE while it runs, else the first running copy by sietch name (operator, 2026-12-28).
+  const defaultPartition = (type) => chosen(type, viewHold, (list) => byName(type, list));
+  // The copy the feed's objects that name none are drawn on: KYNES_DEFAULT_INSTANCE while it runs, else the lowest running partition. A name does
+  // not change which process the feed reads, so this does not follow the view's default.
+  const feedPartition = (type) => chosen(type, feedHold, (list) => list);
   // The default copy held while it is down (above), or null.
   function heldDefault(type) {
     const pt = defaultPartition(type);
@@ -222,17 +241,14 @@ export function createRealtimeHub({
     const list = running(type);
     const rows = listRows(type);
     const named = new Map(rows.map((r) => [r.partition, r.name]));
-    // a copy without a name is numbered by its place in the Console's list (partition order), so a number does not shift when another
-    // copy stops; without the list, by its place among the running ones
-    const order = (rows.length ? rows.map((r) => r.partition) : list).slice().sort((a, b) => a - b);
     const def = defaultPartition(type);
     // the held default (down, for up to the grace time) stays on the list, marked `running: false`, so the copies that do run stay reachable from
     // the picker and from their links while the type key shows the held one (delta review N3)
     const shown = def !== null && !list.includes(def) ? [...list, def].sort((a, b) => a - b) : list;
     const out = shown.map((pt) => {
-      const name = named.get(pt) || null;
-      const n = order.indexOf(pt);
-      const e = { key: instanceKey(type, pt), partition: pt, name: name || `${shortLabel(type)} ${(n >= 0 ? n : shown.indexOf(pt)) + 1}`, named: Boolean(name), default: pt === def };
+      // a copy without a name is numbered by its place in the Console's list (partition order), so a number does not shift when another
+      // copy stops; without the list, by its place among the running ones
+      const e = { key: instanceKey(type, pt), partition: pt, name: plainName(type, pt, rows, list.includes(pt) ? list : shown), named: Boolean(named.get(pt)), default: pt === def };
       if (!list.includes(pt)) e.running = false;
       return e;
     });
@@ -255,7 +271,7 @@ export function createRealtimeHub({
     if (pt !== null && list.length && !list.includes(pt)) return false;
     if (pt !== null && !list.length && (seen.get(type)?.size || 0) > 0 && !(seen.get(type).has(pt))) return false;
     if (!multi(type)) return true;
-    return untaggedOnMulti === "default" && pt !== null && pt === defaultPartition(type);
+    return untaggedOnMulti === "default" && pt !== null && pt === feedPartition(type);
   }
   // Is an object shown on instance `pt` of its map? `untagged`: what untaggedOn says for this view.
   const shownOn = (o, pt, untagged) => (o.pt === undefined ? untagged : pt === null || o.pt === pt);
@@ -460,7 +476,7 @@ export function createRealtimeHub({
     });
     if (skipped > 0) { const t1 = now(); if (t1 - lastStreamSkippedLog >= 60_000) { lastStreamSkippedLog = t1; log("map.stream.object_unreadable", { skipped, error: lastError, note: "a stream entry whose reading threw was skipped; the rest of the snapshot was used" }); } }
     sourcesByMap = byMap;
-    for (const type of Object.keys(MAPS)) defaultPartition(type); // the copies seen running, and the default copy, are remembered as they arrive (review M1, M3)
+    for (const type of Object.keys(MAPS)) { defaultPartition(type); feedPartition(type); } // the copies seen running, and the two default copies, are remembered as they arrive (review M1, M3)
     for (const key of byMap.keys()) membership.add(key);
   }
 
@@ -640,7 +656,7 @@ export function createRealtimeHub({
       polled.set(si.map, [...(polled.get(si.map) || []), si.pt]);
     }
     polledSources = polled;
-    for (const type of Object.keys(MAPS)) defaultPartition(type);
+    for (const type of Object.keys(MAPS)) { defaultPartition(type); feedPartition(type); }
     polledConnected = true;
     return true;
   }

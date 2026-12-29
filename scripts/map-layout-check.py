@@ -86,6 +86,8 @@ BAR_FIT = """() => { const out = []; const q = (x) => document.querySelector(x);
     if (lr.left < -1 || lr.right > innerWidth + 1 || lr.bottom > innerHeight + 1) out.push('the open list of maps is not wholly inside the window');
     for (const o of ml.querySelectorAll('button')) { const r = o.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       if (o.scrollWidth > o.clientWidth + 1) out.push('the list entry "' + o.textContent + '" is cut');
+      const nm = o.querySelector('.name'); if (nm && !matchMedia('(max-width: 900px), (max-width: 56.25em)').matches) { const lh = parseFloat(getComputedStyle(nm).lineHeight) || parseFloat(getComputedStyle(nm).fontSize) * 1.2;
+        if (nm.getBoundingClientRect().height > lh * 1.6) out.push('the list entry "' + o.textContent + '" wraps in the list on a wide screen'); }
       if (!hit || !o.contains(hit)) out.push('the list entry "' + o.textContent + '" is under something else');
       if (matchMedia('(max-width: 900px), (max-width: 56.25em)').matches && r.height < 43.5) out.push('the list entry "' + o.textContent + '" is under 44 px tall'); } }
   const sn = q('#map-btn .map-btn-sietch'); if (sn) { if (sn.clientWidth < 24) out.push('the sietch name has no room on the map button (' + sn.clientWidth + ' px)');

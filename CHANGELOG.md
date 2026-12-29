@@ -36,6 +36,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **A map switch no longer shows a half-loaded map (#328).** The map says "Loading <map>" until its places and its live objects are in, then shows markers, filter rows and the forecast together; after six seconds it shows what it has. A map seen in the last ten minutes opens at once and is read again behind.
 - **The "Live" status on a narrow phone is readable again.** At 320 px it was crushed into a tall oval with its words cut. On the narrowest screens the version chip now leaves the top bar (Help names the version) and the status reads "Live · 14".
 - **The "Within 1 km" line counts in words that fit the number (#323):** "1 dungeon", "3 dungeons". "Trading", "houses", "ore", "scrap" and "spice" now name what is counted ("trading places", "House representatives", "ore nodes", "scrap piles", "spice fields").
+- **When the sietch shown by default changes while a page is open, nothing of the other one stays (#344).** A rename, a sietch with an earlier name starting, or the names arriving after a restart: the places, resource state, markers, trails and followed paths are read afresh.
+- **A quick succession of map switches no longer leaves extra refresh timers running (#344)**, and the status line names only the sietch and map that are still shown.
 
 ### Known issues
 

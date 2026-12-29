@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+#### Map
+
+- **A blooming spice field is counted and drawn once (#377).** While the live feed showed a field, the server's row for the same place was listed too, so the filter list counted it twice and the map and the search showed it twice. The live one now stands for both there; it takes the field's size and sector.
+
 ## [0.6.2] - 2026-12-29
 
 ### Fixed

@@ -27,6 +27,8 @@ async function classifyInSlices(rows, still) {
 const copyOf = (body) => (Number.isInteger(body.instance) ? body.instance : null); // the copy an answer is of (null: not said)
 // What the server says of the nodes it left out: how many of each kind there are, classified like a row, for the filter list.
 const readNodes = (about) => (about && Array.isArray(about.kinds) ? { count: about.count, tag: about.tag, kinds: about.kinds.map(({ n, ...row }) => ({ item: classifyStatic({ ...row, id: "0", x: 0, y: 0 }), n })) } : null);
+const SAME_FIELD = 500; // map units (5 m): a live field and a field row this close are one field; two fields are never this close (#377)
+const ROW_CATS = new Set(["spice", "spice_active", "flour"]);
 const noNodes = () => ({ baseItems: [], nodes: null, nodeItems: [], nodesTag: null, nodesLoading: false });
 
 // A storm's position arrives once per poll (about every 7 s), not 2 times a second like a worm's. Between two polls the page carries it along the way it was
@@ -52,6 +54,8 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     // instances as the last snapshot listed them, whether objects of no known instance are shown here, and the data's word on resources.
     instance: null, shown: null, instances: null, historyOf: null, untaggedHere: true, resourcesHere: null,
     items: [], byUid: new Map(),
+    // #377: covered is row uid -> the live field that stands for it; coverSig says which rows, liveAt which live fields it was worked out from
+    covered: new Map(), coverSig: "", liveAt: "",
     live: new Map(), // id -> { ...classifyLive, x, y, z, px, py, t0 }
     frames: [], seed: null, nextCycleAt: null, stale: false, resources: null, resourcesOmitted: 0,
     status: { connected: false, reason: "connecting", objects: 0 },
@@ -107,10 +111,39 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     };
   }
 
+  // #377, for a selection: the row a live field stands for, and what shows the place a uid names now (a covered row's live field; null when it is gone)
+  const rowOf = (uid) => { for (const [row, live] of s.covered) if (live.uid === uid) return row; return null; };
+  const shownUid = (uid) => s.covered.get(uid)?.uid ?? (s.byUid.has(uid) ? uid : null);
+
   // the places and, when they are in, the nodes: one list for the chart, the filters and the search
   function compose() {
     s.items = s.nodeItems.length ? s.baseItems.concat(s.nodeItems) : s.baseItems;
     s.byUid = new Map(s.items.map((i) => [i.uid, i]));
+    cover();
+  }
+
+  // #377: a field the live feed shows and a field row at the same place are one field. The row stays in the list (the sector counts and "nearby" count
+  // it); what would show the field twice (the filter counts, the chart, the search) skips a covered row and shows the live one, which takes the
+  // row's size and sector so the same switches and searches reach it. A settled live field draws nothing and stands for no row.
+  const liveFields = () => [...s.live.values()].filter((o) => o.cat === "field" && o.st !== "post");
+  const placeKey = (fields) => fields.map((f) => `${f.uid}:${Math.round(f.x)}:${Math.round(f.y)}`).sort().join("|");
+  function cover() {
+    const fields = liveFields();
+    const covered = new Map();
+    if (fields.length) for (const row of s.items) {
+      if (!ROW_CATS.has(row.cat)) continue;
+      const live = fields.find((f) => (f.sz === "res-flour") === (row.cat === "flour") && Math.hypot(f.x - row.x, f.y - row.y) <= SAME_FIELD);
+      if (!live) continue;
+      covered.set(row.uid, live);
+      live.liveHay ??= live.hay;
+      if (row.sz) live.sz = row.sz;
+      if (row.sz && row.sub) Object.assign(live, { sub: row.sub, title: `${row.sub.charAt(0).toUpperCase()}${row.sub.slice(1)} spice field` }); // a row with no size word keeps the feed's
+      live.sector = row.sector;
+      live.hay = `${live.liveHay} ${row.hay}`; // whatever finds the row finds the live field
+    }
+    s.liveAt = placeKey(fields);
+    s.covered = covered;
+    s.coverSig = [...covered.keys()].join("|");
   }
 
   function showPlaces({ at: _readAt, items, nodeItems, nodesTag, ...meta }) {
@@ -331,6 +364,11 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       next.set(id, old);
     }
     s.live = next;
+    if (placeKey(liveFields()) !== s.liveAt) { // a live field came, went or settled: which rows it stands for changes with it (#377)
+      const before = s.coverSig;
+      cover();
+      if (s.coverSig !== before) emit("static", s);
+    }
     s.snapSeen = true; // before "live": the loading words change with the first live objects on the screen (#346)
     emit("live", s);
     checkReady();
@@ -508,5 +546,5 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   // How long ago a breach's current state began, on the server's clock.
   const breachAge = (item) => serverNow() - item.e;
 
-  return { s, on, serverNow, breachAge, loadConfig, openMap, prefetch, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen), ensureNodes, setWantsNodes };
+  return { s, on, serverNow, breachAge, loadConfig, openMap, prefetch, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen), ensureNodes, setWantsNodes, rowOf, shownUid };
 }

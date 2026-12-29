@@ -37,7 +37,7 @@ const choice = readChoice(lsGet);
 const view = {
   skin: startingTheme({ stored: choice.theme }), mode: choice.mode, paint: "survey",
   layers: { ...OPT_DEFAULTS }, off: new Set(DEFAULT_OFF), open: new Set(["live", "creatures", "weather", "ships", "spice"]), hoverKind: null,
-  mine: [], tokens: [], query: "", selectedUid: null, hoverUid: null, followUid: null, origin: null,
+  mine: [], tokens: [], query: "", selectedUid: null, selectedRow: null, hoverUid: null, followUid: null, origin: null,
   reduced: motion.matches, selectedWorld: null, selectedItem: null
 };
 motion.addEventListener?.("change", () => { view.reduced = motion.matches; dirty = true; });
@@ -61,6 +61,8 @@ const app = {
   copy(text, message) { navigator.clipboard?.writeText(text).then(() => app.toast(message), () => app.toast("Copy blocked by the browser")); },
   copyLink() { writeHash(); app.copy(location.href, "Link copied"); },
   select(uid) {
+    view.selectedRow = uid && (store.s.byUid.has(uid) ? uid : store.rowOf(uid)); // the place picked, so the selection and the link outlive a bloom (#377)
+    uid = store.s.covered.get(uid)?.uid ?? uid; // a field the live feed shows: its card, not the row's
     view.selectedUid = uid; view.selectedWorld = null;
     if (!uid) { view.followUid = null; panels.showDossier(null); } else {
       const item = store.s.byUid.get(uid) || [...store.s.live.values()].find((o) => o.uid === uid);
@@ -70,6 +72,8 @@ const app = {
     dirty = true;
   },
   selectItem(item, { fly = false } = {}) {
+    view.selectedRow = store.s.byUid.has(item.uid) ? item.uid : store.rowOf(item.uid); // #377, as in select()
+    item = store.s.covered.get(item.uid) || item;
     view.selectedUid = item.uid; view.selectedWorld = null;
     panels.showDossier(item);
     store.ensureNodes();
@@ -101,7 +105,8 @@ function writeHash() {
   // the sietch is named in the link only where the map has two or more running (#213); an older link (a map type) still opens the default one
   p.set("map", linkMapKey({ instances: { [store.s.mapKey]: sietchList() } }, store.s.mapKey, store.s.instance)); // a copy only when one was picked: a map-type link stays the type (review H1)
   p.set("x", Math.round(cam.cx)); p.set("y", Math.round(cam.cy)); p.set("z", (cam.zoom / cam.fitZoom).toFixed(2));
-  if (view.selectedUid && !view.selectedUid.startsWith("l:")) p.set("sel", view.selectedUid);
+  const sel = view.selectedUid && (view.selectedRow || view.selectedUid); // #377: a live field on a listed place keeps the place in the link
+  if (sel && !sel.startsWith("l:")) p.set("sel", sel);
   if (view.skin !== "survey") p.set("skin", view.skin);
   if (view.query) p.set("q", view.query);
   // The filter state: which kinds are off and which display options changed. Nothing about a person.
@@ -695,6 +700,9 @@ async function boot() {
   store.on("moved", () => { view.selectedUid = null; view.followUid = null; panels.showDossier(null); paintLoading(); panels.refreshAll(); dirty = true; });
   store.on("static", () => {
     paintLoading(); panels.refreshResults(); panels.refreshLayers(); dirty = true;
+    if (view.selectedUid?.startsWith("l:")) view.selectedRow = store.rowOf(view.selectedUid) ?? view.selectedRow; // a row's uid changes when its field goes from idle to active
+    const now = view.selectedUid && store.shownUid(view.selectedRow || view.selectedUid); // the picked field started or stopped showing live: the card follows (#377)
+    if (now && now !== view.selectedUid) app.select(view.selectedRow || view.selectedUid);
     if (pendingSel) { const link = linkedPlace(pendingSel, store.s); pendingSel = link.sel; if (link.item) app.selectItem(link.item); }
   });
   let liveTimer = null;

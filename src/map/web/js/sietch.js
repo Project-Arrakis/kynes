@@ -134,6 +134,11 @@ export function feedNotes({ logQuiet = false, feedTagged = false, untaggedHere =
   return logQuiet ? { live, resources, log: LOG_QUIET } : { live, resources };
 }
 
+// The status line after a pick (#330): the sietch and map picked, only while that is still what is shown (a quicker later pick takes over).
+export function shownWords({ key, partition, name, label }, { mapKey, instance }) {
+  return name && mapKey === key && instance === partition ? `Showing ${name}, ${label}` : "";
+}
+
 // Does a focus loss in the sietch list mean the list is left (#230)? Only when focus moved to something outside the sietch box. A loss with no new target is
 // not that: a browser that does not give a tapped button focus (iOS Safari among them) reports exactly that as a tap starts, and closing then would hide the entry
 // before the tap reaches it. A tap outside the box and Escape close the list by their own handlers.

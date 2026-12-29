@@ -44,6 +44,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   };
   const cache = new Map(); // map or sietch key -> the places last read for it: { at, etag, items, byUid, ... }
   let readyTimer = null;
+  let copyGen = 0; // grows when the copy a map-type view shows changes: answers asked for the old one are not used
 
   // #328: a map is shown when its places and its live objects are both in; a source that failed is not waited for.
   function setReady() {
@@ -74,7 +75,8 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       items: body.rows.map(classifyStatic),
       seed: body.seed || null, nextCycleAt: body.nextCycleAt || null, stale: Boolean(body.stale),
       resourcesOmitted: resources && Number.isInteger(body.resourcesOmitted) && body.resourcesOmitted > 0 ? body.resourcesOmitted : 0, // nodes the feed left out for its size cap (plants first)
-      resourcesHere: ["not-per-sietch", "from-one-sietch"].includes(body.resourcesHere) ? body.resourcesHere : null
+      resourcesHere: ["not-per-sietch", "from-one-sietch"].includes(body.resourcesHere) ? body.resourcesHere : null,
+      placesOf: Number.isInteger(body.instance) ? body.instance : null // the copy these places are of (null: not said)
     };
   }
 
@@ -90,18 +92,23 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     checkReady();
   }
 
+  // A map-type view names no copy to the server: an answer about another copy than the stream shows is the default having moved.
+  const otherCopy = (partition) => s.instance === null && s.shown !== null && partition !== null && partition !== s.shown;
+
   async function refreshStatic(gen) {
     const key = apiMapKey(s.mapKey, s.instance);
+    const cg = copyGen;
     try {
       const r = await getJson(at(`/api/map/data?map=${encodeURIComponent(key)}`), s.etag ? { "if-none-match": s.etag } : undefined);
-      if (gen !== s.gen) return;
+      if (gen !== s.gen || cg !== copyGen) return;
       s.noStatic = false;
       if (r.notModified) { const held = cache.get(key); if (held) held.at = now(); s.quietOnce = false; return; }
       const places = readPlaces(r.body, r.etag);
+      if (otherCopy(places.placesOf)) return; // the next read, or the stream, settles it
       cache.set(key, places);
       showPlaces(places);
     } catch (e) {
-      if (gen !== s.gen) return;
+      if (gen !== s.gen || cg !== copyGen) return;
       s.noStatic = true;
       emit("static", s);
       checkReady();
@@ -123,6 +130,27 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     }
   }
 
+  async function readHistory(gen) {
+    const cg = copyGen;
+    const r = await getJson(at(`/api/map/history?map=${encodeURIComponent(apiMapKey(s.mapKey, s.instance))}`));
+    if (gen !== s.gen || cg !== copyGen) return;
+    s.frames = (r.body.frames || []).concat(s.frames);
+    emit("history", s);
+  }
+
+  // A map-type view shows the server's default copy, which can move while both copies run (#344): the names arrive after a restart, a sietch is
+  // renamed, one with an earlier name starts. Nothing read for the old copy is kept: not its places or their tag, its objects, or any path (a worm
+  // of each copy may share an id).
+  function forgetCopy() {
+    copyGen += 1;
+    cache.delete(apiMapKey(s.mapKey, null));
+    s.followTrails.clear();
+    Object.assign(s, { items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, loadedStaticOnce: false, placesOf: null, resources: null, resourcesHere: null, resourcesOmitted: 0 });
+    emit("moved", s);
+    emit("static", s);
+    emit("history", s);
+  }
+
   function applySnap(p) {
     const t = now();
     const next = new Map();
@@ -130,12 +158,17 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     s.feedLive = Boolean(p.feed);
     s.feedStale = p.feedStale === true && Boolean(p.feed); // #240: the feed is up but its snapshot expired: the live fields and ships are paused
     // #213 (additive: an older server sends none of these): the instance shown, the map's running instances, and the untagged rule
-    s.shown = Number.isInteger(p.instance) ? p.instance : null;
+    const shown = Number.isInteger(p.instance) ? p.instance : null;
+    const was = s.shown ?? s.placesOf; // the copy that what is held belongs to
+    const moved = s.instance === null && shown !== null && was !== null && shown !== was;
+    s.shown = shown;
+    if (moved) forgetCopy();
     const changed = s.untaggedHere !== (p.untaggedHere !== false) || s.multi !== (p.multi === true);
     s.untaggedHere = p.untaggedHere !== false;
     s.multi = p.multi === true;
     s.logQuiet = p.logQuiet === true; // #335: nothing has come from this copy's game log
-    if (changed) void refreshStatic(s.gen); // a copy started or stopped: what the fixed places and resources may show changed with it
+    if (changed || moved) void refreshStatic(s.gen); // a copy started or stopped, or another is shown: what the fixed places and resources may show changed with it
+    if (moved) readHistory(s.gen).catch(() => { /* the trails start again from the live objects */ });
     s.feedTagged = p.feedTagged === true; // #335: the feed names the copy shown
     if (Array.isArray(p.instances)) {
       const sig = JSON.stringify(p.instances);
@@ -274,12 +307,13 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     const gen = s.gen;
     s.es?.close();
     clearInterval(s.poll); clearInterval(s.framer);
-    Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, feedTagged: false, logQuiet: false, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, feedStale: false, stormSpawn: null, noStatic: false, resources: null, resourcesOmitted: 0, ready: false, snapSeen: false, quietOnce: false });
+    Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, feedTagged: false, logQuiet: false, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, feedStale: false, stormSpawn: null, noStatic: false, resources: null, resourcesOmitted: 0, ready: false, snapSeen: false, quietOnce: false, placesOf: null });
     clearTimeout(readyTimer);
     emit("map", s);
     // #328: places read a short while ago are shown at once; a map not read yet says it is loading, for a limited time.
     const held = cache.get(apiMapKey(def.key, s.instance));
-    if (held && now() - held.at < CACHE_MS) {
+    const wanted = s.instance ?? defaultPartition(s.config, def.key);
+    if (held && now() - held.at < CACHE_MS && (held.placesOf === null || wanted === null || held.placesOf === wanted)) { // not a copy that is no longer the default
       showPlaces(held);
       s.quietOnce = true; // what became active while this map was closed does not erupt now
       setReady();
@@ -288,10 +322,8 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       readyTimer?.unref?.();
     }
     connect(gen);
-    await Promise.allSettled([
-      refreshStatic(gen),
-      getJson(at(`/api/map/history?map=${encodeURIComponent(apiMapKey(def.key, s.instance))}`)).then((r) => { if (gen === s.gen) { s.frames = (r.body.frames || []).concat(s.frames); emit("history", s); } })
-    ]);
+    await Promise.allSettled([refreshStatic(gen), readHistory(gen)]);
+    if (gen !== s.gen) return; // another map was opened meanwhile: its own call starts the timers (#328)
     s.poll = setInterval(() => refreshStatic(gen), 15000);
     s.framer = setInterval(recordFrame, FRAME_MS);
     s.poll?.unref?.(); s.framer?.unref?.(); // (a timer in the tests must not keep the process running)

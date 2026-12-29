@@ -16,7 +16,7 @@ import { createStepper } from "./stepper.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
-import { afterStop, afterRefused, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, mapChoices, resolveStart } from "./sietch.js";
+import { afterStop, afterRefused, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, mapChoices, resolveStart, shownWords } from "./sietch.js";
 import { versionChip } from "./versionChip.js";
 import { createMapPicker } from "./mapPicker.js";
 
@@ -188,8 +188,10 @@ function refreshSietch() {
 }
 async function pickMap(key, partition) {
   const name = (key === store.s.mapKey ? sietchList() : instancesOf(store.s.config, key)).find((i) => i.partition === partition)?.name || "";
+  const label = store.s.config.maps.find((m) => m.key === key)?.label || "";
   await switchMap(key, { keepView: key === store.s.mapKey, partition });
-  if (name) $("status").textContent = `Showing ${name}, ${store.s.mapDef?.label || ""}`; // said once through the status line (a live region); the next status replaces it
+  const words = shownWords({ key, partition, name, label }, store.s);
+  if (words) $("status").textContent = words; // said once through the status line (a live region); the next status replaces it
 }
 
 // #328: a map not read yet says so, rather than showing itself half loaded.
@@ -672,6 +674,8 @@ async function boot() {
   pendingSel = hs.sel; pendingFilters = hs.filters;
 
   store.on("ready", () => { paintLoading(); panels.refreshAll(); dirty = true; prefetchSoon(); });
+  // the copy shown changed under a map-type view (#344): what was picked or followed belongs to the other one
+  store.on("moved", () => { view.selectedUid = null; view.followUid = null; panels.showDossier(null); paintLoading(); panels.refreshAll(); dirty = true; });
   store.on("static", () => {
     paintLoading(); panels.refreshResults(); panels.refreshLayers(); dirty = true;
     if (pendingSel && store.s.byUid.has(pendingSel)) { const item = store.s.byUid.get(pendingSel); pendingSel = null; app.selectItem(item); }

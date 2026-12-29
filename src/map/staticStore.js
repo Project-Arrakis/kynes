@@ -454,26 +454,35 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
   // The same rows in two parts (#346): the places, with a count of each kind of node, and the ore, scrap and plant nodes on their own. A phone shows
   // the places while the nodes (most of a large map's answer) are still on their way. Made when first asked for and kept with the view.
   const isNode = (r) => RESOURCE_TYPES.has(r.type) && !(r.type === "scrap" && isWreckPlace(r));
+  const nodeMemo = new WeakMap(); // #351: by the first node row: { nodes, about, kinds }, so the same rows are not written out again at every rebuild
   function splitOf(view) {
     if (view.split) return view.split;
     const places = [];
     const nodes = [];
+    for (const r of view.full.rows) (isNode(r) ? nodes : places).push(r);
+    let held = nodes.length ? nodeMemo.get(nodes[0]) : null;
+    if (!held || held.nodes.length !== nodes.length || !held.nodes.every((r, i) => r === nodes[i])) {
+      held = { nodes, ...countNodes(nodes) };
+      if (nodes.length) nodeMemo.set(nodes[0], held);
+    }
+    const { about, kinds } = held;
+    view.split = {
+      apart: { rows: places, etag: `"${createHash("sha1").update(`${view.full.etag}|apart`).digest("hex").slice(0, 16)}"`, nodes: { ...about, kinds } },
+      only: { rows: nodes, etag: `"n-${about.tag}"`, nodes: about }
+    };
+    return view.split;
+  }
+  // The nodes' tag, and how many of each kind there are.
+  function countNodes(nodes) {
     const kinds = new Map();
-    for (const r of view.full.rows) {
-      if (!isNode(r)) { places.push(r); continue; }
-      nodes.push(r);
+    for (const r of nodes) {
       const k = JSON.stringify([r.type, r.subtype, r.name, r.subtypeLabel, r.spent]);
       const have = kinds.get(k);
       if (have) have.n += 1;
       else kinds.set(k, { type: r.type, ...(r.subtype ? { subtype: r.subtype } : {}), ...(r.name ? { name: r.name } : {}), ...(r.subtypeLabel ? { subtypeLabel: r.subtypeLabel } : {}), ...(r.spent ? { spent: true } : {}), n: 1 });
     }
     const tag = createHash("sha1").update(JSON.stringify(nodes)).digest("hex").slice(0, 16);
-    const about = { count: nodes.length, tag };
-    view.split = {
-      apart: { rows: places, etag: `"${createHash("sha1").update(`${view.full.etag}|apart`).digest("hex").slice(0, 16)}"`, nodes: { ...about, kinds: [...kinds.values()] } },
-      only: { rows: nodes, etag: `"n-${tag}"`, nodes: about }
-    };
-    return view.split;
+    return { about: { count: nodes.length, tag }, kinds: [...kinds.values()] };
   }
 
   // The answer from one entry, built from its view.

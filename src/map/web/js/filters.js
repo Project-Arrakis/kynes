@@ -24,7 +24,7 @@ export const offKeys = (item, off) => [item.sz, item.cs, item.kk && !STATE_ONLY.
 
 // ---- the tree -------------------------------------------------------------------------------------------------
 // items: the static places; live: the live objects (any array of items). Returns the live layers and the category groups.
-export function buildTree({ items = [], live = [], off = new Set(), mapKey = null, switchedOff = new Set() }) {
+export function buildTree({ items = [], pending = [], live = [], off = new Set(), mapKey = null, switchedOff = new Set() }) {
   const rows = new Map(); // key -> row
   const groups = new Map(GROUPS.map((g) => [g.key, { ...g, rows: new Map() }]));
   const addRow = (groupKey, key, label, sample) => {
@@ -55,6 +55,14 @@ export function buildTree({ items = [], live = [], off = new Set(), mapKey = nul
       box.n += 1;
       if (!offKeys(item, off).length) box.v += 1;
     }
+  }
+  // #346: kinds the server counted and the page does not hold yet: listed and counted like the rest, so the rows are right before the nodes are in
+  for (const { item, n } of pending) {
+    if (!item.kk || BETA_HIDDEN.has(item.cat)) continue;
+    const row = addRow(item.group, item.kk, item.kindLabel, item);
+    row.n += n;
+    if (!offKeys(item, off).length) row.v += n;
+    if (item.spent) row.sp += n;
   }
   // live rows: only what the beta publishes
   const liveRows = new Map();

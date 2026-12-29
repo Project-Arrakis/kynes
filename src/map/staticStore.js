@@ -450,13 +450,38 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     if (failed.length && !e.poi && !e.spice) throw failed[0].reason;
   }
 
+  // The same rows in two parts (#346): the places, with a count of each kind of node, and the ore, scrap and plant nodes on their own. A phone shows
+  // the places while the nodes (most of a large map's answer) are still on their way. Made when first asked for and kept with the view.
+  const isNode = (r) => RESOURCE_TYPES.has(r.type) && !(r.type === "scrap" && isWreckPlace(r));
+  function splitOf(view) {
+    if (view.split) return view.split;
+    const places = [];
+    const nodes = [];
+    const kinds = new Map();
+    for (const r of view.full.rows) {
+      if (!isNode(r)) { places.push(r); continue; }
+      nodes.push(r);
+      const k = JSON.stringify([r.type, r.subtype, r.name, r.subtypeLabel, r.spent]);
+      const have = kinds.get(k);
+      if (have) have.n += 1;
+      else kinds.set(k, { type: r.type, ...(r.subtype ? { subtype: r.subtype } : {}), ...(r.name ? { name: r.name } : {}), ...(r.subtypeLabel ? { subtypeLabel: r.subtypeLabel } : {}), ...(r.spent ? { spent: true } : {}), n: 1 });
+    }
+    const tag = createHash("sha1").update(JSON.stringify(nodes)).digest("hex").slice(0, 16);
+    const about = { count: nodes.length, tag };
+    view.split = {
+      apart: { rows: places, etag: `"${createHash("sha1").update(`${view.full.etag}|apart`).digest("hex").slice(0, 16)}"`, nodes: { ...about, kinds: [...kinds.values()] } },
+      only: { rows: nodes, etag: `"n-${tag}"`, nodes: about }
+    };
+    return view.split;
+  }
+
   // The answer from one entry, built from its view.
-  function answer(e, { plants: mode, partition = null, untagged = true, multi = false } = {}) {
+  function answer(e, { plants: mode, nodes = null, partition = null, untagged = true, multi = false } = {}) {
     if (!e.view) throw new Error("no data");
     const stale = !(e.poi && e.spice && now() - e.spice.at < SPICE_TTL_MS * 4);
     const view = viewFor(e, partition, untagged, multi);
-    const v = mode === "area" ? view.area : view.full;
-    const out = { rows: v.rows, etag: v.etag, ...(mode === "area" ? { plantsByArea: v.plantsByArea } : { plantsByArea: null }), seed: view.seed, nextCycleAt: view.nextCycleAt, resources: view.resources, omitted: view.omitted, stale };
+    const v = nodes ? splitOf(view)[nodes] : mode === "area" ? view.area : view.full;
+    const out = { rows: v.rows, etag: v.etag, ...(v.nodes ? { nodes: v.nodes } : {}), plantsByArea: v.plantsByArea ?? null, seed: view.seed, nextCycleAt: view.nextCycleAt, resources: view.resources, omitted: view.omitted, stale };
     if (view.resourcesHere) out.resourcesHere = view.resourcesHere;
     return out;
   }

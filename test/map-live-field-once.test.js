@@ -111,6 +111,7 @@ test("the chart, the search and the card use the live field for a covered row (r
   assert.equal(read("panels.js").split("covered: s.covered })").length, 3);
   assert.ok(read("main.js").includes("uid = store.s.covered.get(uid)?.uid ?? uid;"));
   assert.ok(read("main.js").includes("item = store.s.covered.get(item.uid) || item;"));
+  assert.ok(read("main.js").includes("view.selectedRow = store.rowOf(view.selectedUid) ?? view.selectedRow;"));
   assert.ok(read("main.js").includes("if (now && now !== view.selectedUid) app.select(view.selectedRow || view.selectedUid);"));
   assert.ok(read("main.js").includes('if (sel && !sel.startsWith("l:")) p.set("sel", sel);'));
 });

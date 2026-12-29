@@ -700,6 +700,7 @@ async function boot() {
   store.on("moved", () => { view.selectedUid = null; view.followUid = null; panels.showDossier(null); paintLoading(); panels.refreshAll(); dirty = true; });
   store.on("static", () => {
     paintLoading(); panels.refreshResults(); panels.refreshLayers(); dirty = true;
+    if (view.selectedUid?.startsWith("l:")) view.selectedRow = store.rowOf(view.selectedUid) ?? view.selectedRow; // a row's uid changes when its field goes from idle to active
     const now = view.selectedUid && store.shownUid(view.selectedRow || view.selectedUid); // the picked field started or stopped showing live: the card follows (#377)
     if (now && now !== view.selectedUid) app.select(view.selectedRow || view.selectedUid);
     if (pendingSel) { const link = linkedPlace(pendingSel, store.s); pendingSel = link.sel; if (link.item) app.selectItem(link.item); }

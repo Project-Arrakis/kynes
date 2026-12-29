@@ -59,6 +59,7 @@ export function createPanels(app) {
   const s = store.s;
 
   const def = () => s.mapDef;
+  const isChart = () => Boolean(s.mapDef?.chart); // #326: its units are not distances, and it has no sectors or live layers
   function where(item, x, y) {
     if (def()?.grid) { const sec = item?.sector || sectorForWorldPoint(x, y); if (sec) return `sector ${sec}`; }
     const w = compassWord(def().bounds, x, y);
@@ -158,10 +159,10 @@ export function createPanels(app) {
         if (!c.on) { for (const k of offKeys(item, view.off)) view.off = turnOn(view.off, k); changed(); }
         app.selectItem(item, { fly: true });
       };
-      rows.push(h("li", { class: c.on ? "" : "off" }, h("button", { type: "button", [GO]: "1", title: c.on ? `${item.title}, ${item.kind}, ${where(item, c.x, c.y)}` : "Click to switch its kind on and go there", onclick: go },
+      rows.push(h("li", { class: c.on ? "" : "off" }, h("button", { type: "button", [GO]: "1", title: c.on ? `${item.title}, ${item.kindLabel || item.kind}, ${where(item, c.x, c.y)}` : "Click to switch its kind on and go there", onclick: go },
         iconEl(item),
-        h("span", { class: "txt" }, h("span", { class: "t" }, `${item.title}${c.on ? "" : " (off)"}`), h("span", { class: "s" }, `${item.kind} · ${whereShort(item, c.x, c.y)}`)),
-        h("span", { class: "d" }, `${fmtDist(c.d)} ${bearing(c.x - ref.x, c.y - ref.y)}`))));
+        h("span", { class: "txt" }, h("span", { class: "t" }, `${item.title}${c.on ? "" : " (off)"}`), h("span", { class: "s" }, `${isChart() ? item.kindLabel : item.kind} · ${whereShort(item, c.x, c.y)}`)),
+        !isChart() && h("span", { class: "d" }, `${fmtDist(c.d)} ${bearing(c.x - ref.x, c.y - ref.y)}`))));
     }
     if (r.more) rows.push(h("li", { class: "more" }, `+${r.more} more. Narrow the search.`));
     if (s.nodesLoading) rows.push(h("li", { class: "more" }, "Resources are still loading…")); // #346: the search covers them when they are in
@@ -291,7 +292,7 @@ export function createPanels(app) {
     if (switchedOff(s.config).has("fields")) liveGrp.append(h("p", { class: "grp-note" }, "Spice field states (bubbling, blooming) are switched off here.")); // #208: a live field has no row of its own
     if (notes().live) liveGrp.append(h("p", { class: "grp-note" }, notes().live)); // #213: a short line, never a notice over the map
     if (notes().log) liveGrp.append(h("p", { class: "grp-note" }, notes().log)); // #335
-    body.push(liveGrp);
+    if (!isChart()) body.push(liveGrp);
 
     // The category tree.
     for (const g of tree.groups) {
@@ -346,10 +347,11 @@ export function createPanels(app) {
     rows.push(opt("picture", "Terrain picture", "The map's picture. Off draws the places on a plain chart."));
     if (def()?.grid) rows.push(opt("grid", "Sector grid", "The lettered sector grid of the Deep Desert."));
     if (def()?.overlays?.iceShelf) rows.push(opt("iceShelf", "Ice shelf", "The ice shelf picture over the polar map."));
-    rows.push(opt("trails", "Trails", "The paths worms and storms have taken."), opt("rings", "Seismic rings", "The rings around a worm."), opt("labels", "Labels", "Names of places beside their markers once you zoom in: landmarks and caves first, other places a little closer. Groups and resource nodes are not named. Off to start: a name always shows on hover or select."));
+    if (!isChart()) rows.push(opt("trails", "Trails", "The paths worms and storms have taken."), opt("rings", "Seismic rings", "The rings around a worm."));
+    if (!isChart()) rows.push(opt("labels", "Labels", "Names of places beside their markers once you zoom in: landmarks and caves first, other places a little closer. Groups and resource nodes are not named. Off to start: a name always shows on hover or select."));
     rows.push(infoRow("counts", "Show counts", "A number on every group and place of the chart. Off, the count is in the hover card, the tap message and the screen-reader text, and the size of a picture says how rich it is.", refreshDisplay, h("input", { type: "checkbox", class: "tsw", checked: Boolean(view.layers.counts), onchange: (e) => { view.layers.counts = e.target.checked; changed({ rebuild: false }); app.invalidate(); } }), "pref"));
     rows.push(infoRow("hover", "Highlight on hover", "Pointing at a row in the list rings its markers on the map and dims the rest.", refreshDisplay, h("input", { type: "checkbox", class: "tsw", checked: Boolean(view.layers.hover), onchange: (e) => { view.layers.hover = e.target.checked; if (!e.target.checked) view.hoverKind = null; changed({ rebuild: false }); app.invalidate(); } }), "pref"));
-    rows.push(infoRow("density", "Resource density", "Needs the resource feed (not published yet)", refreshDisplay, h("input", { type: "checkbox", class: "tsw", disabled: true, "aria-label": "Resource density (not available yet)" }), "disabled", h("span", { class: "sub-note" }, "arrives with the resource feed")));
+    if (!isChart()) rows.push(infoRow("density", "Resource density", "Needs the resource feed (not published yet)", refreshDisplay, h("input", { type: "checkbox", class: "tsw", disabled: true, "aria-label": "Resource density (not available yet)" }), "disabled", h("span", { class: "sub-note" }, "arrives with the resource feed")));
     $("display").replaceChildren(...rows.flat());
   }
 
@@ -442,8 +444,8 @@ export function createPanels(app) {
         if (sizeNote) dd.push(h("dt", {}, "Size"), h("dd", {}, sizeNote));
       }
       dd.push(h("dt", {}, "Where"), h("dd", {}, where(item, x, y)));
-      dd.push(h("dt", {}, "Metres"), h("dd", {}, `${Math.round(x / 100)}, ${Math.round(y / 100)}`));
-      if (view.origin) { const dx = x - view.origin.x; const dy = y - view.origin.y; dd.push(h("dt", {}, "From origin"), h("dd", {}, `${fmtDist(Math.hypot(dx, dy))} ${bearing(dx, dy)}`)); }
+      if (!isChart()) dd.push(h("dt", {}, "Metres"), h("dd", {}, `${Math.round(x / 100)}, ${Math.round(y / 100)}`));
+      if (view.origin && !isChart()) { const dx = x - view.origin.x; const dy = y - view.origin.y; dd.push(h("dt", {}, "From origin"), h("dd", {}, `${fmtDist(Math.hypot(dx, dy))} ${bearing(dx, dy)}`)); }
       if (item.confidence) dd.push(h("dt", {}, "Position"), h("dd", {}, positionWords(item.confidence)));
       if (item.cat === "aql" && item.step) dd.push(h("dt", {}, "Journey"), h("dd", {}, `Trial of Aql, step ${item.step}`));
       if (item.spent) dd.push(h("dt", {}, "State"), h("dd", {}, SPENT_WORDS));
@@ -466,7 +468,7 @@ export function createPanels(app) {
         if (item.e) dd.push(h("dt", {}, "Reported"), h("dd", {}, ago(store.serverNow() - item.e) === "now" ? "just now" : `${ago(store.serverNow() - item.e)} ago`));
       }
       const live = item.live;
-      const nb = live ? null : nearby(item, x, y);
+      const nb = live || isChart() ? null : nearby(item, x, y);
       const kids = [
         h("div", { class: "grab", "aria-hidden": "true" }, h("i")),
         h("header", {}, iconEl(item, true), h("div", {}, h("div", { class: "kind" }, item.kindLabel || info.label), h("h3", {}, item.title)), h("button", { type: "button", class: "close", "aria-label": "Close dossier", onclick: () => app.select(null) }, "×")),
@@ -476,9 +478,9 @@ export function createPanels(app) {
           h("button", { type: "button", class: "btn primary", onclick: () => app.flyTo(x, y, item) }, "Fly to"),
           h("div", { class: "row" },
             live && item.cat !== "breach" && h("button", { type: "button", class: "btn", "aria-pressed": view.followUid === item.uid ? "true" : "false", onclick: () => { app.follow(view.followUid === item.uid ? null : item); render(); } }, view.followUid === item.uid ? "Following" : "Follow"),
-            h("button", { type: "button", class: "btn", onclick: () => { app.setOrigin({ x, y }); render(); } }, "Set origin"),
+            !isChart() && h("button", { type: "button", class: "btn", onclick: () => { app.setOrigin({ x, y }); render(); } }, "Set origin"),
             h("button", { type: "button", class: "btn", onclick: () => app.copyLink() }, "Copy link")),
-          h("button", { type: "button", class: "link", "aria-expanded": showWorld ? "true" : "false", onclick: () => { showWorld = !showWorld; render(); } }, showWorld ? "Hide world coordinates" : "Show world coordinates"),
+          !isChart() && h("button", { type: "button", class: "link", "aria-expanded": showWorld ? "true" : "false", onclick: () => { showWorld = !showWorld; render(); } }, showWorld ? "Hide world coordinates" : "Show world coordinates"),
           showWorld && h("div", { class: "raw" }, h("span", {}, `World ${Math.round(x)}, ${Math.round(y)}`), h("button", { type: "button", class: "btn", onclick: () => app.copy(`${Math.round(x)}, ${Math.round(y)}`, "Coordinates copied") }, "Copy")))
       ];
       if (item.cat === "storm" || item.cat === "coriolis") kids.push(h("p", { class: "note" }, stormExtentNote(mapKey())));
@@ -530,6 +532,15 @@ export function createPanels(app) {
       }
       return;
     }
+    if (isChart()) {
+      if (prescSig !== "chart") {
+        paintAlert(null);
+        $("presc-list").replaceChildren(); $("presc-list").hidden = true; $("presc-more").hidden = true;
+        $("presc-empty").textContent = "The Overmap has fixed places only."; $("presc-empty").hidden = false;
+        prescSig = "chart";
+      }
+      return;
+    }
     $("presc-empty").textContent = "Nothing is coming.";
     const rows = prescienceRows({ nextCycleAt: s.nextCycleAt, items: [...s.live.values()], now: store.serverNow(), coriolis: mapKey() !== "PolarCap", mapKey: mapKey(), connected: s.status.connected, stormSpawnAt: s.stormSpawn, feedLive: s.feedLive, off: dynamicsOff() });
     const { shown, more } = prescienceView(rows);
@@ -562,8 +573,8 @@ export function createPanels(app) {
     el.classList.toggle("live", Boolean(st.connected));
     // the unit is a span of its own: the narrowest phones hide it from the eye, not from a screen reader
     if (st.connected) el.replaceChildren(h("span", null, `Live · ${st.objects}`, h("span", { class: "unit" }, st.objects === 1 ? " object" : " objects")));
-    else el.textContent = st.reason === "connecting" || st.reason === "reconnecting" ? "Connecting…" : "Live feed paused · known places only";
-    el.title = st.connected ? `${st.objects} live objects on the map (worms, storms, events). Positions are read from the running game servers.` : "Fixed places are still shown from the last record.";
+    else el.textContent = st.reason === "chart" ? "Fixed places only" : st.reason === "connecting" || st.reason === "reconnecting" ? "Connecting…" : "Live feed paused · known places only";
+    el.title = st.connected ? `${st.objects} live objects on the map (worms, storms, events). Positions are read from the running game servers.` : st.reason === "chart" ? "This map has the game's fixed places and nothing live." : "Fixed places are still shown from the last record.";
   }
 
 

@@ -633,7 +633,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const { zoom, cx, cy, ox, oy } = cam;
     counts.length = 0;
     drawnCell = 0;
-    let cell = list.length <= FEW_MATCHES && view.tokens.length ? 0 : cellWorld(level.px, zoom, lastCell);
+    const chartMap = Boolean(store.s.mapDef?.chart); // #326: a couple of dozen places, each shown on its own and named
+    let cell = chartMap || (list.length <= FEW_MATCHES && view.tokens.length) ? 0 : cellWorld(level.px, zoom, lastCell);
     lastCell = cell;
     // The marks that fall on screen when nothing is grouped (indexes and positions in scratch arrays: nothing is allocated per mark).
     let count = 0;
@@ -669,7 +670,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       drawn.push({ item, sx, sy, r: Math.max(r, 12) });
       const bigLabel = CATEGORIES[item.cat].landmark;
       // With Labels on, a lone place is named from a modest zoom up (the label spots keep names clear of one another and of the plates); a resource node is not named (its count says it)
-      const wantLabel = view.layers.labels && labelOk && (((landmark && z >= 1.2) || (bigLabel && z >= 1.6) || (item.group !== "resource" && z >= 2.2)) || (spotlight && on && z >= 1.2) || view.hoverUid === item.uid || view.selectedUid === item.uid);
+      const wantLabel = (view.layers.labels || chartMap) && labelOk && (chartMap || ((landmark && z >= 1.2) || (bigLabel && z >= 1.6) || (item.group !== "resource" && z >= 2.2)) || (spotlight && on && z >= 1.2) || view.hoverUid === item.uid || view.selectedUid === item.uid);
       if (wantLabel) label(labelFor(item), sx, sy + r + 3, S, labelBoxes);
     };
 
@@ -1008,7 +1009,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       ctx.beginPath(); ctx.moveTo(sx + dx * 38, sy + dy * 26); ctx.lineTo(sx + dx * 38, sy + dy * 38); ctx.lineTo(sx + dx * 26, sy + dy * 38); ctx.stroke();
     }
-    if (view.origin) {
+    if (view.origin && !store.s.mapDef?.chart) {
       const [ox, oy] = cam.toScreen(view.origin.x, view.origin.y);
       ctx.setLineDash([6, 6]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(sx, sy); ctx.stroke();
     }
@@ -1022,7 +1023,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   }
 
   function drawOrigin(S) {
-    if (!view.origin) return;
+    if (!view.origin || store.s.mapDef?.chart) return; // an origin set on another map means nothing on a chart (#326)
     const [sx, sy] = cam.toScreen(view.origin.x, view.origin.y);
     ctx.save();
     ctx.strokeStyle = S.accent; ctx.fillStyle = S.base; ctx.lineWidth = 2;

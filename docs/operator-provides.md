@@ -19,6 +19,7 @@ Kynes is delivered as software. It holds no keys, no certificates and no address
 | The game-host install of the feed reader | only with the feed | Done by the operator of the game host; see the reader's own documentation. |
 | A user and folder for Kynes | always | A service user with no login, owning a folder (mode 0700) that holds the key and token files (mode 0600). The code folder may belong to someone else; the service user must be able to read it and must not be able to write it. |
 | An age identity | only for encrypted files | A key or token file whose name ends `.age` is decrypted once at start with the `age` program (`KYNES_AGE_BIN`, an absolute path) and the service's own identity (`KYNES_AGE_IDENTITY_FILE`: mode 0400, owned by the service user, never in the same folder as the encrypted files). The decrypted value stays in memory. |
+| The Overmap picture and places | only for the Overmap | `overmap.webp` in the assets folder and an `"Overmap"` list in the places file, made from the operator's own game files; see "The Overmap" in [map.md](map.md). Without them there is no Overmap entry. |
 | A proxy or tunnel | to publish it | See "If you proxy it" below. |
 
 The keys and files are read once, at start. A new key or token means a restart.

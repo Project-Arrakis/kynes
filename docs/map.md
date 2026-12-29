@@ -250,7 +250,8 @@ The Console serves the fixed places players have found, and the Deep Desert has 
 ```
 { "HaggaBasin": [ { "id": "a1", "type": "poi", "subtype": "Cave", "name": "...", "x": 0, "y": 0, "z": 0 } ],
   "DeepDesert": { "00": [ ... ], "01": [ ... ], ... "11": [ ... ] },
-  "PolarCap": [ ... ] }
+  "PolarCap": [ ... ],
+  "Overmap": [ ... ] }
 ```
 
 - Only `id`, `type`, `x`, `y` (required), `z`, `name`, `subtype`, `subtypeLabel`, `sector`, `confidence`, `journeyStep` and `caveSize` (exactly `small`, `medium` or `large`) are read; every other field is dropped, and a `type` that is not a fixed-place type (players, bases, storage and vehicles are not) drops the row. `journeyStep` is a whole number from 1 to 99. `x`, `y`, `z` are world centimetres, the same space as the Console's rows.
@@ -284,6 +285,16 @@ node scripts/places-from-export.js <export-folder> --out <output-folder>
 Every row is rebuilt from the allow-list above (so nothing else of an export can travel), its subtype must be one the script knows (an unknown subtype is not carried and is counted in the output), and a row that is not what it should be (wrong type for its subtype, bad coordinates, a missing or duplicate id) refuses the whole input: nothing is written. It also refuses an output folder inside this repository. It prints the rows written per map and per layout. Point `KYNES_PLACES_FILE` at the result, readable by the map service user only.
 
 **Source note.** The help dialog says: "Fixed places come from the game's files; Deep Desert places are those of layout N." The Deep Desert places come from older extracts than the Hagga ones, and a few buried labs are placed to about 12 m; nothing here is live accuracy, and the places are not checked against the running game.
+
+## The Overmap
+
+A fourth entry in the Map menu: the game's overland map with its fixed places (#326). It is a **chart**, not a live map. The service asks neither the Console nor the feed about it, the page opens no stream for it, and it has no sietches, history, spice, resources, trails, sector grid or scale bar. Its units are its own: the page shows no distance, bearing, coordinates or "within 1 km" on it.
+
+**It appears only when the install has something for it**: the picture `overmap.webp` in the assets folder, rows under `"Overmap"` in the places file, or both. With neither, the service and the page are as before. `GET /api/map/data?map=Overmap` answers those rows (public kinds, `type` `poi`); the stream, history and plant routes do not know the name.
+
+**The rows** are under `"Overmap"` in `KYNES_PLACES_FILE`, a plain list. Each is a `poi` with a `name` and one of the subtypes `OvermapCity`, `OvermapRegion`, `OvermapStory`, `OvermapLandmark` or `OvermapDungeon`, shown as Cities, Regions, Story places, Minor landmarks and Dungeons under "Points of interest". Every name is drawn whether or not Labels is on, and a name that would cover another appears on zooming in. `scripts/places-from-export.js` takes an `"Overmap"` list in the export's places file and refuses these subtypes anywhere else.
+
+**The frame of the picture** is fixed (`CHARTS` in `src/map/catalog.js`): x from -147037.9 to 165236.9, y from -155847.7 to 99507.9. A picture of the game's overland map texture has to be cut to that frame for the places to fall right. The frame was fitted, not read from the game.
 
 ## Where each kind of place comes from (design; not built yet)
 

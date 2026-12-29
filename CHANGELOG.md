@@ -4,6 +4,13 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+#### Map
+
+- **The Overmap (#326).** The game's overland map is a fourth entry in the Map menu, with its cities, regions, story places, minor landmarks and dungeons. It has fixed places only: nothing live, and no distances or sectors, because its units are not distances on Arrakis. It appears once the operator has put its picture (`overmap.webp`) in the assets folder or its places in the places file.
+- **Embedding contract:** `GET /api/map/data` and `#map=` also take `Overmap` where the install has one, and `GET /api/map/config` then lists it last with `chart: true`. A page that walks the config's maps should not open a stream, history or plants for a chart.
+
 ### Fixed
 
 #### Map

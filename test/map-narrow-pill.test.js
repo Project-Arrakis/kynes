@@ -41,6 +41,7 @@ test("a phone held wide with two sietches: the sietch button spans the last two 
 });
 
 test("the pill's words are one element, and the layout check builds it the same way", () => {
+  const check = read("scripts/map-layout-check.py");
   assert.match(check, /const words = document\.createElement\('span'\); words\.append\('Live · 1234', unit\)/);
 });
 

@@ -88,6 +88,9 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
 
   async function loadConfig() {
     s.config = (await getJson(at("/api/map/config"))).body;
+    // #345: the open map takes what was just read, so its picture changes together with the layout the Map list says
+    const def = s.mapKey ? s.config.maps?.find((m) => m.key === s.mapKey) : null;
+    if (def) s.mapDef = def;
     return s.config;
   }
 

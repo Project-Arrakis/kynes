@@ -11,7 +11,9 @@ import { fileURLToPath } from "node:url";
 import { COPIES, TOKEN, copyOf, startUpstream } from "./helpers/split-upstream.js";
 import { readFileSync } from "node:fs";
 import { feedNotes } from "../src/map/web/js/sietch.js";
-import { createRealtimeHub } from "../src/map/realtimeHub.js";
+import { createRealtimeHub, UNTAGGED_ON_MULTI } from "../src/map/realtimeHub.js";
+import { usableName } from "../src/map/instances.js";
+import { createStore } from "../src/map/web/js/store.js";
 import { DEFAULT_PUBLIC_KINDS } from "../src/map/config.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -61,7 +63,7 @@ const slug = (c) => `${c.key}-${c.pt}`;
 const whose = (rows) => [...new Set(rows.map((r) => copyOf(r.x)?.pt ?? "?"))].sort((a, b) => a - b);
 const kindOf = (o) => (o.k === "worm" ? (o.st ? "roam" : "console-worm") : o.k);
 // The two notes exactly as panels.js asks for them.
-const notesOf = (snap, data) => feedNotes({ feedTagged: snap.feedTagged === true, untaggedHere: snap.untaggedHere !== false, multi: snap.multi === true, resourcesHere: data.resourcesHere ?? null, feedLayers: true, feedStale: false });
+const notesOf = (snap, data) => feedNotes({ feedTagged: snap.feedTagged === true, untaggedHere: snap.untaggedHere !== false, multi: snap.multi === true, resourcesHere: data.resourcesHere ?? null, resources: data.resources ?? null, logQuiet: snap.logQuiet === true, feedLayers: true, feedStale: false });
 
 async function lookAll(base) {
   const out = [];
@@ -105,9 +107,9 @@ test("C. data: spice, flour sand and the resource list are each copy's own", asy
 
 test("D. notes: with every copy tagged, no copy says its live layers or resources are another sietch's or unavailable", async (t) => {
   const { base } = await start(t);
-  const said = (await lookAll(base)).map(({ c, snap, notes }) => ({ copy: slug(c), untaggedHere: snap.untaggedHere, multi: snap.multi, live: notes.live, resources: notes.resources }));
+  const said = (await lookAll(base)).map(({ c, snap, notes }) => ({ copy: slug(c), untaggedHere: snap.untaggedHere, multi: snap.multi, live: notes.live, resources: notes.resources, log: notes.log }));
   t.diagnostic(JSON.stringify(said));
-  assert.deepEqual(said.filter((s) => s.live || s.resources).map((s) => s.copy), []);
+  assert.deepEqual(said.filter((s) => s.live || s.resources || s.log).map((s) => s.copy), []);
 });
 
 test("E. a copy with no resource list yet shows places without live state and no other copy's nodes", async (t) => {
@@ -127,13 +129,12 @@ test("F. the DEFAULT copy with no list yet never shows another copy's nodes", as
   assert.deepEqual(got, []);
 });
 
-test("G. a breach and a storm request without pt are shown on the default copy only", async (t) => {
+test("G. a breach and a storm request without pt are shown on no copy of a map with two", async (t) => {
   const { base } = await start(t, { untaggedEvents: true });
   const [eight, twelve] = [await snapOf(base, "DeepDesert-8"), await snapOf(base, "DeepDesert-12")];
   const untagged = (s) => s.objects.filter((o) => o.k === "breach" && o.x === 90_003).length;
-  assert.deepEqual([untagged(eight), untagged(twelve)], [1, 0]);
-  t.diagnostic(`storm with an untagged newer request: DD-8 ${eight.stormSpawn}, DD-12 ${twelve.stormSpawn}`);
-  assert.ok(eight.stormSpawn < twelve.stormSpawn + 100_001, "DD-8 keeps its own tagged request; the untagged one does not replace it");
+  assert.deepEqual([untagged(eight), untagged(twelve)], [0, 0]);
+  assert.equal(eight.stormSpawn - twelve.stormSpawn, 100_000, "each keeps its own tagged request; the newer untagged one is shown on neither");
 });
 
 test("H. roaming worms with the Console's own stream carrying a worm for one copy only: the other copy keeps its feed worm", async (t) => {
@@ -157,15 +158,28 @@ test("I. order: split on while the feed is still untagged shows exactly what spl
   const on = await start(t, { split: true, tagged: false });
   const after = shape(await lookAll(on.base));
   assert.deepEqual(after, before);
+  // nothing untagged is shown on any copy of a map with two or more (operator, 2026-12-28): only the Console's own objects, and no resource list
+  for (const one of after) {
+    assert.deepEqual(one.objects.filter((o) => !o.startsWith("console-worm")), [], one.copy);
+    assert.deepEqual(one.rows.filter((r) => r.startsWith("ore:")), [], one.copy);
+    assert.equal(one.resourcesHere, "not-per-sietch", one.copy);
+  }
   t.diagnostic(`asks with pt while untagged: ${on.up.asks.filter((a) => a.pt !== null).length}; every one answered 503`);
 });
 
-test("J. order, the other way round: a feed already tagged and the map's split off shows the old merged view (no pt reaches it)", async (t) => {
+test("J. order, the other way round: a feed already tagged and the map's split off shows nothing of the feed's on any copy (no pt reaches it)", async (t) => {
   const { base } = await start(t, { split: false, tagged: true });
   const all = await lookAll(base);
   const fields = Object.fromEntries(all.map(({ c, snap }) => [slug(c), snap.objects.filter((o) => o.k === "field").map((o) => copyOf(o.x).pt).sort((a, b) => a - b)]));
   t.diagnostic(`fields per copy with split off: ${JSON.stringify(fields)}`);
-  assert.deepEqual(fields["HaggaBasin-37"], []);
+  assert.deepEqual(Object.values(fields).flat(), []);
+});
+
+test("K. a Deep Desert copy whose game log the feed does not read says so, in one line; the other copy and the other maps do not", async (t) => {
+  const { base } = await start(t, { logPts: new Set([8]) });
+  const all = await lookAll(base);
+  assert.deepEqual(all.filter(({ notes }) => notes.log).map(({ c }) => slug(c)), ["DeepDesert-12"]);
+  assert.match(all.find(({ c }) => c.pt === 12).notes.log, /^No worm breaches or storm warnings have come from this Deep Desert yet/);
 });
 
 // ---- the hub: which copies the feed names -------------------------------------------------------------------------------------------------
@@ -188,16 +202,12 @@ test("hub: a copy the feed names says so; one it does not name, and an untagged 
   hub.ingestFeed({ objects: [field(1)] });
   assert.equal(one().feedTagged, true);
   assert.equal(other().feedTagged, undefined, "only one copy is read: the other keeps its note");
-  assert.equal(hub.feedApart("HaggaBasin"), false);
   hub.ingestFeed({ objects: [field(1), field(37)] });
   assert.equal(other().feedTagged, true);
-  assert.equal(hub.feedApart("HaggaBasin"), true);
   hub.ingestFeed({ objects: [] }); // a quiet moment changes nothing
   assert.equal(other().feedTagged, true);
-  assert.equal(hub.feedApart("HaggaBasin"), true);
   hub.ingestFeed({ objects: [field(null)] }); // the feed switched back
   assert.equal(one().feedTagged, undefined);
-  assert.equal(hub.feedApart("HaggaBasin"), false);
 });
 
 test("hub: a lost feed forgets which copies it named; a tag on a log event alone names none", () => {
@@ -206,12 +216,10 @@ test("hub: a lost feed forgets which copies it named; a tag on a log event alone
   hub.ingestFeed({ objects: [field(1), field(37)] });
   hub.setFeedConnected(false, "network");
   assert.equal(watch(hub, 1)().feedTagged, undefined);
-  assert.equal(hub.feedApart("HaggaBasin"), false);
   const log = hubOf();
   const sec = Math.floor(Date.now() / 1000);
   log.ingestBreach({ id: "1", state: "breached", x: 1, y: 1, at: sec, pt: 8 });
   log.ingestStormSpawn({ map: "DeepDesert", at: sec, pt: 8 });
-  assert.equal(log.feedApart("DeepDesert"), false);
 });
 
 test("notes: a named copy says neither line, a paused feed still says so, and the page passes the word on", () => {
@@ -221,4 +229,99 @@ test("notes: a named copy says neither line, a paused feed still says so, and th
   const read = (f) => readFileSync(new URL(`../src/map/web/js/${f}`, import.meta.url), "utf8");
   assert.match(read("store.js"), /s\.feedTagged = p\.feedTagged === true;/);
   assert.match(read("panels.js"), /feedTagged: s\.feedTagged/);
+});
+
+test("hub: a map with two copies shows nothing untagged on any of them", () => assert.equal(UNTAGGED_ON_MULTI, "none"));
+
+test("notes: a quiet copy of a map with two or more is not called unavailable while its own resource list is shown", () => {
+  const quiet = { untaggedHere: false, multi: true, feedLayers: true };
+  assert.equal(feedNotes({ ...quiet, resources: "live", resourcesHere: null }).live, null);
+  assert.equal(feedNotes({ ...quiet, resources: "stale", resourcesHere: null }).live, null);
+  assert.match(feedNotes({ ...quiet, resources: null, resourcesHere: "not-per-sietch" }).live, /not available per sietch yet/);
+  assert.match(feedNotes({ ...quiet, resources: null, resourcesHere: null }).live, /not available per sietch yet/);
+});
+
+// ---- copies that start and stop while a page is open ---------------------------------------------------------------------------------------
+const ddStream = (...pts) => ({ event: "snap", data: JSON.stringify({ sources: pts.map((partition) => ({ map: "DeepDesert_1", partition, ready: true })), objects: [] }) });
+const ddField = (pt, x) => ({ i: `field:${x},1`, k: "field", c: "large", map: "DeepDesert", x, y: 5, st: "bloom", ...(pt ? { pt } : {}) });
+
+test("hub: a second copy that starts gets its own entry and data, and one that stops is withdrawn, on a page already open", () => {
+  const row = (partition, name) => ({ partition, name, alive: true });
+  let rows = [row(8, "Deep Desert 1")];
+  const hub = createRealtimeHub({ client: {}, allowedKinds: DEFAULT_PUBLIC_KINDS, feedKinds: ["field", "ship", "worm", "storm-spawn", "roam"], timers: noTimers,
+    names: { rows: (type) => (type === "DeepDesert" ? rows : []), listed: () => true } });
+  const open = (pt) => { const sent = []; hub.subscribe({ map: "DeepDesert", pt, send: (e, p) => sent.push([e, p]) }); return () => { hub.tick(); return sent.filter(([e]) => e === "snap").at(-1)[1]; }; };
+  const fieldsAt = (snap) => snap.objects.filter((o) => o.k === "field").map((o) => o.x).sort();
+  hub.ingest(ddStream(8));
+  hub.ingestFeed({ objects: [ddField(null, 11)] });
+  const eight = open(8);
+  assert.deepEqual(fieldsAt(eight()), [11], "one copy: the untagged field is its own");
+  assert.equal(eight().logQuiet, undefined, "one copy: no line about its log");
+
+  rows = [row(8, "Deep Desert 1"), row(87, "Deep Desert 2")];
+  hub.ingest(ddStream(8, 87));
+  let s = eight();
+  assert.deepEqual(s.instances.map((i) => i.partition), [8, 87], "the new copy has its own entry on the open page");
+  assert.equal(s.multi, true);
+  assert.deepEqual(fieldsAt(s), [], "the untagged field is shown on neither copy from the moment there are two");
+  assert.equal(s.logQuiet, true);
+  hub.ingestFeed({ objects: [ddField(8, 11), ddField(87, 22)] });
+  const other = open(87);
+  assert.deepEqual(fieldsAt(eight()), [11]);
+  assert.deepEqual(fieldsAt(other()), [22]);
+  hub.ingestStormSpawn({ map: "DeepDesert", at: Math.floor(Date.now() / 1000), pt: 87 });
+  assert.equal(other().logQuiet, undefined, "its log has spoken");
+  assert.equal(eight().logQuiet, true);
+  assert.equal(eight().stormSpawn, null, "the other copy's request never shows here");
+
+  rows = [row(8, "Deep Desert 1")];
+  hub.ingest(ddStream(8));
+  hub.ingestFeed({ objects: [ddField(8, 11)] });
+  s = eight();
+  assert.deepEqual(s.instances.map((i) => i.partition), [8], "the stopped copy is withdrawn");
+  assert.equal(s.multi, false);
+  assert.equal(s.logQuiet, undefined);
+  assert.equal(hub.knows("DeepDesert", 87), false);
+  assert.deepEqual(fieldsAt(s), [11]);
+});
+
+test("page: when what may be shown here changes, the fixed places and resources are read again at once, not at the next quarter minute", async () => {
+  const listeners = {};
+  const asked = [];
+  const cfg = { maps: [{ key: "DeepDesert", name: "Deep Desert", bounds: { minX: 0, maxX: 1, minY: 0, maxY: 1 } }], kinds: [], instances: {} };
+  const fetchImpl = async (url) => {
+    asked.push(String(url));
+    return new Response(JSON.stringify(String(url).endsWith("/api/map/config") ? cfg : { rows: [], frames: [] }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  class FakeSource { close() {} addEventListener(name, fn) { listeners[name] = fn; } }
+  const store = createStore({ fetchImpl, EventSourceImpl: FakeSource, now: () => 0 });
+  const reads = () => asked.filter((u) => u.includes("/api/map/data")).length;
+  const snap = (extra) => listeners.snap({ data: JSON.stringify({ objects: [], sources: [], ...extra }) });
+  try {
+    await store.loadConfig();
+    await store.openMap("DeepDesert");
+    await sleep(20);
+    snap({ untaggedHere: true, multi: false });
+    await sleep(20);
+    const before = reads();
+    snap({ untaggedHere: false, multi: true });
+    await sleep(20);
+    assert.equal(reads(), before + 1);
+    snap({ untaggedHere: false, multi: true });
+    await sleep(20);
+    assert.equal(reads(), before + 1, "once for a change, not for every snapshot");
+  } finally { clearInterval(store.s.poll); clearInterval(store.s.framer); }
+});
+
+test("names: an internal map name is never shown as a copy's name", () => {
+  for (const raw of ["PolarCap_1_0", "PolarCap_1_1", "DeepDesert_1_1", "Survival_1_2"]) assert.equal(usableName(raw), null, raw);
+  for (const name of ["Deep Desert 1", "Sietch Kadir", "Sietch_2", "Arrakeen_1"]) assert.equal(usableName(name), name);
+});
+
+test("notes: the panel is told about a quiet log, and redraws for it", () => {
+  const read = (f) => readFileSync(new URL(`../src/map/web/js/${f}`, import.meta.url), "utf8");
+  assert.match(read("store.js"), /s\.logQuiet = p\.logQuiet === true;/);
+  assert.match(read("panels.js"), /logQuiet: s\.logQuiet/);
+  assert.match(read("panels.js"), /resources: s\.resources,/);
+  assert.match(read("panels.js"), /notes\(\)\.log\]\)/, "in the redraw signature");
 });

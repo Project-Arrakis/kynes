@@ -17,9 +17,10 @@ export const copyOf = (x) => COPIES.find((c) => c.n === Math.floor(x / 10_000));
 const at = (c, k) => c.n * 10_000 + k;
 
 // options (all may be changed while it runs): tagged (the feed's partition switches are on), notReady (Set of "Map:pt" lists that answer 503),
-// consoleWorms (Set of partitions the Console's stream carries a worm for), untaggedEvents (also send a breach and a storm request with no pt)
-export function startUpstream({ port = 0, tagged = true, notReady = new Set(), consoleWorms = new Set(), untaggedEvents = false, tickMs = 300 } = {}) {
-  const opts = { tagged, notReady, consoleWorms, untaggedEvents };
+// consoleWorms (Set of partitions the Console's stream carries a worm for), untaggedEvents (also send a breach and a storm request with no pt),
+// logPts (Set of Deep Desert partitions whose game log the feed reads; null: all of them)
+export function startUpstream({ port = 0, tagged = true, notReady = new Set(), consoleWorms = new Set(), untaggedEvents = false, logPts = null, tickMs = 300 } = {}) {
+  const opts = { tagged, notReady, consoleWorms, untaggedEvents, logPts };
   const asks = [];
   const born = Math.floor(Date.now() / 1000);
   const streamSnap = () => ({
@@ -37,7 +38,7 @@ export function startUpstream({ port = 0, tagged = true, notReady = new Set(), c
     const tag = (o) => (asked ? o : plain(o));
     event(res, "snap", { t: Date.now(), objects: feedObjects().map(tag) });
     if (!first) return;
-    const dd = COPIES.filter((c) => c.key === "DeepDesert");
+    const dd = COPIES.filter((c) => c.key === "DeepDesert" && (!opts.logPts || opts.logPts.has(c.pt)));
     for (const c of dd) event(res, "worm", tag({ id: String(born * 10 + c.n), state: "breached", x: at(c, 3), y: 3000, at: born, pt: c.pt }));
     // one storm request for each Deep Desert copy, at different times
     for (const c of dd) event(res, "storm-spawn", tag({ map: "DeepDesert", at: born - 100 * c.n, pt: c.pt }));

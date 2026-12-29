@@ -657,7 +657,7 @@ test("sietch review M3: a map-type view whose copy changed says so once on the p
   const list = [{ partition: 37, name: "Sietch Jacurutu", default: true }];
   assert.equal(sietchPage.defaultMovedNotice(list, null, 1, 37), "Now showing Sietch Jacurutu: the sietch shown before is not running.");
   const back = [{ partition: 1, name: "Sietch Tabr", default: true }, { partition: 37, name: "Sietch Jacurutu", default: false }];
-  assert.equal(sietchPage.defaultMovedNotice(back, null, 37, 1), "Now showing Sietch Tabr again.");
+  assert.equal(sietchPage.defaultMovedNotice(back, null, 37, 1), "Now showing Sietch Tabr.", "the other one still runs: nothing is said to be 'again'");
   assert.equal(sietchPage.defaultMovedNotice(back, 37, 1, 37), "", "a view that names its copy moves only when asked");
   assert.equal(sietchPage.defaultMovedNotice(back, null, 1, 1), "");
 });
@@ -777,6 +777,25 @@ test("sietch default by name: the shown default and the feed's copy are each hel
   rows[1].alive = true; hub.ingest(twoHagga()); assert.equal(hub.defaultPartition("HaggaBasin"), 37);
   rows[0].alive = false; hub.ingest(only(37)); t += 60_000;
   assert.equal(fieldsIn(viewer(hub, "HaggaBasin", 37).snap()), 0);
+});
+
+test("sietch default by name: an open map-type view is sent the new sietch when only the names change (the list arrives, a rename)", () => {
+  let rows = [];
+  const hub = hubOf({ names: { rows: (type) => (type === "HaggaBasin" ? rows : []), listed: () => rows.length > 0 } });
+  hub.ingest(twoHagga());
+  const typeOnly = viewer(hub, "HaggaBasin");
+  const picked = viewer(hub, "HaggaBasin", 1);
+  hub.tick();
+  assert.equal(typeOnly.snap().instance, 1, "no names yet: the lowest partition");
+  rows = named("Sietch Tabr", "Sietch Jacurutu").rows("HaggaBasin");
+  typeOnly.sent.length = 0; picked.sent.length = 0;
+  hub.tick();
+  assert.equal(typeOnly.snap()?.instance, 37);
+  assert.deepEqual(ids(typeOnly.snap()), worms(1, 200).map((o) => o.i));
+  assert.equal(picked.snap(), undefined, "a view that names its sietch is left alone");
+  typeOnly.sent.length = 0;
+  hub.tick();
+  assert.equal(typeOnly.snap(), undefined, "and it is sent once");
 });
 
 test("sietch default by name: the Deep Desert is labelled as the reference map labels it", async () => {

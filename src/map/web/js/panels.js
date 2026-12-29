@@ -528,7 +528,7 @@ export function createPanels(app) {
     const el = $("status");
     el.classList.toggle("live", Boolean(st.connected));
     // the unit is a span of its own: the narrowest phones hide it from the eye, not from a screen reader
-    if (st.connected) el.replaceChildren(`Live · ${st.objects}`, h("span", { class: "unit" }, st.objects === 1 ? " object" : " objects"));
+    if (st.connected) el.replaceChildren(h("span", null, `Live · ${st.objects}`, h("span", { class: "unit" }, st.objects === 1 ? " object" : " objects")));
     else el.textContent = st.reason === "connecting" || st.reason === "reconnecting" ? "Connecting…" : "Live feed paused · known places only";
     el.title = st.connected ? `${st.objects} live objects on the map (worms, storms, events). Positions are read from the running game servers.` : "Fixed places are still shown from the last record.";
   }

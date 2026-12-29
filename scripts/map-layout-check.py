@@ -99,8 +99,8 @@ BAR_FIT = """() => { const out = []; const q = (x) => document.querySelector(x);
 # The status pill with a long count, as on a busy server: no word broken or cut, at most two lines (it was crushed to "Liv / 14 / obje" beside the version chip
 # on a 320 px phone). The page's own words are put back afterwards.
 PILL_FIT = """() => { const out = []; const st = document.getElementById('status'); if (!st || getComputedStyle(st).display === 'none') return out;
-  const kept = [...st.childNodes]; const unit = Object.assign(document.createElement('span'), { className: 'unit', textContent: ' objects' }); st.replaceChildren('Live · 1234', unit);
-  const nodes = [st.firstChild].concat(getComputedStyle(unit).position === 'absolute' ? [] : [unit.firstChild]); const tops = new Set();
+  const kept = [...st.childNodes]; const unit = Object.assign(document.createElement('span'), { className: 'unit', textContent: ' objects' }); const words = document.createElement('span'); words.append('Live · 1234', unit); st.replaceChildren(words);
+  const nodes = [words.firstChild].concat(getComputedStyle(unit).position === 'absolute' ? [] : [unit.firstChild]); const tops = new Set();
   for (const n of nodes) for (const m of n.data.matchAll(/\\S+/g)) { const rg = document.createRange(); rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length); const rs = rg.getClientRects();
     if (rs.length > 1) out.push('the status pill breaks the word "' + m[0] + '"'); for (const r of rs) tops.add(Math.round(r.top)); }
   if (tops.size > 2) out.push('the status pill wraps to ' + tops.size + ' lines');

@@ -165,6 +165,18 @@ test("sietch hub: a storm-spawn request without a sietch is told on no sietch wh
   assert.equal(viewer(hub, "HaggaBasin", 37).snap().stormSpawn, t - 30_000);
 });
 
+// #340: while no copy is known (just after a restart, the Console unreachable), tagged game-log events of two copies are as much proof of two as tags on objects.
+test("sietch hub: tagged storm requests of two copies make the map count as two while no copy is known; one copy's do not", () => {
+  const t = 2_000_000_000_000;
+  const one = hubOf({ now: () => t });
+  one.ingestStormSpawn({ map: "HaggaBasin", at: t / 1000 - 60, pt: 37 });
+  assert.equal(viewer(one, "HaggaBasin").snap().multi, false);
+  one.ingestStormSpawn({ map: "DeepDesert", at: t / 1000 - 30, pt: 8 });
+  assert.equal(viewer(one, "HaggaBasin").snap().multi, false, "another map's copy is no proof");
+  one.ingestStormSpawn({ map: "HaggaBasin", at: t / 1000 - 10, pt: 1 });
+  assert.equal(viewer(one, "HaggaBasin").snap().multi, true);
+});
+
 test("sietch hub: the list of sietches carries the Console's sietch names, numbers a map's unnamed ones by order, and never a marker count", () => {
   const names = { rows: (type) => (type === "HaggaBasin" ? [{ partition: 37, name: "Sietch Jacurutu", alive: true }, { partition: 1, name: null, alive: true }] : []) };
   const hub = hubOf({ names });

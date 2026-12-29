@@ -45,6 +45,7 @@ export function smoothTrail(pts) {
     if (!a || !b) return [0, 0];
     const inLen = Math.hypot(p[0] - a[0], p[1] - a[1]);
     const outLen = Math.hypot(b[0] - p[0], b[1] - p[1]);
+    if (!inLen || !outLen) return [0, 0]; // tiny steps can lead back to this very spot: no direction, and 0/0 would drop the piece
     const reach = Math.min(inLen, outLen) / 6;
     return [((p[0] - a[0]) / inLen + (b[0] - p[0]) / outLen) * reach, ((p[1] - a[1]) / inLen + (b[1] - p[1]) / outLen) * reach];
   });

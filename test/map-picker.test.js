@@ -142,7 +142,7 @@ test("picker: a list that changes while open keeps the focus on its entry; an un
 
 test("picker: arrows, Home and End move in the list and wrap, and the key does not reach the map under it", () => {
   const { show, button, list, options } = mount();
-  show("HaggaBasin"); button.fire("click");
+  show("DeepDesert"); button.fire("click"); // the first of the list
   const press = (key) => list.fire("keydown", { key });
   let e = press("ArrowDown");
   assert.equal(active(), options()[1]);

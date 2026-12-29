@@ -243,7 +243,7 @@ test("sietch server: the stream, history and data routes take a running sietch's
 
   const cfg = await (await fetch(`${base}/api/map/config`)).json();
   assert.deepEqual(cfg.maps.map((m) => m.key), ["HaggaBasin", "DeepDesert", "PolarCap"]); // the three map types, as before
-  assert.deepEqual(cfg.instances.HaggaBasin.map((i) => [i.key, i.name, i.default]), [["HaggaBasin-1", "Sietch Tabr", true], ["HaggaBasin-37", "Sietch Jacurutu", false]]);
+  assert.deepEqual(cfg.instances.HaggaBasin.map((i) => [i.key, i.name, i.default]), [["HaggaBasin-1", "Sietch Tabr", false], ["HaggaBasin-37", "Sietch Jacurutu", true]]); // the first by name is the default
   assert.ok(!JSON.stringify(cfg).includes("marker_count"));
 
   for (const bad of ["HaggaBasin-99", "HaggaBasin-1x", "<script>-1"]) {
@@ -262,7 +262,7 @@ test("sietch server: the stream, history and data routes take a running sietch's
   const s37 = await rowsOf("HaggaBasin-37");
   assert.ok(s1.length > 0 && s37.length > 0);
   assert.ok(s1.every((r) => r.pt === 1) && s37.every((r) => r.pt === 37));
-  assert.deepEqual(await rowsOf("HaggaBasin"), s1); // the type key is the default sietch
+  assert.deepEqual(await rowsOf("HaggaBasin"), s37); // the type key is the default sietch: Jacurutu, the first by name
   // flour sand carries its sietch as the blooming fields do (the fake sends partition_id on both, as the Console does)
   const flourOf = async (key) => (await (await fetch(`${base}/api/map/data?map=${key}`)).json()).rows.filter((r) => r.type === "flour_sand");
   const f1 = await flourOf("HaggaBasin-1");

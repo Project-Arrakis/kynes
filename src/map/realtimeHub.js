@@ -209,7 +209,7 @@ export function createRealtimeHub({
     const list = running(type);
     const wanted = defaultInstances?.[type];
     // the Hagga Basin opens on the first sietch by name (operator, 2026-12-28); the other maps on their lowest running partition, as before
-    const pick = list.includes(wanted) ? wanted : byName(type, list)[0] ?? null;
+    const pick = list.includes(wanted) ? wanted : (type === "HaggaBasin" ? byName(type, list) : list)[0] ?? null;
     const t = now();
     const hold = defaultHold.get(type);
     if (hold && list.includes(hold.pt)) { hold.at = t; hold.multi = multi(type, list); }

@@ -4,9 +4,15 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+- **A map with two or more copies shows nothing that names no copy (#335).** Hagga Basin sietches, Deep Desert copies and Polar Sinks each list only their own. The feed's fields, ships, roaming worms, breaches, storm requests and resource list are no longer shown on the default sietch while the feed does not say which copy they are from; they are shown on none, and the page says they are not available per sietch yet. A map with one copy is unchanged.
+
 ### Fixed
 
-- **With the feed split by sietch (`KYNES_FEED_SPLIT=1`), each sietch says and shows only what is its own (#335).** A sietch whose live data the feed names no longer says it is "from one sietch, not named yet" or "not available per sietch yet". Roaming worms from the feed are kept for a sietch even when the Console's stream carries worms for another one (the Console's worms now hide the feed's on their own sietch only). Once the feed reads two sietches apart, its untagged resource list is shown on neither: a sietch whose own list is not ready shows the places without live state. With the setting off nothing changes.
+- **With the feed split by sietch (`KYNES_FEED_SPLIT=1`), each sietch says and shows only what is its own (#335).** A sietch the feed names, or whose own live resources are shown, no longer says anything is unavailable. Roaming worms from the feed are kept for a sietch even when the Console's stream carries worms for another one. The fixed places and resources are read again at once when a copy starts or stops.
+- **A second Deep Desert whose game log is not read says so** instead of showing no breaches or storm warnings without a word (#335).
+- **An internal map name such as `PolarCap_1_0` is not shown as a copy's name (#335):** the copy is numbered instead.
 
 ## [0.4.3] - 2026-12-28
 

@@ -154,12 +154,12 @@ test("sietch hub: a feed object that carries its sietch (pt) is drawn on that si
   assert.equal(hubModule.badPt(37), false);
 });
 
-test("sietch hub: a storm-spawn request without a sietch is told on the default sietch only while a map has two; one with its sietch is told there only", () => {
+test("sietch hub: a storm-spawn request without a sietch is told on no sietch while a map has two; one with its sietch is told there only", () => {
   const t = 2_000_000_000_000;
   const hub = hubOf({ now: () => t });
   hub.ingest(twoHagga());
   hub.ingestStormSpawn({ map: "HaggaBasin", at: t / 1000 - 60 });
-  assert.equal(viewer(hub, "HaggaBasin", 1).snap().stormSpawn, t - 60_000);
+  assert.equal(viewer(hub, "HaggaBasin", 1).snap().stormSpawn, null);
   assert.equal(viewer(hub, "HaggaBasin", 37).snap().stormSpawn, null);
   hub.ingestStormSpawn({ map: "HaggaBasin", at: t / 1000 - 30, pt: 37 });
   assert.equal(viewer(hub, "HaggaBasin", 37).snap().stormSpawn, t - 30_000);

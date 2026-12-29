@@ -52,8 +52,12 @@ test("choices: one entry per running copy, flat and A to Z by the name shown; a 
   const got = choicesOf({ HaggaBasin: TWO, DeepDesert: [{ partition: 8, name: "Deep Desert 1", default: true }] });
   assert.deepEqual(got.map((c) => [c.key, c.partition, c.sietch]), [["DeepDesert", null, ""], ["HaggaBasin", 38, "Sietch Jacurutu"], ["HaggaBasin", 37, "Sietch Tabr"], ["Overmap", null, ""], ["PolarCap", null, ""]]);
   assert.equal(got[1].map, MAPS[0]);
-  const odd = choicesOf({ HaggaBasin: [{ partition: 1, name: "sietch beta" }, { partition: 2, name: "Sietch Alpha" }, { partition: 3, name: "Hagga Basin 2" }] });
+  // by code points "Sietch Beta" would come before "sietch alpha": only a comparison that ignores case puts alpha first (#345)
+  const odd = choicesOf({ HaggaBasin: [{ partition: 1, name: "Sietch Beta" }, { partition: 2, name: "sietch alpha" }, { partition: 3, name: "Hagga Basin 2" }] });
   assert.deepEqual(odd.filter((c) => c.key === "HaggaBasin").map((c) => c.partition), [3, 2, 1], "case is ignored, and a copy named after its map sorts by that name");
+  // one name in two cases is a tie, left in the server's order: a comparison that sees case would put the lower case one first (#345)
+  const same = choicesOf({ HaggaBasin: [{ partition: 1, name: "Sietch" }, { partition: 2, name: "sietch" }] });
+  assert.deepEqual(same.filter((c) => c.key === "HaggaBasin").map((c) => c.partition), [1, 2]);
 });
 
 test("picker: one button and one list whatever the number of maps and copies, and the holder stops being a row of tabs", () => {

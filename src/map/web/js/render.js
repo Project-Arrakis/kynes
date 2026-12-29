@@ -118,7 +118,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   function background(paintName) {
     const def = store.s.mapDef;
     if (!def?.image) return null;
-    const key = `${def.key}|${paintName}`;
+    const key = `${def.image}|${paintName}`; // by the picture, not the map: a new layout has its own (#345)
     if (bgCache.has(key)) return bgCache.get(key);
     const img = image(def.image);
     if (!img) return null;

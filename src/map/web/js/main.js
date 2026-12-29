@@ -198,6 +198,7 @@ async function pickMap(key, partition) {
 function paintLoading() {
   const s = store.s;
   const box = $("map-loading");
+  if (!box) return; // a site's own copy of an older page has no such element: it works, without the words
   const late = s.ready && !s.loadedStaticOnce && !s.noStatic; // the time limit passed: the live layers are shown, the places are still coming
   const text = !s.ready ? `Loading ${s.mapDef?.label || "the map"}…` : late ? "Places are still loading…" : "";
   box.hidden = text === "";

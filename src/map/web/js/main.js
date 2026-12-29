@@ -681,7 +681,7 @@ async function boot() {
 
   // #346: the ore, scrap and plant nodes are read only when something needs them: a kind of them that is on, a search, an open card, or a link
   store.setWantsNodes((about) => nodesWanted({ about, mapKey: store.s.mapKey, off: view.off, needed: Boolean(view.tokens.length || view.selectedUid || pendingSel || view.pendingOnly) }));
-  store.on("nodes", () => { paintLoading(); panels.refreshResults(); });
+  store.on("nodes", () => { paintLoading(); panels.refreshResults(); if (!store.s.nodesLoading) panels.refreshDossier(); }); // "Within 1 km" counts them
   store.on("ready", () => { paintLoading(); panels.refreshAll(); dirty = true; prefetchSoon(); });
   // the copy shown changed under a map-type view (#344): what was picked or followed belongs to the other one
   store.on("moved", () => { view.selectedUid = null; view.followUid = null; panels.showDossier(null); paintLoading(); panels.refreshAll(); dirty = true; });

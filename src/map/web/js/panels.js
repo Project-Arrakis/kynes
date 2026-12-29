@@ -408,6 +408,8 @@ export function createPanels(app) {
 
   // ---- dossier ---------------------------------------------------------------------------
   let dossierTimer = null;
+  let redraw = null; // paints the open card again
+  const refreshDossier = () => redraw?.();
   function nearby(item, x, y) {
     const R = 100000;
     const counts = new Map();
@@ -427,6 +429,7 @@ export function createPanels(app) {
     const box = $("dossier");
     let showWorld = false;
     clearInterval(dossierTimer);
+    redraw = null;
     if (!item) { box.hidden = true; document.body.classList.remove("sheet-dossier"); return; }
     const render = () => {
       const w = view.selectedWorld || { x: item.x, y: item.y };
@@ -489,6 +492,7 @@ export function createPanels(app) {
       box.replaceChildren(...kids);
     };
     render();
+    redraw = render;
     box.hidden = false;
     document.body.classList.add("sheet-dossier");
     if (item.live) dossierTimer = setInterval(render, 700);
@@ -565,5 +569,5 @@ export function createPanels(app) {
 
   function refreshAll() { refreshResults(); refreshLayers(); refreshPrescience(); refreshStatus(); }
 
-  return { updateFade, refreshAll, refreshResults, refreshLayers, refreshPrescience, refreshStatus, showDossier, openMap, resultButtons: () => [...document.querySelectorAll(`#results button[${GO}]`)] };
+  return { updateFade, refreshAll, refreshResults, refreshLayers, refreshPrescience, refreshStatus, showDossier, refreshDossier, openMap, resultButtons: () => [...document.querySelectorAll(`#results button[${GO}]`)] };
 }

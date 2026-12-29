@@ -130,7 +130,11 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   // next read of the places (the words "Resources are still loading" stay until then).
   async function ensureNodes() {
     const about = s.nodes;
-    if (!about || s.nodesTag === about.tag || !wantsNodes(about)) return;
+    if (!about || s.nodesTag === about.tag) return;
+    if (!wantsNodes(about)) {
+      if (s.nodesLoading && !nodesAsked) { s.nodesLoading = false; emit("nodes", s); } // after a failed read: nothing is waited for any more
+      return;
+    }
     const gen = s.gen;
     const cg = copyGen;
     const still = () => gen === s.gen && cg === copyGen;

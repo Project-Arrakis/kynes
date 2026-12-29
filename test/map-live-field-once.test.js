@@ -139,6 +139,28 @@ test("the true place is kept when the places are read again", async () => {
   assert.equal(r.store.s.items[0].x, FAR);
 });
 
+test("the true place outlives a switch of maps and a field going from idle to active", async () => {
+  const r = await rig([flourRow("s", SHIFTED), spice("idle", SHIFTED, "spice")]);
+  const before = r.store.s.moves;
+  r.snap([flourAt("f1", FAR, 300_000), field("f2", FAR)]);
+  r.snap([]);
+  assert.ok(r.store.s.moves > before, "what is cached by position is redone");
+  await r.reread([flourRow("s", SHIFTED), spice("now", SHIFTED)]);
+  assert.equal(r.store.s.byUid.get("s:flour_sand:s").x, FAR, "the flour row stays at its true place");
+  assert.equal(r.store.s.byUid.get("s:spice_active:now").x, FAR, "and so does the field under its new, active row");
+  r.store.openMap("DeepDesert");
+  await tick();
+  assert.equal(r.store.s.byUid.get("s:flour_sand:s")?.x ?? FAR, FAR);
+});
+
+test("a live field at the listed place takes the row back", async () => {
+  const r = await rig([flourRow("s", SHIFTED)]);
+  r.snap([flourAt("far", FAR, 300_000)]);
+  r.snap([flourAt("near", SHIFTED, 300_000)]);
+  assert.equal(r.store.s.items[0].x, SHIFTED);
+  assert.deepEqual(r.covered(), ["s:flour_sand:s>l:near"]);
+});
+
 test("a row where the live field itself stands is preferred, and a near field 2^20 away is another field", async () => {
   const r = await rig([flourRow("shifted", SHIFTED), flourRow("true", FAR)]);
   r.snap([flourAt("f1", FAR, 300_000)]);
@@ -152,7 +174,8 @@ test("a row where the live field itself stands is preferred, and a near field 2^
 test("the chart, the search and the card use the live field for a covered row (read from the page code)", () => {
   const read = (f) => readFileSync(new URL(`../src/map/web/js/${f}`, import.meta.url), "utf8");
   assert.ok(read("render.js").includes("if (twin && visible(twin)) continue;"));
-  assert.ok(read("render.js").includes("${view.tokens.join(\" \")}|${store.s.coverSig}`"));
+  assert.ok(read("render.js").includes("|${store.s.coverSig}|${store.s.moves}`"));
+  assert.ok(read("main.js").includes("|${store.s.items.length}|${store.s.moves}|"));
   assert.ok(read("render.js").includes("!store.s.covered?.has(view.selectedUid)"));
   assert.ok(read("panels.js").includes("if (!s.covered.has(item.uid)) out.push("));
   assert.equal(read("panels.js").split("covered: s.covered })").length, 3);

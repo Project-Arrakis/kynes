@@ -467,7 +467,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   let shownCache = { list: null, sig: "", all: [], budget: [], budgetFixed: [] };
   function shownLists() {
     const list = store.s.items;
-    const sig = `${view.off.size}|${[...view.off].join(",")}|${view.tokens.join(" ")}|${store.s.coverSig}`;
+    const sig = `${view.off.size}|${[...view.off].join(",")}|${view.tokens.join(" ")}|${store.s.coverSig}|${store.s.moves}`;
     if (shownCache.list !== list || shownCache.sig !== sig) {
       const all = [];
       const budget = [];

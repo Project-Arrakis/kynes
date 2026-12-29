@@ -387,11 +387,12 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
   // the answer says why (resourcesHere).
   // `multi`: the map has two or more copies, so an untagged list shown here (the default copy) is "from one sietch, not named yet"; part of
   // the answer and so of its entity tag (delta review N4: a 304 never keeps a note that no longer holds, or hides one that does).
-  function viewFor(e, partition, untagged, multi = false) {
+  // `apart`: the feed reads the map's copies apart (#335), so an untagged list is some copy's and is used on none.
+  function viewFor(e, partition, untagged, multi = false, apart = false) {
     const P = e.parts;
-    const feedOn = Boolean(P.copy) && (P.copyPt === null ? untagged : partition === null || P.copyPt === partition);
+    const feedOn = Boolean(P.copy) && (P.copyPt === null ? untagged && !apart : partition === null || P.copyPt === partition);
     const oneSietch = feedOn && P.copyPt === null && multi;
-    const vk = `${partition}|${untagged}|${feedOn}|${oneSietch}`;
+    const vk = `${partition}|${untagged}|${feedOn}|${oneSietch}|${apart}`;
     const hit = e.views.get(vk);
     if (hit) return hit;
     const plants = feedOn ? P.plants : null;
@@ -451,10 +452,10 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
   }
 
   // The answer from one entry, built from its view.
-  function answer(e, { plants: mode, partition = null, untagged = true, multi = false } = {}) {
+  function answer(e, { plants: mode, partition = null, untagged = true, multi = false, apart = false } = {}) {
     if (!e.view) throw new Error("no data");
     const stale = !(e.poi && e.spice && now() - e.spice.at < SPICE_TTL_MS * 4);
-    const view = viewFor(e, partition, untagged, multi);
+    const view = viewFor(e, partition, untagged, multi, apart);
     const v = mode === "area" ? view.area : view.full;
     const out = { rows: v.rows, etag: v.etag, ...(mode === "area" ? { plantsByArea: v.plantsByArea } : { plantsByArea: null }), seed: view.seed, nextCycleAt: view.nextCycleAt, resources: view.resources, omitted: view.omitted, stale };
     if (view.resourcesHere) out.resourcesHere = view.resourcesHere;
@@ -580,12 +581,12 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
       return serve(entryFor(key), opts);
     },
     // The plants of a map by area: { tag, count, kinds, index, density(z), tile(z, x, y) }, or null when the plants are not a live list (they are in the rows then).
-    async plants(key, { partition = null, untagged = true } = {}) {
-      try { await this.get(key, { partition, untagged }); } catch { return null; }
+    async plants(key, { partition = null, untagged = true, apart = false } = {}) {
+      try { await this.get(key, { partition, untagged, apart }); } catch { return null; }
       // the sietch's own entry when it is the one that answered (its list is of this sietch), else the map's
       const own = partition !== null ? subs.get(`${key}:${partition}`) : null;
       const e = own?.parts?.copy && own.parts.copyPt === partition && own.parts.mode ? own : entries.get(key);
-      const live = e?.view ? viewFor(e, partition, untagged).live : null;
+      const live = e?.view ? viewFor(e, partition, untagged, false, apart).live : null;
       return live && live.index ? { tag: live.tag, count: live.count, frame: live.frame, kinds: live.index.kinds, index: live.index, density: live.index.density, tile: live.index.tile } : null;
     }
   };

@@ -109,6 +109,12 @@ export function createRealtimeHub({
   let feedReason = feedAllowed.size ? "starting" : "off";
   let feedAt = 0;
   const ageClock = monotonic ?? (now === Date.now ? () => performance.now() : now);
+  // The copies the feed's own reading has named (`pt` on an object of a snapshot or on a roaming worm) since it connected, map type -> Set of partitions
+  // (#335). A tag on a breach or a storm request comes from a game log and names no read copy, so it does not count.
+  const named = new Map();
+  const nameCopy = (type, pt) => { let set = named.get(type); if (!set) named.set(type, (set = new Set())); if (set.size < 64) set.add(pt); };
+  // The feed reads this map's copies apart: two or more are named, so its one untagged resource list is some copy's, and is used on none.
+  const feedApart = (type) => (named.get(type)?.size || 0) >= 2;
   let feedSnapAt = null; // the monotonic time of the feed's last accepted snapshot (null: none held), for FEED_SNAPSHOT_MAX_AGE_MS
   let snapshotExpiredLogged = false;
   let feedDiag = null; // the feed source's reader of what the expiry line says about it (#306): () => ({ bytesAgeMs, framesThrew })
@@ -257,6 +263,8 @@ export function createRealtimeHub({
     if (!multi(type)) return true;
     return untaggedOnMulti === "default" && pt !== null && pt === defaultPartition(type);
   }
+  // Is object `o` of the same copy of `map` as tag `pt`? A side that names no copy stands for every copy of the map.
+  const sameCopy = (o, map, pt) => o.m === map && (o.pt === undefined || pt === undefined || o.pt === pt);
   // Is an object shown on instance `pt` of its map? `untagged`: what untaggedOn says for this view.
   const shownOn = (o, pt, untagged) => (o.pt === undefined ? untagged : pt === null || o.pt === pt);
   // A feed tag that names no running copy of its map: logged once (the object is then shown on no copy that runs). `frame`: the running copies
@@ -343,6 +351,8 @@ export function createRealtimeHub({
       // When the game last asked for a sandstorm on this instance (ms), or null: the page counts its window from it. A request that names no
       // instance is told only while the map has one running (see shownOn).
       stormSpawn: (pt !== null ? stormSpawns.get(instanceKey(viewer.map, pt)) : undefined) ?? (untagged ? stormSpawns.get(viewer.map) : undefined) ?? null,
+      // #335, additive: present (true) when the feed names the copy shown, so its live layers are this copy's own and neither note is said.
+      ...(pt !== null && named.get(viewer.map)?.has(pt) ? { feedTagged: true } : {}),
       // #213, additive: the instance shown (its partition, or null), the map's running instances with their names, and whether the
       // objects that carry no instance (the feed's, until it tags them) are shown here; when not, the page says those layers are not
       // available per sietch yet.
@@ -445,9 +455,9 @@ export function createRealtimeHub({
       index.set(id, o);
       byAgent.set(o.i, byAgent.has(o.i) ? null : id);
     }
-    // One source per kind: a map whose Console stream carries worms does not also show the feed's roaming ones.
-    const consoleWormMaps = new Set([...next.values()].filter((o) => o.k === "worm").map((o) => o.m));
-    for (const [id, o] of index) if (o.r && consoleWormMaps.has(o.m)) { index.delete(id); dirty.delete(id); membership.add(o.m); }
+    // One source per kind, copy by copy: a copy whose Console stream carries worms does not also show the feed's roaming ones (#335). A side that names no copy stands for all of the map's.
+    const consoleWorms = [...next.values()].filter((o) => o.k === "worm");
+    for (const [id, o] of index) if (o.r && consoleWorms.some((w) => sameCopy(w, o.m, o.pt))) { index.delete(id); dirty.delete(id); membership.add(o.m); }
     const byMap = new Map();
     sources.forEach((s) => {
       try { // a source whose reading throws is skipped alone, like an object (#247)
@@ -555,6 +565,13 @@ export function createRealtimeHub({
       } catch (err) { skipped += 1; lastError = errorName(err); } // the error's name only (#227): its message may carry the object's text
     }
     if (skipped > 0) { const t1 = now(); if (t1 - lastObjectSkippedLog >= 60_000) { lastObjectSkippedLog = t1; log("map.feed.object_unreadable", { skipped, error: lastError, note: "a feed object whose reading threw was skipped; the rest of the snapshot was used" }); } }
+    // A map whose objects in this snapshot carry no tag at all is read unsplit again (the feed's switch is off): its copies are no longer named.
+    const tags = new Map(); // map -> the tags of its objects in this snapshot
+    for (const o of next.values()) { let set = tags.get(o.m); if (!set) tags.set(o.m, (set = new Set())); set.add(o.pt ?? null); }
+    for (const [m, set] of tags) {
+      if (set.size === 1 && set.has(null)) { if (named.delete(m)) membership.add(m); continue; }
+      for (const pt of set) if (pt !== null && !named.get(m)?.has(pt)) { nameCopy(m, pt); membership.add(m); }
+    }
     for (const [id, o] of next) {
       const old = index.get(id);
       if (!old || old.m !== o.m || old.pt !== o.pt || old.st !== o.st || old.e !== o.e || old.f !== o.f || old.fp !== o.fp || old.x !== o.x || old.y !== o.y) membership.add(o.m);
@@ -661,7 +678,7 @@ export function createRealtimeHub({
     feedConnected = next;
     feedReason = next ? "ok" : why || "network";
     if (!next) {
-      dropOwned(true, true); feedSnapAt = null;
+      dropOwned(true, true); feedSnapAt = null; named.clear();
       if (feedStale) { feedStale = false; for (const key of Object.keys(MAPS)) membership.add(key); } // a different state now (the link is down): the page drops the "paused" line
     }
     sendAll("status", status());
@@ -736,10 +753,11 @@ export function createRealtimeHub({
       if (t - lastRejectLog >= 60_000) { lastRejectLog = t; log("map.feed.rejected", { events: 1 }); }
       return;
     }
-    // One source per kind: where the Console's own stream carries worms, the feed's are not drawn twice.
-    for (const o of index.values()) if (o.k === "worm" && !o.r && !o.p && o.m === r.map) return;
     if (badPt(rawPt)) return malformedPt();
     const pt = partitionOf(rawPt); // the feed's instance tag, when it sends one (#213)
+    if (pt !== null && !named.get(r.map)?.has(pt)) { nameCopy(r.map, pt); membership.add(r.map); }
+    // One source per kind: where the Console's own stream carries this copy's worms, the feed's are not drawn twice.
+    for (const o of index.values()) if (o.k === "worm" && !o.r && !o.p && sameCopy(o, r.map, pt ?? undefined)) return;
     checkPt(r.map, pt);
     const key = pt === null ? `r:${r.id}` : `r:${pt}:${r.id}`;
     const old = index.get(key);
@@ -939,6 +957,7 @@ export function createRealtimeHub({
     defaultPartition,
     knows,
     singleInstance: (type) => !multi(type),
-    untaggedOn
+    untaggedOn,
+    feedApart
   };
 }

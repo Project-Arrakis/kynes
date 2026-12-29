@@ -103,8 +103,9 @@ export function defaultMovedNotice(list, instance, before, now) {
 
 // The lines under the Live layers and Resources groups (#213 and the operator's rule of 2026-12-24): on a map with two or more copies, the default
 // copy shows the feed's layers noted "from one sietch, not named yet"; another copy says they are not available per sietch. null: no line.
-export function feedNotes({ untaggedHere = true, multi = false, resourcesHere = null, feedLayers = false, feedStale = false } = {}) {
-  const live = !feedLayers ? null : untaggedHere === false ? NOT_PER_SIETCH : feedStale === true ? FEED_STALE : multi === true ? FROM_ONE_SIETCH : null;
+// `feedTagged`: the feed names the copy shown (#335), so its layers are this copy's own and only a paused feed is said.
+export function feedNotes({ feedTagged = false, untaggedHere = true, multi = false, resourcesHere = null, feedLayers = false, feedStale = false } = {}) {
+  const live = !feedLayers ? null : feedTagged ? (feedStale === true ? FEED_STALE : null) : untaggedHere === false ? NOT_PER_SIETCH : feedStale === true ? FEED_STALE : multi === true ? FROM_ONE_SIETCH : null;
   const resources = resourcesHere === "not-per-sietch" ? RESOURCES_NOT_PER_SIETCH : resourcesHere === "from-one-sietch" ? RESOURCES_FROM_ONE_SIETCH : null;
   return { live, resources };
 }

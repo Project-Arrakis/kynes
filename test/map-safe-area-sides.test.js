@@ -58,7 +58,7 @@ test("#204 no bare pixel edge is left on the rules above", () => {
 });
 
 test("#204 guard: the layout check measures the top bar's items, the strip, the card, the Map style panel, the dock's buttons and the parts of an open sheet inside the insets", () => {
-  for (const want of ["#bar .brand, #tabs button, #status, #look-btn, #help-btn, #sietch-btn", "#alerts .alert", "'#hint'", "'.look'", "#dock .mobile-nav button", "document.querySelectorAll('.panel')"]) assert.ok(check.includes(want), want);
+  for (const want of ["#bar .brand, #tabs button, #status, #look-btn, #help-btn", "#alerts .alert", "'#hint'", "'.look'", "#dock .mobile-nav button", "document.querySelectorAll('.panel')"]) assert.ok(check.includes(want), want);
   assert.ok(check.includes("the open sheet"), "a part of a sheet under the notch is named");
   assert.ok(check.includes("lies under the notch at the left") && check.includes("lies under the notch at the right"));
 });

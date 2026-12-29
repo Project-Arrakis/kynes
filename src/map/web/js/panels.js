@@ -1,7 +1,7 @@
 // panels.js -- the DOM around the table: Atlas, Dossier and the Prescience card.
 // Everything from the server is placed with textContent, never as markup.
 
-import { CATEGORIES, SPENT_WORDS, positionWords, shownName } from "./names.js";
+import { CATEGORIES, SPENT_WORDS, countWords, positionWords, shownName } from "./names.js";
 import { STORM_AREA_TIP, stormExtentNote, stormSizeNote } from "./stormZones.js";
 import { leftText, prescienceRows, prescienceView } from "./prescience.js";
 import { fieldAlert } from "./alerts.js";
@@ -144,6 +144,7 @@ export function createPanels(app) {
     $("search-note").hidden = !searching;
     list.hidden = !searching;
     if (!searching) { list.replaceChildren(); updateFade(); return; }
+    if (s.ready === false) { list.replaceChildren(h("li", { class: "more" }, "Loading this map's places…")); updateFade(); return; } // #328: not "nothing matches" before there is anything to match
     const r = rankResults({ cands: candidates(), ref, tokens: view.tokens, off: view.off, cap: RESULT_CAP });
     $("search-note-text").textContent = r.total ? `The map shows the ${r.total} match${r.total === 1 ? "" : "es"} only` : "The map shows matches only";
     const rows = [];
@@ -232,6 +233,19 @@ export function createPanels(app) {
     head.addEventListener("pointerleave", () => { if (view.hoverKind) { view.hoverKind = null; app.invalidate(); } });
   }
   function refreshLayers(force = false) {
+    // #328: a map not read yet shows no half-built list. The space the last list took is kept, so nothing below jumps.
+    if (s.ready === false) {
+      tree = buildTree({});
+      if (treeSig !== "loading") {
+        const host = $("layers");
+        if (host.offsetHeight) host.style.minHeight = `${host.offsetHeight}px`;
+        host.replaceChildren(h("p", { class: "loading-note" }, "Loading this map's filters…"));
+        $("fcount").textContent = "";
+        treeSig = "loading";
+      }
+      return;
+    }
+    if ($("layers").style) $("layers").style.minHeight = "";
     tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config) });
     view.allKinds = allKinds(tree); // what the page link may name (filters.js encodeFilters)
     if (view.pendingOnly && s.loadedStaticOnce) {
@@ -280,7 +294,7 @@ export function createPanels(app) {
       const keys = g.rows.filter((r) => !r.option).map((r) => r.key); // an option box (Inactive fields) is not switched by its group's switch
       const open = view.open.has(g.key);
       const count = shownText(g.v, g.n, g.key === "resource" ? "none yet" : "none");
-      const thinned = g.key === "resource" ? plantsThinnedText(s.resourcesOmitted) : ""; // the plant layer is thinned on purpose: said in words, visibly (issue 81)
+      const thinned = g.key === "resource" ? plantsThinnedText(s.resourcesOmitted) : ""; // the plant layer is thinned on purpose: said in the count's tooltip (issue 81)
       // a group of one kind is drawn flat: it wears that kind's picture when it has one, and the catch-all Other says which kind it is
       // (#207: the Polar Sink's Heat Sources read "Other" by a grey dot)
       const only = g.rows.length === 1 ? g.rows[0] : null;
@@ -292,7 +306,6 @@ export function createPanels(app) {
       overCategory(head, keys);
       if (dot && (g.key === "enemy" || g.key === "hazard")) dot.dataset.hostile = "1";
       const grp = h("div", { class: "grp" }, head);
-      if (thinned) grp.append(h("p", { class: "grp-note" }, thinned));
       if (g.key === "resource" && notes().resources) grp.append(h("p", { class: "grp-note" }, notes().resources)); // #213
       if (open && g.rows.length > 1) grp.append(h("div", { class: "items" }, g.rows.map((r) => kindRow(r, { emptyWords: g.emptyWords, color: g.color }))));
       body.push(grp);
@@ -465,7 +478,7 @@ export function createPanels(app) {
       if (item.cat === "worm") kids.push(h("p", { class: "note" }, "The ring is a visual aid for where the ground carries its passing, not a game-reported danger radius."));
       if (item.cat === "breach") kids.push(h("p", { class: "note" }, "Drawn at the exact point the game reported, as it happened. A breach is shown for about a minute and a half."));
       if (nb) {
-        const parts = [...nb.counts].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([c, n]) => `${n} ${CATEGORIES[c].short.toLowerCase()}`);
+        const parts = [...nb.counts].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([c, n]) => countWords(c, n));
         kids.push(h("h4", {}, "Within 1 km"), h("p", { class: "note" }, parts.length ? parts.join(" · ") : "Nothing recorded nearby."));
         if (nb.dest.length) kids.push(h("h4", {}, "Nearest destinations"), h("ul", {}, nb.dest.map(({ o, d }) => h("li", {}, h("button", { type: "button", onclick: () => app.selectItem(o, { fly: true }) }, h("span", {}, o.title), h("span", { class: "muted" }, `${fmtDist(d)} ${bearing(o.x - x, o.y - y)}`))))));
       }
@@ -500,6 +513,16 @@ export function createPanels(app) {
   }
   $("alert-go")?.addEventListener("click", () => { if (alertAt) app.flyTo(alertAt.x, alertAt.y, null, { zoomBoost: 4 }); });
   function refreshPrescience() {
+    if (s.ready === false) { // #328
+      if (prescSig !== "loading") {
+        paintAlert(null);
+        $("presc-list").replaceChildren(); $("presc-list").hidden = true; $("presc-more").hidden = true;
+        $("presc-empty").textContent = "Loading…"; $("presc-empty").hidden = false;
+        prescSig = "loading";
+      }
+      return;
+    }
+    $("presc-empty").textContent = "Nothing is coming.";
     const rows = prescienceRows({ nextCycleAt: s.nextCycleAt, items: [...s.live.values()], now: store.serverNow(), coriolis: mapKey() !== "PolarCap", mapKey: mapKey(), connected: s.status.connected, stormSpawnAt: s.stormSpawn, feedLive: s.feedLive, off: dynamicsOff() });
     const { shown, more } = prescienceView(rows);
     paintAlert(fieldAlert(rows, (x, y) => (def()?.grid ? sectorForWorldPoint(x, y) : null))); // the Alerts strip: the soonest field with a time, from the same rows (#175)
@@ -529,7 +552,9 @@ export function createPanels(app) {
     const st = s.status;
     const el = $("status");
     el.classList.toggle("live", Boolean(st.connected));
-    el.textContent = st.connected ? `Live · ${st.objects} ${st.objects === 1 ? "object" : "objects"}` : st.reason === "connecting" || st.reason === "reconnecting" ? "Connecting…" : "Live feed paused · known places only";
+    // the unit is a span of its own: the narrowest phones hide it from the eye, not from a screen reader
+    if (st.connected) el.replaceChildren(h("span", null, `Live · ${st.objects}`, h("span", { class: "unit" }, st.objects === 1 ? " object" : " objects")));
+    else el.textContent = st.reason === "connecting" || st.reason === "reconnecting" ? "Connecting…" : "Live feed paused · known places only";
     el.title = st.connected ? `${st.objects} live objects on the map (worms, storms, events). Positions are read from the running game servers.` : "Fixed places are still shown from the last record.";
   }
 

@@ -66,9 +66,9 @@ export const MAP_HAS_SPICE = Object.freeze({ HaggaBasin: true, DeepDesert: true,
 const LISTED = new Set(Object.values(MAP_RESOURCES).flat());
 export const resourceName = (slug) => RESOURCE_INFO[slug]?.name || "";
 
-// The plant layer is thinned on purpose (the feed's size cap, plants first). The words the page says about it, in the Resources group and in its count's tooltip;
+// The plant layer is thinned on purpose (the feed's size cap, plants first). The words the page says about it, in the tooltip of the Resources count;
 // "" when nothing was left out. A whole number only: anything else is no count (issue 81).
-export const plantsThinnedText = (omitted) => (Number.isInteger(omitted) && omitted > 0 ? `Plants thinned: ${omitted.toLocaleString("en-US")} not drawn` : "");
+export const plantsThinnedText = (omitted) => (Number.isInteger(omitted) && omitted > 0 ? "Not every plant is shown" : "");
 
 // The game puts "XX_" in front of some placeholder marker names (XX_Copper Ore is shown to the player as Copper Ore): the prefix is never shown.
 export const cleanMarkerName = (s) => (typeof s === "string" ? s.replace(/^XX_/, "").trim() : s);
@@ -91,8 +91,8 @@ export function displayName(any) {
   const own = OWN_TYPE[id]; // another marker type of the table (it is named by its own marker)
   return own ? MARKER_NAMES[own] : UNNAMED_TYPES[id] || "";
 }
-// Two Polar Sink types the game's marker tables do not name. The core fragment is the game's item "Core Fragments" (its text has the XX_ placeholder in front, which is never shown); poor ice is only a resource-spawner group in the game's files, with no name and no item, so the page invents none and shows it as an unnamed resource.
-export const UNNAMED_TYPES = Object.freeze({ corefragment: "Core Fragments", poorice: "Unnamed resource" });
+// Two Polar Sink types the game's marker tables do not name. The core fragment is the game's item "Core Fragments" (its text has the XX_ placeholder in front, which is never shown). Poor ice has no marker name and no item: "Poor ice" is the name of the game's resource-spawner group, the one name its files give it (#322).
+export const UNNAMED_TYPES = Object.freeze({ corefragment: "Core Fragments", poorice: "Poor ice" });
 const MAP_LABELS = Object.freeze({ HaggaBasin: "Hagga Basin", DeepDesert: "Deep Desert", PolarCap: "Polar Sink" });
 // The hover line of a resource: the maps it is marked on (from the lists above, which follow the game's density tables). Nothing about what it gives or how it is used.
 export function resourceTip(slug) {

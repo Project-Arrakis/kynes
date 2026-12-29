@@ -86,24 +86,25 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sigil::after { content: ""; position: absolute; inset: 4px; border: 2px solid var(--accent); border-radius: 50%; border-left-color: transparent; transform: rotate(35deg); }
 .home { color: var(--ink-2); text-decoration: none; white-space: nowrap; }
 .home:hover { color: var(--accent); }
-.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 1 0 auto; } /* the three maps keep the width their labels need (#218): the sietch button below gives way, never the maps */
-.tabs button { background: transparent; border: 1px solid transparent; padding: 6px 12px; border-radius: 999px; white-space: nowrap; color: var(--ink-2); }
-.tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); box-shadow: 0 0 14px var(--glow); }
-.tabs button:hover:not([aria-selected="true"]) { border-color: var(--line); color: var(--ink); }
+/* The map (#321, #330): one button that names the map and sietch shown, in the Map style button's shape, and the list that changes them. The map's
+   name keeps its width (#218); a long sietch name gives up its end. */
+.tabs { position: relative; flex: 0 0 auto; display: flex; }
+.tabs:has(.map-btn-sietch) { flex: 0 1 auto; min-width: 13rem; max-width: 24rem; }
+.map-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-height: var(--tap); max-width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 22px; background: var(--chip); color: var(--ink); padding: 2px 16px; font-size: 0.75rem; line-height: 1.15; }
+.map-btn-label { text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.map-btn-now { display: flex; justify-content: center; max-width: 100%; min-width: 0; font-size: 0.8125rem; white-space: nowrap; }
+.map-btn-name { flex: none; }
+.map-btn-sietch { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* a long name gives up its own end, not the map's (#218) */
+.map-btn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .tabs .tab-layout { margin-left: 8px; font-size: 0.75rem; }
-/* The sietch of the map (#213): shown only when the map has two or more running instances; one button that opens the short list of them. */
-.sietch { position: relative; flex: 0 1 auto; min-width: 0; max-width: 16rem; }
-.sietch-btn { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); max-width: 100%; padding: 2px 12px; border: 1px solid var(--accent); border-radius: 999px; background: var(--chip); color: var(--ink); font-size: 0.8125rem; white-space: nowrap; }
-.sietch-now { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a long name gives up its own end, not the maps' width (#218) */
-.sietch-btn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); }
-.sietch-list { position: absolute; z-index: 9; top: calc(100% + 6px); left: 0; min-width: 14rem; max-width: min(22rem, calc(100vw - 2 * var(--gap))); padding: 4px; background: var(--solid-2); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 2px; }
-.sietch-list[hidden] { display: none; }
-.bar:has(#sietch-btn[aria-expanded="true"]) { z-index: 10; } /* the list is a child of the bar, so its own z-index counts only inside the bar's layer: while it is open the bar is above the first-visit card (7), the Map style panel (8) and the sheets, which lay over the second sietch and took the tap (#230) */
-.sietch-opt { display: grid; grid-template-columns: 1.1em minmax(0, 1fr); gap: 2px 8px; align-items: center; min-height: var(--tap); padding: 4px 8px; border: 2px solid transparent; border-radius: 8px; background: none; color: var(--ink); text-align: left; }
-.sietch-opt:hover { border-color: var(--line); }
-.sietch-opt[aria-current="true"] { border-color: var(--accent); }
-.sietch-opt .meta { grid-column: 2; font-size: 0.75rem; color: var(--ink-2); }
-.bar-end { display: flex; align-items: center; gap: 10px; flex: none; } /* the status, Map style and Help keep their size: the sietch button gives way (#218) */
+.map-list { position: absolute; z-index: 9; top: calc(100% + 6px); left: 0; width: max-content; min-width: 14rem; max-width: calc(100vw - 2 * var(--gap)); max-height: calc(100vh - var(--bar-h) - 2 * var(--gap)); overflow-y: auto; padding: 4px; background: var(--solid-2); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 2px; }
+.map-list[hidden] { display: none; }
+.bar:has(#map-btn[aria-expanded="true"]) { z-index: 10; } /* as for the sietch list below (#230): the open list lies over the first-visit card, the Map style panel and the sheets */
+.map-opt { display: grid; grid-template-columns: 1.1em minmax(0, 1fr); gap: 2px 8px; align-items: center; min-height: var(--tap); padding: 4px 8px; border: 2px solid transparent; border-radius: 8px; background: none; color: var(--ink); text-align: left; white-space: nowrap; }
+.map-opt:hover { border-color: var(--line); }
+.map-opt[aria-current="true"] { border-color: var(--accent); }
+.map-opt .name { white-space: normal; overflow-wrap: anywhere; } /* in the list a long name is read whole */
+.bar-end { display: flex; align-items: center; gap: 10px; flex: none; margin-left: auto; } /* the status, Map style and Help keep their size: a long sietch name gives way (#218) */
 .pill { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.75rem; white-space: nowrap; background: var(--chip); }
 /* the running version (#106): a small quiet chip, in the look's own variables so all four looks are covered */
 .ver { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.75rem; letter-spacing: .02em; white-space: nowrap; background: var(--chip); color: var(--ink); }
@@ -201,7 +202,7 @@ canvas.ico { border-radius: 0; } /* a picture of the registry, painted for the s
 .chev-btn i { width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; }
 .chev-btn[aria-expanded="true"] i { transform: rotate(45deg); }
 .chev-none { flex: none; width: 24px; }
-.layers .grp-note { margin: 2px 6px 4px 36px; font-size: 0.75rem; line-height: 1.3; color: var(--ink-2); overflow-wrap: anywhere; } /* the plants-thinned line under the Resources head: wraps, never cut (issue 81) */
+.layers .grp-note { margin: 2px 6px 4px 36px; font-size: 0.75rem; line-height: 1.3; color: var(--ink-2); overflow-wrap: anywhere; } /* a note under a group head: wraps, never cut (issue 81) */
 .layers .items { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 6px 12px; }
 .layers .items .items { margin-left: 4px; }
 .layers .sub, .items > label { display: flex; align-items: center; gap: 8px; padding: 3px 6px; min-height: 30px; font-size: 0.8125rem; background: var(--chip); border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
@@ -285,6 +286,9 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 
 /* ---- Alerts: the soonest spice field about to erupt, over the map, under the panels (#175) ---- */
 /* The strip and the first-visit card share one holder (#199). Here it makes no box: the strip sits at the left, the card at the right. On a phone it is one column, the card under the strip. */
+/* #328: a map not read yet says so over the blank chart; nothing under it is blocked. */
+.map-loading { position: fixed; z-index: 3; top: 45%; left: 50%; transform: translate(-50%, -50%); width: max-content; max-width: calc(100vw - 32px); margin: 0; padding: 10px 18px; border: 1px solid var(--accent); border-radius: 999px; background: var(--solid-2); color: var(--ink); font-weight: 600; text-align: center; pointer-events: none; }
+.layers .loading-note { margin: 8px 2px; color: var(--ink-2); }
 .map-notes { display: contents; }
 .alerts { position: fixed; z-index: 3; top: calc(var(--bar-h) + var(--gap)); left: calc(var(--side-w) + var(--gap) + 34px); width: max-content; max-width: min(30rem, calc(100vw - 2 * var(--side-w) - 4 * var(--gap) - 34px)); }
 .alert { display: flex; align-items: center; gap: 10px; min-height: var(--tap); padding: 4px 16px 4px 10px; border: 1px solid var(--accent); border-radius: 999px; background: var(--solid-2); color: var(--ink); font: inherit; font-size: 0.8125rem; line-height: 1.3; text-align: left; box-shadow: var(--shadow); cursor: pointer; }
@@ -377,7 +381,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .sigil { width: 28px; height: 28px; }
   .sigil::after { inset: 6px; }
 
-  /* top bar: row 1 brand, status, instrument, help; row 2 the maps (and sign-in when the server offers it) */
+  /* top bar: row 1 brand, status, instrument, help; row 2 the map (and sign-in when the server offers it) */
   .bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: minmax(2.75rem, 1fr) minmax(2.75rem, 1fr); gap: 4px 8px; padding: 4px calc(8px + env(safe-area-inset-right, 0px)) 4px calc(8px + env(safe-area-inset-left, 0px)); align-items: center; }
   .brand { grid-area: 1 / 1; }
   .bar-end { display: contents; }
@@ -389,25 +393,16 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .look-head .sheet-close { width: 44px; height: 44px; }
   #status { letter-spacing: 0; padding: 3px 8px; white-space: normal; line-height: 1.15; text-align: center; } /* the count and its unit wrap to a second line rather than being cut */
   .icon-btn { grid-area: 1 / 4; width: 44px; height: 44px; font-size: 1.125rem; }
-  /* the three maps share the row; a long name wraps instead of being cut off or pushed out of reach */
-  .tabs { grid-area: 2 / 1 / 3 / 5; gap: 6px; }
-  .tabs button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 4px; letter-spacing: 0; font-size: 0.875rem; line-height: 1.15; white-space: normal; text-align: center; border-color: var(--line); }
+  /* the map button fills its row, and its list keeps the row's width */
+  .tabs { grid-area: 2 / 1 / 3 / 5; }
+  .map-btn { width: 100%; min-height: 44px; }
+  .map-list { left: 0; right: 0; width: auto; min-width: 0; max-width: none; }
+  .map-opt { min-height: 44px; white-space: normal; }
   /* when the server offers Steam sign-in it gets a row of its own */
   .auth { grid-area: 3 / 1 / 4 / 5; }
   .auth .btn { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
   .bar:has(#auth:not([hidden])) { grid-template-rows: 44px 44px 44px; }
   :root:has(#auth:not([hidden])) { --bar-h: 148px; }
-  /* the sietch button (#213), when the map has two or more running instances, gets a row of its own under the maps; sign-in then moves below it */
-  .sietch { grid-area: 3 / 1 / 4 / 5; max-width: none; } /* the cap of the wide bar (#218) does not apply here: the button fills its row (#222) */
-  .sietch-btn { width: 100%; max-width: none; min-height: 44px; justify-content: center; }
-  .sietch-list { left: 0; right: 0; min-width: 0; max-width: none; }
-  .sietch-opt { min-height: 44px; }
-  /* rows in rem, as the two-row bar: a larger text size makes them taller rather than pushing the status out of the bar */
-  .bar:has(#sietch:not([hidden])) { grid-template-rows: repeat(3, minmax(2.75rem, 1fr)); }
-  :root:has(#sietch:not([hidden])) { --bar-h: 9.25rem; }
-  .bar:has(#sietch:not([hidden])) .auth { grid-area: 4 / 1 / 5 / 5; }
-  .bar:has(#sietch:not([hidden])):has(#auth:not([hidden])) { grid-template-rows: repeat(4, minmax(2.75rem, 1fr)); }
-  :root:has(#sietch:not([hidden])):has(#auth:not([hidden])) { --bar-h: 12.25rem; }
 
   /* sheets: one at a time, above the dock, closed by default */
   .rail { display: contents; }
@@ -463,7 +458,6 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .mobile-nav button[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
   /* A slim card, not a quarter of the screen: one short block of text and the two buttons side by side. */
-  .tabs .tab-layout { display: block; margin-left: 0; line-height: 1.1; } /* the layout name is a small second line under the map name, on purpose */
   /* the strip and the card are one column under the top bar, the card under the strip, so the card never lies over the strip (#199); the map between them can still be pressed.
      The holder is absolute with no z-index (the page does not scroll), so it makes no layer of its own: the strip stays under the sheets (3) and the card over the zoom card (7). */
   .map-notes { position: absolute; top: calc(var(--bar-h) + var(--gap)); left: calc(var(--gap) + env(safe-area-inset-left, 0px)); right: calc(var(--gap) + env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: var(--gap); pointer-events: none; }
@@ -492,19 +486,19 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .map-notes { right: calc(var(--gap) + 170px + env(safe-area-inset-right, 0px)); max-height: calc(100% - var(--bar-h) - 2 * var(--gap)); } /* the zoom card reaches up to the strip's row here: the strip and the card stop short of it (#175), where the safe area puts it (#155) */
   .map-notes > .alerts { flex: none; }
   .map-notes > .hint { min-height: 0; overflow-y: auto; } /* narrowed by a notch at a large text size, the first-visit card scrolls rather than run out of the window (#155) */
-  /* the sietch button (#213) shares the maps' row here, at its end, so the top bar keeps two rows and the map keeps its height */
-  .bar:has(#sietch:not([hidden])) { grid-template-rows: repeat(2, minmax(2.75rem, 1fr)); }
-  :root:has(#sietch:not([hidden])) { --bar-h: 6.25rem; }
-  .bar:has(#sietch:not([hidden])) .tabs { grid-area: 2 / 1 / 3 / 4; }
-  .sietch { grid-area: 2 / 4 / 3 / 5; min-width: 0; max-width: 40vw; }
-  .bar:has(#sietch:not([hidden])) .auth { grid-area: 3 / 1 / 4 / 5; }
-  .bar:has(#sietch:not([hidden])):has(#auth:not([hidden])) { grid-template-rows: repeat(3, minmax(2.75rem, 1fr)); }
-  :root:has(#sietch:not([hidden])):has(#auth:not([hidden])) { --bar-h: 9.25rem; }
-  .sietch-list { left: auto; right: 0; min-width: min(14rem, 90vw); }
+}
+
+/* The narrowest phones (in em, so a larger text size gets this sooner): the status pill and the version chip shared one column too narrow for both, and the
+   pill was crushed. The chip goes (Help names the version) and the pill's unit word is for screen readers only. */
+@media (max-width: 23em) {
+  #ver { display: none; }
+  .bar:has(#ver:not([hidden])) #status { max-width: 100%; }
+  #status { position: relative; padding: 3px 6px; }
+  #status::before { display: none; } /* the live dot is decoration: the words say Live */
+  #status .unit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
 @media (max-width: 380px) {
-  .tabs button { font-size: 0.8125rem; }
   .look-btn { padding: 0 9px; }
   .look-btn-now { display: none; }
   .look-btn-label { letter-spacing: .02em; } /* the status pill keeps its room at 320 px with 150 % text (#195) */
@@ -518,7 +512,8 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 /* A touch screen of any size (a tablet held wide is over 900px): every control is at least 44 by 44, as on a phone. */
 @media (pointer: coarse) {
   :root { --tap: 44px; --tool: 44px; }
-  .tabs button { min-height: 44px; }
+  .map-btn { min-height: 44px; }
+  .map-opt { min-height: 44px; }
   .look-btn { min-height: 44px; padding: 5px 14px; }
   .look-opt { min-height: 44px; }
   .look-head .sheet-close { width: 44px; height: 44px; }

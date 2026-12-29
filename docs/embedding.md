@@ -45,7 +45,7 @@ Every class carries a mark that says where it lives. **(markup)** the class is w
 
 - `.skin-survey` (markup, script) - the Survey skin (a chart on parchment)
 - `.skin-thumper` (script) - the Thumper skin (a radar)
-- `.lk-dark` (script) - the dark mode of the Survey skin
+- `.lk-dark` (script) - the dark mode of the Survey skin. It is the default: it is on `body` unless the visitor chose Light or an Auto that is light, and its variables outrank a rule on `.skin-survey` alone
 - `.lk-light` (script) - the light mode of the Thumper skin
 - `#bar` - the top bar
 - `#dock` - the bottom dock of a phone, with the buttons that open the Atlas and the Prescience card (hidden on a wide window)
@@ -56,9 +56,8 @@ Every class carries a mark that says where it lives. **(markup)** the class is w
 - `#rail` - the column on the right that holds the details card
 - `#look` - the Look panel
 - `#look-btn` - the button that opens the Look panel
-- `#ver` - the version chip in the bar: the running version as `v0.4.0`, plain text; hidden when the service reports no plain version
-- `#tabs` - the map tabs (Hagga Basin, Deep Desert and so on)
-- `#sietch` - the sietch button and its list beside the map tabs, shown only when a map runs two or more copies
+- `#ver` - the version chip in the bar: the running version as `v0.4.0`, plain text; hidden when the service reports no plain version; not drawn on the narrowest screens (23em wide and under), where Help names the version
+- `#tabs` - the map picker: one button that names the map and sietch shown, and one list with an entry per running copy of each map (the page's script builds both inside this element)
 - `#q` - the search field
 - `#maptools` - the group of zoom buttons, in the lower right of the map
 - `#zoom-in` - the zoom in button

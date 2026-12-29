@@ -79,15 +79,15 @@ test("icons: the kinds without an icon say so explicitly, and fall back to a dot
     assert.ok(why.length > 8, `${kk} needs a reason`);
     assert.ok(EMITTED.has(kk), `${kk} is listed as plain but nothing emits it`);
   }
-  assert.ok("poi-dungeon" in PLAIN_KINDS && "trade-landing" in PLAIN_KINDS, "dungeons and travel destinations keep a plain marker");
-  assert.equal(iconFile("poi-dungeon"), null);
+  assert.ok("trade-landing" in PLAIN_KINDS, "travel destinations keep a plain marker");
+  assert.equal(iconFile("poi-dungeon"), "dungeon.png", "a dungeon wears the game's dungeon marker (#324)");
   assert.equal(iconFile("something-unknown"), null);
   assert.equal(iconFile("__proto__"), null);
   assert.equal(iconFile(undefined), null);
-  assert.equal(dotColor("poi-dungeon"), GROUPS.find((g) => g.key === "poi").color);
+  assert.equal(dotColor("poi-newkind"), GROUPS.find((g) => g.key === "poi").color);
   assert.equal(dotColor("trade-landing"), GROUPS.find((g) => g.key === "trade").color);
   assert.equal(dotColor("other-whatever"), GROUPS.find((g) => g.key === "other").color);
-  assert.equal(paintPlan("poi-dungeon", "survey"), null);
+  assert.equal(paintPlan("trade-landing", "survey"), null);
 });
 
 test("icons: no registered kind is an orphan (each is a row the page can show), and a kind never has two pictures", () => {
@@ -231,9 +231,9 @@ test("skins: in Thumper the Sietch has a double ring and the Cave does not, so t
 });
 
 test("skins: a plain dot is the group's colour in Survey and a phosphor outline in Thumper (amber only for a danger)", () => {
-  const s = dotPaint("poi-dungeon", "survey");
-  assert.equal(s.fill, dotColor("poi-dungeon"));
-  const t = dotPaint("poi-dungeon", "thumper");
+  const s = dotPaint("poi-newkind", "survey");
+  assert.equal(s.fill, dotColor("poi-newkind"));
+  const t = dotPaint("poi-newkind", "thumper");
   assert.deepEqual([t.fill, t.stroke], [PAINT.thumper.backing, PAINT.thumper.ring]);
   assert.equal(dotPaint("enemy-futurecamp", "thumper").stroke, PAINT.thumper.hostile);
   assert.equal(dotPaint("trade-landing", "thumper").stroke, PAINT.thumper.ring, "not the colour of its group");
@@ -889,16 +889,16 @@ test("page: every picture of the page comes from /icons/ and is the registry's f
   assert.deepEqual([...new Set(dom.requests)].sort(), [...new Set(Object.values(ICON_BY_KIND))].map(iconUrl).sort(), "every file asked for is the registry's, and each once");
   const big = painter.node("poi-cave", 52, { big: true });
   assert.match(big.className, /big/);
-  const dot = painter.node("poi-dungeon", 20);
+  const dot = painter.node("trade-landing", 20);
   assert.equal(dot.tag, "span", "a kind with no picture is a dot");
-  assert.equal(dot.vars["--dot"], dotPaint("poi-dungeon", "survey").fill);
+  assert.equal(dot.vars["--dot"], dotPaint("trade-landing", "survey").fill);
 });
 
 test("page: a change of skin repaints every picture and dot of the page (Survey colours to Thumper phosphor)", () => {
   const dom = fakeDom();
   const painter = createIconPainter({ doc: dom.doc });
   const icon = painter.node("res-azurite", 20);
-  const dot = painter.node("poi-dungeon", 20);
+  const dot = painter.node("trade-landing", 20);
   assert.equal(dot.vars["--dot-edge"], PAINT.survey.ink);
   const before = dom.ctxCalls.filter(([n]) => n === "drawImage").length;
   painter.setSkin("thumper");

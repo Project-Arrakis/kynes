@@ -14,7 +14,7 @@ export const MAPS = Object.freeze({
     image: "hagga-basin.png", minX: -456752.21, maxX: 354547.46, minY: -450630.14, maxY: 353821.95
   },
   DeepDesert: {
-    key: "DeepDesert", label: "The Deep Desert", actorMap: "DeepDesert", realtime: ["deepdesert_1"],
+    key: "DeepDesert", label: "Deep Desert", actorMap: "DeepDesert", realtime: ["deepdesert_1"],
     image: "deep-desert.png", minX: -1268450, maxX: 1158400, minY: -1261434, maxY: 1165416, grid: true
   },
   PolarCap: {

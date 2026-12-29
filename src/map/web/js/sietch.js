@@ -68,14 +68,31 @@ export function defaultPartition(cfg, type) {
   return defaultOf(instancesOf(cfg, type))?.partition ?? null;
 }
 
+// What an entry is called: the map and the sietch. A copy with no name of its own is named after its map ("Hagga Basin 2"), so the map is not
+// said twice.
+export function entryName(map, sietch) {
+  return { map: sietch.startsWith(`${map.label} `) ? "" : map.label, sietch };
+}
+const shownName = (c) => Object.values(entryName(c.map, c.sietch)).filter(Boolean).join(" ");
+
+// The entries of the one Map list (#330): one per running copy of a map, flat and A to Z by the name shown, case ignored, numbers as numbers (as
+// the reference map lists them). A map with one copy (or none known) is one entry, with its name only and no partition, so its link stays the
+// map type. listOf(key) is the map's copies as the page knows them.
+export function mapChoices(maps, listOf) {
+  return maps.flatMap((map) => {
+    const list = listOf(map.key) || [];
+    if (list.length < 2) return [{ key: map.key, partition: null, map, sietch: "", running: true, default: true }];
+    return list.map((i) => ({ key: map.key, partition: i.partition, map, sietch: i.name, running: i.running !== false, default: Boolean(i.default) }));
+  }).sort((a, b) => shownName(a).localeCompare(shownName(b), "en", { numeric: true, sensitivity: "base" }));
+}
+
 // The words the panel shows on a map with two or more running sietches while the feed does not tag its objects (#213).
-export const NOT_PER_SIETCH = "Live spice fields, ship crashes and roaming worms are not available per sietch yet: the feed does not yet say which sietch they are in.";
+export const NOT_PER_SIETCH = "Live spice fields, ship crashes and roaming worms are not available per sietch yet: it is not yet known which sietch they are in.";
 export const RESOURCES_NOT_PER_SIETCH = "Live resource state is not available per sietch yet: the places are shown, without which nodes are spent.";
 // The operator's interim rule (2026-12-24): on a map with two or more copies, what the feed reports is shown on the default copy only, noted so.
 // #240: the feed is connected but no snapshot has been accepted for a minute, so its fields and ships are withdrawn: say that, not nothing.
 export const FEED_STALE = "Live fields and ships are paused: waiting for fresh data from the feed.";
-export const FROM_ONE_SIETCH = "Live spice fields, ship crashes and roaming worms: from one sietch, not named yet.";
-export const RESOURCES_FROM_ONE_SIETCH = "Live resource state: from one sietch, not named yet.";
+export const MAY_BE_OTHER_SIETCH = "Live spice, ships, worms and harvest status may be from a different sietch.";
 
 const nameOf = (list, pt) => list.find((i) => i.partition === pt)?.name || "";
 
@@ -98,19 +115,28 @@ export function defaultMovedNotice(list, instance, before, now) {
   if (!name) return "";
   const old = nameOf(list, before);
   const gone = !old || list.find((i) => i.partition === before)?.running === false;
-  return gone ? `Now showing ${name}: ${old || "the sietch shown before"} is not running.` : `Now showing ${name} again.`;
+  return gone ? `Now showing ${name}: ${old || "the sietch shown before"} is not running.` : `Now showing ${name}.`;
 }
 
 // The lines under the Live layers and Resources groups (#213 and the operator's rule of 2026-12-24): on a map with two or more copies, the default
-// copy shows the feed's layers noted "from one sietch, not named yet"; another copy says they are not available per sietch. null: no line.
-// `feedTagged`: the feed names the copy shown (#335), so its layers are this copy's own and only a paused feed is said. A live resource list says
-// nothing about them: it is read by another request (review of #336).
+// copy shows the feed's layers with one line that they may be from a different sietch; another copy says they are not available per sietch. null: no line.
+// `feedTagged`: the feed names the copy shown (#335), so its layers are this copy's own. A live resource list says nothing about them: it is read
+// by another request (review of #336).
 // `logQuiet`: a Deep Desert copy whose game log has sent nothing: one more line (`log`, present only then).
 export const LOG_QUIET = "No worm breaches or storm warnings have come from this Deep Desert yet: the feed may not be reading its log.";
 export function feedNotes({ logQuiet = false, feedTagged = false, untaggedHere = true, multi = false, resourcesHere = null, feedLayers = false, feedStale = false } = {}) {
-  const live = !feedLayers ? null : feedTagged ? (feedStale === true ? FEED_STALE : null) : untaggedHere === false ? NOT_PER_SIETCH : feedStale === true ? FEED_STALE : multi === true ? FROM_ONE_SIETCH : null;
-  const resources = resourcesHere === "not-per-sietch" ? RESOURCES_NOT_PER_SIETCH : resourcesHere === "from-one-sietch" ? RESOURCES_FROM_ONE_SIETCH : null;
+  // the one line stands under Live layers when either the layers or the harvest state may be another sietch's, and is never said twice
+  const layersMayDiffer = feedLayers && multi === true && !feedTagged;
+  const mayDiffer = untaggedHere !== false && (layersMayDiffer || resourcesHere === "from-one-sietch");
+  const hidden = feedLayers && !feedTagged && untaggedHere === false;
+  const live = hidden ? NOT_PER_SIETCH : feedLayers && feedStale === true ? FEED_STALE : mayDiffer ? MAY_BE_OTHER_SIETCH : null;
+  const resources = resourcesHere === "not-per-sietch" ? RESOURCES_NOT_PER_SIETCH : resourcesHere === "from-one-sietch" && live !== MAY_BE_OTHER_SIETCH ? MAY_BE_OTHER_SIETCH : null;
   return logQuiet ? { live, resources, log: LOG_QUIET } : { live, resources };
+}
+
+// The status line after a pick (#330): the sietch and map picked, only while that is still what is shown (a quicker later pick takes over).
+export function shownWords({ key, partition, name, label }, { mapKey, instance }) {
+  return name && mapKey === key && instance === partition ? `Showing ${name}, ${label}` : "";
 }
 
 // Does a focus loss in the sietch list mean the list is left (#230)? Only when focus moved to something outside the sietch box. A loss with no new target is

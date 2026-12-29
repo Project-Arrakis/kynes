@@ -12,7 +12,7 @@ The Atlas is the left panel (a bottom sheet on a phone). One thing it must let a
 
 | Capability of the reference navigation | Kynes today |
 |---|---|
-| Map picker | Has: the map tabs, and `[` and `]`. |
+| Map picker | Has: one button that names the map and sietch, with one list to change them, and `[` and `]`. |
 | Level (floor) picker for stations and dungeons | **Missing** (#278). Stations and dungeons are not pages of the map yet. |
 | Find a known place: result list nearest first, "matches only" note, a match whose kind is off listed last and a click turns the kind on | Has. |
 | Show all / Hide all | Has (the display options stay as they are). |

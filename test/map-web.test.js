@@ -391,10 +391,10 @@ test("layout picture: the sector grid is the game's own rectangle and does not f
 });
 
 test("layout picture: the page shows the layout number beside the map name, built as text, not markup", () => {
-  const src = web("js/main.js");
-  assert.match(src, /Number\.isInteger\(m\.layout\)/);
-  assert.match(src, /`Layout \$\{m\.layout\}`/);
-  assert.ok(!/innerHTML/.test(src.slice(src.indexOf("function buildTabs"), src.indexOf("async function switchMap"))));
+  const src = web("js/mapPicker.js");
+  assert.match(src, /Number\.isInteger\(map\.layout\)/);
+  assert.match(src, /`Layout \$\{map\.layout\}`/);
+  assert.ok(!/innerHTML/.test(src));
   assert.match(web("map.css"), /\.tab-layout/);
 });
 

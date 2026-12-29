@@ -49,6 +49,12 @@
       "sha256": "bb4ec55196ed9ef8230818ca3980634b019c1dcb42eb48a6942e6d5a96aa34b1"
     },
     {
+      "file": "dungeon.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconMapMarkerDungeon_D",
+      "sha256": "18ffcda45fee212747da01b36b539236e71c95c787664e2dcc31d28ac61d481f"
+    },
+    {
       "file": "enemycamp.webp",
       "source": "console-marker-set",
       "texture": null,

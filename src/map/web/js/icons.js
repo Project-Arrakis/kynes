@@ -4,7 +4,7 @@
 // row of the filter panel, the hover card, the dossier, and the search results all ask this module which picture a
 // kind has, so a visitor learns one picture for one thing. A skin never changes the picture, only its paint (see PAINT).
 //
-// A kind with no entry here keeps a plain marker: a dot in the colour of its group (travel destinations, dungeons, unknown
+// A kind with no entry here keeps a plain marker: a dot in the colour of its group (travel destinations, unknown
 // kinds). PLAIN_KINDS lists the ones that are plain on purpose; the tests fail for a kind that has neither an icon nor a place
 // in that list.
 //
@@ -34,6 +34,7 @@ export const ICON_BY_KIND = Object.freeze({
   // points of interest
   "poi-cave": "cave.webp", "poi-sietch": "sietch.webp", "poi-station": "ecolab.webp", "poi-buriedstation": "ecolab.webp", "poi-wreck": "shipwreck.webp",
   "poi-aql": "explorationpointofinterest.png",
+  "poi-dungeon": "dungeon.png", // the game's marker table gives The Facility T_UI_IconMapMarkerDungeon_D (#324)
   // objectives and intel
   "obj-explorationpointofinterest": "explorationpointofinterest.png", "obj-pentashieldkey": "objective.png", "obj-secretdoor": "objective.png", "intel-intel": "intel.png",
   // enemy bases
@@ -59,7 +60,6 @@ export const ICON_BY_KIND = Object.freeze({
 // Kinds that keep a plain marker on purpose, and why. (A kind the table does not know, such as a new subtype, also keeps a plain
 // marker; these are the ones that are known and decided.)
 export const PLAIN_KINDS = Object.freeze({
-  "poi-dungeon": "dungeons keep a plain marker",
   "trade-landing": "travel destinations keep a plain marker",
   "obj-surveypoint": "the game's own map has no picture for a survey point",
   "res-corefragment": "the game's own picture for core fragments is its question-mark placeholder",

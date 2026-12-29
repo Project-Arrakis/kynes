@@ -21,7 +21,7 @@ import { breachLook, breachLabel } from "./breach.js";
 import { bubbleLabelShown, bubbleShort } from "./bubbling.js";
 import { drawBreach } from "./breachDraw.js";
 import { SHIP_PX, shipLook } from "./shipLook.js";
-import { fadeTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
+import { fadeTrail, smoothTrail, trailStroke, TRAIL_MAX_POINTS } from "./trails.js";
 import { chartNotice } from "./notice.js";
 import { treatmentFor } from "./look.js";
 import { pickLabelSpot } from "./labelSpot.js";
@@ -197,7 +197,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     if (skin === "thumper") { drawRadarRings(S, perf, reduced); drawVignette(S, perf, reduced, "under"); }
     if (def.grid && view.layers.grid) drawSectorGrid(S);
 
-    const objects = store.drawable(wall);
+    const waiting = store.s.ready === false; // #328: a map not read yet shows its chart and no marks, never half of them
+    const objects = waiting ? [] : store.drawable(wall);
     const storms = stormsNow(objects);
     // The storm's cloud is the ground the static marks stand on, and a mark in it is drawn at a fifth of its strength (stormFade): so what the visitor sees of it is
     // that fifth. (Drawn over the marks instead, the cloud, near opaque at its centre, would leave a mark about 1 percent of its contrast, not a fifth; #98.)
@@ -446,15 +447,14 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const focus = !dimming ? "none" : d.item.uid === pick ? "on" : "off";
       ctx.strokeStyle = d.item.cat === "storm" ? stormInk(S) : S.worm;
       ctx.setLineDash(worm || !history ? [] : [4, 5]);
-      let [px, py] = cam.toScreen(pts[0].x, pts[0].y);
+      const on = pts.map((p) => cam.toScreen(p.x, p.y));
+      const bends = smoothTrail(on); // a smooth path through every reported position (#327), one piece for each step
       for (let i = 1; i < pts.length; i += 1) {
-        const [sx, sy] = cam.toScreen(pts[i].x, pts[i].y);
         const { alpha, width } = trailStroke(pts[i].k, { worm, focus });
         if (alpha >= 0.02) {
           ctx.globalAlpha = alpha; ctx.lineWidth = width;
-          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(sx, sy); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(on[i - 1][0], on[i - 1][1]); ctx.bezierCurveTo(...bends[i - 1], on[i][0], on[i][1]); ctx.stroke();
         }
-        px = sx; py = sy;
       }
     }
     ctx.restore();
@@ -621,6 +621,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   const buckets = [[], [], [], [], [], []]; // regular, danger, landmark; groups before lone places in each
 
   function drawStatic(S, perf, storms, reduced) {
+    if (store.s.ready === false) return; // #328: no places of a map that is still being read
     const z = cam.zoom / cam.fitZoom;
     const rect = { l: -40, t: -40, r: cam.w + 40, b: cam.h + 40 };
     const labelBoxes = [];

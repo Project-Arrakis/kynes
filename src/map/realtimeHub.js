@@ -208,7 +208,8 @@ export function createRealtimeHub({
   function defaultPartition(type) {
     const list = running(type);
     const wanted = defaultInstances?.[type];
-    const pick = list.includes(wanted) ? wanted : list[0] ?? null;
+    // the Hagga Basin opens on the first sietch by name (operator, 2026-12-28); the other maps on their lowest running partition, as before
+    const pick = list.includes(wanted) ? wanted : (type === "HaggaBasin" ? byName(type, list) : list)[0] ?? null;
     const t = now();
     const hold = defaultHold.get(type);
     if (hold && list.includes(hold.pt)) { hold.at = t; hold.multi = multi(type, list); }
@@ -218,6 +219,19 @@ export function createRealtimeHub({
     if (hold && hold.multi && hold.pt !== pick && !list.includes(hold.pt) && t - hold.at < defaultGraceMs) return hold.pt;
     if (pick !== null && (!hold || hold.pt !== pick)) defaultHold.set(type, { pt: pick, at: t, multi: multi(type, list) });
     return pick;
+  }
+  // A copy's name as the pages show it, before repeats are told apart (instances()): the Console's, else the map and the copy's place in its list.
+  function plainName(type, pt, rows, list) {
+    const name = rows.find((r) => r.partition === pt)?.name;
+    if (name) return name;
+    const n = (rows.length ? rows.map((r) => r.partition) : [...list]).sort((a, b) => a - b).indexOf(pt);
+    return `${shortLabel(type)} ${(n >= 0 ? n : list.indexOf(pt)) + 1}`;
+  }
+  // The copies A to Z by that name, case ignored, numbers as numbers.
+  function byName(type, list) {
+    const rows = listRows(type);
+    const name = new Map(list.map((pt) => [pt, plainName(type, pt, rows, list)]));
+    return [...list].sort((a, b) => name.get(a).localeCompare(name.get(b), "en", { numeric: true, sensitivity: "base" }) || a - b);
   }
   // The default copy held while it is down (above), or null.
   function heldDefault(type) {
@@ -233,17 +247,14 @@ export function createRealtimeHub({
     const list = running(type);
     const rows = listRows(type);
     const named = new Map(rows.map((r) => [r.partition, r.name]));
-    // a copy without a name is numbered by its place in the Console's list (partition order), so a number does not shift when another
-    // copy stops; without the list, by its place among the running ones
-    const order = (rows.length ? rows.map((r) => r.partition) : list).slice().sort((a, b) => a - b);
     const def = defaultPartition(type);
     // the held default (down, for up to the grace time) stays on the list, marked `running: false`, so the copies that do run stay reachable from
     // the picker and from their links while the type key shows the held one (delta review N3)
     const shown = def !== null && !list.includes(def) ? [...list, def].sort((a, b) => a - b) : list;
     const out = shown.map((pt) => {
-      const name = named.get(pt) || null;
-      const n = order.indexOf(pt);
-      const e = { key: instanceKey(type, pt), partition: pt, name: name || `${shortLabel(type)} ${(n >= 0 ? n : shown.indexOf(pt)) + 1}`, named: Boolean(name), default: pt === def };
+      // a copy without a name is numbered by its place in the Console's list (partition order), so a number does not shift when another
+      // copy stops; without the list, by its place among the running ones
+      const e = { key: instanceKey(type, pt), partition: pt, name: plainName(type, pt, rows, list.includes(pt) ? list : shown), named: Boolean(named.get(pt)), default: pt === def };
       if (!list.includes(pt)) e.running = false;
       return e;
     });
@@ -367,7 +378,7 @@ export function createRealtimeHub({
       instance: pt,
       instances: instances(viewer.map),
       untaggedHere: untagged,
-      // the map has two or more copies (latched, see multi): with untaggedHere the page notes that those objects are from one sietch, not named yet
+      // the map has two or more copies (latched, see multi): with untaggedHere the page notes that those objects may be from a different sietch
       multi: multi(viewer.map)
     });
   }

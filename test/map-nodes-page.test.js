@@ -1,0 +1,183 @@
+// The page and the nodes apart (#346): the live objects are drawn as soon as the stream delivers them, the places (a few hundred) come next, the ore,
+// scrap and plant nodes (tens of thousands) last, in slices, and only when something on the page needs them.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+import { createStore } from "../src/map/web/js/store.js";
+import { buildTree } from "../src/map/web/js/filters.js";
+import { classifyStatic } from "../src/map/web/js/names.js";
+
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+const MAPS = [{ key: "HaggaBasin", label: "Hagga Basin" }, { key: "DeepDesert", label: "Deep Desert" }];
+const poi = (map, i) => ({ type: "poi", id: `${map}-p${i}`, name: "Cave", subtype: "Cave", x: i, y: i });
+const ore = (map, i) => ({ type: "ore", id: `${map}-o${i}`, subtype: "BasaltOre", x: i, y: i });
+const places = (map, tag, n = 2) => ({ map, rows: [poi(map, 1)], nodes: { count: n, tag, kinds: [{ type: "ore", subtype: "BasaltOre", n }] } });
+const nodes = (map, tag, n = 2) => ({ map, rows: Array.from({ length: n }, (_, i) => ore(map, i)), nodes: { count: n, tag } });
+const tick = () => new Promise((ok) => setImmediate(ok));
+const settle = async () => { for (let i = 0; i < 60; i += 1) await new Promise((ok) => setTimeout(ok, 0)); };
+
+function rig({ wants = true, prefetchable = false } = {}) {
+  let clock = 1_000_000;
+  const asked = [];
+  const streams = [];
+  const answer = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, headers: { get: (n) => (n === "etag" ? `W/"${body?.nodes?.tag}-${body?.rows?.length}"` : null) } });
+  const fetchImpl = (url, { headers } = {}) => {
+    if (url.includes("/config")) return Promise.resolve(answer({ maps: MAPS, historyMinutes: 60 }));
+    if (url.includes("/history")) return Promise.resolve(answer({ frames: [] }));
+    const map = /map=([^&]+)/.exec(url)[1];
+    const part = /nodes=([a-z]+)/.exec(url)?.[1] || "full";
+    return new Promise((done) => asked.push({ map, part, headers: headers || {}, ok: (body) => done(answer(body)), notModified: () => done({ ok: false, status: 304, headers: { get: () => null } }), fail: () => done(answer({}, 503)) }));
+  };
+  class Stream {
+    constructor(url) { this.url = url; this.on = {}; streams.push(this); }
+    addEventListener(name, fn) { this.on[name] = fn; }
+    snap() { this.on.snap({ data: JSON.stringify({ objects: [{ i: 1, k: "worm", c: "BP_Crea_SandwormArrakis_C", x: 0, y: 0, z: 0 }], serverT: clock }) }); }
+    close() {}
+  }
+  const store = createStore({ fetchImpl, EventSourceImpl: Stream, now: () => clock });
+  const want = { on: wants };
+  store.setWantsNodes?.(() => want.on);
+  const statics = [];
+  store.on("static", () => statics.push(store.s.items.length));
+  const last = (part, map = "HaggaBasin") => asked.filter((a) => a.part === part && a.map === map).at(-1);
+  return { store, asked, streams, statics, want, last, snap: () => streams.at(-1).snap(), advance: (ms) => { clock += ms; }, count: (part) => asked.filter((a) => a.part === part).length };
+}
+async function opened(opts) {
+  const r = rig(opts);
+  await r.store.loadConfig();
+  r.store.openMap("HaggaBasin");
+  return r;
+}
+
+test("the places are asked for without the nodes, shown, and the nodes follow", async () => {
+  const r = await opened();
+  assert.equal(r.asked.length, 1);
+  assert.equal(r.asked[0].part, "apart");
+  r.snap();
+  assert.equal(r.store.s.snapSeen, true);
+  assert.equal(r.store.s.live.size, 1, "the live objects are there before any place");
+  r.asked[0].ok(places("HaggaBasin", "n1"));
+  await settle();
+  assert.equal(r.store.s.ready, true);
+  assert.equal(r.store.s.items.length, 1);
+  assert.equal(r.store.s.nodesLoading, true);
+  assert.equal(r.store.s.nodes.kinds[0].item.kk, "res-basalt");
+  assert.equal(r.store.s.nodes.kinds[0].n, 2);
+  r.last("only").ok(nodes("HaggaBasin", "n1"));
+  await settle();
+  assert.equal(r.store.s.items.length, 3);
+  assert.equal(r.store.s.byUid.size, 3);
+  assert.equal(r.store.s.nodesLoading, false);
+  assert.deepEqual(r.statics, [1, 3]);
+});
+
+test("a server that knows nothing of the question sends everything, and nothing more is asked", async () => {
+  const r = await opened();
+  r.snap();
+  r.asked[0].ok({ rows: [poi("HaggaBasin", 1), ore("HaggaBasin", 1)] });
+  await settle();
+  assert.equal(r.store.s.items.length, 2);
+  assert.equal(r.store.s.nodes, null);
+  assert.equal(r.asked.length, 1);
+});
+
+test("the nodes are not asked for while nothing needs them, and once when something does", async () => {
+  const r = await opened({ wants: false });
+  r.snap();
+  r.asked[0].ok(places("HaggaBasin", "n1"));
+  await settle();
+  assert.equal(r.count("only"), 0);
+  assert.equal(r.store.s.nodesLoading, false);
+  r.want.on = true;
+  r.store.ensureNodes(); r.store.ensureNodes();
+  assert.equal(r.count("only"), 1);
+  r.last("only").ok(nodes("HaggaBasin", "n1"));
+  await settle();
+  r.store.ensureNodes();
+  assert.equal(r.count("only"), 1);
+});
+
+test("the nodes are read again only when their tag changes, and the old ones stay until the new are in", async () => {
+  const r = await opened();
+  r.snap(); r.asked[0].ok(places("HaggaBasin", "n1")); await settle();
+  r.last("only").ok(nodes("HaggaBasin", "n1")); await settle();
+  r.store.refreshStatic(); await tick();
+  r.last("apart").notModified(); await settle();
+  assert.equal(r.count("only"), 1);
+  r.store.refreshStatic(); await tick();
+  r.last("apart").ok(places("HaggaBasin", "n2", 3)); await settle();
+  assert.equal(r.count("only"), 2);
+  assert.equal(r.store.s.items.length, 3, "the two old nodes are still drawn");
+  assert.equal(r.store.s.nodesLoading, false, "nothing is missing from the screen");
+  r.last("only").ok(nodes("HaggaBasin", "n2", 3)); await settle();
+  assert.equal(r.store.s.items.length, 4);
+});
+
+test("a nodes answer that fails is asked again at the next read", async () => {
+  const r = await opened();
+  r.snap(); r.asked[0].ok(places("HaggaBasin", "n1")); await settle();
+  r.last("only").fail(); await settle();
+  r.store.refreshStatic(); await tick();
+  r.last("apart").notModified(); await settle();
+  assert.equal(r.count("only"), 2);
+});
+
+test("a map read before opens at once with places and nodes; a late answer of a map left behind is not used", async () => {
+  const r = await opened();
+  r.snap(); r.asked[0].ok(places("HaggaBasin", "n1")); await settle();
+  r.store.openMap("DeepDesert");
+  r.last("only").ok(nodes("HaggaBasin", "n1")); await settle();
+  assert.equal(r.store.s.items.length, 0, "Hagga's nodes do not land on the Deep Desert");
+  r.last("apart", "DeepDesert").ok(places("DeepDesert", "d1")); await settle();
+  r.last("only", "DeepDesert").ok(nodes("DeepDesert", "d1")); await settle();
+  r.store.openMap("HaggaBasin");
+  r.store.openMap("DeepDesert");
+  assert.equal(r.store.s.items.length, 3);
+});
+
+test("the read-ahead reads places and, when the nodes are needed, nodes", async () => {
+  const r = await opened();
+  r.snap(); r.asked[0].ok(places("HaggaBasin", "n1")); await settle();
+  const done = r.store.prefetch();
+  await tick();
+  r.last("apart", "DeepDesert").ok(places("DeepDesert", "d1")); await settle();
+  r.last("only", "DeepDesert").ok(nodes("DeepDesert", "d1")); await done;
+  r.store.openMap("DeepDesert");
+  assert.equal(r.store.s.items.length, 3);
+});
+
+test("thousands of nodes are read in slices, so the page can be used meanwhile", async () => {
+  const r = await opened();
+  r.snap(); r.asked[0].ok(places("HaggaBasin", "n1", 9000)); await settle();
+  r.last("only").ok(nodes("HaggaBasin", "n1", 9000));
+  for (let i = 0; i < 20; i += 1) await null;
+  assert.equal(r.store.s.items.length, 1, "not all in one go");
+  for (let i = 0; i < 100 && r.store.s.items.length < 9001; i += 1) await settle();
+  assert.equal(r.store.s.items.length, 9001);
+});
+
+test("filters: the kinds are listed with their counts before the nodes are in, and switched-off ones count as not shown", () => {
+  const pending = [{ item: classifyStatic({ type: "ore", subtype: "BasaltOre", id: "0", x: 0, y: 0 }), n: 40 }, { item: classifyStatic({ type: "ore", subtype: "BasaltOre", spent: true, id: "0", x: 0, y: 0 }), n: 5 }];
+  const row = (off) => buildTree({ pending, mapKey: "HaggaBasin", off: new Set(off) }).groups.find((g) => g.key === "resource").rows.find((x) => x.key === "res-basalt");
+  assert.deepEqual([row([]).n, row([]).v, row([]).sp], [45, 45, 5]);
+  assert.deepEqual([row(["res-basalt"]).n, row(["res-basalt"]).v], [45, 0]);
+});
+
+test("page: the loading words say what is still to come, and the live objects are not held for the places", () => {
+  const main = read("src/map/web/js/main.js");
+  const source = /^function paintLoading\(\) \{\n[\s\S]*?\n\}/m.exec(main)[0];
+  const words = (over) => {
+    const box = { hidden: true, textContent: "" };
+    const s = { mapDef: { label: "Hagga Basin" }, ready: false, snapSeen: false, loadedStaticOnce: false, noStatic: false, nodesLoading: false, ...over };
+    new Function("store", "$", `${source}\nreturn paintLoading;`)({ s }, () => box)();
+    return box.hidden ? "" : box.textContent;
+  };
+  assert.equal(words({}), "Loading Hagga Basin…");
+  assert.equal(words({ snapSeen: true }), "Places are still loading…");
+  assert.equal(words({ snapSeen: true, ready: true, loadedStaticOnce: true, nodesLoading: true }), "Resources are still loading…");
+  assert.equal(words({ snapSeen: true, ready: true, loadedStaticOnce: true }), "");
+  assert.doesNotMatch(read("src/map/web/js/render.js"), /waiting \? \[\]/);
+  assert.match(main, /setWantsNodes/);
+  assert.match(main, /ensureNodes/);
+});

@@ -292,7 +292,7 @@ export function createPanels(app) {
     if (switchedOff(s.config).has("fields")) liveGrp.append(h("p", { class: "grp-note" }, "Spice field states (bubbling, blooming) are switched off here.")); // #208: a live field has no row of its own
     if (notes().live) liveGrp.append(h("p", { class: "grp-note" }, notes().live)); // #213: a short line, never a notice over the map
     if (notes().log) liveGrp.append(h("p", { class: "grp-note" }, notes().log)); // #335
-    body.push(liveGrp);
+    if (!isChart()) body.push(liveGrp);
 
     // The category tree.
     for (const g of tree.groups) {
@@ -347,10 +347,11 @@ export function createPanels(app) {
     rows.push(opt("picture", "Terrain picture", "The map's picture. Off draws the places on a plain chart."));
     if (def()?.grid) rows.push(opt("grid", "Sector grid", "The lettered sector grid of the Deep Desert."));
     if (def()?.overlays?.iceShelf) rows.push(opt("iceShelf", "Ice shelf", "The ice shelf picture over the polar map."));
-    rows.push(opt("trails", "Trails", "The paths worms and storms have taken."), opt("rings", "Seismic rings", "The rings around a worm."), opt("labels", "Labels", "Names of places beside their markers once you zoom in: landmarks and caves first, other places a little closer. Groups and resource nodes are not named. Off to start: a name always shows on hover or select."));
+    if (!isChart()) rows.push(opt("trails", "Trails", "The paths worms and storms have taken."), opt("rings", "Seismic rings", "The rings around a worm."));
+    if (!isChart()) rows.push(opt("labels", "Labels", "Names of places beside their markers once you zoom in: landmarks and caves first, other places a little closer. Groups and resource nodes are not named. Off to start: a name always shows on hover or select."));
     rows.push(infoRow("counts", "Show counts", "A number on every group and place of the chart. Off, the count is in the hover card, the tap message and the screen-reader text, and the size of a picture says how rich it is.", refreshDisplay, h("input", { type: "checkbox", class: "tsw", checked: Boolean(view.layers.counts), onchange: (e) => { view.layers.counts = e.target.checked; changed({ rebuild: false }); app.invalidate(); } }), "pref"));
     rows.push(infoRow("hover", "Highlight on hover", "Pointing at a row in the list rings its markers on the map and dims the rest.", refreshDisplay, h("input", { type: "checkbox", class: "tsw", checked: Boolean(view.layers.hover), onchange: (e) => { view.layers.hover = e.target.checked; if (!e.target.checked) view.hoverKind = null; changed({ rebuild: false }); app.invalidate(); } }), "pref"));
-    rows.push(infoRow("density", "Resource density", "Needs the resource feed (not published yet)", refreshDisplay, h("input", { type: "checkbox", class: "tsw", disabled: true, "aria-label": "Resource density (not available yet)" }), "disabled", h("span", { class: "sub-note" }, "arrives with the resource feed")));
+    if (!isChart()) rows.push(infoRow("density", "Resource density", "Needs the resource feed (not published yet)", refreshDisplay, h("input", { type: "checkbox", class: "tsw", disabled: true, "aria-label": "Resource density (not available yet)" }), "disabled", h("span", { class: "sub-note" }, "arrives with the resource feed")));
     $("display").replaceChildren(...rows.flat());
   }
 

@@ -160,7 +160,7 @@ KYNES_FEED_URL=http://127.0.0.1:18088 KYNES_FEED_TOKEN_FILE=/tmp/key \
 KYNES_ASSETS_DIR=./map-assets npm run map
 ```
 
-With `-- --two-sietches` the fake Console runs a second Hagga Basin sietch (partition 37, its own worms and spice fields) and answers the partition list with the names Sietch Tabr and Sietch Jacurutu, so the sietch button shows on the Hagga Basin. With `-- --partition-list` it answers the partition list with one copy per map (no choice on the page).
+With `-- --two-sietches` the fake Console runs a second Hagga Basin sietch (partition 37, its own worms and spice fields) and answers the partition list with the names Sietch Tabr and Sietch Jacurutu, so the Hagga Basin has two entries in the Map list. With `-- --partition-list` it answers the partition list with one copy per map (no choice on the page).
 
 The fake Console moves worms, storms and NPCs, cycles spice fields through bubbling, erupted and settled, drops ships, and stages three invented breaches on a 120 s cycle (breaching, has breached, gone). It also sends players and vehicles on purpose, to show the service discards them.
 

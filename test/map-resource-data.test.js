@@ -48,10 +48,10 @@ test("resource names (64): the nodes, the rows and the list say the same name; e
   assert.match(text("src/map/web/js/panels.js"), /title: row\.tip \? `\$\{row\.tip\} \$\{title\}`/);
 });
 
-test("per-map resources (63): the legend lists what the map's data has (no hand-kept rows); Jasmium is Hagga Basin's alone", () => {
+test("per-map resources (63): the legend lists what the map's data has (no hand-kept rows); Jasmium is not in the Deep Desert", () => {
   for (const key of Object.keys(MAP_RESOURCES)) { assert.equal(canonicalFor(key).resource.length, 0, `${key}: no resource row without data`); assert.equal(rowsOf(key, []).length, 0, `${key}: no data, no rows`); }
   const keys = (m) => rowsOf(m).map((r) => r.key.replace(/^res-/, ""));
-  assert.ok(keys("HaggaBasin").includes("jasmium") && !keys("DeepDesert").includes("jasmium") && !keys("PolarCap").includes("jasmium"));
+  assert.ok(keys("HaggaBasin").includes("jasmium") && keys("PolarCap").includes("jasmium") && !keys("DeepDesert").includes("jasmium"));
   assert.ok(keys("DeepDesert").includes("titanium") && keys("DeepDesert").includes("stravidium"));
   assert.ok(!keys("HaggaBasin").includes("titanium") && !keys("HaggaBasin").includes("stravidium") && !keys("PolarCap").includes("titanium"));
   assert.ok(keys("PolarCap").includes("salvagedplastic") && !keys("HaggaBasin").includes("salvagedplastic"));

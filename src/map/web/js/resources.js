@@ -51,13 +51,13 @@ const nameOfKey = (k) => MAT_NAME[k] || (OWN_TYPE[k] && MARKER_NAMES[OWN_TYPE[k]
 export const RESOURCE_INFO = Object.freeze(Object.fromEntries([...RESOURCE_KEYS, ...POLAR_OWN].map((k) => [k, Object.freeze({ name: nameOfKey(k), ore: ORE.has(k) })])));
 
 // What can occur on each map: an explicit list per map, in the order its legend shows. Nothing is shared between maps, so a resource is on a map's list
-// only because that map's own data has it (read from the live data of all three maps on 2026-12-13; test/map-legend-per-map.test.js holds that census and
+// only because that map's own data has it (read from the live data of all three maps on 2026-12-13, with the Polar Sink's Jasmium from its live list of 2026-12-28 (#93); test/map-legend-per-map.test.js holds that census and
 // fails when a list and the census differ). Hagga Basin: no titanium or stravidium. Deep Desert: no jasmium and NO primrose. Polar Sink: its own set
 // (its ice, Salvaged Plastic and Irradiated Parts are filed by the Console as ore), no saguaro, no flour.
 export const MAP_RESOURCES = Object.freeze({
   HaggaBasin: Object.freeze(["azurite", "basalt", "bauxite", "dolomite", "erythrite", "jasmium", "magnetite", "rhyolite", "scrapmetal", "fuelcell", "flour", "primrose", "brittlebush", "saguaro"]),
   DeepDesert: Object.freeze(["azurite", "basalt", "bauxite", "dolomite", "erythrite", "magnetite", "rhyolite", "stravidium", "titanium", "scrapmetal", "fuelcell", "flour", "brittlebush", "saguaro"]),
-  PolarCap: Object.freeze(["azurite", "basalt", "erythrite", "rhyolite", "glacialice", "scrapmetal", "fuelcell", "salvagedplastic", "irradiatedparts", "primrose", "brittlebush"])
+  PolarCap: Object.freeze(["azurite", "basalt", "erythrite", "jasmium", "rhyolite", "glacialice", "scrapmetal", "fuelcell", "salvagedplastic", "irradiatedparts", "primrose", "brittlebush"])
 });
 
 // The maps that have spice fields. The Polar Sink has none, so its legend has no Spice group.

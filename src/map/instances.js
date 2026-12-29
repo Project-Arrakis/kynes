@@ -14,7 +14,7 @@ import { mapKeyForFeed, partitionOf } from "./catalog.js";
 const POLL_MS = 60_000;
 const MAX_ROWS_PER_MAP = 32;
 const MAX_NAME = 48;
-const PLACEHOLDER = /^(partition\s+\d+|survival_\d+|deepdesert_\d+|polarcap_\d+|haggabasin|deepdesert|polarcap)$/i;
+const PLACEHOLDER = /^(partition\s+\d+|(survival|deepdesert|polarcap)(_\d+)+|haggabasin|deepdesert|polarcap)$/i;
 
 // A name a visitor may be shown, or null: control characters removed, spaces folded, at most 48 characters (code points), never a placeholder.
 export function usableName(value) {

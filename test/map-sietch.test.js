@@ -116,15 +116,15 @@ test("sietch hub: a lost link clears every sietch, and the history is kept per s
   assert.equal(viewer(hub, "HaggaBasin", 37).snap().objects.length, 0);
 });
 
-test("sietch hub: feed objects without a sietch tag are drawn on the default sietch only while a map has two (from one sietch, not named yet)", () => {
+test("sietch hub: feed objects without a sietch tag are drawn on no sietch while a map has two (operator, 2026-12-28); a one-copy map shows them", () => {
   const hub = hubOf();
   hub.ingest(twoHagga());
   hub.ingestFeed({ objects: [{ i: "field:1,1", k: "field", c: "large", map: "HaggaBasin", x: 5, y: 5, st: "pre", e: 0, f: 0.5 }] });
   const def = viewer(hub, "HaggaBasin", 1).snap();
-  assert.equal(def.objects.filter((o) => o.k === "field").length, 1, "the default sietch shows them");
-  assert.equal(def.untaggedHere, true);
-  assert.equal(def.multi, true, "and the page notes they are from one sietch, not named yet");
-  assert.equal(viewer(hub, "HaggaBasin").snap().objects.filter((o) => o.k === "field").length, 1, "a map-type view is the default sietch");
+  assert.equal(def.objects.filter((o) => o.k === "field").length, 0, "not even on the default sietch");
+  assert.equal(def.untaggedHere, false);
+  assert.equal(def.multi, true, "and the page says they are not available per sietch");
+  assert.equal(viewer(hub, "HaggaBasin").snap().objects.filter((o) => o.k === "field").length, 0, "a map-type view is the default sietch");
   const other = viewer(hub, "HaggaBasin", 37).snap();
   assert.equal(other.objects.filter((o) => o.k === "field").length, 0, "never on another sietch");
   assert.equal(other.untaggedHere, false);
@@ -154,12 +154,12 @@ test("sietch hub: a feed object that carries its sietch (pt) is drawn on that si
   assert.equal(hubModule.badPt(37), false);
 });
 
-test("sietch hub: a storm-spawn request without a sietch is told on the default sietch only while a map has two; one with its sietch is told there only", () => {
+test("sietch hub: a storm-spawn request without a sietch is told on no sietch while a map has two; one with its sietch is told there only", () => {
   const t = 2_000_000_000_000;
   const hub = hubOf({ now: () => t });
   hub.ingest(twoHagga());
   hub.ingestStormSpawn({ map: "HaggaBasin", at: t / 1000 - 60 });
-  assert.equal(viewer(hub, "HaggaBasin", 1).snap().stormSpawn, t - 60_000);
+  assert.equal(viewer(hub, "HaggaBasin", 1).snap().stormSpawn, null);
   assert.equal(viewer(hub, "HaggaBasin", 37).snap().stormSpawn, null);
   hub.ingestStormSpawn({ map: "HaggaBasin", at: t / 1000 - 30, pt: 37 });
   assert.equal(viewer(hub, "HaggaBasin", 37).snap().stormSpawn, t - 30_000);
@@ -398,14 +398,14 @@ test("sietch review M1: once a map has run two copies, untagged feed objects sta
   assert.equal(viewer(listed, "HaggaBasin", 1).snap().multi, false);
 });
 
-test("sietch review M1: the rule for untagged objects on a map with two copies is one switch: the default copy (the operator's choice) or none", () => {
-  // without the option, the service's own setting: the default copy shows them, another copy does not
-  const plain = hubOf();
+test("sietch review M1: the rule for untagged objects on a map with two copies is one switch: none (the operator's choice) or the default copy", () => {
+  // the other setting of the switch: the default copy shows them, another copy does not
+  const plain = hubOf({ untaggedOnMulti: "default" });
   plain.ingest(twoHagga());
   plain.ingestFeed({ objects: [field()] });
   assert.equal(fieldsOf(viewer(plain, "HaggaBasin", 1).snap()), 1);
   assert.equal(fieldsOf(viewer(plain, "HaggaBasin", 37).snap()), 0);
-  const hub = hubOf({ untaggedOnMulti: "none" });
+  const hub = hubOf(); // the service's own setting
   hub.ingest(twoHagga());
   hub.ingestFeed({ objects: [field()] });
   for (const pt of [1, 37]) {

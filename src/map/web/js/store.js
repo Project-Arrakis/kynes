@@ -94,8 +94,12 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     s.feedStale = p.feedStale === true && Boolean(p.feed); // #240: the feed is up but its snapshot expired: the live fields and ships are paused
     // #213 (additive: an older server sends none of these): the instance shown, the map's running instances, and the untagged rule
     s.shown = Number.isInteger(p.instance) ? p.instance : null;
+    const changed = s.untaggedHere !== (p.untaggedHere !== false) || s.multi !== (p.multi === true);
     s.untaggedHere = p.untaggedHere !== false;
     s.multi = p.multi === true;
+    s.logQuiet = p.logQuiet === true; // #335: nothing has come from this copy's game log
+    if (changed) void refreshStatic(s.gen); // a copy started or stopped: what the fixed places and resources may show changed with it
+    s.feedTagged = p.feedTagged === true; // #335: the feed names the copy shown
     if (Array.isArray(p.instances)) {
       const sig = JSON.stringify(p.instances);
       if (sig !== s.instancesSig) { s.instancesSig = sig; s.instances = p.instances; emit("instances", s); }
@@ -231,7 +235,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     const gen = s.gen;
     s.es?.close();
     clearInterval(s.poll); clearInterval(s.framer);
-    Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, feedStale: false, stormSpawn: null });
+    Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, feedTagged: false, logQuiet: false, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, feedStale: false, stormSpawn: null });
     emit("map", s);
     connect(gen);
     await Promise.allSettled([

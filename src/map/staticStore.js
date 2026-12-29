@@ -63,16 +63,16 @@ export function sanitizeRow(row, publicTypes) {
 
 // The Console's row types that belong to one instance (#213). Every other row is a fixed place of the map type, the same in every copy of it.
 export const PER_INSTANCE_TYPES = new Set(["spice_active", "flour_sand"]);
-// Is a row shown on instance `partition` (null: no instance known, the whole map as before)? `untagged`: rows of one instance whose instance is
-// not known are shown, which is right only while the map has at most one instance running.
+// Is a row shown on instance `partition` (null: no instance known)? `untagged`: rows whose instance is not known are shown, and with no instance
+// known every row of one is, which is right only on a map with at most one instance (review of #336).
 // The feed resource list's tag: null when it has none; a tag that is present but not a partition id is -1, which names no copy, so the list is
 // used on none (delta review N9: never shown as untagged on the default copy, it may be another copy's).
 const copyTag = (raw) => (raw === undefined || raw === null ? null : partitionOf(raw) ?? -1);
 
 export function rowOnInstance(row, partition, untagged) {
   if (!PER_INSTANCE_TYPES.has(row.type)) return true;
-  if (row.pt === undefined) return untagged;
-  return partition === null || row.pt === partition;
+  if (row.pt === undefined || partition === null) return untagged;
+  return row.pt === partition;
 }
 
 // The types the resource feed supplies. Console rows of these types are replaced when the feed's list is complete and fresh.
@@ -389,7 +389,7 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
   // the answer and so of its entity tag (delta review N4: a 304 never keeps a note that no longer holds, or hides one that does).
   function viewFor(e, partition, untagged, multi = false) {
     const P = e.parts;
-    const feedOn = Boolean(P.copy) && (P.copyPt === null ? untagged : partition === null || P.copyPt === partition);
+    const feedOn = Boolean(P.copy) && (P.copyPt === null || partition === null ? untagged : P.copyPt === partition);
     const oneSietch = feedOn && P.copyPt === null && multi;
     const vk = `${partition}|${untagged}|${feedOn}|${oneSietch}`;
     const hit = e.views.get(vk);

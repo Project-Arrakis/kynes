@@ -544,7 +544,7 @@ export function createPanels(app) {
       return;
     }
     $("presc-empty").textContent = "Nothing is coming.";
-    const rows = prescienceRows({ nextCycleAt: s.nextCycleAt, items: [...s.live.values()], now: store.serverNow(), coriolis: mapKey() !== "PolarCap", mapKey: mapKey(), connected: s.status.connected, stormSpawnAt: s.stormSpawn, feedLive: s.feedLive, off: dynamicsOff() });
+    const rows = prescienceRows({ nextCycleAt: s.nextCycleAt, items: [...s.live.values()], now: store.serverNow(), coriolis: mapKey() !== "PolarCap", mapKey: mapKey(), connected: s.status.connected, stormSpawnAt: s.stormSpawn, feedLive: s.feedLive, off: dynamicsOff(), rowsOff: view.off });
     const { shown, more } = prescienceView(rows);
     paintAlert(fieldAlert(rows, (x, y) => (def()?.grid ? sectorForWorldPoint(x, y) : null))); // the Alerts strip: the soonest field with a time, from the same rows (#175)
     // the text of each row changes only about once a minute: the DOM is rewritten only when it does

@@ -83,7 +83,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 | 331 | Trails are smooth curves through every reported position (#327) |
 | 332 | A map switch waits for the map; other maps are read ahead (#328) |
 | 334 | The map opens in Survey, dark when no style has been chosen (#333) |
-| PRNUM | Release 0.5.0: the four changes above together, version, changelog, Discord text (#344) |
+| 347 | Release 0.5.0: the four changes above together, version, changelog, Discord text (#344) |
 
 ## [0.4.4] - 2026-12-28
 

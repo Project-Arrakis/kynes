@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { MAPS, CHARTS, partitionOf } from "./catalog.js";
 import { RESOURCE_PT_COPIES } from "./resourceSource.js";
+import { applyFieldList, fieldsForLayout } from "./spiceFields.js";
 
 // The frame the plants' cells are laid over: the map's own bounds (the Deep Desert layout picture has another frame in /config, so every answer says which one it used).
 const plantFrame = (m) => ({ minX: m.minX, maxX: m.maxX, minY: m.minY, maxY: m.maxY });
@@ -197,6 +198,7 @@ export function createPlacesLoader(file, { readFile = readFileSync, stat = statS
 
 const SAME_PLACE_UU = 90;
 const NO_PLACES = Object.freeze({});
+const NO_FIELD_LISTS = Object.freeze({});
 
 // A places-file subtype that the Console may serve under another subtype: the Console types seven outposts (the Pyon
 // villages and the like) as a plain landmark. The same place is not drawn twice.
@@ -244,7 +246,7 @@ export function mergePlaces(consoleRows, placeRows) {
   return out;
 }
 
-export function createStaticStore({ client, publicTypes, now = Date.now, log = () => {}, places = () => NO_PLACES, layout = () => null, resources = null }) {
+export function createStaticStore({ client, publicTypes, now = Date.now, log = () => {}, places = () => NO_PLACES, layout = () => null, spiceFields = () => NO_FIELD_LISTS, resources = null }) {
   const allowed = new Set(publicTypes);
   const entries = new Map(); // mapKey -> { poi, spice, inflight, view }
   // With KYNES_FEED_SPLIT on (#273): `map:pt` -> an entry of its own for one running sietch, with its own copy of the feed's list for that sietch. At most four in all,
@@ -374,7 +376,11 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
       e.baseBuilt = { poi: e.poi, places: placesNow, layout: layoutNow, feed: copy ? copy.rows : null, rows: fed, plain: merged, plainHash: copy ? "" : null, hash: createHash("sha1").update(JSON.stringify(fed)).digest("hex") };
     }
     // What is shared by every view of this map; the views of one instance are made from it on demand (viewFor) and kept until the next rebuild.
+    // #372: the live layout's list of spice fields, when the operator gave one; the server's rows are judged by it per view (which field is active differs by
+    // sietch). Not before the server's fields have been read: there is nothing yet to say which field is active.
+    const fieldList = e.key === "DeepDesert" && e.spice ? fieldsForLayout(spiceFields(), layoutNow) : null;
     e.parts = {
+      fields: fieldList ? { list: fieldList, layout: layoutNow } : null,
       plants: parts ? parts.plants : null, mode, omitted, copy, copyPt: copy ? copyTag(copy.pt) : null,
       spice: e.spice?.rows || [], seed: e.spice?.seed || null, nextCycleAt: e.spice?.nextCycleAt || null
     };
@@ -398,7 +404,8 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     const plants = feedOn ? P.plants : null;
     const plantRows = plants ? plants.rows : [];
     const live = plants && plants.rows.length ? { count: plants.rows.length, tag: plants.tag, index: plants.index, frame: plants.frame } : null;
-    const spiceRows = P.spice.filter((r) => rowOnInstance(r, partition, untagged));
+    const served = P.spice.filter((r) => rowOnInstance(r, partition, untagged));
+    const spiceRows = P.fields ? applyFieldList(served, P.fields.list, { layout: P.fields.layout, idle: allowed.has("spice") }) : served;
     let baseRows = e.baseBuilt.rows;
     let baseHash = e.baseBuilt.hash;
     if (P.copy && !feedOn) {

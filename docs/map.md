@@ -41,6 +41,7 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 | `KYNES_DD_LAYOUT` | none | a manual override of the live Deep Desert layout, a whole number 0 to 11 (the game picks one per week). Unset, the service reads the Console's `coriolisLayout` (see "Where each kind of place comes from"); set, this number is the layout and the Console is not asked. With a layout known and `deep-desert-L<NN>.webp` in the assets folder (two digits: `deep-desert-L06.webp`), the Deep Desert draws that layout's picture and the page shows "Layout N" beside the map name. Layout unknown (not set and the Console does not say), or the picture missing: the flat Deep Desert picture and no layout-specific places (a layout number that is known but whose picture is missing is still shown). **Remedy for a gap:** after the Console itself restarts it may report no layout (`null`) until the Deep Desert server next starts, and the page then shows no layout-specific places; set `KYNES_DD_LAYOUT` to the current layout to cover the gap (it is the override, and the Console is not asked). A value that is not a whole number from 0 to 11 is ignored and logged, and the Console's layout is used |
 | `KYNES_DEFAULT_INSTANCE` | none | the sietch an older link or a map-type link opens, per map: `<map>-<partition id>`, comma separated, one per map (`HaggaBasin-37`). Used only while that sietch runs; otherwise, and unset, the Hagga Basin opens the first sietch by name (A to Z) and the other maps their lowest running partition. A bad entry is left out and logged (`map.default_instance_ignored`); the service still starts. See "One map per running sietch" |
 | `KYNES_PLACES_FILE` | none | optional JSON of extra fixed places from the operator's own game files; see "Fixed places from the game's files" below. A file that is not valid is refused whole and logged (`map.places.refused`) |
+| `KYNES_SPICE_FIELDS_FILE` | none | optional JSON of the Deep Desert's spice fields, one list per layout, from the operator's own game files; see "Spice fields of the live layout" below. A file that is not valid is refused whole and logged (`map.spice_fields.refused`) |
 | `KYNES_PUBLIC_KINDS` | `worm,storm,coriolis` | live kinds shown |
 | `KYNES_DYNAMIC_WORMS` | `1` | `0`: the sandworms (and their breaches) are switched off for every visitor, see "Switching live dynamics off" below. Anything other than 1/0 (yes/no, true/false) stops the service at start |
 | `KYNES_DYNAMIC_STORMS` | `1` | `0`: the sandstorms and Coriolis storms are switched off, and the Prescience rows for the next storm with them |
@@ -259,7 +260,7 @@ The Console serves the fixed places players have found, and the Deep Desert has 
 ```
 
 - Only `id`, `type`, `x`, `y` (required), `z`, `name`, `subtype`, `subtypeLabel`, `sector`, `confidence`, `journeyStep` and `caveSize` (exactly `small`, `medium` or `large`) are read; every other field is dropped, and a `type` that is not a fixed-place type (players, bases, storage and vehicles are not) drops the row. `journeyStep` is a whole number from 1 to 99. `x`, `y`, `z` are world centimetres, the same space as the Console's rows.
-- **The Deep Desert is one list per layout** (`"00"` to `"11"`). The page shows the list of the layout the service knows to be live (`KYNES_DD_LAYOUT`) and **nothing at all while the layout is unknown or the file has no list for it**, so a storm that changes the setting swaps the rows and a stale layout's places are never drawn. A plain list under `"DeepDesert"` is also accepted and is served as it is (use it only for places that do not depend on the layout). Hagga Basin and the Polar Sink do not depend on the layout. The service does not yet read the live layout from the Console's `coriolisLayout` (see "Where each kind of place comes from"); the layout comes from `KYNES_DD_LAYOUT`.
+- **The Deep Desert is one list per layout** (`"00"` to `"11"`). The page shows the list of the layout the service knows to be live (`KYNES_DD_LAYOUT`) and **nothing at all while the layout is unknown or the file has no list for it**, so a storm that changes the setting swaps the rows and a stale layout's places are never drawn. A plain list under `"DeepDesert"` is also accepted and is served as it is (use it only for places that do not depend on the layout). Hagga Basin and the Polar Sink do not depend on the layout. The layout is the Console's `coriolisLayout`, or `KYNES_DD_LAYOUT` when that is set.
 - **A file that is not valid is refused whole**: not JSON, not an object, a map that is neither a list nor (Deep Desert) a set of per-layout lists, a layout key outside `"00"` to `"11"`, or more than 16 MB. Nothing of it is used, one `map.places.refused` line with a reason is logged (never the content), and the last good copy, if there was one, stays. The service reads the file again when its modified time changes, and a bad file never makes a request fail.
 - **Not doubled.** A row the Console also serves within 90 units (about 0.9 m) is dropped, when it is the same type and subtype. Two exceptions share one rule: the Console types some outposts (villages and the like) as a plain landmark (`ExplorationPointOfInterest`), so an outpost or labor outpost within 90 units of such a landmark is not drawn either; and the Trial of Aql's caves and Sietch Ta'lab (`AqlTrialCave`, `AqlSietchTalab`) take the place of the Console's `Sietch` row at the same spot (within 90 units), so the Sietch entry holds only real sietches and the Trial has its own markers.
 
@@ -289,6 +290,37 @@ node scripts/places-from-export.js <export-folder> --out <output-folder>
 Every row is rebuilt from the allow-list above (so nothing else of an export can travel), its subtype must be one the script knows (an unknown subtype is not carried and is counted in the output), and a row that is not what it should be (wrong type for its subtype, bad coordinates, a missing or duplicate id) refuses the whole input: nothing is written. It also refuses an output folder inside this repository. It prints the rows written per map and per layout. Point `KYNES_PLACES_FILE` at the result, readable by the map service user only.
 
 **Source note.** The help dialog says: "Fixed places come from the game's files; Deep Desert places are those of layout N." The Deep Desert places come from older extracts than the Hagga ones, and a few buried labs are placed to about 12 m; nothing here is live accuracy, and the places are not checked against the running game.
+
+## Spice fields of the live layout
+
+The Console's idle spice fields are the ones it has seen active and remembered for the week. That list can hold fields of the week before (saved while they were still up after the reset) and it misses every field the Console has not seen, so the Deep Desert can show fields that are not there this week and miss most that are. Every multiplayer server has the same weekly layout, and each layout has its own fixed fields. An operator who has read the game's own files can give the service those lists with `KYNES_SPICE_FIELDS_FILE`. **This repository carries no list** (like the places file, it is the operator's own and is never committed).
+
+**The file.** JSON, one list for each layout, `"00"` to `"11"`; `x` and `y` are world centimetres and `size` is exactly `Small`, `Medium` or `Large`:
+
+```
+{ "DeepDesert": { "00": [ { "size": "Small", "x": 0, "y": 0 } ], ... "11": [ ... ] } }
+```
+
+**What the map draws** on the Deep Desert when the layout is known (`coriolisLayout`, or `KYNES_DD_LAYOUT`) and the file has a list for it:
+
+- Every listed field, once. It is active when one of the server's active rows stands on it (within 5 m), else it is an idle field (**Inactive fields**, off to start with). Its place, size and sector are the list's: the server reports a depleted field a size smaller.
+- A field id keeps a coordinate in 20 bits and a sign bit, so the Console shows a field past 1,048,575 units from the middle 2^20 units away from where it is. Such a row is matched to its field and drawn where the field is.
+- The server's own idle rows are not drawn: the list is the known fields.
+- An **active** row that stands on no listed field is still drawn as an active blow where the server says it is, and its card reads "Position: unsure, not listed". It is something the server holds up now: a list can be incomplete, and after the weekly reset a field of the week before can still be up for a while. It is never one of the idle fields.
+- So a layout whose list holds no large field shows no idle large field: a large field shows while it is active (marked as above).
+- Flour sand is not changed.
+
+With no file, no list for the layout, or an unknown layout, the server's rows are drawn as before. On a server that runs two or more Deep Desert sietches the list is the same for all and each shows its own active fields. The Console reports no difference between a primed and an active field, so neither does this.
+
+**A file that is not valid is refused whole**: not JSON, no `"DeepDesert"` object, a layout key outside `"00"` to `"11"`, a row whose size or coordinates are not as above, more than 2,000 fields in a layout, or more than 2 MB. One `map.spice_fields.refused` line with a reason is logged (never the content) and the last good copy, if there was one, stays. The service reads the file again when its modified time changes.
+
+**Making the file.** `scripts/spice-fields-from-export.js` is plain Node with no dependencies:
+
+```
+node scripts/spice-fields-from-export.js --layouts <layouts.json> [--seen <seen-fields.json>] --out <output-folder>
+```
+
+`--layouts` is the export of the game's layout assets: `{ "layouts": [ { "id": "00", "instances": [ [ "SpiceSand_Small", x, y, z ], ... ] } ] }`, world centimetres. Those assets hold the small and medium fields; large fields are not in them. `--seen` adds large fields from a record of fields seen in the game: `{ "maps": { "DeepDesert": { "00": [ { "s": "Large", "x": 0, "y": 0 } ] } } }`, **in metres**. Of it, only the sizes the layout assets do not hold are taken; its other rows are compared with the assets and the script says how many agree. It writes `spice-fields.json`, prints the number of fields of each size for each layout (no positions), refuses a malformed input or two fields at one place, and refuses an output folder inside this repository. Large fields seen in a game are only those seen: check each layout's count, and know that a missing large field shows only while it is active.
 
 ## The Overmap
 

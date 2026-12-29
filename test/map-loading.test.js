@@ -14,13 +14,13 @@ const ids = (store) => store.s.items.map((i) => i.uid);
 const tick = () => new Promise((ok) => setImmediate(ok));
 
 // A store whose server answers only when the test says so.
-function rig({ etag = 'W/"a"' } = {}) {
+function rig({ etag = 'W/"a"', instances } = {}) {
   let clock = 1_000_000;
   const asked = [];
   const streams = [];
   const answer = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, headers: { get: (n) => (n === "etag" ? etag : null) } });
   const fetchImpl = (url, { headers } = {}) => {
-    if (url.includes("/config")) return Promise.resolve(answer({ maps: MAPS, historyMinutes: 60 }));
+    if (url.includes("/config")) return Promise.resolve(answer({ maps: MAPS, historyMinutes: 60, ...(instances ? { instances } : {}) }));
     if (url.includes("/history")) return Promise.resolve(answer({ frames: [] }));
     const map = /map=([^&]+)/.exec(url)[1];
     return new Promise((done, fail) => asked.push({ map, headers: headers || {}, ok: (rows) => done(answer({ map, rows })), notModified: () => done({ ok: false, status: 304, headers: { get: () => null } }), fail: () => fail(new Error("down")) }));
@@ -138,6 +138,24 @@ test("prefetch: the other maps' places are read once, one at a time, and their f
   assert.deepEqual(ids(r.store), ["s:poi:DeepDesert-1"]);
   r.store.openMap("PolarCap");
   assert.equal(r.store.s.ready, false, "a failed background read leaves that map to load as usual");
+});
+
+// #330 with #328: the one Map list opens a map that runs two or more copies by its copy (`HaggaBasin-37`), so that is what must be read ahead.
+test("prefetch: a map with two copies is read ahead under its default copy, which is what the Map list opens", async () => {
+  const instances = { DeepDesert: [{ partition: 8, name: "PvP", default: true }, { partition: 87, name: "PvE" }], PolarCap: [{ partition: 83, name: "Polar Sink 1", default: true }] };
+  const r = await opened({ instances });
+  r.asked[0].ok([row("HaggaBasin", 1)]); r.snap(); await tick();
+  const done = r.store.prefetch();
+  await tick();
+  assert.equal(r.asked[1].map, "DeepDesert-8");
+  r.asked[1].ok([row("DeepDesert", 1)]); await tick(); await tick();
+  assert.equal(r.asked[2].map, "PolarCap", "a one-copy map is asked for by its type, as it is opened");
+  r.asked[2].ok([row("PolarCap", 1)]); await done;
+  r.store.openMap("DeepDesert", 8);
+  assert.equal(r.store.s.ready, true);
+  assert.deepEqual(ids(r.store), ["s:poi:DeepDesert-1"]);
+  r.store.openMap("DeepDesert", 87);
+  assert.equal(r.store.s.ready, false, "the other copy has its own places and is read when opened");
 });
 
 test("page: the map says it is loading, the chart draws no markers until then, and the places are prefetched only where it is cheap", () => {

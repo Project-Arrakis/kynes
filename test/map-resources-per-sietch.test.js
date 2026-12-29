@@ -591,3 +591,35 @@ test("a list that got no answer is logged with why: a time-out or the network", 
     assert.deepEqual(logs, [["map.resources.refresh_failed", { map: "HaggaBasin", status: 0, reason: why }]]);
   }
 });
+
+// #343: the `empty` fallback seen on a live server was a list nobody had looked at for a while. Past its grace the copy is not used, the store answered at
+// once with the single list and said `empty`. The first look after a quiet spell waits for the new read, as the first look at a sietch does.
+test("#343 store: a sietch's list past its grace is read again before the answer, not answered without", async () => {
+  const { store, logs, advance } = storeWith({ serve: byPt({ "": [ore("u1")], 37: [ore("b1")] }) });
+  assert.equal((await store.get("HaggaBasin", { partition: 37 })).resources, "live");
+  advance(11 * 60_000);
+  const again = await store.get("HaggaBasin", { partition: 37 });
+  assert.equal(again.resources, "live");
+  assert.ok(oreIds(again).some((id) => id.includes("b1")), oreIds(again).join(" "));
+  assert.equal(logs.filter(([e]) => e === "map.resources.sietch_fallback").length, 0);
+});
+
+test("#343 store: the map's single list past its grace is read again before the answer too", async () => {
+  const { store, advance } = storeWith({ serve: byPt({ "": [ore("u1")] }), split: false });
+  assert.equal((await store.get("HaggaBasin")).resources, "live");
+  advance(11 * 60_000);
+  assert.equal((await store.get("HaggaBasin")).resources, "live");
+});
+
+test("#343 store: a feed that stopped answering holds no visitor back, and the fallback says the list expired", async () => {
+  let down = false;
+  const good = byPt({ "": [ore("u1")], 37: [ore("b1")] });
+  const { store, logs, advance } = storeWith({ serve: (query) => (down && query.pt !== undefined ? new Promise(() => {}) : good(query)) });
+  await store.get("HaggaBasin", { partition: 37 });
+  down = true;
+  advance(11 * 60_000);
+  const late = new Promise((ok) => setTimeout(() => ok("held"), 8_000));
+  const answer = await Promise.race([store.get("HaggaBasin", { partition: 37 }), late]);
+  assert.notEqual(answer, "held", "the wait for a list is bounded");
+  assert.equal(logs.find(([e]) => e === "map.resources.sietch_fallback")?.[1].why, "expired");
+});

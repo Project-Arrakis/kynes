@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 
 import { createStore } from "../src/map/web/js/store.js";
 import { buildTree, itemShown } from "../src/map/web/js/filters.js";
+import { sectorForWorldPoint } from "../src/map/web/js/place.js";
 
 const MAPS = [{ key: "DeepDesert", label: "Deep Desert" }];
 const tick = () => new Promise((ok) => setImmediate(ok));
@@ -21,7 +22,7 @@ async function rig(rows) {
   const fetchImpl = (url) => {
     if (url.includes("/config")) return Promise.resolve(answer({ maps: MAPS, historyMinutes: 60 }));
     if (url.includes("/history")) return Promise.resolve(answer({ frames: [] }));
-    return new Promise((done) => data.push((body) => done(answer(body))));
+    return new Promise((done) => data.push((body) => done(answer(Array.isArray(body) ? { rows: body } : body))));
   };
   class Stream {
     constructor() { this.on = {}; streams.push(this); }
@@ -37,7 +38,13 @@ async function rig(rows) {
   const snap = (objects) => streams.at(-1).on.snap({ data: JSON.stringify({ objects, serverT: 1_000_000 }) });
   const covered = () => [...store.s.covered].map(([row, live]) => `${row}>${live.uid}`).sort();
   const group = () => buildTree({ items: store.s.items, live: [...store.s.live.values()], off: new Set(), mapKey: "DeepDesert", covered: store.s.covered }).groups.find((g) => g.key === "spice");
-  return { store, snap, covered, group, events };
+  const reread = async (again) => {
+    const read = store.refreshStatic();
+    await tick();
+    data.at(-1)(again);
+    await read; await tick();
+  };
+  return { store, snap, covered, group, events, reread };
 }
 
 test("a live field on a listed field is counted once, in the row's size", async () => {
@@ -102,10 +109,73 @@ test("whatever finds the row finds the live field, and a row with no size word l
   for (const word of row.hay.split(" ").filter(Boolean)) assert.ok(r.store.s.live.get("f2").hay.includes(word), word);
 });
 
+// #382: the id of a field keeps each coordinate short of 2^20, so the server lists a field farther out than that 2^20 away from its true place; the live feed has the true one.
+const FAR = 1_150_000;
+const SHIFTED = FAR - 2 ** 20;
+const flourAt = (i, x, y) => ({ i, k: "field", c: "flour", st: "bloom", x, y, z: 0 });
+const flourRow = (id, x, y = 300_000) => ({ type: "flour_sand", id, name: "Flour Sand", x, y, z: 0, sector: sectorForWorldPoint(x, y), confidence: "decoded" });
+
+test("a far field listed at a shifted place is listed once, at its true place", async () => {
+  const r = await rig([flourRow("s", SHIFTED)]);
+  const wrong = r.store.s.items[0].sector.toLowerCase();
+  const right = sectorForWorldPoint(FAR, 300_000).toLowerCase();
+  assert.notEqual(wrong, right);
+  r.snap([flourAt("f1", FAR, 300_000)]);
+  assert.deepEqual(r.covered(), ["s:flour_sand:s>l:f1"]);
+  const row = r.store.s.items[0];
+  assert.equal(row.x, FAR, "the sector counts and nearby lists use the true place");
+  assert.equal(row.sector.toLowerCase(), right);
+  assert.ok(row.hay.split(" ").includes(right) && !row.hay.split(" ").includes(wrong));
+  assert.equal(r.store.s.live.get("f1").sector.toLowerCase(), right);
+  r.snap([]);
+  assert.equal(r.store.s.items[0].x, FAR, "once known, the true place is kept when the field settles");
+});
+
+test("the true place is kept when the places are read again", async () => {
+  const r = await rig([flourRow("s", SHIFTED)]);
+  r.snap([flourAt("f1", FAR, 300_000)]);
+  r.snap([]);
+  await r.reread([flourRow("s", SHIFTED)]);
+  assert.equal(r.store.s.items[0].x, FAR);
+});
+
+test("the true place outlives a switch of maps and a field going from idle to active", async () => {
+  const r = await rig([flourRow("s", SHIFTED), spice("idle", SHIFTED, "spice")]);
+  const before = r.store.s.moves;
+  r.snap([flourAt("f1", FAR, 300_000), field("f2", FAR)]);
+  r.snap([]);
+  assert.ok(r.store.s.moves > before, "what is cached by position is redone");
+  await r.reread([flourRow("s", SHIFTED), spice("now", SHIFTED)]);
+  assert.equal(r.store.s.byUid.get("s:flour_sand:s").x, FAR, "the flour row stays at its true place");
+  assert.equal(r.store.s.byUid.get("s:spice_active:now").x, FAR, "and so does the field under its new, active row");
+  r.store.openMap("DeepDesert");
+  await tick();
+  assert.equal(r.store.s.byUid.get("s:flour_sand:s").x, FAR, "and it is still there when the map is opened again");
+});
+
+test("a live field at the listed place takes the row back", async () => {
+  const r = await rig([flourRow("s", SHIFTED)]);
+  r.snap([flourAt("far", FAR, 300_000)]);
+  r.snap([flourAt("near", SHIFTED, 300_000)]);
+  assert.equal(r.store.s.items[0].x, SHIFTED);
+  assert.deepEqual(r.covered(), ["s:flour_sand:s>l:near"]);
+});
+
+test("a row where the live field itself stands is preferred, and a near field 2^20 away is another field", async () => {
+  const r = await rig([flourRow("shifted", SHIFTED), flourRow("true", FAR)]);
+  r.snap([flourAt("f1", FAR, 300_000)]);
+  assert.deepEqual(r.covered(), ["s:flour_sand:true>l:f1"]);
+  assert.equal(r.store.s.byUid.get("s:flour_sand:shifted").x, SHIFTED);
+  const near = await rig([flourRow("n", 500_000 - 2 ** 20)]);
+  near.snap([flourAt("f2", 500_000, 300_000)]);
+  assert.deepEqual(near.covered(), [], "only a coordinate past the limit is ever shifted");
+});
+
 test("the chart, the search and the card use the live field for a covered row (read from the page code)", () => {
   const read = (f) => readFileSync(new URL(`../src/map/web/js/${f}`, import.meta.url), "utf8");
   assert.ok(read("render.js").includes("if (twin && visible(twin)) continue;"));
-  assert.ok(read("render.js").includes("${view.tokens.join(\" \")}|${store.s.coverSig}`"));
+  assert.ok(read("render.js").includes("|${store.s.coverSig}|${store.s.moves}`"));
+  assert.ok(read("main.js").includes("|${store.s.items.length}|${store.s.moves}|"));
   assert.ok(read("render.js").includes("!store.s.covered?.has(view.selectedUid)"));
   assert.ok(read("panels.js").includes("if (!s.covered.has(item.uid)) out.push("));
   assert.equal(read("panels.js").split("covered: s.covered })").length, 3);

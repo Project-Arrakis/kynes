@@ -9,7 +9,7 @@
 // Like the places file, a file that is not valid is refused WHOLE, the last good copy stays, and reading never throws.
 
 import { readFileSync, statSync } from "node:fs";
-import { sectorForWorldPoint } from "./web/js/place.js";
+import { sectorForWorldPoint, storedAxis } from "./web/js/place.js";
 
 export const FIELD_SIZES = Object.freeze(["Small", "Medium", "Large"]);
 const MAX_FILE_BYTES = 2_000_000;
@@ -73,11 +73,7 @@ export function fieldsForLayout(byLayout, layout) {
 // The server's id of a field keeps each coordinate in 20 bits and a sign bit, and the Console reads the place from the id, so a coordinate past +-1,048,575 comes
 // out 2^20 away from the true one (part of the Deep Desert is that far out). Without a list that cannot be told from the id; with one it can: this is what the
 // Console shows for a true coordinate, and a row that shows it is that field.
-const AXIS_HALF = 2 ** 20;
-export function storedAxis(v) {
-  if (Math.abs(v) < AXIS_HALF) return v;
-  return v > 0 ? v - AXIS_HALF : v + AXIS_HALF;
-}
+export { storedAxis };
 
 // The listed fields in cells of the match distance, so a row is compared with its neighbours only.
 function grid(places) {

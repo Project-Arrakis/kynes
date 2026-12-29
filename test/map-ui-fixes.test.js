@@ -65,7 +65,7 @@ test("#37 touch targets: on a coarse pointer at any width the map picker, skin b
 
 test("#38 wording: the status pill names its unit, the legend says how a spice field shows its size, the missing picture is said plainly, the layout number stays beside the map name", () => {
   const panels = web("js/panels.js");
-  assert.match(panels, /Live · \$\{st\.objects\} \$\{st\.objects === 1 \? "object" : "objects"\}/);
+  assert.match(panels, /el\.replaceChildren\(`Live · \$\{st\.objects\}`, h\("span", \{ class: "unit" \}, st\.objects === 1 \? " object" : " objects"\)\)/);
   assert.doesNotMatch(web("index.html"), /<b>L<\/b>, <b>M<\/b>/, "no size letters are explained: there are none");
   assert.match(web("js/notice.js"), /Map picture not available/);
   assert.doesNotMatch(web("js/notice.js"), /No map picture loaded/);

@@ -96,6 +96,16 @@ BAR_FIT = """() => { const out = []; const q = (x) => document.querySelector(x);
     const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2; const h = c.getBoundingClientRect().height;
     if (h > lh * 1.6) out.push('the Map style button text "' + c.textContent + '" wraps to ' + Math.round(h / lh) + ' lines'); }
   return out; }"""
+# The status pill with a long count, as on a busy server: no word broken or cut, at most two lines (it was crushed to "Liv / 14 / obje" beside the version chip
+# on a 320 px phone). The page's own words are put back afterwards.
+PILL_FIT = """() => { const out = []; const st = document.getElementById('status'); if (!st || getComputedStyle(st).display === 'none') return out;
+  const kept = [...st.childNodes]; const unit = Object.assign(document.createElement('span'), { className: 'unit', textContent: ' objects' }); st.replaceChildren('Live · 1234', unit);
+  const nodes = [st.firstChild].concat(getComputedStyle(unit).position === 'absolute' ? [] : [unit.firstChild]); const tops = new Set();
+  for (const n of nodes) for (const m of n.data.matchAll(/\\S+/g)) { const rg = document.createRange(); rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length); const rs = rg.getClientRects();
+    if (rs.length > 1) out.push('the status pill breaks the word "' + m[0] + '"'); for (const r of rs) tops.add(Math.round(r.top)); }
+  if (tops.size > 2) out.push('the status pill wraps to ' + tops.size + ' lines');
+  if (st.scrollWidth > st.clientWidth + 1) out.push('the status pill is cut: its text needs ' + st.scrollWidth + ' px and it has ' + st.clientWidth);
+  st.replaceChildren(...kept); return out; }"""
 MIN_FILTERS_PX = 120  # a wide window: the filters keep at least this much height beside the Prescience card
 
 RECTS = """(sel) => { const out = {}; for (const [k, s] of Object.entries(sel)) { const e = document.querySelector(s); if (!e) continue;
@@ -223,7 +233,7 @@ def main():
                         for what, l_, r_ in pg.evaluate(SAFE_ITEMS):
                             if l_ < inset["left"] - 1: bad.append(f"{what} lies under the notch at the left ({round(inset['left'] - l_)} px into the {inset['left']} px inset)")
                             if r_ > w - inset["right"] + 1: bad.append(f"{what} lies under the notch at the right ({round(r_ - (w - inset['right']))} px into the {inset['right']} px inset)")
-                    for msg in pg.evaluate(BAR_FIT) or []: bad.append("bar: " + msg)
+                    for msg in (pg.evaluate(BAR_FIT) or []) + (pg.evaluate(PILL_FIT) or []): bad.append("bar: " + msg)
                     items = [k for k in BAR_ITEMS if k in rects]
                     if "bar" in rects:
                         for k in items:

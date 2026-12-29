@@ -294,7 +294,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, la
     const partition = k.partition ?? hub.defaultPartition?.(k.type) ?? null;
     // the hub's one rule for data that names no copy (review M1, M2): the same answer as the stream's `untaggedHere`
     const untagged = hub.untaggedOn ? hub.untaggedOn(k.type, partition) : hub.singleInstance ? hub.singleInstance(k.type) : true;
-    return { type: k.type, partition, requested: k.partition, untagged, multi: hub.singleInstance ? !hub.singleInstance(k.type) : false, apart: hub.feedApart?.(k.type) === true };
+    return { type: k.type, partition, requested: k.partition, untagged, multi: hub.singleInstance ? !hub.singleInstance(k.type) : false };
   }
 
   api.get("/config", (_req, res) => {
@@ -355,7 +355,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, la
     try {
       // ?plants=area: the plants are left out of the rows and asked for by area (/plants); any other value is the full answer the page has always had
       const area = req.query.plants === "area";
-      const data = await store.get(want.type, { ...(area ? { plants: "area" } : {}), partition: want.partition, untagged: want.untagged, multi: want.multi, apart: want.apart });
+      const data = await store.get(want.type, { ...(area ? { plants: "area" } : {}), partition: want.partition, untagged: want.untagged, multi: want.multi });
       // The two encodings are different representations of the same data, so each has its own entity tag.
       const wantGzip = acceptsGzip(req.headers["accept-encoding"]);
       const etag = wantGzip ? data.etag.replace(/"$/, '-gz"') : data.etag;
@@ -392,7 +392,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, la
     const x = hasCell ? intParam(req.query.x, 2 ** PLANTS_MAX_Z - 1) : 0;
     const y = hasCell ? intParam(req.query.y, 2 ** PLANTS_MAX_Z - 1) : 0;
     if (z === null || x === null || y === null || (hasCell && (x >= 2 ** z || y >= 2 ** z))) return res.status(400).json({ error: `z is 0 to ${PLANTS_MAX_Z}; x and y together, inside 2^z` });
-    const plants = typeof store.plants === "function" ? await store.plants(key, { partition: want.partition, untagged: want.untagged, apart: want.apart }) : null;
+    const plants = typeof store.plants === "function" ? await store.plants(key, { partition: want.partition, untagged: want.untagged }) : null;
     if (!plants) return res.status(404).json({ error: "this map has no live list of plants: they are in the data answer" });
     const wantGzip = acceptsGzip(req.headers["accept-encoding"]);
     const base = `"p-${plants.tag}-${z}${hasCell ? `-${x}-${y}` : ""}"`;

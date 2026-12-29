@@ -66,10 +66,10 @@ export function reasonFor(error) {
 }
 
 // What a map with two or more copies does with an object that names no copy (the feed's, until it sends `pt`), in one place (#213 review M1):
-// "default" (the operator's decision, 2026-12-24) shows it on the map's default copy only, where the page notes "from one sietch, not named
-// yet"; "none" would show it on no copy. Changing this constant (or the hub option) is all it takes: the page reads `untaggedHere` and
+// "none" (the operator's decision, 2026-12-28: each map lists only its own) shows it on no copy, and the page says the layer is not
+// available per sietch; "default" (their rule of 2026-12-24 until then) shows it on the default copy, noted "from one sietch, not named yet". Changing this constant (or the hub option) is all it takes: the page reads `untaggedHere` and
 // `multi` from each snapshot.
-export const UNTAGGED_ON_MULTI = "default";
+export const UNTAGGED_ON_MULTI = "none";
 // How long a map-type view keeps its default copy while that copy is down, rather than switching to another world (review M3).
 export const DEFAULT_GRACE_MS = 10 * 60_000;
 // The feed sends a full snapshot at least every 10 s (a live-mode server repeats an unchanged one every 10 s, a memory-mode one every 2 s). A feed that stays connected but sends none that the service accepts for this long (only refused ones, #210) has its fields and ships
@@ -113,8 +113,10 @@ export function createRealtimeHub({
   // (#335). A tag on a breach or a storm request comes from a game log and names no read copy, so it does not count.
   const named = new Map();
   const nameCopy = (type, pt) => { let set = named.get(type); if (!set) named.set(type, (set = new Set())); if (set.size < 64) set.add(pt); };
-  // The feed reads this map's copies apart: two or more are named, so its one untagged resource list is some copy's, and is used on none.
-  const feedApart = (type) => (named.get(type)?.size || 0) >= 2;
+  // The copies a tagged breach or storm request has come from since the feed connected ("map|partition"). The feed reads one game log per configured
+  // copy, so a copy with none may not be read at all: its page says so (`logQuiet`, the Deep Desert only, the one map whose log the feed reads).
+  const logged = new Set();
+  const nameLog = (type, pt) => { const k = `${type}|${pt}`; if (logged.size < 256 && !logged.has(k)) { logged.add(k); membership.add(type); } };
   let feedSnapAt = null; // the monotonic time of the feed's last accepted snapshot (null: none held), for FEED_SNAPSHOT_MAX_AGE_MS
   let snapshotExpiredLogged = false;
   let feedDiag = null; // the feed source's reader of what the expiry line says about it (#306): () => ({ bytesAgeMs, framesThrew })
@@ -353,6 +355,8 @@ export function createRealtimeHub({
       stormSpawn: (pt !== null ? stormSpawns.get(instanceKey(viewer.map, pt)) : undefined) ?? (untagged ? stormSpawns.get(viewer.map) : undefined) ?? null,
       // #335, additive: present (true) when the feed names the copy shown, so its live layers are this copy's own and neither note is said.
       ...(pt !== null && named.get(viewer.map)?.has(pt) ? { feedTagged: true } : {}),
+      // #335, additive: present (true) on a Deep Desert copy of two or more whose log has sent nothing, so silence is not read as "no worms, no storms".
+      ...(feedConnected && pt !== null && viewer.map === BREACH_MAP && (feedAllowed.has("worm") || feedAllowed.has("storm-spawn")) && multi(viewer.map) && !logged.has(`${viewer.map}|${pt}`) ? { logQuiet: true } : {}),
       // #213, additive: the instance shown (its partition, or null), the map's running instances with their names, and whether the
       // objects that carry no instance (the feed's, until it tags them) are shown here; when not, the page says those layers are not
       // available per sietch yet.
@@ -678,7 +682,7 @@ export function createRealtimeHub({
     feedConnected = next;
     feedReason = next ? "ok" : why || "network";
     if (!next) {
-      dropOwned(true, true); feedSnapAt = null; named.clear();
+      dropOwned(true, true); feedSnapAt = null; named.clear(); logged.clear();
       if (feedStale) { feedStale = false; for (const key of Object.keys(MAPS)) membership.add(key); } // a different state now (the link is down): the page drops the "paused" line
     }
     sendAll("status", status());
@@ -711,7 +715,7 @@ export function createRealtimeHub({
     // behind is drawn for its full 45 s (the page names it Gone at once).
     const e = b.state === "gone" && old ? old.e : b.at * 1000;
     const o = { i: key, k: "breach", c: "", m: BREACH_MAP, x: b.x, y: b.y, z: 0, st: b.state, e, f: -1 };
-    if (pt !== null) o.pt = pt;
+    if (pt !== null) { o.pt = pt; nameLog(BREACH_MAP, pt); }
     index.set(key, o);
     membership.add(BREACH_MAP);
     feedAt = t;
@@ -731,6 +735,7 @@ export function createRealtimeHub({
     if (badPt(rawPt)) return malformedPt();
     const pt = partitionOf(rawPt); // the feed's instance tag, when it sends one (#213): kept per instance
     checkPt(s.map, pt);
+    if (pt !== null) nameLog(s.map, pt);
     const slot = pt === null ? s.map : instanceKey(s.map, pt);
     if (ms <= (stormSpawns.get(slot) ?? 0)) return;
     stormSpawns.set(slot, ms);
@@ -957,7 +962,6 @@ export function createRealtimeHub({
     defaultPartition,
     knows,
     singleInstance: (type) => !multi(type),
-    untaggedOn,
-    feedApart
+    untaggedOn
   };
 }

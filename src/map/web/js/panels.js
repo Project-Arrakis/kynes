@@ -197,7 +197,7 @@ export function createPanels(app) {
   // so it is shown on none of them; the rows say so instead of "none right now".
   const FEED_LAYER_KINDS = ["field", "ship", "roam"];
   const feedLayers = () => (s.config?.kinds || []).some((k) => FEED_LAYER_KINDS.includes(k));
-  const notes = () => feedNotes({ feedStale: s.feedStale, feedTagged: s.feedTagged, untaggedHere: s.untaggedHere, multi: s.multi, resourcesHere: s.resourcesHere, feedLayers: feedLayers() });
+  const notes = () => feedNotes({ feedStale: s.feedStale, feedTagged: s.feedTagged, logQuiet: s.logQuiet, resources: s.resources, untaggedHere: s.untaggedHere, multi: s.multi, resourcesHere: s.resourcesHere, feedLayers: feedLayers() });
   const notPerSietch = () => notes().live === NOT_PER_SIETCH;
   // #208: the dynamics Prescience leaves out: the ones the deployment switched off, and the ones whose row this visitor switched off
   const dynamicsOff = () => new Set([...switchedOff(s.config), ...hiddenByRows(view.off)]);
@@ -240,7 +240,7 @@ export function createPanels(app) {
       tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config) });
       app.filtersChanged();
     }
-    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, notes().live, notes().resources]);
+    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, notes().live, notes().resources, notes().log]);
     if (!force && sig === treeSig) { refreshFcount(); return; }
     treeSig = sig;
     // the headers are rebuilt below and the old ones never get a pointerleave: drop any highlight left over from them
@@ -272,6 +272,7 @@ export function createPanels(app) {
     }
     if (switchedOff(s.config).has("fields")) liveGrp.append(h("p", { class: "grp-note" }, "Spice field states (bubbling, blooming) are switched off here.")); // #208: a live field has no row of its own
     if (notes().live) liveGrp.append(h("p", { class: "grp-note" }, notes().live)); // #213: a short line, never a notice over the map
+    if (notes().log) liveGrp.append(h("p", { class: "grp-note" }, notes().log)); // #335
     body.push(liveGrp);
 
     // The category tree.

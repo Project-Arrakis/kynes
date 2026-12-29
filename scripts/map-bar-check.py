@@ -165,7 +165,7 @@ def main():
         # ---- the Cursor cell on a map with no grid ----
         hb = maps.get("HaggaBasin")
         if check(hb is not None and not hb.get("grid"), "cursor: the Hagga Basin is served and has no grid"):
-            pg.click("#map-btn"); pg.click("#tab-HaggaBasin"); pg.wait_for_timeout(1500)
+            pg.click("#map-btn"); pg.locator('#map-list [data-map="HaggaBasin"]').first.click(); pg.wait_for_timeout(1500)
             pg.mouse.move(W * 0.6, H * 0.5); pg.wait_for_timeout(200)
             c = pg.evaluate(CELLS); got = numbers(c["cursor"])
             check(got is not None and got[0] is None, f"cursor: on a map with no grid the Cursor cell is x and y with no square, not '{c['cursor']}'")

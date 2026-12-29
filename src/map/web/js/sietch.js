@@ -68,6 +68,16 @@ export function defaultPartition(cfg, type) {
   return defaultOf(instancesOf(cfg, type))?.partition ?? null;
 }
 
+// The entries of the one Map list (#330): one per running copy of a map, in the server's order. A map with one copy (or none known) is one entry,
+// with its name only and no partition, so its link stays the map type. listOf(key) is the map's copies as the page knows them.
+export function mapChoices(maps, listOf) {
+  return maps.flatMap((map) => {
+    const list = listOf(map.key) || [];
+    if (list.length < 2) return [{ key: map.key, partition: null, map, sietch: "", running: true, default: true }];
+    return list.map((i) => ({ key: map.key, partition: i.partition, map, sietch: i.name, running: i.running !== false, default: Boolean(i.default) }));
+  });
+}
+
 // The words the panel shows on a map with two or more running sietches while the feed does not tag its objects (#213).
 export const NOT_PER_SIETCH = "Live spice fields, ship crashes and roaming worms are not available per sietch yet: it is not yet known which sietch they are in.";
 export const RESOURCES_NOT_PER_SIETCH = "Live resource state is not available per sietch yet: the places are shown, without which nodes are spent.";

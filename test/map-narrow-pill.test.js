@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const css = read("src/map/web/map.css");
 const narrowest = () => {
-  const at = css.indexOf("@media (max-width: 22em) {");
+  const at = css.indexOf("@media (max-width: 23em) {");
   assert.ok(at >= 0, "a rule for the narrowest phones, in em so that a larger text size gets it sooner");
   return css.slice(at, css.indexOf("\n}", at));
 };
@@ -42,4 +42,11 @@ test("a phone held wide with two sietches: the sietch button spans the last two 
 
 test("the pill's words are one element, and the layout check builds it the same way", () => {
   assert.match(check, /const words = document\.createElement\('span'\); words\.append\('Live · 1234', unit\)/);
+});
+
+test("narrowest phones: a long count fits on two lines: the live dot goes and the pill's padding is small", () => {
+  const at = css.indexOf("@media (max-width: 23em) {");
+  const block = css.slice(at, css.indexOf("\n}", at));
+  assert.match(block, /#status \{ position: relative; padding: 3px 6px; \}/);
+  assert.match(block, /#status::before \{ display: none; \}/);
 });

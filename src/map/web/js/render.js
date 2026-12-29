@@ -197,7 +197,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     if (skin === "thumper") { drawRadarRings(S, perf, reduced); drawVignette(S, perf, reduced, "under"); }
     if (def.grid && view.layers.grid) drawSectorGrid(S);
 
-    const objects = store.drawable(wall);
+    const waiting = store.s.ready === false; // #328: a map not read yet shows its chart and no marks, never half of them
+    const objects = waiting ? [] : store.drawable(wall);
     const storms = stormsNow(objects);
     // The storm's cloud is the ground the static marks stand on, and a mark in it is drawn at a fifth of its strength (stormFade): so what the visitor sees of it is
     // that fifth. (Drawn over the marks instead, the cloud, near opaque at its centre, would leave a mark about 1 percent of its contrast, not a fifth; #98.)
@@ -620,6 +621,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   const buckets = [[], [], [], [], [], []]; // regular, danger, landmark; groups before lone places in each
 
   function drawStatic(S, perf, storms, reduced) {
+    if (store.s.ready === false) return; // #328: no places of a map that is still being read
     const z = cam.zoom / cam.fitZoom;
     const rect = { l: -40, t: -40, r: cam.w + 40, b: cam.h + 40 };
     const labelBoxes = [];

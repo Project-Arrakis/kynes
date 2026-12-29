@@ -9,6 +9,8 @@ import { dynamicOfCat, switchedOff } from "./dynamics.js";
 
 const HISTORY_KINDS = new Set(["worm", "storm", "coriolis", "breach"]);
 const FRAME_MS = 5000;
+export const LOAD_LIMIT_MS = 6000; // the longest a map is held back as "Loading" (#328): after it, what is in is shown and the rest arrives when it does
+export const CACHE_MS = 600_000; // a map's places read no longer ago than this open at once, and are read again behind
 
 // A storm's position arrives once per poll (about every 7 s), not 2 times a second like a worm's. Between two polls the page carries it along the way it was
 // going, at the speed measured from its last two positions, instead of letting it stand still and lurch (#85). Guards: the two positions must be 1 to 60 s
@@ -37,8 +39,20 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     frames: [], seed: null, nextCycleAt: null, stale: false, resources: null, resourcesOmitted: 0,
     status: { connected: false, reason: "connecting", objects: 0 },
     followTrails: new Map(), // id -> [[t,x,y]] for kinds history does not keep
-    etag: null, es: null, poll: null, framer: null, gen: 0, loadedStaticOnce: false, noStatic: false
+    etag: null, es: null, poll: null, framer: null, gen: 0, loadedStaticOnce: false, noStatic: false,
+    ready: false, snapSeen: false, quietOnce: false // whether the map may be shown (#328); whether the live stream has said anything; no eruptions for what changed while a map was closed
   };
+  const cache = new Map(); // map or sietch key -> the places last read for it: { at, etag, items, byUid, ... }
+  let readyTimer = null;
+
+  // #328: a map is shown when its places and its live objects are both in; a source that failed is not waited for.
+  function setReady() {
+    if (s.ready) return;
+    s.ready = true;
+    clearTimeout(readyTimer);
+    emit("ready", s);
+  }
+  const checkReady = () => { if ((s.loadedStaticOnce || s.noStatic) && s.snapSeen) setReady(); };
 
   async function getJson(url, headers) {
     const response = await fetchImpl(url, { headers, cache: "no-store" });
@@ -52,37 +66,59 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     return s.config;
   }
 
-  function setStatic(rows, meta) {
+  // The places a server answer holds, ready to be shown: now, or the next time their map is opened (#328).
+  function readPlaces(body, etag) {
+    const resources = body.resources === "live" || body.resources === "stale" ? body.resources : null; // where ore, scrap and plants come from: the live feed, or null for the Console's own markers
+    return {
+      at: now(), etag, resources,
+      items: body.rows.map(classifyStatic),
+      seed: body.seed || null, nextCycleAt: body.nextCycleAt || null, stale: Boolean(body.stale),
+      resourcesOmitted: resources && Number.isInteger(body.resourcesOmitted) && body.resourcesOmitted > 0 ? body.resourcesOmitted : 0, // nodes the feed left out for its size cap (plants first)
+      resourcesHere: ["not-per-sietch", "from-one-sietch"].includes(body.resourcesHere) ? body.resourcesHere : null
+    };
+  }
+
+  function showPlaces({ at: _readAt, items, ...meta }) {
     const previousActive = new Set(s.items.filter((i) => i.cat === "spice_active").map((i) => i.uid));
-    s.items = rows.map(classifyStatic);
-    s.byUid = new Map(s.items.map((i) => [i.uid, i]));
-    s.seed = meta.seed || null;
-    s.nextCycleAt = meta.nextCycleAt || null;
-    s.stale = Boolean(meta.stale);
-    s.resources = meta.resources === "live" || meta.resources === "stale" ? meta.resources : null; // where ore, scrap and plants come from: the live feed, or null for the Console's own markers
-    s.resourcesOmitted = s.resources && Number.isInteger(meta.resourcesOmitted) && meta.resourcesOmitted > 0 ? meta.resourcesOmitted : 0; // nodes the feed left out for its size cap (plants first)
-    if (s.loadedStaticOnce) {
+    Object.assign(s, meta, { items, byUid: new Map(items.map((i) => [i.uid, i])) });
+    if (s.loadedStaticOnce && !s.quietOnce) {
       for (const item of s.items) if (item.cat === "spice_active" && !previousActive.has(item.uid)) emit("bloom", item);
     }
+    s.quietOnce = false;
     s.loadedStaticOnce = true;
     emit("static", s);
+    checkReady();
   }
 
   async function refreshStatic(gen) {
+    const key = apiMapKey(s.mapKey, s.instance);
     try {
-      const r = await getJson(at(`/api/map/data?map=${encodeURIComponent(apiMapKey(s.mapKey, s.instance))}`), s.etag ? { "if-none-match": s.etag } : undefined);
+      const r = await getJson(at(`/api/map/data?map=${encodeURIComponent(key)}`), s.etag ? { "if-none-match": s.etag } : undefined);
       if (gen !== s.gen) return;
       s.noStatic = false;
-      if (r.notModified) return;
-      s.etag = r.etag;
-      s.resourcesHere = ["not-per-sietch", "from-one-sietch"].includes(r.body.resourcesHere) ? r.body.resourcesHere : null;
-      setStatic(r.body.rows, r.body);
+      if (r.notModified) { const held = cache.get(key); if (held) held.at = now(); s.quietOnce = false; return; }
+      const places = readPlaces(r.body, r.etag);
+      cache.set(key, places);
+      showPlaces(places);
     } catch (e) {
       if (gen !== s.gen) return;
       s.noStatic = true;
       emit("static", s);
+      checkReady();
       // #217: the server refuses (400) a named copy that is not running; the sietch list this page read may be a few minutes old. Said once per opening.
       if (e?.status === 400 && s.instance !== null && !s.refusedOnce) { s.refusedOnce = true; emit("refused", s); }
+    }
+  }
+
+  // #328: read the places of the maps not open yet, one after another, so a first switch to them opens at once. A read that fails is left to the switch itself.
+  async function prefetch() {
+    for (const map of s.config.maps) {
+      const key = apiMapKey(map.key, null);
+      if (map.key === s.mapKey || cache.has(key)) continue;
+      try {
+        const r = await getJson(at(`/api/map/data?map=${encodeURIComponent(key)}`));
+        if (!cache.has(key)) cache.set(key, readPlaces(r.body, r.etag));
+      } catch { /* the switch reads it */ }
     }
   }
 
@@ -135,6 +171,8 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     }
     s.live = next;
     emit("live", s);
+    s.snapSeen = true;
+    checkReady();
     for (const item of pendingBlooms.splice(0)) emit("bloom", item);
   }
 
@@ -208,7 +246,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     es.addEventListener("snap", parse((p) => { if (gen === s.gen) applySnap(p); }));
     es.addEventListener("pos", parse((p) => { if (gen === s.gen) applyPos(p); }));
     es.addEventListener("status", parse((p) => { if (gen === s.gen) { s.status = p; emit("status", s); } }));
-    es.onerror = () => { if (gen === s.gen) { s.status = { ...s.status, connected: false, reason: "reconnecting" }; emit("status", s); } };
+    es.onerror = () => { if (gen === s.gen) { s.status = { ...s.status, connected: false, reason: "reconnecting" }; emit("status", s); s.snapSeen = true; checkReady(); } }; // a stream that failed is not waited for (#328)
   }
 
   // Locally appended history frames, so the trails need no re-download.
@@ -235,8 +273,19 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     const gen = s.gen;
     s.es?.close();
     clearInterval(s.poll); clearInterval(s.framer);
-    Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, feedTagged: false, logQuiet: false, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, feedStale: false, stormSpawn: null });
+    Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, feedTagged: false, logQuiet: false, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], etag: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, feedStale: false, stormSpawn: null, noStatic: false, resources: null, resourcesOmitted: 0, ready: false, snapSeen: false, quietOnce: false });
+    clearTimeout(readyTimer);
     emit("map", s);
+    // #328: places read a short while ago are shown at once; a map not read yet says it is loading, for a limited time.
+    const held = cache.get(apiMapKey(def.key, s.instance));
+    if (held && now() - held.at < CACHE_MS) {
+      showPlaces(held);
+      s.quietOnce = true; // what became active while this map was closed does not erupt now
+      setReady();
+    } else {
+      readyTimer = setTimeout(() => { if (gen === s.gen) setReady(); }, LOAD_LIMIT_MS);
+      readyTimer?.unref?.();
+    }
     connect(gen);
     await Promise.allSettled([
       refreshStatic(gen),
@@ -244,6 +293,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     ]);
     s.poll = setInterval(() => refreshStatic(gen), 15000);
     s.framer = setInterval(recordFrame, FRAME_MS);
+    s.poll?.unref?.(); s.framer?.unref?.(); // (a timer in the tests must not keep the process running)
   }
 
   // Objects to draw: [{ item, x, y }]: everything held, except a breach that has run its course.
@@ -291,5 +341,5 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   // How long ago a breach's current state began, on the server's clock.
   const breachAge = (item) => serverNow() - item.e;
 
-  return { s, on, serverNow, breachAge, loadConfig, openMap, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen) };
+  return { s, on, serverNow, breachAge, loadConfig, openMap, prefetch, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen) };
 }

@@ -144,6 +144,7 @@ export function createPanels(app) {
     $("search-note").hidden = !searching;
     list.hidden = !searching;
     if (!searching) { list.replaceChildren(); updateFade(); return; }
+    if (s.ready === false) { list.replaceChildren(h("li", { class: "more" }, "Loading this map's places…")); updateFade(); return; } // #328: not "nothing matches" before there is anything to match
     const r = rankResults({ cands: candidates(), ref, tokens: view.tokens, off: view.off, cap: RESULT_CAP });
     $("search-note-text").textContent = r.total ? `The map shows the ${r.total} match${r.total === 1 ? "" : "es"} only` : "The map shows matches only";
     const rows = [];
@@ -232,6 +233,19 @@ export function createPanels(app) {
     head.addEventListener("pointerleave", () => { if (view.hoverKind) { view.hoverKind = null; app.invalidate(); } });
   }
   function refreshLayers(force = false) {
+    // #328: a map not read yet shows no half-built list. The space the last list took is kept, so nothing below jumps.
+    if (s.ready === false) {
+      tree = buildTree({});
+      if (treeSig !== "loading") {
+        const host = $("layers");
+        if (host.offsetHeight) host.style.minHeight = `${host.offsetHeight}px`;
+        host.replaceChildren(h("p", { class: "loading-note" }, "Loading this map's filters…"));
+        $("fcount").textContent = "";
+        treeSig = "loading";
+      }
+      return;
+    }
+    if ($("layers").style) $("layers").style.minHeight = "";
     tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config) });
     view.allKinds = allKinds(tree); // what the page link may name (filters.js encodeFilters)
     if (view.pendingOnly && s.loadedStaticOnce) {
@@ -499,6 +513,16 @@ export function createPanels(app) {
   }
   $("alert-go")?.addEventListener("click", () => { if (alertAt) app.flyTo(alertAt.x, alertAt.y, null, { zoomBoost: 4 }); });
   function refreshPrescience() {
+    if (s.ready === false) { // #328
+      if (prescSig !== "loading") {
+        paintAlert(null);
+        $("presc-list").replaceChildren(); $("presc-list").hidden = true; $("presc-more").hidden = true;
+        $("presc-empty").textContent = "Loading…"; $("presc-empty").hidden = false;
+        prescSig = "loading";
+      }
+      return;
+    }
+    $("presc-empty").textContent = "Nothing is coming.";
     const rows = prescienceRows({ nextCycleAt: s.nextCycleAt, items: [...s.live.values()], now: store.serverNow(), coriolis: mapKey() !== "PolarCap", mapKey: mapKey(), connected: s.status.connected, stormSpawnAt: s.stormSpawn, feedLive: s.feedLive, off: dynamicsOff() });
     const { shown, more } = prescienceView(rows);
     paintAlert(fieldAlert(rows, (x, y) => (def()?.grid ? sectorForWorldPoint(x, y) : null))); // the Alerts strip: the soonest field with a time, from the same rows (#175)

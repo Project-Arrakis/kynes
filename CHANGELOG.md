@@ -8,6 +8,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Map
 
+<<<<<<< HEAD
 - **One Map list replaces the row of map tabs and the sietch button (#321, #330).** The button reads "Map" with the map shown under it, and the sietch on a map that runs two or more ("Hagga Basin · Sietch Tabr"). The list has one entry per running sietch of each map, a map with one copy under its name alone, flat and A to Z, with a tick on the current entry; "The Deep Desert" is now listed as "Deep Desert". Arrows, Home and End move in it, Escape closes it and returns to the button, and `[` and `]` still step through the maps. A phone's top bar is one row shorter on a server with two sietches.
   **Embedding contract:** `#tabs` holds the map picker (one button and its list) instead of a row of tab buttons, and `#sietch`, `#sietch-btn` and `#sietch-list` are gone: the sietches are entries of the same list. `#tabs` and its id stay, and the page's script builds the picker inside it, so a site that serves its own copy of the page needs no markup change (a `#sietch` left in that copy stays hidden). A style that selected the tab buttons by `aria-selected` no longer matches: the current entry carries `aria-current="true"`. A style on `.sietch-btn` or `.sietch-list` no longer matches.
 - **With no link, the Hagga Basin opens on the first sietch by name (#330).** `KYNES_DEFAULT_INSTANCE` still wins, and a link that names a sietch still opens it. The Deep Desert and the Polar Sink open as before.
@@ -15,11 +16,15 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **A dungeon is drawn with the game's dungeon marker (#324)** instead of a plain dot.
 - **The "not available per sietch yet" note no longer mentions the feed (#330).**
 - **"Plants thinned: N not drawn" is gone from the panel.** The tooltip of the Resources count says "Not every plant is shown".
+=======
+- **Another map's places are read in the background (#328).** A couple of seconds after the first map is up, the page reads the other maps' place lists (about 0.65 MB compressed on a large install), so a first switch to them is instant. Not on a connection that asks to save data, on 2G or 3G, or on a device with little memory.
+>>>>>>> 0134caf
 
 ### Fixed
 
 #### Map
 
+<<<<<<< HEAD
 - **The "Live" status on a narrow phone is readable again.** At 320 px it was crushed into a tall oval with its words cut. On the narrowest screens the version chip now leaves the top bar (Help names the version) and the status reads "Live · 14".
 - **The "Within 1 km" line counts in words that fit the number (#323):** "1 dungeon", "3 dungeons". "Trading", "houses", "ore", "scrap" and "spice" now name what is counted ("trading places", "House representatives", "ore nodes", "scrap piles", "spice fields").
 
@@ -92,6 +97,9 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 | 336 | A map with two or more copies lists only its own; notes, worms and names copy by copy (#335) |
 | 339 | The Deep Desert layout is read from the Console (#338) |
 | 342 | Release 0.4.4: version, changelog section, Discord text, known issues (#341) |
+=======
+- **A map switch no longer shows a half-loaded map (#328).** The map says "Loading <map>" until its places and its live objects are in, then shows markers, filter rows and the forecast together; after six seconds it shows what it has. A map seen in the last ten minutes opens at once and is read again behind.
+>>>>>>> 0134caf
 
 ## [0.4.3] - 2026-12-28
 

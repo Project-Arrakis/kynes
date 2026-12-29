@@ -363,7 +363,7 @@ test("sietch review H1: a map with one copy is asked for by its type key exactly
     await store.loadConfig();
     await store.openMap("DeepDesert", resolveStart(store.s.config, "DeepDesert-8").partition);
     await waitFor(() => asked.some((u) => u.includes("/history")));
-    for (const route of ["data", "stream", "history"]) assert.ok(asked.includes(`/api/map/${route}?map=DeepDesert`), `${route}: ${asked.join(", ")}`);
+    for (const route of ["data", "stream", "history"]) assert.ok(asked.includes(`/api/map/${route}?map=DeepDesert${route === "data" ? "&nodes=apart" : ""}`), `${route}: ${asked.join(", ")}`);
     assert.ok(!asked.some((u) => u.includes("DeepDesert-")), asked.join(", "));
   } finally { clearInterval(store.s.poll); clearInterval(store.s.framer); }
 });

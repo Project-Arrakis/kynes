@@ -288,6 +288,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 /* The strip and the first-visit card share one holder (#199). Here it makes no box: the strip sits at the left, the card at the right. On a phone it is one column, the card under the strip. */
 /* #328: a map not read yet says so over the blank chart; nothing under it is blocked. */
 .map-loading { position: fixed; z-index: 3; top: 45%; left: 50%; transform: translate(-50%, -50%); width: max-content; max-width: calc(100vw - 32px); margin: 0; padding: 10px 18px; border: 1px solid var(--accent); border-radius: 999px; background: var(--solid-2); color: var(--ink); font-weight: 600; text-align: center; pointer-events: none; }
+.map-loading.quiet { top: calc(var(--bar-h) + var(--gap) + var(--tap) + var(--gap)); transform: translateX(-50%); font-size: 0.875rem; }
 .layers .loading-note { margin: 8px 2px; color: var(--ink-2); }
 .map-notes { display: contents; }
 .alerts { position: fixed; z-index: 3; top: calc(var(--bar-h) + var(--gap)); left: calc(var(--side-w) + var(--gap) + 34px); width: max-content; max-width: min(30rem, calc(100vw - 2 * var(--side-w) - 4 * var(--gap) - 34px)); }

@@ -13,7 +13,7 @@ import { hintMayShow } from "./hint.js";
 import { stormLook } from "./stormZones.js";
 import { describeMark, markIconKind } from "./describe.js";
 import { createStepper } from "./stepper.js";
-import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown } from "./filters.js";
+import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown, linkedPlace, nodesWanted } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
 import { afterStop, afterRefused, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, mapChoices, resolveStart, shownWords } from "./sietch.js";
@@ -53,7 +53,7 @@ const app = {
   store, view, cam,
   invalidate() { dirty = true; },
   // The filters changed: draw again and put them in the page link.
-  filtersChanged() { dirty = true; scheduleHash(); },
+  filtersChanged() { dirty = true; scheduleHash(); store.ensureNodes(); },
   toast(text) {
     const el = $("toast"); el.textContent = text; el.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 2800);
@@ -65,12 +65,14 @@ const app = {
     if (!uid) { view.followUid = null; panels.showDossier(null); } else {
       const item = store.s.byUid.get(uid) || [...store.s.live.values()].find((o) => o.uid === uid);
       if (item) panels.showDossier(item);
+      store.ensureNodes(); // a card counts what is around it (#346)
     }
     dirty = true;
   },
   selectItem(item, { fly = false } = {}) {
     view.selectedUid = item.uid; view.selectedWorld = null;
     panels.showDossier(item);
+    store.ensureNodes();
     if (fly) {
       const live = item.live ? store.s.live.get(item.id) : null;
       app.flyTo(live ? live.x : item.x, live ? live.y : item.y, item);
@@ -200,7 +202,9 @@ function paintLoading() {
   const box = $("map-loading");
   if (!box) return; // a site's own copy of an older page has no such element: it works, without the words
   const late = s.ready && !s.loadedStaticOnce && !s.noStatic; // the time limit passed: the live layers are shown, the places are still coming
-  const text = !s.ready ? `Loading ${s.mapDef?.label || "the map"}…` : late ? "Places are still loading…" : "";
+  // #346: once the live objects are on the screen the words say what is still to come, and move out of the middle of the map
+  const text = !s.ready ? (s.snapSeen ? "Places are still loading…" : `Loading ${s.mapDef?.label || "the map"}…`) : late ? "Places are still loading…" : s.nodesLoading ? "Resources are still loading…" : "";
+  box.className = s.snapSeen ? "map-loading quiet" : "map-loading";
   box.hidden = text === "";
   if (box.textContent !== text) box.textContent = text;
 }
@@ -417,6 +421,7 @@ function setQuery(q) {
   syncQueryClear();
   view.query = q.trim().slice(0, 60); view.tokens = tokensOf(view.query); jumpAt = -1;
   panels.refreshResults(); dirty = true; scheduleHash();
+  if (view.tokens.length) store.ensureNodes(); // a search covers the switched-off kinds too (#346)
 }
 let qTimer = null;
 $("q").addEventListener("input", (e) => { syncQueryClear(); clearTimeout(qTimer); qTimer = setTimeout(() => setQuery(e.target.value), 120); });
@@ -674,15 +679,18 @@ async function boot() {
   if (keep) { cam.cx = hs.x; cam.cy = hs.y; cam.zoom = cam.fitZoom * hs.z; cam.zoom = Math.min(cam.maxZoom, Math.max(cam.minZoom, cam.zoom)); cam.fitted = false; }
   pendingSel = hs.sel; pendingFilters = hs.filters;
 
+  // #346: the ore, scrap and plant nodes are read only when something needs them: a kind of them that is on, a search, an open card, or a link
+  store.setWantsNodes((about) => nodesWanted({ about, mapKey: store.s.mapKey, off: view.off, only: view.pendingOnly, needed: Boolean(view.tokens.length || view.selectedUid || pendingSel) }));
+  store.on("nodes", () => { paintLoading(); panels.refreshResults(); if (!store.s.nodesLoading) panels.refreshDossier(); }); // "Within 1 km" counts them
   store.on("ready", () => { paintLoading(); panels.refreshAll(); dirty = true; prefetchSoon(); });
   // the copy shown changed under a map-type view (#344): what was picked or followed belongs to the other one
   store.on("moved", () => { view.selectedUid = null; view.followUid = null; panels.showDossier(null); paintLoading(); panels.refreshAll(); dirty = true; });
   store.on("static", () => {
     paintLoading(); panels.refreshResults(); panels.refreshLayers(); dirty = true;
-    if (pendingSel && store.s.byUid.has(pendingSel)) { const item = store.s.byUid.get(pendingSel); pendingSel = null; app.selectItem(item); }
+    if (pendingSel) { const link = linkedPlace(pendingSel, store.s); pendingSel = link.sel; if (link.item) app.selectItem(link.item); }
   });
   let liveTimer = null;
-  store.on("live", () => { dirty = true; if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = null; panels.refreshLayers(); panels.refreshResults(); }, 2500); });
+  store.on("live", () => { paintLoading(); dirty = true; if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = null; panels.refreshLayers(); panels.refreshResults(); }, 2500); });
   store.on("status", () => { panels.refreshStatus(); dirty = true; });
   store.on("bloom", (item) => { renderer.erupt(item.x, item.y, performance.now()); dirty = true; });
   store.on("instances", () => { refreshSietch(); scheduleHash(); });

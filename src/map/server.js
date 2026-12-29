@@ -313,6 +313,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, la
       // #208, additive: which live dynamics this deployment shows. A page of an older build ignores it; a config without it is everything on.
       dynamics: { worms: true, storms: true, ships: true, fields: true, ...(config.dynamics || {}) },
       historyMinutes: 60,
+      nodesApart: true, // #346, additive: /data takes nodes=apart and nodes=only, so a page may ask for both at once
       homeUrl: config.homeUrl || "",
       // #213, additive: each map's running instances (sietches) in partition order: { key, partition, name, named, default }. The name is the
       // operator's label from the Console, or "<map> <n>" when it has none. Never a marker count. The list changes as instances come and go.
@@ -322,22 +323,24 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, la
 
   // The answer for a map can be a few megabytes (the live resource list), so it is written out once per change, not once
   // per request: the JSON text and its gzip form are kept per map, keyed by the entity tag and the stale flag.
-  // three maps x (8 copies + the type key) x (full, area) = 54 legitimate slots, and room for a second answer of a copy while its rule changes
-  const DATA_CACHE_SLOTS = dataCacheSlots ?? 64;
+  // three maps x (8 copies + the type key) x (full, area, apart, only) = 108 legitimate slots, and room for a second answer of a copy while its rule changes
+  const DATA_CACHE_SLOTS = dataCacheSlots ?? 128;
   const dataCache = new Map(); // map type | instance | untagged (| area) -> { sig, json, gz (a promise, made on first ask) }
-  function encoded(want, data, area) {
+  function encoded(want, data, area, nodes) {
     const key = want.type;
     const sig = `${data.etag}|${data.stale}`;
-    const slot = `${key}|${want.partition}|${want.untagged}|${data.resourcesHere || ""}${area ? "|area" : ""}`;
+    const slot = `${key}|${want.partition}|${want.untagged}|${data.resourcesHere || ""}${area ? "|area" : ""}${nodes ? `|${nodes}` : ""}`;
     let c = dataCache.get(slot);
     if (c && c.sig === sig) { dataCache.delete(slot); dataCache.set(slot, c); } // kept by use: the slot asked for longest ago goes first (delta review N6)
     if (!c || c.sig !== sig) {
-      const answer = { map: key, rows: data.rows, seed: data.seed, nextCycleAt: data.nextCycleAt, stale: data.stale, resources: data.resources || null, resourcesOmitted: data.omitted || 0 };
+      // the nodes on their own carry only themselves: everything about the map is in the other part (#346)
+      const answer = nodes === "only" ? { map: key, rows: data.rows } : { map: key, rows: data.rows, seed: data.seed, nextCycleAt: data.nextCycleAt, stale: data.stale, resources: data.resources || null, resourcesOmitted: data.omitted || 0 };
+      if (data.nodes) answer.nodes = data.nodes;
       // #213, additive: the instance these rows are of, and, on an instance the feed's live resource list is not of, why it is not used
       if (want.partition !== null) answer.instance = want.partition;
       // "not-per-sietch", or "from-one-sietch" (the feed's untagged live list on the default copy of a map with two or more): the store decides,
       // and the word is in the entity tag (delta review N4)
-      if (data.resourcesHere) answer.resourcesHere = data.resourcesHere;
+      if (data.resourcesHere && nodes !== "only") answer.resourcesHere = data.resourcesHere;
       if (area) answer.plantsByArea = data.plantsByArea; // { count, tag } when the plants are asked for by area, null when they are in the rows
       const json = Buffer.from(JSON.stringify(answer));
       c = { sig, json, gz: null };
@@ -354,15 +357,17 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, la
     if (!want) return res.status(400).json({ error: "unknown map" });
     try {
       // ?plants=area: the plants are left out of the rows and asked for by area (/plants); any other value is the full answer the page has always had
-      const area = req.query.plants === "area";
-      const data = await store.get(want.type, { ...(area ? { plants: "area" } : {}), partition: want.partition, untagged: want.untagged, multi: want.multi });
+      // ?nodes=apart and ?nodes=only (#346): the same answer in two parts, the places first and the ore, scrap and plant nodes on their own
+      const nodes = req.query.nodes === "apart" || req.query.nodes === "only" ? req.query.nodes : null;
+      const area = !nodes && req.query.plants === "area";
+      const data = await store.get(want.type, { ...(area ? { plants: "area" } : {}), ...(nodes ? { nodes } : {}), partition: want.partition, untagged: want.untagged, multi: want.multi });
       // The two encodings are different representations of the same data, so each has its own entity tag.
       const wantGzip = acceptsGzip(req.headers["accept-encoding"]);
       const etag = wantGzip ? data.etag.replace(/"$/, '-gz"') : data.etag;
       res.setHeader("vary", "Accept-Encoding");
       res.setHeader("etag", etag);
       if (etagMatches(req.headers["if-none-match"], etag)) return res.status(304).end();
-      const c = encoded(want, data, area);
+      const c = encoded(want, data, area, nodes);
       res.setHeader("content-type", "application/json; charset=utf-8");
       // A body that is already serialised JSON from our own rows: written as it is, with its length.
       if (!wantGzip) { res.setHeader("content-length", c.json.length); return res.end(c.json); }

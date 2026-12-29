@@ -2,10 +2,11 @@
 
 What is wrong or unfinished in the map today, kept honest at every release. The release notes of each version carry a copy of this list as it stood on the day (its "Known issues" section); this file is the living one. If a problem is not here, it is not known: tell us on the issue tracker.
 
-As of 2026-12-28 (version 0.5.0).
+As of 2026-12-28 (version 0.5.1).
 
 ## Data
 
+- **A switch with resources on is not complete within a second on a slow phone line** (#346). The live objects and the places come first and the map says that resources are still loading; on a throttled connection the ore, scrap and plant nodes of a large map take several seconds more. Reading the other sietches ahead is not done.
 - **Plants are plant spots, and plants standing now are not known** (#81). The feed reader lists every place the game put a plant; whether a plant is on a place now (or was picked and has not grown back) is not in the memory it reads, so the map cannot tell. Plant counts are counts of plant spots, not of plants. For ore and scrap the map does tell live from farmed.
 - **Resource markers look sparse on the Hagga Basin and the Deep Desert** (#81). The feed reader's list is capped at 25,000 rows per map and plants go first, so a large share of the plants is not drawn. The tooltip of the Resources count says "Not every plant is shown". Ore and scrap are kept whole when the list is complete.
 - **The Polar Sink is missing some resource nodes that are in the game** (#93). The status says where each map's list comes from (#112). Its live list is not in use, so the page shows the Console's own list for that map; Glacial Ice and Plant Fiber are the furthest short.

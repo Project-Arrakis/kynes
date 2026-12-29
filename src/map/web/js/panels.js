@@ -93,6 +93,9 @@ export function createPanels(app) {
   let copyOpen = false, copyChosen = new Set(), copyMsg = ""; // the "Also use on..." list (#302)
   const infoOpen = new Set(); // option rows whose explanation is showing (#303); not remembered
 
+  // #346: the kinds of the nodes that are counted but not held
+  const pendingKinds = () => (s.nodes && !s.nodeItems.length ? s.nodes.kinds : []);
+
   // What changed in the filters: draw again, remember it for this map, and put it in the page link.
   function changed({ rebuild = true } = {}) {
     if (view.pendingOnly) carryIntoPending();
@@ -161,7 +164,8 @@ export function createPanels(app) {
         h("span", { class: "d" }, `${fmtDist(c.d)} ${bearing(c.x - ref.x, c.y - ref.y)}`))));
     }
     if (r.more) rows.push(h("li", { class: "more" }, `+${r.more} more. Narrow the search.`));
-    if (!r.total) rows.push(h("li", { class: "more" }, "Nothing matches. The server may not have recorded it yet."));
+    if (s.nodesLoading) rows.push(h("li", { class: "more" }, "Resources are still loading…")); // #346: the search covers them when they are in
+    else if (!r.total) rows.push(h("li", { class: "more" }, "Nothing matches. The server may not have recorded it yet."));
     list.replaceChildren(...rows);
     updateFade();
   }
@@ -246,12 +250,12 @@ export function createPanels(app) {
       return;
     }
     if ($("layers").style) $("layers").style.minHeight = "";
-    tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config) });
+    tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config) });
     view.allKinds = allKinds(tree); // what the page link may name (filters.js encodeFilters)
     if (view.pendingOnly && s.loadedStaticOnce) {
       view.off = offFromOnly(view.pendingOnly, view.allKinds); view.pendingOnly = null;
       saveRemembered(storage, mapKey(), { off: view.off, opts: view.layers }, view.open);
-      tree = buildTree({ items: s.items, live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config) });
+      tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config) });
       app.filtersChanged();
     }
     const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, notes().live, notes().resources, notes().log]);
@@ -404,6 +408,8 @@ export function createPanels(app) {
 
   // ---- dossier ---------------------------------------------------------------------------
   let dossierTimer = null;
+  let redraw = null; // paints the open card again
+  const refreshDossier = () => redraw?.();
   function nearby(item, x, y) {
     const R = 100000;
     const counts = new Map();
@@ -423,6 +429,7 @@ export function createPanels(app) {
     const box = $("dossier");
     let showWorld = false;
     clearInterval(dossierTimer);
+    redraw = null;
     if (!item) { box.hidden = true; document.body.classList.remove("sheet-dossier"); return; }
     const render = () => {
       const w = view.selectedWorld || { x: item.x, y: item.y };
@@ -485,6 +492,7 @@ export function createPanels(app) {
       box.replaceChildren(...kids);
     };
     render();
+    redraw = render;
     box.hidden = false;
     document.body.classList.add("sheet-dossier");
     if (item.live) dossierTimer = setInterval(render, 700);
@@ -561,5 +569,5 @@ export function createPanels(app) {
 
   function refreshAll() { refreshResults(); refreshLayers(); refreshPrescience(); refreshStatus(); }
 
-  return { updateFade, refreshAll, refreshResults, refreshLayers, refreshPrescience, refreshStatus, showDossier, openMap, resultButtons: () => [...document.querySelectorAll(`#results button[${GO}]`)] };
+  return { updateFade, refreshAll, refreshResults, refreshLayers, refreshPrescience, refreshStatus, showDossier, refreshDossier, openMap, resultButtons: () => [...document.querySelectorAll(`#results button[${GO}]`)] };
 }

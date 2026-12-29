@@ -5,7 +5,7 @@
 // that appears later shows up), and `opts` the display options. Nothing personal is in either, so both may travel in the
 // page link.
 
-import { resourceName, resourceTip } from "./resources.js";
+import { MAP_RESOURCES, resourceName, resourceTip } from "./resources.js";
 import { stormWords } from "./stormZones.js";
 import { DYNAMICS, dynamicOfCat } from "./dynamics.js";
 import { BETA_HIDDEN, CANONICAL, CAVE_SIZES, CAVE_SIZE_KEYS, canonicalFor, DEFAULT_OFF, EMPTY_WORDS, GROUPS, INACTIVE_ROW, KIND_KEY, LIVE_LAYERS, SIZE_LABEL, SPICE_SIZES, STATE_ONLY, spiceSizeKey } from "./kinds.js";
@@ -24,7 +24,7 @@ export const offKeys = (item, off) => [item.sz, item.cs, item.kk && !STATE_ONLY.
 
 // ---- the tree -------------------------------------------------------------------------------------------------
 // items: the static places; live: the live objects (any array of items). Returns the live layers and the category groups.
-export function buildTree({ items = [], live = [], off = new Set(), mapKey = null, switchedOff = new Set() }) {
+export function buildTree({ items = [], pending = [], live = [], off = new Set(), mapKey = null, switchedOff = new Set() }) {
   const rows = new Map(); // key -> row
   const groups = new Map(GROUPS.map((g) => [g.key, { ...g, rows: new Map() }]));
   const addRow = (groupKey, key, label, sample) => {
@@ -55,6 +55,14 @@ export function buildTree({ items = [], live = [], off = new Set(), mapKey = nul
       box.n += 1;
       if (!offKeys(item, off).length) box.v += 1;
     }
+  }
+  // #346: kinds the server counted and the page does not hold yet: listed and counted like the rest, so the rows are right before the nodes are in
+  for (const { item, n } of pending) {
+    if (!item.kk || BETA_HIDDEN.has(item.cat)) continue;
+    const row = addRow(item.group, item.kk, item.kindLabel, item);
+    row.n += n;
+    if (!offKeys(item, off).length) row.v += n;
+    if (item.spent) row.sp += n;
   }
   // live rows: only what the beta publishes
   const liveRows = new Map();
@@ -95,6 +103,22 @@ export function buildTree({ items = [], live = [], off = new Set(), mapKey = nul
 // Every kind key the panel lists (for Show all and Hide all).
 export function allKinds(tree) {
   return [...tree.groups.flatMap((g) => g.rows.map((r) => r.key)), ...tree.live.flatMap((l) => l.rows.map((r) => r.key))];
+}
+
+// Are the ore, scrap and plant nodes of a map needed (#346)? Yes while a kind of them is on, or something else needs them (a search, an open card,
+// a link to a place). `about` is the server's count of them; before it is in (null), the kinds the map's data can have stand in (flour sand is not a
+// node). `only` is a short link's list of the kinds shown, while it is not resolved yet: `off` is not yet what the visitor will see then.
+export function nodesWanted({ about, mapKey, off, only = null, needed = false }) {
+  const kinds = about ? about.kinds.map((k) => k.item.kk) : (MAP_RESOURCES[mapKey] || []).filter((s) => s !== "flour").map((s) => `res-${s}`);
+  return needed || kinds.some((kk) => (only ? only.has(kk) : !off.has(kk)));
+}
+
+// A link to a place (sel=), when places are in: the place if it is there; else the link is kept while the place may still come (the places or the
+// nodes are not in) and given up when everything is in, so it does not keep the nodes wanted for the rest of the visit.
+export function linkedPlace(sel, s) {
+  const item = sel ? s.byUid.get(sel) || null : null;
+  const whole = s.loadedStaticOnce && (!s.nodes || s.nodesTag === s.nodes.tag);
+  return { item, sel: !sel || item || whole ? null : sel };
 }
 
 // What a count says. Zero never reads as "0 / 0": it says there is nothing, and "N of M shown" says what the second number is.

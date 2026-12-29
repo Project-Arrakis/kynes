@@ -152,7 +152,12 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       const beside = early?.gen === gen ? early.p : null;
       early = null;
       const r = (beside && await beside) || await getJson(nodesUrl(key));
-      const ofCopy = () => still() && !otherCopy(copyOf(r.body)) && copyOf(r.body) === s.placesOf; // the copy of the places on the screen
+      const ofCopy = () => { // of the copy of the places on the screen
+        if (!still()) return false;
+        if (!otherCopy(copyOf(r.body)) && copyOf(r.body) === s.placesOf) return true;
+        s.etag = null; // the places' entity tag does not tell copies apart: the next read is in full, so they say whose they are
+        return false;
+      };
       if (!ofCopy()) return;
       const items = await classifyInSlices(r.body.rows, still);
       if (!items || !ofCopy()) return;

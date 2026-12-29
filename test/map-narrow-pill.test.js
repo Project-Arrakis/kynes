@@ -35,6 +35,11 @@ test("the layout check looks at the pill with a long count", () => {
   assert.match(check, /pg\.evaluate\(PILL_FIT\)/);
 });
 
-test("a phone held wide with two sietches: the sietch button leaves the status pill its column (a long sietch name took it)", () => {
-  assert.match(css, /\.sietch \{ grid-area: 2 \/ 4 \/ 3 \/ 5; min-width: 0; max-width: 30vw; \}/);
+test("a phone held wide with two sietches: the sietch button spans the last two columns, so a long name does not squeeze the status pill", () => {
+  assert.match(css, /\.bar:has\(#sietch:not\(\[hidden\]\)\) \.tabs \{ grid-area: 2 \/ 1 \/ 3 \/ 3; \}/);
+  assert.match(css, /\.sietch \{ grid-area: 2 \/ 3 \/ 3 \/ 5; min-width: 0; max-width: 30vw; \}/);
+});
+
+test("the pill's words are one element, and the layout check builds it the same way", () => {
+  assert.match(check, /const words = document\.createElement\('span'\); words\.append\('Live · 1234', unit\)/);
 });

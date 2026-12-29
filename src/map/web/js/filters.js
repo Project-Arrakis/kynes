@@ -5,7 +5,7 @@
 // that appears later shows up), and `opts` the display options. Nothing personal is in either, so both may travel in the
 // page link.
 
-import { resourceName, resourceTip } from "./resources.js";
+import { MAP_RESOURCES, resourceName, resourceTip } from "./resources.js";
 import { stormWords } from "./stormZones.js";
 import { DYNAMICS, dynamicOfCat } from "./dynamics.js";
 import { BETA_HIDDEN, CANONICAL, CAVE_SIZES, CAVE_SIZE_KEYS, canonicalFor, DEFAULT_OFF, EMPTY_WORDS, GROUPS, INACTIVE_ROW, KIND_KEY, LIVE_LAYERS, SIZE_LABEL, SPICE_SIZES, STATE_ONLY, spiceSizeKey } from "./kinds.js";
@@ -103,6 +103,13 @@ export function buildTree({ items = [], pending = [], live = [], off = new Set()
 // Every kind key the panel lists (for Show all and Hide all).
 export function allKinds(tree) {
   return [...tree.groups.flatMap((g) => g.rows.map((r) => r.key)), ...tree.live.flatMap((l) => l.rows.map((r) => r.key))];
+}
+
+// Are the ore, scrap and plant nodes of a map needed (#346)? Yes while a kind of them is on, or something else needs them (a search, an open card,
+// a link). `about` is the server's count of them; before it is in (null), the kinds the map's data can have stand in (flour sand is not a node).
+export function nodesWanted({ about, mapKey, off, needed = false }) {
+  const kinds = about ? about.kinds.map((k) => k.item.kk) : (MAP_RESOURCES[mapKey] || []).filter((s) => s !== "flour").map((s) => `res-${s}`);
+  return needed || kinds.some((kk) => !off.has(kk));
 }
 
 // What a count says. Zero never reads as "0 / 0": it says there is nothing, and "N of M shown" says what the second number is.

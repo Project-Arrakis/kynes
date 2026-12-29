@@ -13,8 +13,8 @@ import { hintMayShow } from "./hint.js";
 import { stormLook } from "./stormZones.js";
 import { describeMark, markIconKind } from "./describe.js";
 import { createStepper } from "./stepper.js";
-import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown } from "./filters.js";
-import { canonicalFor, DEFAULT_OFF } from "./kinds.js";
+import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown, nodesWanted } from "./filters.js";
+import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
 import { afterStop, afterRefused, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, mapChoices, resolveStart, shownWords } from "./sietch.js";
 import { versionChip } from "./versionChip.js";
@@ -680,9 +680,7 @@ async function boot() {
   pendingSel = hs.sel; pendingFilters = hs.filters;
 
   // #346: the ore, scrap and plant nodes are read only when something needs them: a kind of them that is on, a search, an open card, or a link
-  // (before the server has said what there is, `about` is null: the kinds every map of this kind can have stand in)
-  const resourceKinds = (about) => (about ? about.kinds.map((k) => k.item.kk) : (canonicalFor(store.s.mapKey).resource || []).map(([key]) => key));
-  store.setWantsNodes((about) => Boolean(view.tokens.length || view.selectedUid || pendingSel || view.pendingOnly || resourceKinds(about).some((kk) => !view.off.has(kk))));
+  store.setWantsNodes((about) => nodesWanted({ about, mapKey: store.s.mapKey, off: view.off, needed: Boolean(view.tokens.length || view.selectedUid || pendingSel || view.pendingOnly) }));
   store.on("nodes", () => { paintLoading(); panels.refreshResults(); });
   store.on("ready", () => { paintLoading(); panels.refreshAll(); dirty = true; prefetchSoon(); });
   // the copy shown changed under a map-type view (#344): what was picked or followed belongs to the other one

@@ -426,7 +426,8 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, la
     if (!want) return res.status(400).json({ error: "unknown map" });
     const key = want.partition === null ? want.type : instanceKey(want.type, want.partition);
     const since = Math.max(0, Number(req.query.since) || 0);
-    res.json({ span: hub.historySpan(key), frames: hub.history(key, since).slice(-720) });
+    const of = want.partition ?? hub.defaultPartition?.(want.type) ?? null; // which sietch these frames are of (#349): a page showing another drops them
+    res.json({ span: hub.historySpan(key), ...(Number.isInteger(of) ? { instance: of } : {}), frames: hub.history(key, since).slice(-720) });
   });
 
   // `nodesDropped`: resource nodes the per-map filter removed (counts and game kinds only), so a wrong allow-list row is visible.

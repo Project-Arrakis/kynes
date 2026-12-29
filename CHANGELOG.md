@@ -21,6 +21,9 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **Reading ahead stops at the first "too many requests" answer (#348).**
 - **Resource nodes read on their own (#351):** a short link no longer shows live things it does not list while the places load; reading ahead goes by each map's own filters; a failed read of the nodes waits before it is tried again; the service works out the nodes' counts once, not at every refresh.
 - **Embedding contract:** `docs/embedding.md` now says that a proxy must pass the query value `nodes` on. The routes are unchanged.
+- **The old sietch's trails no longer stay after the default sietch changes (#349).** The history answer now says which sietch it is for (`instance`), and the page drops another's.
+- **The first visit after a quiet spell shows the live resource list (#343).** A list nobody had looked at for ten minutes was left out of the first answer, which then showed the older markers without live state.
+- **A resource list that got no answer says why in the log and the status (#343):** `timeout` or `network`.
 - **The Deep Desert's picture changes with its layout number (#345).** A page open over a storm showed the new number beside the old picture, and could keep the old picture after the map was opened again.
 
 ## [0.5.1] - 2026-12-28

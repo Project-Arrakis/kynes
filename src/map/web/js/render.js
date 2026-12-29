@@ -475,7 +475,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       // What the cell width is settled from: what is shown, plus every resource that matches the search whether its switch is on or not, so the
       // groups of one resource are the same whichever other resources are switched on (the budget holds for the worst case, all of them on).
       for (const item of list) {
-        const twin = store.s.covered.get(item.uid);
+        const twin = store.s.covered?.get(item.uid);
         if (twin && visible(twin)) continue; // the live field draws this place (#377)
         if (visible(item)) { all.push(item); if (item.kk && item.kk.startsWith("res-")) budget.push(item); else budgetFixed.push(item); } else if (item.kk && item.kk.startsWith("res-") && itemShown(item, NO_OFF, view.tokens)) budget.push(item);
       }
@@ -680,7 +680,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       for (let n = 0; n < count; n += 1) single(list[onscreen.idx[n]], onscreen.sx[n], onscreen.sy[n]);
     } else {
       // The place picked (or searched for) is drawn on its own, so its group does not count it twice.
-      const picked = view.selectedUid && !store.s.covered.has(view.selectedUid) && store.s.byUid.get(view.selectedUid);
+      const picked = view.selectedUid && !store.s.covered?.has(view.selectedUid) && store.s.byUid.get(view.selectedUid);
       // The cell grows while the view would hold more markers than it can show (decided from the whole map's markers and the part of
       // the map in view, so it depends on the zoom and never on where the view is panned).
       const b = store.s.mapDef.bounds;

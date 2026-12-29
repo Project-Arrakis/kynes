@@ -86,7 +86,7 @@ test("the chart, the search and the card use the live field for a covered row (r
   const read = (f) => readFileSync(new URL(`../src/map/web/js/${f}`, import.meta.url), "utf8");
   assert.ok(read("render.js").includes("if (twin && visible(twin)) continue;"));
   assert.ok(read("render.js").includes("${view.tokens.join(\" \")}|${store.s.coverSig}`"));
-  assert.ok(read("render.js").includes("!store.s.covered.has(view.selectedUid)"));
+  assert.ok(read("render.js").includes("!store.s.covered?.has(view.selectedUid)"));
   assert.ok(read("panels.js").includes("if (!s.covered.has(item.uid)) out.push("));
   assert.equal(read("panels.js").split("covered: s.covered })").length, 3);
   assert.ok(read("main.js").includes("uid = store.s.covered.get(uid)?.uid ?? uid;"));

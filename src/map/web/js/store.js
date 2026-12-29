@@ -118,7 +118,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     cover();
   }
 
-  // #377: a field the live feed shows and a field row at the same place are one field. The row stays in the list (the sector readout and "nearby" count
+  // #377: a field the live feed shows and a field row at the same place are one field. The row stays in the list (the sector counts and "nearby" count
   // it); what would show the field twice (the filter counts, the chart, the search) skips a covered row and shows the live one, which takes the
   // row's size and sector so the same switches and searches reach it. A settled live field draws nothing and stands for no row.
   const liveFields = () => [...s.live.values()].filter((o) => o.cat === "field" && o.st !== "post");

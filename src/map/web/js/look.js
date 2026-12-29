@@ -1,21 +1,20 @@
 // look.js -- the look of the page is two choices (issue 39): the THEME (Survey, a cartographer's chart, or Thumper, a seismic radar: how the
 // chart is drawn) and the MODE (light, dark, or follow the device: how bright it is). Pure, no DOM: main.js applies what this decides.
 //
-// Four paints come out of it. Survey light and Thumper dark are the two the page always had; Survey dark (a dimmed parchment) and
-// Thumper light (a pale relief) are the two the choice adds. Someone who has chosen no mode keeps today's look, whatever the device says:
-// Survey is light and Thumper is dark until they pick one. A saved choice always beats the device; "Auto" follows it, live.
+// Four paints come out of it: Survey light and dark (a chart on parchment, or a dimmed one), Thumper dark and light (a radar, or a pale
+// relief). With nothing chosen the page is Survey, dark, on any device (#333); with a theme chosen and no mode, it is dark too. A saved
+// choice always wins; "Auto" follows the device, live.
 export const THEMES = Object.freeze(["survey", "thumper"]);
 export const MODES = Object.freeze(["system", "light", "dark"]);
 export const PAINT_KEYS = Object.freeze(["survey", "survey-dark", "thumper", "thumper-light"]);
 // The theme keeps its old key, so an existing visitor's choice carries over unchanged.
 export const STORAGE = Object.freeze({ theme: "arrakisSurvey.skin", mode: "arrakisSurvey.mode" });
-export const NATIVE_DARK = Object.freeze({ survey: false, thumper: true });
 // The browser's address-bar colour for each paint.
 export const THEME_COLOR = Object.freeze({ survey: "#cdb685", "survey-dark": "#1d1610", thumper: "#03100c", "thumper-light": "#e1efe8" });
 
 // The style in plain words, for the bar button: the theme, then how bright it is. An unknown paint reads as the page's default look.
 export const styleName = (paint) => {
-  const p = PAINT_KEYS.includes(paint) ? paint : "survey";
+  const p = PAINT_KEYS.includes(paint) ? paint : "survey-dark";
   return `${p.startsWith("survey") ? "Survey" : "Thumper"}, ${p === "survey" || p === "thumper-light" ? "light" : "dark"}`;
 };
 
@@ -24,11 +23,11 @@ export const paintKey = (theme, dark) => {
   return dark ? "thumper" : "thumper-light";
 };
 
-// mode: the saved choice (null: none). Returns the paint, and the mode the controls show (the saved one, else the theme's own brightness).
+// mode: the saved choice (null: none). Returns the paint, and the mode the controls show (the saved one, else Dark).
 export function resolveLook({ theme, mode, systemDark }) {
   const t = THEMES.includes(theme) ? theme : "survey";
   const saved = MODES.includes(mode);
-  const dark = !saved ? NATIVE_DARK[t] : mode === "system" ? Boolean(systemDark) : mode === "dark";
+  const dark = !saved || (mode === "system" ? Boolean(systemDark) : mode === "dark");
   return { theme: t, dark, paint: paintKey(t, dark), mode: saved ? mode : dark ? "dark" : "light", saved };
 }
 
@@ -42,8 +41,8 @@ export function readChoice(get) {
   return { theme, mode };
 }
 
-// A theme chosen before wins; with none yet, a dark device starts in Thumper (dark glass), otherwise Survey.
-export const startingTheme = ({ stored, systemDark }) => (THEMES.includes(stored) ? stored : systemDark ? "thumper" : "survey");
+// A theme chosen before wins; with none yet the page starts in Survey, on any device (#333).
+export const startingTheme = ({ stored }) => (THEMES.includes(stored) ? stored : "survey");
 
 // What is done to the map picture for each paint: the canvas blend steps, in order, over the picture once. The first two paints are exactly what
 // the page always did. Survey dark dims the sepia parchment; Thumper light lifts the desaturated picture to a pale relief (every pixel at least the

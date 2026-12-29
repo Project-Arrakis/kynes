@@ -45,10 +45,10 @@ test("#35 text size: the stylesheet sets type in rem, so the browser's text-size
   assert.match(css, /html, body \{[^}]*font: 0\.875rem\/1\.4/);
 });
 
-test("#36 first skin: a stored choice wins, otherwise a dark system scheme starts in Thumper; only a click or the S key is remembered", () => {
+test("#36 first skin: a stored choice wins, otherwise the page starts in Survey (#333); only a click or the S key is remembered", () => {
   const main = web("js/main.js");
   assert.match(main, /const DARK = matchMedia\("\(prefers-color-scheme: dark\)"\);/);
-  assert.match(main, /skin: startingTheme\(\{ stored: choice\.theme, systemDark: DARK\.matches \}\)/, "the rule itself is tested in map-look.test.js");
+  assert.match(main, /skin: startingTheme\(\{ stored: choice\.theme \}\)/, "the rule itself is tested in map-look.test.js");
   assert.match(main, /function setSkin\(skin, remember = true\) \{\n  view\.skin = skin; if \(remember\) lsSet\(STORAGE\.theme, skin\)/);
   assert.match(main, /setSkin\(view\.skin, false\);/, "the starting skin is not stored as a choice");
 });

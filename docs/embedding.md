@@ -45,7 +45,7 @@ Every class carries a mark that says where it lives. **(markup)** the class is w
 
 - `.skin-survey` (markup, script) - the Survey skin (a chart on parchment)
 - `.skin-thumper` (script) - the Thumper skin (a radar)
-- `.lk-dark` (script) - the dark mode of the Survey skin
+- `.lk-dark` (script) - the dark mode of the Survey skin. It is the default: it is on `body` unless the visitor chose Light or an Auto that is light, and its variables outrank a rule on `.skin-survey` alone
 - `.lk-light` (script) - the light mode of the Thumper skin
 - `#bar` - the top bar
 - `#dock` - the bottom dock of a phone, with the buttons that open the Atlas and the Prescience card (hidden on a wide window)

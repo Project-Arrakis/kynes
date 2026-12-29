@@ -148,6 +148,21 @@ test("a nodes answer that fails is asked again at the next read", async () => {
   assert.equal(r.count("only"), 2);
 });
 
+test("the words about the resources go when nothing needs them any more, not while a read is on its way", async () => {
+  const r = await opened();
+  r.snap(); r.asked[0].ok(places("HaggaBasin", "n1")); await settle();
+  r.want.on = false;
+  r.store.ensureNodes();
+  assert.equal(r.store.s.nodesLoading, true, "a read is on its way");
+  r.last("only").fail(); await settle();
+  let told = 0;
+  r.store.on("nodes", () => { told += 1; });
+  r.store.ensureNodes();
+  assert.equal(r.store.s.nodesLoading, false);
+  assert.equal(told, 1);
+  assert.equal(r.count("only"), 1);
+});
+
 test("a map read before opens at once with places and nodes; a late answer of a map left behind is not used", async () => {
   const r = await opened();
   r.snap(); r.asked[0].ok(places("HaggaBasin", "n1")); await settle();
@@ -200,6 +215,11 @@ test("page: the nodes are wanted while a kind of them is on, before the server h
   assert.equal(filters.nodesWanted({ about, mapKey: "HaggaBasin", off: off("HaggaBasin") }), true, "a kind the server counts is on");
   assert.equal(filters.nodesWanted({ about, mapKey: "HaggaBasin", off: new Set(["res-basalt", "res-something-new"]) }), false);
   assert.match(read("src/map/web/js/main.js"), /nodesWanted\(/);
+});
+
+test("page: an open card is painted again when the nodes are in", () => {
+  assert.match(read("src/map/web/js/panels.js"), /showDossier, refreshDossier,/);
+  assert.match(read("src/map/web/js/main.js"), /store\.on\("nodes", \(\) => \{[^\n]*panels\.refreshDossier\(\)/);
 });
 
 test("page: the loading words say what is still to come, and the live objects are not held for the places", () => {

@@ -13,15 +13,16 @@ Kynes is a small project: one Node.js service and the web page it serves. Issues
 | A stand-in Console for development and tests | `scripts/map-fake-console.js` |
 | Copies the map pictures from a Console install | `scripts/sync-map-assets.sh` |
 | Tests (`node:test`) | `test/` |
+| Real-browser checks (layout, screenshots, accessibility) | `browser/` (see [browser/README.md](browser/README.md)) |
 | Deployment examples | `Dockerfile`, `deploy/` |
 | Reference and guides | `docs/` |
 
 ## Workflow
 
 1. Branch from `main`.
-2. Make the change with a test. `npm ci && npm test`; the tests need no network and no game server.
+2. Make the change with a test. `npm ci && npm test`; the tests need no network and no game server. A change to the page also has to pass the `browser` job ([browser/README.md](browser/README.md)).
 3. A new setting goes in all of: `src/map/env.js` (`SETTING_NAMES`), `.env.example`, and `docs/map.md`. A test checks that the code and `.env.example` agree.
-4. Open a pull request. CI runs the tests, the dependency audit, Semgrep, gitleaks, Trivy, the Dockerfile lint and build, a shell check, and the guards below.
+4. Open a pull request. CI runs the tests, the browser checks, the dependency audit, Semgrep, gitleaks, Trivy, the Dockerfile lint and build, a shell check, and the guards below.
 
 ## Rules that CI enforces
 
@@ -29,7 +30,7 @@ Kynes is a small project: one Node.js service and the web page it serves. Issues
 - **No personal identifiers.** No real host names, public or LAN addresses, local paths, account names or keys, in code, docs, tests or commit messages. Use `example.org`, `10.0.0.x` and `<placeholders>`. `tests/no-personal-identifiers.sh` checks the tracked files.
 - **No co-author or AI trailers** in commit messages (`scripts/check-commit-messages.sh`, run on the commits of a pull request).
 - **Pinned actions.** GitHub Actions are pinned to a commit SHA with the version in a comment.
-- Dependencies stay few: Express is the only runtime dependency. Adding one needs a reason in the pull request.
+- Dependencies stay few: Express is the only runtime dependency, and the only development ones are the browser-check tools (Playwright and axe). Adding one needs a reason in the pull request.
 
 Optionally install the hooks with `pre-commit install --hook-type pre-commit --hook-type commit-msg`.
 

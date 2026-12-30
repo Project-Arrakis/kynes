@@ -26,7 +26,7 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${PORT}/`,
     contextOptions: { reducedMotion: "reduce" },
-    trace: "retain-on-failure"
+    trace: process.env.CI ? "off" : "retain-on-failure" // a trace of every failed case made the report over a gigabyte
   },
   projects: [
     { name: "page", testIgnore: "layout.spec.js" },

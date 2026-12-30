@@ -1,7 +1,7 @@
 // axe on the DOM panels, in each look, on a desktop and a phone. The map canvas is excluded: axe cannot read it.
 //
 // A violation fails the check. One that is a known defect with an open issue may be listed in KNOWN, with that
-// issue; a listed one that no longer happens fails too, so the list only shrinks.
+// issue and as narrowly as it was seen. Remove the entry with the fix: nothing else notices that it went stale.
 
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, hideHint, ready } from "./fixtures.js";
@@ -25,8 +25,15 @@ const STATES = {
   "prescience sheet": async (page, phone) => { if (phone) await click(page, "[data-sheet=presc]"); }
 };
 
-// { rule, target, size?, issue }: `target` is the selector axe reports.
-const KNOWN = [];
+// `target` matches the selector axe reports; `when` limits the entry to the cases where the defect was seen.
+const KNOWN = [
+  { issue: 421, rule: "color-contrast", target: /^#look-now$/, when: (t) => t.state === "look panel" && t.mode === "light" },
+  { issue: 421, rule: "color-contrast", target: /^li:nth-child\(\d+\) > button\[type="button"\] > span:nth-child\(1\)$/, when: (t) => t.state === "search and dossier" && t.theme === "survey" && t.mode === "light" && t.size === "phone" },
+  { issue: 422, rule: "label-content-name-mismatch", target: /^#map-btn$/ },
+  { issue: 423, rule: "scrollable-region-focusable", target: /^\.dlg-body$/, when: (t) => t.state === "help" && t.size === "phone" },
+  { issue: 424, rule: "region", target: /^(#look|#maptools|\.scale-label|(\.sg-cur)?\.sg:nth-child\(\d\))$/ },
+  { issue: 424, rule: "heading-order", target: /^header > div > h3$/, when: (t) => t.state === "search and dossier" && t.size === "phone" }
+];
 
 for (const [size, w, h] of SIZES) {
   for (const [theme, mode] of LOOKS) {
@@ -41,7 +48,8 @@ for (const [size, w, h] of SIZES) {
         await page.waitForTimeout(500); // sheets and panels slide in: contrast is read when they stand
         const { violations } = await new AxeBuilder({ page }).exclude("#table").analyze();
         const found = violations.flatMap((v) => v.nodes.map((n) => ({ rule: v.id, target: n.target.join(" "), why: n.failureSummary })));
-        const known = (f) => KNOWN.some((k) => k.rule === f.rule && k.target === f.target && (!k.size || k.size === size));
+        const here = { state, theme, mode, size };
+        const known = (f) => KNOWN.some((k) => k.rule === f.rule && k.target.test(f.target) && (!k.when || k.when(here)));
         expect(found.filter((f) => !known(f))).toEqual([]);
       });
     }

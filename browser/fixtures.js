@@ -1,21 +1,20 @@
 // What every browser check shares: an invented visitor per page, and a page that is known to be ready.
 
+import { randomInt } from "node:crypto";
 import { test as base, expect } from "@playwright/test";
 
-let visitors = 0;
-
 export const test = base.extend({
-  page: async ({ page }, use, testInfo) => {
-    await asVisitor(page, testInfo);
+  page: async ({ page }, use) => {
+    await asVisitor(page);
     await use(page);
   }
 });
 export { expect };
 
-// An address from the documentation and benchmarking range 198.18.0.0/15, a new one for each page.
-export async function asVisitor(page, testInfo) {
-  visitors += 1;
-  const address = `198.18.${testInfo.parallelIndex % 256}.${visitors % 256}`;
+// An address from the benchmarking range 198.18.0.0/15, a new one for each page. Random, not counted: a counter
+// starts again when a worker is restarted after a failure, and the address it then reuses has spent its budget.
+export async function asVisitor(page) {
+  const address = `198.${randomInt(18, 20)}.${randomInt(256)}.${randomInt(256)}`;
   await page.setExtraHTTPHeaders({ "x-test-visitor": address });
 }
 

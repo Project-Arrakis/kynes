@@ -9,7 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { classifyStatic } from "../src/map/web/js/names.js";
-import { PLAIN_KINDS, hasIcon, iconFile, isHostile, paintPlan } from "../src/map/web/js/icons.js";
+import { PAINT, PLAIN_KINDS, hasIcon, hexRgb, iconFile, isHostile, paintPlan } from "../src/map/web/js/icons.js";
 
 const ROWS = {
   HaggaBasin: [
@@ -50,6 +50,16 @@ test("Heat Source (Polar Sink) wears the game's heat-source picture, on the map,
   assert.equal(iconFile(it.kk), "hazard_fire.png");
   assert.equal(paintPlan(it.kk, "survey").style, "glyph");
   assert.equal(isHostile(it.kk), false, "a heat source is a place to warm up, not a danger: no danger ring");
+  // the flame is red in the colour looks, to read as heat (#413); its ring is the ordinary one, and Thumper stays one colour
+  const lum = (hex) => hexRgb(hex).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+  for (const [skin, red] of [["survey", "#b3261e"], ["survey-dark", "#ff6a50"]]) {
+    const plan = paintPlan(it.kk, skin);
+    assert.equal(plan.hi, red, skin);
+    assert.equal(plan.ring, PAINT[skin].ring, `${skin}: the ordinary ring`);
+    assert.ok(contrast(red, plan.backing) >= 4.5, `${skin}: ${contrast(red, plan.backing).toFixed(2)}:1`);
+  }
+  for (const skin of ["thumper", "thumper-light"]) assert.equal(paintPlan(it.kk, skin).hi, PAINT[skin].ink, skin);
 });
 
 test("core fragments and poor ice, which the game has no picture for, wear the project's own marks (#410)", () => {

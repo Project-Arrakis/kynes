@@ -1,8 +1,9 @@
 {
-  "notice": "These pictures are Funcom's artwork from Dune: Awakening. They are not covered by this project's licence and are removed on request (open an issue). Game map-marker pictures only.",
+  "notice": "These pictures are Funcom's artwork from Dune: Awakening. They are not covered by this project's licence and are removed on request (open an issue). Game map-marker pictures only, except the files whose source is project-drawn, which this project made and licenses as its own.",
   "sources": {
     "game-texture": "the game's own map-marker texture named in the texture field (a white glyph, tinted by the game at run time)",
     "console-marker-set": "copied unchanged from console/web/public/images/maps/ of https://github.com/Red-Blink/dune-awakening-selfhost-docker (the Dune Docker Console, which draws them as its map markers); the game texture name is not recorded. The same files are published, under the same notice, by another project of the maintainer",
+    "project-drawn": "a glyph and diamond frame drawn by this project, for a kind the game has no picture for",
     "framed-game-texture": "a diamond frame drawn by this project round the game's own map-marker glyph (the texture named in the texture field), so that a plant or water mark has the same shape as the ore marks beside it; the frame colours are this project's own. The Overmap's four category diamonds (chart*.webp) are composed by this project differently: they are the game's overland diamond T_UI_IconMapFullDiamondBG_D, tinted by this project in colours matched by eye to the game's own map, with the category glyph named in the texture field"
   },
   "files": [
@@ -59,6 +60,12 @@
       "source": "framed-game-texture",
       "texture": "T_UI_CatIconJourney_D",
       "sha256": "56fe803c4fc2f115752ff533688fdcabddc50f15789d3a1158c78d603cc9d80e"
+    },
+    {
+      "file": "corefragments.webp",
+      "source": "project-drawn",
+      "texture": null,
+      "sha256": "339ba5d85b35adf74888abcfe264c5b18aba3baf68da09b393c4cbaf5da16ea7"
     },
     {
       "file": "dolomiterock.webp",
@@ -331,6 +338,12 @@
       "sha256": "bbf041add2d58d8e1fa6641bc46864859a260db1e283eff80bb41692e8a74129"
     },
     {
+      "file": "landingplatform.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconMapMarkerLandingPLatform_D",
+      "sha256": "71ef1df9452a85f4e9ade61b18adc9c8c70739f439089b3bbc56fa468abbee10"
+    },
+    {
       "file": "magnetiteore.webp",
       "source": "console-marker-set",
       "texture": null,
@@ -359,6 +372,12 @@
       "source": "console-marker-set",
       "texture": null,
       "sha256": "dfad67e879e438307754b99f1e123f1a1e5da90a5515d68b813bd0ad3d40acb5"
+    },
+    {
+      "file": "poorice.webp",
+      "source": "project-drawn",
+      "texture": null,
+      "sha256": "3a8c835b51a9860d34f2859ebfaa7d8ded1553322f4fb98ba8ba2b7c52fd4440"
     },
     {
       "file": "primrosefield.webp",

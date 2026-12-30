@@ -267,7 +267,7 @@ test("store: the Trial of Aql's step number reaches the page, other unknown fiel
 test("page: every new kind has a name, a group, a filter row and an existing picture", () => {
   const cls = (type, subtype, extra = {}) => classifyStatic({ id: "1", type, subtype, x: 1, y: 2, ...extra });
   const cases = [
-    [cls("poi", "OvermapLanding", { subtypeLabel: "Overmap landing" }), "trade-landing", "trade", "Overmap landing", null],
+    [cls("poi", "OvermapLanding", { subtypeLabel: "Overmap landing" }), "trade-landing", "trade", "Overmap landing", "landingplatform.png"],
     [cls("hazard", "Hazard_Drumsand", { subtypeLabel: "Drumsand zone" }), "hazard-hazarddrumsand", "hazard", "Drumsand zone", "Hazard_Drumsand.png"],
     [cls("poi", "PentashieldKey", { subtypeLabel: "Pentashield key" }), "obj-pentashieldkey", "objective", "Pentashield key", "objective.png"],
     [cls("poi", "SecretDoor", { subtypeLabel: "Secret door" }), "obj-secretdoor", "objective", "Secret door", "objective.png"],

@@ -2,7 +2,7 @@
 
 What is wrong or unfinished in the map today, kept honest at every release. The release notes of each version carry a copy of this list as it stood on the day (its "Known issues" section); this file is the living one. If a problem is not here, it is not known: tell us on the issue tracker.
 
-As of 2026-12-29 (version 0.7.4).
+As of 2026-12-30 (version 0.7.5).
 
 ## Data
 
@@ -15,6 +15,7 @@ As of 2026-12-29 (version 0.7.4).
 
 ## Live data
 
+- **Marks under the new blizzard are faint** (#417). The blizzard is stronger than the old white-out. The "Show storm area" switch turns it off. It has been looked at on a test page on one computer, not during a real blizzard on the map and not on a phone.
 - **The shared live picture has not been seen with a real crowd or on a phone** (#384). Only a page that is marked for it uses it. Behind one relaying proxy that keeps the answer for about a second, three paired reads showed it 0 to 1.1 seconds behind the service.
 - **The typefaces have been looked at on one phone only** (#391). Text uses the system's own sans serif, so it differs from one system to another.
 - **A far field that the live feed has not shown can be listed in the wrong place** (#382). This is on the outer parts of the Deep Desert, for a field with no field list; once the live feed shows the field, the page moves it to the true place until it is closed.

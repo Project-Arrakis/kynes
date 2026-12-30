@@ -11,7 +11,7 @@ import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF, LIVE_LAYERS, SPICE_SIZES } from "./kinds.js";
 import { shareOf } from "./shipLook.js";
 import { iconFile } from "./icons.js";
-import { allKinds, buildTree, carryIntoOnly, copySetToMaps, hideAll, liveCountText, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
+import { allKinds, buildTree, carryIntoOnly, copySetToMaps, dropAbsentLive, hideAll, liveCountText, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
 import { roamWords } from "./roam.js";
@@ -122,7 +122,7 @@ export function createPanels(app) {
   // The state a map opens with: the page link (first load only), its default saved filter, what this browser remembered, else the default view.
   function openMap(key, link) {
     const opening = openingState({ link, sets: loadSets(storage, key), remembered: loadRemembered(storage, key) });
-    view.off = new Set(opening.state.off);
+    view.off = dropAbsentLive(opening.state.off, key);
     view.pendingOnly = opening.from === "link" && opening.state.only ? new Set(opening.state.only) : null; // a short link (only=): resolved when the map's kinds are known
     // #351: the live objects are drawn before the link's list can be resolved, so the live kinds it does not list are off from the start
     if (view.pendingOnly) for (const k of [...LIVE_LAYERS.flatMap((l) => l.rows.map((r) => r.key)), ...SPICE_SIZES.map((r) => r[0])]) if (!view.pendingOnly.has(k)) view.off.add(k);
@@ -205,7 +205,7 @@ export function createPanels(app) {
   // so it is shown on none of them; the rows say so instead of "none right now".
   const FEED_LAYER_KINDS = ["field", "ship", "roam"];
   const feedLayers = () => (s.config?.kinds || []).some((k) => FEED_LAYER_KINDS.includes(k));
-  const notes = () => feedNotes({ feedStale: s.feedStale, feedTagged: s.feedTagged, logQuiet: s.logQuiet, untaggedHere: s.untaggedHere, multi: s.multi, resourcesHere: s.resourcesHere, feedLayers: feedLayers() });
+  const notes = () => feedNotes({ mapKey: mapKey(), feedStale: s.feedStale, feedTagged: s.feedTagged, logQuiet: s.logQuiet, untaggedHere: s.untaggedHere, multi: s.multi, resourcesHere: s.resourcesHere, feedLayers: feedLayers() });
   const notPerSietch = () => notes().live === NOT_PER_SIETCH;
   // #208: the dynamics Prescience leaves out: the ones the deployment switched off, and the ones whose row this visitor switched off
   const dynamicsOff = () => new Set([...switchedOff(s.config), ...hiddenByRows(view.off)]);

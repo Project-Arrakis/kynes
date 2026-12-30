@@ -3,6 +3,7 @@
 // The server lists each map's running instances in /api/map/config and in every snapshot: { key: "HaggaBasin-37", partition: 37, name, default }.
 // The name is the sietch name the Console reports (or "Hagga Basin 2" when it has none). The page shows one instance at a time.
 
+import { MAP_HAS_SHIPS, MAP_HAS_WORMS } from "./resources.js";
 const INSTANCE_KEY = /^([A-Za-z]{1,20})-([1-9][0-9]{0,5})$/;
 
 export function instancesOf(cfg, type) {
@@ -93,6 +94,8 @@ export const RESOURCES_NOT_PER_SIETCH = "Live resource state is not available pe
 // #240: the feed is connected but no snapshot has been accepted for a minute, so its fields and ships are withdrawn: say that, not nothing.
 export const FEED_STALE = "Live fields and ships are paused: waiting for fresh data from the feed.";
 export const MAY_BE_OTHER_SIETCH = "Live spice, ships, worms and harvest status may be from a different sietch.";
+// A map with no ships and no sandworms (the Polar Sink, #412) has no layer from the feed, so only the harvest state can be another sietch's.
+const HARVEST_MAY_BE_OTHER = "Live harvest status may be from a different sietch.";
 
 const nameOf = (list, pt) => list.find((i) => i.partition === pt)?.name || "";
 
@@ -124,13 +127,15 @@ export function defaultMovedNotice(list, instance, before, now) {
 // by another request (review of #336).
 // `logQuiet`: a Deep Desert copy whose game log has sent nothing: one more line (`log`, present only then).
 export const LOG_QUIET = "No worm breaches or storm warnings have come from this Deep Desert yet: the feed may not be reading its log.";
-export function feedNotes({ logQuiet = false, feedTagged = false, untaggedHere = true, multi = false, resourcesHere = null, feedLayers = false, feedStale = false } = {}) {
+export function feedNotes({ mapKey = "", logQuiet = false, feedTagged = false, untaggedHere = true, multi = false, resourcesHere = null, feedLayers = false, feedStale = false } = {}) {
   // the one line stands under Live layers when either the layers or the harvest state may be another sietch's, and is never said twice
   const layersMayDiffer = feedLayers && multi === true && !feedTagged;
   const mayDiffer = untaggedHere !== false && (layersMayDiffer || resourcesHere === "from-one-sietch");
   const hidden = feedLayers && !feedTagged && untaggedHere === false;
-  const live = hidden ? NOT_PER_SIETCH : feedLayers && feedStale === true ? FEED_STALE : mayDiffer ? MAY_BE_OTHER_SIETCH : null;
-  const resources = resourcesHere === "not-per-sietch" ? RESOURCES_NOT_PER_SIETCH : resourcesHere === "from-one-sietch" && live !== MAY_BE_OTHER_SIETCH ? MAY_BE_OTHER_SIETCH : null;
+  const feedless = MAP_HAS_SHIPS[mapKey] === false && MAP_HAS_WORMS[mapKey] === false;
+  const differ = feedless ? HARVEST_MAY_BE_OTHER : MAY_BE_OTHER_SIETCH;
+  const live = feedless ? null : hidden ? NOT_PER_SIETCH : feedLayers && feedStale === true ? FEED_STALE : mayDiffer ? MAY_BE_OTHER_SIETCH : null;
+  const resources = resourcesHere === "not-per-sietch" ? RESOURCES_NOT_PER_SIETCH : resourcesHere === "from-one-sietch" && live !== differ ? differ : null;
   return logQuiet ? { live, resources, log: LOG_QUIET } : { live, resources };
 }
 

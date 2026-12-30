@@ -79,15 +79,15 @@ test("icons: the kinds without an icon say so explicitly, and fall back to a dot
     assert.ok(why.length > 8, `${kk} needs a reason`);
     assert.ok(EMITTED.has(kk), `${kk} is listed as plain but nothing emits it`);
   }
-  assert.ok("trade-landing" in PLAIN_KINDS, "travel destinations keep a plain marker");
+  assert.ok("obj-surveypoint" in PLAIN_KINDS, "the game has no picture for a survey point");
   assert.equal(iconFile("poi-dungeon"), "dungeon.png", "a dungeon wears the game's dungeon marker (#324)");
   assert.equal(iconFile("something-unknown"), null);
   assert.equal(iconFile("__proto__"), null);
   assert.equal(iconFile(undefined), null);
   assert.equal(dotColor("poi-newkind"), GROUPS.find((g) => g.key === "poi").color);
-  assert.equal(dotColor("trade-landing"), GROUPS.find((g) => g.key === "trade").color);
+  assert.equal(dotColor("trade-newkind"), GROUPS.find((g) => g.key === "trade").color);
   assert.equal(dotColor("other-whatever"), GROUPS.find((g) => g.key === "other").color);
-  assert.equal(paintPlan("trade-landing", "survey"), null);
+  assert.equal(paintPlan("obj-surveypoint", "survey"), null);
 });
 
 test("icons: no registered kind is an orphan (each is a row the page can show), and a kind never has two pictures", () => {
@@ -236,7 +236,7 @@ test("skins: a plain dot is the group's colour in Survey and a phosphor outline 
   const t = dotPaint("poi-newkind", "thumper");
   assert.deepEqual([t.fill, t.stroke], [PAINT.thumper.backing, PAINT.thumper.ring]);
   assert.equal(dotPaint("enemy-futurecamp", "thumper").stroke, PAINT.thumper.hostile);
-  assert.equal(dotPaint("trade-landing", "thumper").stroke, PAINT.thumper.ring, "not the colour of its group");
+  assert.equal(dotPaint("obj-surveypoint", "thumper").stroke, PAINT.thumper.ring, "not the colour of its group");
   assert.ok(contrast(PAINT.thumper.ring, PAINT.thumper.backing) >= 4.5);
 });
 
@@ -889,16 +889,16 @@ test("page: every picture of the page comes from /icons/ and is the registry's f
   assert.deepEqual([...new Set(dom.requests)].sort(), [...new Set(Object.values(ICON_BY_KIND))].map(iconUrl).sort(), "every file asked for is the registry's, and each once");
   const big = painter.node("poi-cave", 52, { big: true });
   assert.match(big.className, /big/);
-  const dot = painter.node("trade-landing", 20);
+  const dot = painter.node("obj-surveypoint", 20);
   assert.equal(dot.tag, "span", "a kind with no picture is a dot");
-  assert.equal(dot.vars["--dot"], dotPaint("trade-landing", "survey").fill);
+  assert.equal(dot.vars["--dot"], dotPaint("obj-surveypoint", "survey").fill);
 });
 
 test("page: a change of skin repaints every picture and dot of the page (Survey colours to Thumper phosphor)", () => {
   const dom = fakeDom();
   const painter = createIconPainter({ doc: dom.doc });
   const icon = painter.node("res-azurite", 20);
-  const dot = painter.node("trade-landing", 20);
+  const dot = painter.node("obj-surveypoint", 20);
   assert.equal(dot.vars["--dot-edge"], PAINT.survey.ink);
   const before = dom.ctxCalls.filter(([n]) => n === "drawImage").length;
   painter.setSkin("thumper");
@@ -1293,7 +1293,13 @@ test("icons (Polar Sink): ice and chromium wreckage carry the game's own marker 
     assert.equal(bytes.subarray(0, 4).toString(), "RIFF"); assert.equal(bytes.subarray(8, 12).toString(), "WEBP");
   }
   assert.equal(iconFile("res-glacialice"), "glacialice.webp"); assert.equal(iconFile("res-irradiatedparts"), "irradiatedparts.webp");
-  for (const k of ["res-corefragment", "res-poorice"]) { assert.equal(iconFile(k), null, k); assert.ok(PLAIN_KINDS[k], `${k} states why it is plain`); }
+  // the game has no picture for core fragments or poor ice: marks drawn by this project, in the same frame (#410)
+  for (const [k, f] of [["res-corefragment", "corefragments.webp"], ["res-poorice", "poorice.webp"]]) {
+    assert.equal(iconFile(k), f, k); assert.equal(PLAIN_KINDS[k], undefined, `${k} is no longer plain`);
+    assert.equal(byFile[f].source, "project-drawn", f); assert.equal(byFile[f].texture, null, f);
+    assert.equal(createHash("sha256").update(readFileSync(new URL(`../src/map/web/icons/${f}`, import.meta.url))).digest("hex"), byFile[f].sha256, `${f} matches its recorded hash`);
+  }
+  assert.match(MANIFEST.notice, /project-drawn/, "the notice says which pictures are not Funcom's");
 });
 
 // ---- issue 232: the fixed places are laid out the same on every sietch ------------------------------------------------------------------------

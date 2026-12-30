@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+- **Panel headings are the editor's size (#403).** Prescience, Atlas, Filters and the folding sections are 11 px with tight letter spacing.
+
 ## [0.7.3] - 2026-12-29
 
 ### Fixed

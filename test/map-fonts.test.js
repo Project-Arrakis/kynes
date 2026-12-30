@@ -44,6 +44,15 @@ test("a category name is the plain face, 12 px bold capitals on one line, as in 
   for (const r of others) assert.doesNotMatch(r.body, /font-(weight|size|family)|letter-spacing|text-transform/, `no other rule restyles a category name, sub-categories included (issue 399): ${r.sel}`);
 });
 
+test("a panel heading is the editor's size: 11 px with tight letter spacing (issue 403)", () => {
+  for (const h of [".panel h2", ".presc-head", ".sheet-title", ".filters-title", ".fold > summary"]) {
+    const sized = rules.filter((r) => r.sel.split(",").some((x) => x.trim().endsWith(h)) && /font-size|letter-spacing/.test(r.body));
+    assert.ok(sized.length, h);
+    assert.match(sized.at(-1).body, /font-size:\s*0\.786rem/, h);
+    assert.match(sized.at(-1).body, /letter-spacing:\s*\.02em/, h);
+  }
+});
+
 test("the words drawn on the map use the same faces in every look", () => {
   const skins = [...render.matchAll(/\bfont: '([^']*)'/g)].map((m) => m[1]);
   assert.equal(skins.length, 4);

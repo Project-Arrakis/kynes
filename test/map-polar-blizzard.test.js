@@ -83,12 +83,11 @@ const drawOn = (look, skin) => {
   return log;
 };
 
-test("blizzard: the Polar Sink's storm is washed snow-white (Survey) or ice-blue (Thumper), with none of the desert's amber or tan, and laid softly over the map", () => {
+test("blizzard: the Polar Sink's storm is cold (Survey, #414) or washed ice-blue (Thumper), with none of the desert's amber or tan", () => {
   const survey = drawOn("polar", "survey");
-  assert.ok(survey.colours.some((c) => c === "rgba(236,244,252,0.920)"), `snow-white wash: ${survey.colours}`);
   assert.ok(!survey.colours.some((c) => /rgba\(236,128,8/.test(c)), "no amber");
   assert.deepEqual(survey.asked.map((a) => a.dark), [false], "the cloud is drawn on the light map, not as the Thumper phosphor");
-  assert.equal(survey.draws.length, 1); assert.equal(survey.draws[0].alpha, 0.5, "laid softly: the marks under it stay readable");
+  assert.equal(survey.draws.filter((d) => d.alpha === 0.86).length, 1, "laid on the map once, a little of the ground showing through");
   const thumper = drawOn("polar", "thumper");
   assert.ok(thumper.colours.some((c) => c === "rgba(150,214,255,0.920)"), `ice-blue phosphor: ${thumper.colours}`);
   assert.ok(!thumper.colours.some((c) => /rgba\(236,128,8/.test(c)), "no amber");

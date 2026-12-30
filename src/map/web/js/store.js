@@ -319,11 +319,13 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
 
   // `replace`: what is held is out of date (the page was not looked at), and the answer stands for all of it. Only the newest read is used.
   let historyAsk = 0;
+  let historyUsed = 0; // the newest read that was answered: a newer one that fails takes nothing away from an older one
   async function readHistory(gen, { replace = false } = {}) {
     const cg = copyGen;
     const mine = ++historyAsk;
     const r = await getJson(at(`/api/map/history?map=${encodeURIComponent(apiMapKey(s.mapKey, s.instance))}`));
-    if (gen !== s.gen || cg !== copyGen || mine !== historyAsk) return;
+    if (gen !== s.gen || cg !== copyGen || mine < historyUsed) return;
+    historyUsed = mine;
     // #349: trails of another sietch than the one shown by now (the default moved) are not used
     const of = Number.isInteger(r.body.instance) ? r.body.instance : null;
     const showing = s.instance ?? s.shown ?? s.placesOf;

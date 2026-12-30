@@ -163,7 +163,8 @@ async function storeInPollMode(t, live, frames = [], history = null) {
   const store = createStore({ fetchImpl, EventSourceImpl: FakeSource, now: w.now, timers: w.timers, liveMs: 1000 });
   t.after(() => { store.s.es?.close(); clearInterval(store.s.poll); clearInterval(store.s.framer); });
   await store.loadConfig();
-  await store.openMap("HaggaBasin");
+  const opened = store.openMap("HaggaBasin"); // it waits for the history: a test that holds that back does not wait for it
+  if (!history) await opened;
   await w.run(100);
   return { w, store, asked, streams };
 }

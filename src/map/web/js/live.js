@@ -8,7 +8,8 @@ export const LIVE = Object.freeze({
   OLD_MS: 15_000, // a picture this old by the server's clock is not drawn at all (a quiet map makes a new one every 5 s; two clocks may differ a little)
   RETRY_MAX_MS: 60_000, // the longest a retry-after is obeyed
   WAKE_GRACE_MS: 1_500, // looked at again after a long while: the next picture has this long to arrive before what is drawn is taken off
-  CLOCK_STEP_MS: 1_000, // the Date header is in whole seconds: a smaller difference is not the clock moving
+  CLOCK_STEP_MS: 1_000, // the Date header is in whole seconds, so a picture's age is known only to about this
+  SKEW_STEP_MS: 2_000, // and a difference under this, whole seconds plus an answer's delay, is not the server's clock moving
   GIVE_UP_MS: 8_000, // one ask that takes longer is dropped
   BACKOFF_MS: Object.freeze([2_000, 4_000, 8_000, 16_000, 30_000]),
   MISSING: 3 // this many "no such route" answers in a row: a service without the route, so the stream is used
@@ -35,6 +36,7 @@ export function createLivePoller({ url, intervalMs = LIVE.DEFAULT_MS, fetchImpl,
   let failures = 0;
   let missing = 0;
   let expiry = null; // fires when what was told last stops being live, however the asks are going
+  let ranOut = false; // it fired while nobody was looking
   let asking = null; // the ask in flight, so close() can drop it
 
   const later = (ms) => { if (!closed) timer = timers.setTimeout(ask, ms); };
@@ -45,9 +47,16 @@ export function createLivePoller({ url, intervalMs = LIVE.DEFAULT_MS, fetchImpl,
     onStale();
   };
   const overdue = () => freshAt === null || now() - freshAt > LIVE.HELD_MS;
-  const arm = (ms = Math.max(0, freshAt + LIVE.HELD_MS - now()) + 1) => {
+  // Counted by the timer alone, not by the wall clock, which the visitor's computer may set back at any moment.
+  const arm = (ms) => {
     if (expiry !== null) timers.clearTimeout(expiry);
-    expiry = timers.setTimeout(() => { expiry = null; if (!closed && !isHidden() && overdue()) goneStale(); }, ms);
+    ranOut = false;
+    expiry = timers.setTimeout(() => {
+      expiry = null;
+      if (closed) return;
+      if (isHidden()) ranOut = true;
+      else goneStale();
+    }, ms);
   };
 
   async function ask() {
@@ -67,7 +76,7 @@ export function createLivePoller({ url, intervalMs = LIVE.DEFAULT_MS, fetchImpl,
       const date = Date.parse(response.headers.get("date") || "");
       if (Number.isFinite(date)) {
         const seen = date + 500 - now();
-        if (skew === null || Math.abs(seen - skew) > LIVE.CLOCK_STEP_MS) skew = seen;
+        if (skew === null || Math.abs(seen - skew) > LIVE.SKEW_STEP_MS) skew = seen;
       }
       missing = response.status === 404 ? missing + 1 : 0;
       if (missing >= LIVE.MISSING) { close(); onGone(); return; }
@@ -85,9 +94,10 @@ export function createLivePoller({ url, intervalMs = LIVE.DEFAULT_MS, fetchImpl,
         const age = now() + (skew ?? 0) - t;
         if (newer && age <= LIVE.OLD_MS) {
           lastT = t;
-          freshAt = now() - Math.max(0, age - LIVE.CLOCK_STEP_MS); // an old copy has only the rest of its life
+          const spent = Math.max(0, age - LIVE.CLOCK_STEP_MS); // an old copy has only the rest of its life
+          freshAt = now() - spent;
           stale = false;
-          arm();
+          arm(Math.max(0, LIVE.HELD_MS - spent) + 1);
           onPicture(body, { skew: offset });
         }
       } else if (response.status === 304) {
@@ -109,8 +119,9 @@ export function createLivePoller({ url, intervalMs = LIVE.DEFAULT_MS, fetchImpl,
       wait = Math.max(wait, LIVE.BACKOFF_MS[Math.min(failures, LIVE.BACKOFF_MS.length - 1)]);
       failures += 1;
     }
-    // nothing live has arrived yet: said at once, so the map is not held back (what stops being live later has its own timer)
-    if (freshAt === null) goneStale();
+    // nothing live has arrived yet: said at once, so the map is not held back. And the wall clock is looked at too, for a computer
+    // that slept and held the timer back
+    if (overdue()) goneStale();
     later(wait);
   }
 
@@ -127,7 +138,7 @@ export function createLivePoller({ url, intervalMs = LIVE.DEFAULT_MS, fetchImpl,
     wake() {
       if (closed) return;
       if (timer !== null) { timers.clearTimeout(timer); timer = null; }
-      if (freshAt !== null && !stale && overdue()) arm(LIVE.WAKE_GRACE_MS);
+      if (freshAt !== null && !stale && (ranOut || overdue())) arm(LIVE.WAKE_GRACE_MS);
       etag = null;
       void ask();
     },

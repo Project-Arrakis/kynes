@@ -68,6 +68,14 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 | `KYNES_CONSOLE_CERT_FILE` / `KYNES_FEED_CERT_FILE` | none | pins the Console link / the feed link to the certificate(s) in the file (public PEM, 1 to 4): https and TLS 1.3 only, nothing else trusted |
 | `KYNES_REQUIRE_TLS` | off | `1` refuses plain http on both links (a pin is then optional) |
 
+## The shared live picture
+
+A stream is one connection for each viewer, and a relaying proxy cannot share it. For a page behind such a proxy there is a second way (#384).
+
+- **The route.** `GET /api/map/live?map=<key>` (the keys of the stream) answers `{ "v": 1, "status": { "connected", "reason", "objects" }, "snap": <the stream's "snap" payload> }`. It is built once per change for each key and written to every visitor who asks, and again after 5 s on a quiet map so that `snap.t` advances. `ETag` with `304`, `Cache-Control: no-cache` on a `200`, `no-store` on everything else, no cookie. It has its own limit of 3000 requests a minute for each address and does not use the API's 240.
+- **The page.** Only a page whose `<html>` says `data-live="poll"` (every second) or `data-live="poll:<ms>"` (500 to 10000) asks this way; the service's own page does not, so its visitors hold the stream as before. A picture that has not moved for 15 s is taken off the map and the status says it is reconnecting. Nothing is asked while the page is hidden. A service without the route (404) is answered with the stream.
+- **The proxy.** It should keep a `200` JSON answer for about a second, let one request at a time go to the service, never keep an error it made itself, and compress the answer (the service sends it plain).
+
 ## How the page files are cached
 
 The page (`index.html`), its style sheet (`map.css`) and its scripts (`/js/...`) answer `Cache-Control: no-cache` with an `ETag` made from the file's bytes (under a prefix, from the page as it is served), and no `Last-Modified`. A browser asks again on every load and gets `304 Not Modified` while the file is unchanged, so a load after an update takes the page and its scripts from the files the service serves then, not from a cached copy of the release before: a cached old page with new scripts (or the reverse) could stop the page from starting. The icons and storm pictures keep five minutes (`public, max-age=300`, under fixed names), the map pictures under `/assets/` a day, and the API and `/healthz` stay `no-store`. No file of the page folder, pictures included, carries `Last-Modified`: the tag is the only validator. A missing or refused file (`404`) and an error are `no-store` with no tag. A proxy or an edge cache in front must keep these headers: a rule that caches the page files for a fixed time (an edge "cache everything" rule, for example) brings the mixed page back.

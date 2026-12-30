@@ -7,6 +7,7 @@ import { breachLook } from "./breach.js";
 import { at } from "./base.js";
 import { apiMapKey, defaultPartition, instancesOf } from "./sietch.js";
 import { dynamicOfCat, switchedOff } from "./dynamics.js";
+import { createLivePoller } from "./live.js";
 
 const HISTORY_KINDS = new Set(["worm", "storm", "coriolis", "breach"]);
 const FRAME_MS = 5000;
@@ -44,7 +45,8 @@ export const STORM_MOTION = Object.freeze({
   REACH: 2.5, MIN_REACH_MS: 5_000, MAX_REACH_MS: 30_000 // carried at most this many gaps (within these bounds) past the last position, then held
 });
 
-export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl = globalThis.EventSource, now = () => Date.now() } = {}) {
+// `liveMs`: null to hold the live stream, or how often (ms) to ask for the shared live picture instead (#384, live.js).
+export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl = globalThis.EventSource, now = () => Date.now(), liveMs = null, isHidden = () => false, timers = undefined } = {}) {
   const handlers = new Map();
   const on = (name, fn) => { (handlers.get(name) || handlers.set(name, new Set()).get(name)).add(fn); return () => handlers.get(name).delete(fn); };
   const emit = (name, arg) => { for (const fn of handlers.get(name) || []) fn(arg); };
@@ -342,10 +344,13 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     emit("history", s);
   }
 
-  function applySnap(p) {
+  // `skew` and `quiet` are the shared picture's (#384): a copy's own serverT may be old, and what changed while nobody looked does not erupt.
+  function applySnap(p, { skew, quiet = false } = {}) {
     const t = now();
     const next = new Map();
-    if (Number.isFinite(p.serverT)) s.skew = p.serverT - t;
+    if (Number.isFinite(skew)) s.skew = skew; else if (Number.isFinite(p.serverT)) s.skew = p.serverT - t;
+    // a shared picture is timed by when it was made, not by when it got here, so a storm's speed does not depend on the proxy
+    const made = Number.isFinite(skew) && Number.isFinite(p.t) ? p.t - skew : t;
     s.feedLive = Boolean(p.feed);
     s.feedStale = p.feedStale === true && Boolean(p.feed); // #240: the feed is up but its snapshot expired: the live fields and ships are paused
     // #213 (additive: an older server sends none of these): the instance shown, the map's running instances, and the untagged rule
@@ -384,7 +389,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       const base = old || classifyLive(o, s.mapKey);
       const fresh = base;
       fresh.z = o.z;
-      if (!(old && old.cat === "storm" && old.x === o.x && old.y === o.y)) settle(fresh, o.x, o.y, t, !old); // a storm that has not moved keeps its carried line
+      if (!(old && old.cat === "storm" && old.x === o.x && old.y === o.y)) settle(fresh, o.x, o.y, t, !old, made); // a storm that has not moved keeps its carried line
       if (typeof o.h === "number") fresh.h = o.h; else delete fresh.h; // a storm's heading in degrees (0 = east), when the Console reports one
       if (o.st) {
         // The feed's own state: fields (pre, bloom, post) and ships (falling, landed, waiting).
@@ -392,7 +397,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
         Object.assign(fresh, { st: o.st, e: o.e || 0, f: typeof o.f === "number" ? o.f : -1 });
         // a falling ship's fall progress, a share of the fall (shipLook.js checks it again); absent when the feed sends none (#207)
         if (typeof o.p === "number") fresh.p = o.p; else delete fresh.p;
-        if (fresh.erupted) pendingBlooms.push(fresh);
+        if (fresh.erupted && !quiet) pendingBlooms.push(fresh);
       }
       next.set(o.i, fresh);
     }
@@ -453,13 +458,13 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   }
 
   // Move an object to a newly reported position: it is drawn from where it is now (a storm, from where it is carried) to there. `fresh`: first sight of it.
-  function settle(o, nx, ny, t, fresh) {
+  function settle(o, nx, ny, t, fresh, made = t) {
     const [cx, cy] = fresh ? [nx, ny] : livePos(o, t);
-    const m = o.cat === "storm" && !fresh ? measureMotion(o, cx, cy, nx, ny, t) : null;
+    const m = o.cat === "storm" && !fresh ? measureMotion(o, cx, cy, nx, ny, made) : null;
     const jump = fresh || (m && m.snap);
     o.px = jump ? nx : cx; o.py = jump ? ny : cy; o.x = nx; o.y = ny; o.t0 = t;
     delete o.vx; delete o.vy; delete o.vmax; delete o.speed;
-    if (o.cat === "storm") { o.tm = t; if (m?.state) Object.assign(o, m.state); }
+    if (o.cat === "storm") { o.tm = made; if (m?.state) Object.assign(o, m.state); }
   }
 
   // Where an object is drawn now. A storm with a measured speed is carried along it from its last position and eased onto that line; anything else is eased
@@ -471,13 +476,18 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       const k = Math.min(1, Math.max(0, el / STORM_MOTION.BLEND_MS));
       return [o.x + o.vx * reach + (o.px - o.x) * (1 - k), o.y + o.vy * reach + (o.py - o.y) * (1 - k)];
     }
-    const span = 1000 / (s.config?.pushHz || 2) * 1.15;
+    const span = (s.gapMs ?? 1000 / (s.config?.pushHz || 2)) * 1.15; // the time between two positions: the stream's, or between two shared pictures
     const k = Math.min(1, Math.max(0, el / span));
     return [o.px + (o.x - o.px) * k, o.py + (o.y - o.py) * k];
   }
 
   function connect(gen) {
     if (!s.config) return;
+    if (liveMs !== null) { connectShared(gen); return; }
+    connectStream(gen);
+  }
+
+  function connectStream(gen) {
     const es = new EventSourceImpl(at(`/api/map/stream?map=${encodeURIComponent(apiMapKey(s.mapKey, s.instance))}`));
     s.es = es;
     const parse = (fn) => (e) => { try { fn(JSON.parse(e.data)); } catch { /* ignore a bad frame */ } };
@@ -485,6 +495,41 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     es.addEventListener("pos", parse((p) => { if (gen === s.gen) applyPos(p); }));
     es.addEventListener("status", parse((p) => { if (gen === s.gen) { s.status = p; emit("status", s); } }));
     es.onerror = () => { if (gen === s.gen) { s.status = { ...s.status, connected: false, reason: "reconnecting" }; emit("status", s); s.snapSeen = true; checkReady(); } }; // a stream that failed is not waited for (#328)
+  }
+
+  // The shared live picture (#384): the same snapshot, asked for on a timer. s.es carries its close() like a stream.
+  function connectShared(gen) {
+    let at_ = null; // when the last picture was applied
+    let quiet = false;
+    const drop = () => { // what was told last is no longer live: nothing frozen is shown as live
+      if (gen !== s.gen) return;
+      s.live = new Map();
+      s.status = { connected: false, reason: "reconnecting", objects: 0 };
+      cover();
+      quiet = true;
+      at_ = null;
+      s.snapSeen = true;
+      emit("status", s); emit("live", s); emit("static", s); checkReady();
+    };
+    const poller = createLivePoller({
+      url: at(`/api/map/live?map=${encodeURIComponent(apiMapKey(s.mapKey, s.instance))}`), intervalMs: liveMs, fetchImpl, isHidden, now, ...(timers ? { timers } : {}),
+      onPicture(body, { skew }) {
+        if (gen !== s.gen) return;
+        const t = now();
+        s.gapMs = at_ === null ? liveMs : Math.min(liveMs * 2, Math.max(liveMs, t - at_));
+        at_ = t;
+        if (body.status) { s.status = body.status; emit("status", s); }
+        applySnap(body.snap, { skew, quiet: quiet || s.quietOnce });
+        quiet = false;
+      },
+      onStale: drop,
+      onGone() { if (gen !== s.gen) return; s.gapMs = undefined; connectStream(gen); } // a service without the route: the stream, as before
+    });
+    s.es = {
+      close: () => poller.close(),
+      wake: () => { quiet = true; at_ = null; s.frames = []; s.historyOf = null; emit("history", s); readHistory(gen).catch(() => {}); poller.wake(); }
+    };
+    poller.start();
   }
 
   // Locally appended history frames, so the trails need no re-download.
@@ -497,7 +542,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       else if (e.cat === "storm") { const [x, y] = livePos(e, now()); o.push([e.id, e.cat, Math.round(x), Math.round(y)]); } // the carried position, so a trail moves smoothly
       else o.push([e.id, e.cat, Math.round(e.x), Math.round(e.y)]);
     }
-    if (!s.status.connected) return;
+    if (!s.status.connected || (liveMs !== null && isHidden())) return; // a hidden page that does not ask holds old positions
     s.frames.push({ t: now(), o });
     const cap = (s.config?.historyMinutes || 60) * 60000 / FRAME_MS;
     if (s.frames.length > cap) s.frames.splice(0, s.frames.length - cap);
@@ -510,6 +555,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     s.gen += 1;
     const gen = s.gen;
     s.es?.close();
+    s.gapMs = undefined;
     clearInterval(s.poll); clearInterval(s.framer);
     Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, feedTagged: false, logQuiet: false, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], historyOf: null, etag: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, feedStale: false, stormSpawn: null, noStatic: false, resources: null, resourcesOmitted: 0, ready: false, snapSeen: false, quietOnce: false, placesOf: null }, noNodes());
     clearTimeout(readyTimer);
@@ -585,5 +631,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   // How long ago a breach's current state began, on the server's clock.
   const breachAge = (item) => serverNow() - item.e;
 
-  return { s, on, serverNow, breachAge, loadConfig, openMap, prefetch, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen), ensureNodes, setWantsNodes, rowOf, shownUid };
+  const wake = () => s.es?.wake?.(); // the page is looked at again
+
+  return { wake, s, on, serverNow, breachAge, loadConfig, openMap, prefetch, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen), ensureNodes, setWantsNodes, rowOf, shownUid };
 }

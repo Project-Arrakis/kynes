@@ -5,7 +5,10 @@
 export const LIVE = Object.freeze({
   DEFAULT_MS: 1000, MIN_MS: 500, MAX_MS: 10_000, JITTER: 0.1,
   HELD_MS: 15_000, // no newer picture for this long on this page's own clock: what is drawn is no longer live
-  OLD_MS: 60_000, // and a picture this old by the server's clock is not drawn even on first sight (two clocks may differ a little)
+  OLD_MS: 15_000, // a picture this old by the server's clock is not drawn at all (a quiet map makes a new one every 5 s; two clocks may differ a little)
+  RETRY_MAX_MS: 60_000, // the longest a retry-after is obeyed
+  WAKE_GRACE_MS: 1_500, // looked at again after a long while: the next picture has this long to arrive before what is drawn is taken off
+  CLOCK_STEP_MS: 1_000, // the Date header is in whole seconds: a smaller difference is not the clock moving
   GIVE_UP_MS: 8_000, // one ask that takes longer is dropped
   BACKOFF_MS: Object.freeze([2_000, 4_000, 8_000, 16_000, 30_000]),
   MISSING: 3 // this many "no such route" answers in a row: a service without the route, so the stream is used
@@ -31,6 +34,8 @@ export function createLivePoller({ url, intervalMs = LIVE.DEFAULT_MS, fetchImpl,
   let stale = false;
   let failures = 0;
   let missing = 0;
+  let expiry = null; // fires when what was told last stops being live, however the asks are going
+  let asking = null; // the ask in flight, so close() can drop it
 
   const later = (ms) => { if (!closed) timer = timers.setTimeout(ask, ms); };
   const goneStale = () => {
@@ -38,6 +43,11 @@ export function createLivePoller({ url, intervalMs = LIVE.DEFAULT_MS, fetchImpl,
     stale = true;
     etag = null; // the next answer in full
     onStale();
+  };
+  const overdue = () => freshAt === null || now() - freshAt > LIVE.HELD_MS;
+  const arm = (ms = Math.max(0, freshAt + LIVE.HELD_MS - now()) + 1) => {
+    if (expiry !== null) timers.clearTimeout(expiry);
+    expiry = timers.setTimeout(() => { expiry = null; if (!closed && !isHidden() && overdue()) goneStale(); }, ms);
   };
 
   async function ask() {
@@ -48,13 +58,17 @@ export function createLivePoller({ url, intervalMs = LIVE.DEFAULT_MS, fetchImpl,
     let wait = intervalMs * (1 - LIVE.JITTER + 2 * LIVE.JITTER * random());
     let failed = false;
     const giveUp = new AbortController();
+    asking = giveUp;
     const limit = timers.setTimeout(() => giveUp.abort(), LIVE.GIVE_UP_MS);
     try {
       const response = await fetchImpl(url, { cache: "no-store", headers: etag ? { "if-none-match": etag } : {}, signal: giveUp.signal });
       if (closed) return;
       // the Date header is set new by every proxy on the way, also on a copy it kept; it is cut to whole seconds
       const date = Date.parse(response.headers.get("date") || "");
-      if (Number.isFinite(date)) skew = date + 500 - now();
+      if (Number.isFinite(date)) {
+        const seen = date + 500 - now();
+        if (skew === null || Math.abs(seen - skew) > LIVE.CLOCK_STEP_MS) skew = seen;
+      }
       missing = response.status === 404 ? missing + 1 : 0;
       if (missing >= LIVE.MISSING) { close(); onGone(); return; }
       if (response.status === 200) {
@@ -65,12 +79,15 @@ export function createLivePoller({ url, intervalMs = LIVE.DEFAULT_MS, fetchImpl,
         failures = 0;
         etag = response.headers.get("etag");
         const offset = skew ?? (Number.isFinite(body.snap.serverT) ? body.snap.serverT - now() : 0);
-        const newer = lastT === null || t > lastT;
+        // once nothing is live, any other picture will do: the server's clock may have been set back
+        const newer = lastT === null || t > lastT || (stale && t !== lastT);
         // the age is judged by the header's clock or our own, never by the picture's own serverT: a kept copy would always look new
-        if (newer && now() + (skew ?? 0) - t <= LIVE.OLD_MS) {
+        const age = now() + (skew ?? 0) - t;
+        if (newer && age <= LIVE.OLD_MS) {
           lastT = t;
-          freshAt = now();
+          freshAt = now() - Math.max(0, age - LIVE.CLOCK_STEP_MS); // an old copy has only the rest of its life
           stale = false;
+          arm();
           onPicture(body, { skew: offset });
         }
       } else if (response.status === 304) {
@@ -78,12 +95,13 @@ export function createLivePoller({ url, intervalMs = LIVE.DEFAULT_MS, fetchImpl,
       } else {
         failed = true;
         const after = Number(response.headers.get("retry-after"));
-        if (Number.isFinite(after) && after > 0) wait = after * 1000;
+        if (Number.isFinite(after) && after > 0) wait = Math.min(after * 1000, LIVE.RETRY_MAX_MS);
       }
     } catch {
       failed = true;
     } finally {
       timers.clearTimeout(limit);
+      asking = null;
       busy = false;
     }
     if (closed) return;
@@ -91,23 +109,25 @@ export function createLivePoller({ url, intervalMs = LIVE.DEFAULT_MS, fetchImpl,
       wait = Math.max(wait, LIVE.BACKOFF_MS[Math.min(failures, LIVE.BACKOFF_MS.length - 1)]);
       failures += 1;
     }
-    // nothing live has arrived yet: said at once, so the map is not held back; else after HELD_MS without a newer picture
-    if (freshAt === null || now() - freshAt > LIVE.HELD_MS) goneStale();
+    // nothing live has arrived yet: said at once, so the map is not held back (what stops being live later has its own timer)
+    if (freshAt === null) goneStale();
     later(wait);
   }
 
   function close() {
     closed = true;
     if (timer !== null) timers.clearTimeout(timer);
+    if (expiry !== null) timers.clearTimeout(expiry);
+    asking?.abort();
   }
 
   return {
     start() { void ask(); },
-    // the page is looked at again: ask now. What was held while nobody looked does not count against its freshness.
+    // the page is looked at again: it asks now, and what was held too long while nobody looked goes unless a newer picture comes at once
     wake() {
       if (closed) return;
       if (timer !== null) { timers.clearTimeout(timer); timer = null; }
-      if (freshAt !== null) freshAt = now();
+      if (freshAt !== null && !stale && overdue()) arm(LIVE.WAKE_GRACE_MS);
       etag = null;
       void ask();
     },

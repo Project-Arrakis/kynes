@@ -217,7 +217,8 @@ test("live page: looked at again after a long while, what is held is not live un
   hidden = false;
   hung = true;
   p.wake();
-  assert.equal(seen.stale, 1); // at once, not 15 s later
+  await w.run(LIVE.WAKE_GRACE_MS + 10);
+  assert.equal(seen.stale, 1); // within the grace, not 15 s later
   p.close();
 });
 
@@ -229,6 +230,12 @@ test("live page: an old copy is not taken for live on first sight, and an accept
   await w.run(100);
   a.p.close();
   assert.equal(a.seen.pictures.length, 0);
+  const nearly = w.now() - 17_000; // past what may stay up: drawn, it would be taken off again at once
+  const c = poller(w, () => answer(200, picture(nearly)));
+  c.p.start();
+  await w.run(100);
+  c.p.close();
+  assert.equal(c.seen.pictures.length, 0);
   const kept = w.now() - 12_000;
   const b = poller(w, () => answer(200, picture(kept)));
   b.p.start();

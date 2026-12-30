@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+- Claude reviews each pull request (advisory). For contributors; nothing changes for operators or visitors.
+
 ## [0.7.5] - 2026-12-30
 
 ### Changed

@@ -52,11 +52,11 @@ test("Heat Source (Polar Sink) wears the game's heat-source picture, on the map,
   assert.equal(isHostile(it.kk), false, "a heat source is a place to warm up, not a danger: no danger ring");
 });
 
-test("the plain kinds of the Polar Sink keep their stated reason (no picture is invented for them)", () => {
-  for (const sub of ["CoreFragment", "PoorIce"]) {
+test("core fragments and poor ice, which the game has no picture for, wear the project's own marks (#410)", () => {
+  for (const [sub, file] of [["CoreFragment", "corefragments.webp"], ["PoorIce", "poorice.webp"]]) {
     const kk = kindOf("ore", sub).kk;
-    assert.equal(iconFile(kk), null, kk);
-    assert.ok(PLAIN_KINDS[kk], `${kk} states why it is plain`);
+    assert.equal(iconFile(kk), file, kk);
+    assert.equal(PLAIN_KINDS[kk], undefined, kk);
   }
 });
 

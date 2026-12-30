@@ -4,11 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
-<<<<<<< HEAD
 ### Changed
 
 - Claude reviews each pull request (advisory). For contributors; nothing changes for operators or visitors.
-=======
+
 ## [0.7.7] - 2026-12-30
 
 ### Added
@@ -68,7 +67,6 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 | PR | What |
 | --- | --- |
 | 432 | Deep Desert caves with ultra rare loot wear the large cave icon (#431) |
->>>>>>> origin/main
 
 ## [0.7.6] - 2026-12-30
 

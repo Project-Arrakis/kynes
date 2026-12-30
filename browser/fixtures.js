@@ -18,6 +18,9 @@ export async function asVisitor(page) {
   await page.setExtraHTTPHeaders({ "x-test-visitor": address });
 }
 
+// A passing message (2.8 s) lies over the page's lower edge: a check that presses or pictures what is under it waits.
+export const toastGone = (page) => expect(page.locator("#toast")).toBeHidden({ timeout: 10_000 });
+
 // The first-visit card stays away unless a check asks for it: it would lie over the map.
 export const hideHint = (page) => page.addInitScript(() => { try { localStorage.setItem("arrakisSurvey.hint", "1"); } catch { /* blocked */ } });
 

@@ -2,7 +2,7 @@
 // and text sizes (the three projects in playwright.config.js), no panel covers another and none leaves the window.
 // What each rule is for is written in that script's header.
 
-import { test, expect, hideHint, ready } from "./fixtures.js";
+import { test, expect, hideHint, ready, toastGone } from "./fixtures.js";
 
 const SIZES = [
   ["desktop-2560x1440", 2560, 1440], ["desktop-1920x1080", 1920, 1080], ["desktop-1440x900", 1440, 900], ["desktop-1366x768", 1366, 768],
@@ -292,6 +292,7 @@ async function findings(page, { w, h, state, acts, inset }) {
   if (acts.includes("hint")) {
     if (!rects.hint) bad.push("the first-run card is not shown in the state hint-shown");
     else if (await page.evaluate(armPress)) {
+      await toastGone(page);
       try {
         await page.click("#alert-go", { timeout: 2000 });
         if ((await page.evaluate(() => window.__pressed || 0)) !== 1) bad.push("a press on the Alerts strip did not reach it while the first-run card is shown");

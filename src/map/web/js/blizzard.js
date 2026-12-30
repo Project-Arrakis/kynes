@@ -63,16 +63,20 @@ function gusts(makeCanvas) {
 }
 
 const SPEEDS = [150, 320]; // screen px a second: the far sheet, the near one
+const KEPT_SHEETS = 3;
 const mod = (v, m) => ((v % m) + m) % m;
 
 export function createBlizzard({ makeCanvas }) {
   let tiles = null; // [far tiles, near tiles]
   const snowTiles = () => (tiles ||= [[gusts(makeCanvas), flakes(makeCanvas, 520, 1, 1.4, 0.85, 7)], [flakes(makeCanvas, 170, 5, 2.1, 0.95, 99), flakes(makeCanvas, 46, 11, 3.6, 1, 1234)]]);
-  let sheets = null; // the two sliding sheets, as big as the largest picture: made again only when the flakes' size or the wind's side changes
+  const sheets = new Map(); // "size,side" -> the two sliding sheets, as big as the largest picture; a few are kept, so two storms do not remake each other's
+  const release = (pair) => { for (const c of pair) { c.width = 0; c.height = 0; } };
 
   function snowSheets(side, west) {
     const key = `${side},${west}`, size = BLIZZARD.outSide + side;
-    if (sheets?.key === key) return sheets.pair;
+    const have = sheets.get(key);
+    if (have) { sheets.delete(key); sheets.set(key, have); return have; }
+    if (sheets.size >= KEPT_SHEETS) { const [old, pair] = sheets.entries().next().value; sheets.delete(old); release(pair); }
     const pair = snowTiles().map((layer) => {
       const c = makeCanvas(size, size), g = c.getContext("2d");
       g.save();
@@ -81,7 +85,7 @@ export function createBlizzard({ makeCanvas }) {
       g.restore();
       return c;
     });
-    sheets = { key, pair };
+    sheets.set(key, pair);
     return pair;
   }
 
@@ -91,8 +95,9 @@ export function createBlizzard({ makeCanvas }) {
     const side = Math.max(32, Math.round((TILE * k) / 16) * 16), pair = snowSheets(side, west); // in steps, so a pan does not remake them
     g.globalCompositeOperation = "source-atop";
     pair.forEach((sheet, i) => {
-      const gone = o.reduced ? 0 : (o.t / 1000) * SPEEDS[i] * k;
-      g.drawImage(sheet, mod((west ? -gone : gone) * Math.cos(BLIZZARD.slope), side) - side, mod(gone * Math.sin(BLIZZARD.slope), side) - side);
+      // counted in tiles, not pixels, so a change of the picture's size does not throw the snow somewhere else
+      const tiles = o.reduced ? 0 : (o.t / 1000) * (SPEEDS[i] / TILE);
+      g.drawImage(sheet, (mod((west ? -tiles : tiles) * Math.cos(BLIZZARD.slope), 1) - 1) * side, (mod(tiles * Math.sin(BLIZZARD.slope), 1) - 1) * side);
     });
     g.globalCompositeOperation = "source-over";
   }
@@ -127,5 +132,8 @@ export function createBlizzard({ makeCanvas }) {
     ctx.save(); ctx.globalAlpha = BLIZZARD.alpha; ctx.drawImage(entry.out, x0, y0, ow, oh); ctx.restore();
   }
 
-  return { draw };
+  // nothing to draw any more: the sheets go (the small tiles stay)
+  function drop() { for (const pair of sheets.values()) release(pair); sheets.clear(); }
+
+  return { draw, drop };
 }

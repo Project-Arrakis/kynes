@@ -100,6 +100,14 @@ export function buildTree({ items = [], pending = [], live = [], off = new Set()
   return { groups: out, live: CHART_KEYS.has(mapKey) ? [] : liveLayers.filter((l) => (l.key !== "ships" || MAP_HAS_SHIPS[mapKey] !== false) && (l.key !== "creatures" || MAP_HAS_WORMS[mapKey] !== false)) }; // a chart has no live layers (#326)
 }
 
+// A live row this map cannot have (the Polar Sink has no ships and no sandworms, kynes#412) is not carried in what a browser saved.
+export function dropAbsentLive(off, mapKey) {
+  const next = new Set(off);
+  if (MAP_HAS_SHIPS[mapKey] === false) next.delete("live-ship");
+  if (MAP_HAS_WORMS[mapKey] === false) next.delete("live-worm");
+  return next;
+}
+
 // Every kind key the panel lists (for Show all and Hide all).
 export function allKinds(tree) {
   return [...tree.groups.flatMap((g) => g.rows.map((r) => r.key)), ...tree.live.flatMap((l) => l.rows.map((r) => r.key))];

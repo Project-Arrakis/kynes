@@ -31,6 +31,7 @@ licence.
 Marker icons: src/map/web/icons/ holds the small marker pictures the page draws
 (resources, places, enemy bases, trainers, House representatives, hazards, worms
 and storms). They are Funcom art from Dune: Awakening, not covered by this
-project's licence, and are removed on request (open an issue). MANIFEST.json
-there lists every file with its source and SHA-256. Game content belongs to its
-owner.
+project's licence, and are removed on request (open an issue). The two marked
+"project-drawn" in MANIFEST.json (Core Fragments, Poor ice) are this project's
+own, not Funcom art. MANIFEST.json there lists every file with its source and
+SHA-256. Game content belongs to its owner.

@@ -165,7 +165,7 @@ export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, own 
       let top = rest[0];
       for (const g of rest) { n += g.n; sp += g.sp; x += g.x * g.n; y += g.y * g.n; if (g.n > top.n) top = g; }
       // the plate wears the picture of the largest kind it holds, so it never stands for nothing
-      fold = { fold: true, kk: "fold", n, sp, kinds: rest.length, topKk: top.kk, topN: top.n, topItem: top.items[0] || null, x: x / n, y: y / n, items: [], cell: rest[0].cell, slot: 0, slots: 1, mx: x / n, my: y / n };
+      fold = { fold: true, kk: "fold", n, sp, kinds: rest.length, topGk: top.gk, topKk: top.kk, topN: top.n, topItem: top.items[0] || null, x: x / n, y: y / n, items: [], cell: rest[0].cell, slot: 0, slots: 1, mx: x / n, my: y / n };
     }
     const members = [...fixed, ...owned, ...regular];
     // Two or more owned kinds in one cell would stand on one another: they are told apart on the screen (render.js seats each at its kind's own spot).
@@ -258,7 +258,8 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
   };
   const takeSeats = (marks, seats) => {
     for (const g of marks) {
-      const seat = g.fold || own(g.kk) || g.n < 2 ? null : seats.get(`${g.cell}|${g.gk}`);
+      // the "+N" plate takes the seat of the largest kind it holds: that kind draws no marker of its own, so the seat is free
+      const seat = own(g.kk) || (!g.fold && g.n < 2) ? null : seats.get(`${g.cell}|${g.fold ? g.topGk : g.gk}`);
       if (seat) { g.slot = seat.slot; g.slots = seat.slots; g.ringN = seat.ringN; g.mx = seat.mx; g.my = seat.my; }
     }
   };

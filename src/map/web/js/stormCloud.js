@@ -49,7 +49,7 @@ const mix = (a, b, f) => [Math.round(a[0] + (b[0] - a[0]) * f), Math.round(a[1] 
 const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
 
 const AMBER = [236, 128, 8]; // the wash over the cloud in Thumper
-// The Polar Sink's storm is a blizzard. It is the same cloud (shape, size, motion, edge). In the Survey looks it is recoloured cold and snow
+// The Polar Sink's storm is a blizzard. It is the same cloud (shape, size, edge). In the Survey looks it is recoloured cold, holds still, and snow
 // drives through it (blizzard.js, #414); in Thumper it is washed one ice-blue phosphor. o.look is "polar" for it, anything else is the desert storm.
 const ICE_PHOSPHOR = [150, 214, 255];
 const THUMPER_GAIN = 0.55; // how much of the cloud's light reaches the dark glass: the cloud is near opaque, the phosphor look is dim and adds up where two overlap
@@ -435,7 +435,7 @@ export function createStormCloud({ makeCanvas, storm = base }) {
   }
   function forget(keep) {
     for (const k of [...clouds.keys()]) if (!keep.has(k)) clouds.delete(k);
-    if (!keep.size) storm.dropPictures?.(); // nothing is drawn: the base's pictures go too (its tiles and the sheets stay)
+    if (!keep.size) { storm.dropPictures?.(); blizzard.drop(); } // nothing is drawn: the pictures go too (the tiles and the storm sheets stay)
   }
   return { draw, strike, forget, size: () => clouds.size };
 }

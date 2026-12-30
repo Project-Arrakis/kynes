@@ -151,8 +151,9 @@ test("chart: a falling ship draws its ring and arrow; a landed one draws neither
 });
 
 // ---- the filter row ------------------------------------------------------------------------------------------------------------
-test("row: the Ships group is always listed, on every map, empty or not, and an empty row says 'none right now'", () => {
-  for (const mapKey of ["HaggaBasin", "DeepDesert", "PolarCap"]) {
+test("row: the Ships group is always listed, on every map ships fall on, empty or not, and an empty row says 'none right now'", () => {
+  assert.ok(!buildTree({ mapKey: "PolarCap" }).live.some((l) => l.key === "ships"), "no ships fall in the Polar Sink (#412)");
+  for (const mapKey of ["HaggaBasin", "DeepDesert"]) {
     const tree = buildTree({ mapKey });
     assert.ok(tree.live.some((l) => l.key === "ships"), `${mapKey}: the group`);
     const row = shipRow(tree);

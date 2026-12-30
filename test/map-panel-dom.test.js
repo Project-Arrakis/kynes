@@ -129,10 +129,17 @@ test("Ships row: its count reads landed · falling · waiting, is marked to wrap
 });
 
 test("Ships row: listed with no ship, reading none right now, with no part marker", () => {
-  const { $ } = mount({ mapKey: "PolarCap" });
+  const { $ } = mount({ mapKey: "DeepDesert" });
   const n = rowLabel($("layers"), "live-ship").querySelector("span.n");
   assert.equal(n.textContent, "none right now");
   assert.equal(n.classList.contains("parts"), false);
+});
+
+test("the Polar Sink's panel draws no Ships row and no Sandworms row (#412)", () => {
+  const { $ } = mount({ mapKey: "PolarCap" });
+  assert.equal(rowLabel($("layers"), "live-ship"), undefined);
+  assert.equal(rowLabel($("layers"), "live-worm"), undefined);
+  assert.ok(rowLabel($("layers"), "live-storm"), "the blizzard row stays");
 });
 
 test("a group of one kind wears that kind's picture, not the group dot, and Other names its kind (the Polar Sink's Heat Sources)", () => {

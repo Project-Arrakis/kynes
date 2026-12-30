@@ -62,6 +62,9 @@ export const MAP_RESOURCES = Object.freeze({
 
 // The maps that have spice fields. The Polar Sink has none, so its legend has no Spice group.
 export const MAP_HAS_SPICE = Object.freeze({ HaggaBasin: true, DeepDesert: true, PolarCap: false });
+// no ships fall and no sandworms roam in the Polar Sink (#412)
+export const MAP_HAS_SHIPS = Object.freeze({ HaggaBasin: true, DeepDesert: true, PolarCap: false });
+export const MAP_HAS_WORMS = Object.freeze({ HaggaBasin: true, DeepDesert: true, PolarCap: false });
 
 const LISTED = new Set(Object.values(MAP_RESOURCES).flat());
 export const resourceName = (slug) => RESOURCE_INFO[slug]?.name || "";

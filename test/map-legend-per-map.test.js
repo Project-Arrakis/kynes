@@ -57,7 +57,7 @@ test("legend (83): nodes the Console files as ore on the Polar Sink have rows of
   assert.deepEqual(staticKind("ore", "MysteryOre", "Mystery Ore"), { key: "res-mysteryore", group: "resource", label: "Mystery Ore" }, "no catch-all: an unnamed type has its own row");
   for (const [sub, key, label] of [["CoreFragment", "res-corefragment", "Core Fragments"], ["PoorIce", "res-poorice", "Poor ice"]]) {
     const it = classifyStatic({ id: "x", type: "ore", subtype: sub, x: 0, y: 0 });
-    assert.equal(it.kk, key, sub); assert.equal(it.title, label, `${sub}: the game has no name for it (core fragments: the item "Core Fragments"; poor ice: none, so no invented name)`); assert.ok(Object.hasOwn(PLAIN_KINDS, key), `${key} is plain on purpose`);
+    assert.equal(it.kk, key, sub); assert.equal(it.title, label, `${sub}: the game has no name for it (core fragments: the item "Core Fragments"; poor ice: none, so no invented name)`); assert.ok(hasIcon(key), `${key} has a mark of its own (#410)`);
   }
   assert.ok(!Object.hasOwn(PLAIN_KINDS, "res-ore-other") && !/Other ore/.test(JSON.stringify(buildTree({ mapKey: "PolarCap" }))), "no row is called Other ore");
   // every kind a Polar Sink ore row can have has a picture or a stated reason it has none

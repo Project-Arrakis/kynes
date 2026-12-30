@@ -28,6 +28,8 @@ export const ICON_BY_KIND = Object.freeze({
   "res-scrapmetal": "scrapmetalwreckage.webp", "res-fuelcell": "fuelcellwreckage.webp",
   "res-salvagedplastic": "salvagedplastic.webp", "res-glacialice": "glacialice.webp", "res-irradiatedparts": "irradiatedparts.webp",
   "res-plantfiber": "plantfiber.webp", "res-primrose": "primrosefield.webp", "res-brittlebush": "plantfiber.webp", "res-saguaro": "saguaroseed.webp", "res-flour": "floursand.webp",
+  // no picture in the game: marks drawn by this project, in the frame of the others (#410)
+  "res-corefragment": "corefragments.webp", "res-poorice": "poorice.webp",
   // spice: one picture for every blow state
   "spice-active": "spicefieldlarge.webp", "spice-idle": "spicefieldlarge.webp", "spice-live": "spicefieldlarge.webp",
   "spice-large": "spicefieldlarge.webp", "spice-medium": "spicefieldlarge.webp", "spice-small": "spicefieldlarge.webp", // the size rows of the Spice group: the game too uses the one picture
@@ -54,6 +56,8 @@ export const ICON_BY_KIND = Object.freeze({
   // live layers
   "live-worm": "mapsandworm.png", "live-storm": "mapsandstorm.png",
   "live-ship": "smallshipwreck.png", // a fallen ship wears the game's own small-shipwreck marker glyph (as the reference map does), not the Shipwrecks place picture (#207)
+  // where one lands from the Overmap: the game's own landing-platform marker (#408)
+  "trade-landing": "landingplatform.png",
   // other places of the game's marker tables
   "other-heatsource": "hazard_fire.png", // the Polar Sink's Heat Source: the game's marker table gives it T_Ui_Debuff_Burning_Icon_D, the texture of this file (#207)
   // House representatives, one picture per house
@@ -63,10 +67,7 @@ export const ICON_BY_KIND = Object.freeze({
 // Kinds that keep a plain marker on purpose, and why. (A kind the table does not know, such as a new subtype, also keeps a plain
 // marker; these are the ones that are known and decided.)
 export const PLAIN_KINDS = Object.freeze({
-  "trade-landing": "travel destinations keep a plain marker",
   "obj-surveypoint": "the game's own map has no picture for a survey point",
-  "res-corefragment": "the game's own picture for core fragments is its question-mark placeholder",
-  "res-poorice": "the game has no name, item or picture for poor ice (it is only a resource-spawner group)"
 });
 
 // Kinds the page draws as a danger: Thumper paints them amber instead of phosphor, Survey rings them in oxblood red.
@@ -120,6 +121,10 @@ export const ICE_PAINT = Object.freeze({
   "survey-dark": Object.freeze({ backing: "#1b2b3f", ink: "#eef6ff", ring: "#aae1ff" }),
   "thumper-light": Object.freeze({ backing: "#eef8ff", ink: "#0b4a7a", ring: "#2b7fbf" })
 });
+
+// The Polar Sink's Heat Source is a red flame, to read as heat (#413). Only the flame: the ring stays the ordinary one, so it does not read as a
+// danger. Thumper keeps its one colour.
+export const HEAT_INK = Object.freeze({ survey: "#b3261e", "survey-dark": "#ff6a50" });
 
 export function hexRgb(hex) {
   const n = Number.parseInt(String(hex).replace("#", ""), 16);
@@ -178,7 +183,8 @@ export function paintPlan(kk, skin, look = "desert") {
     const ice = ICE_PAINT[Object.hasOwn(ICE_PAINT, skin) ? skin : "survey"];
     return { file, style, backing: ice.backing, ring: ice.ring, ringW: 7, frame: null, lo: ice.backing, hi: ice.ink, levels: false, recolour: true };
   }
-  const hi = hostile && P.mono ? P.hostile : P.ink;
+  const heat = kk === "other-heatsource" ? HEAT_INK[Object.hasOwn(PAINT, skin) ? skin : "survey"] : undefined;
+  const hi = heat || (hostile && P.mono ? P.hostile : P.ink);
   const ring = hostile ? P.hostile : P.ring;
   // Two pairs of kinds share one game picture (#24): the second of each pair (the secret door, the Trial of Aql) has a second thin ring inside the first, in both skins.
   if (style === "glyph") return { file, style, backing: P.backing, ring, ringW: hostile ? 5 : 4, double: SECOND_OF_PAIR.has(kk), frame: null, lo: P.backing, hi, levels: false, recolour: true };

@@ -1293,7 +1293,13 @@ test("icons (Polar Sink): ice and chromium wreckage carry the game's own marker 
     assert.equal(bytes.subarray(0, 4).toString(), "RIFF"); assert.equal(bytes.subarray(8, 12).toString(), "WEBP");
   }
   assert.equal(iconFile("res-glacialice"), "glacialice.webp"); assert.equal(iconFile("res-irradiatedparts"), "irradiatedparts.webp");
-  for (const k of ["res-corefragment", "res-poorice"]) { assert.equal(iconFile(k), null, k); assert.ok(PLAIN_KINDS[k], `${k} states why it is plain`); }
+  // the game has no picture for core fragments or poor ice: marks drawn by this project, in the same frame (#410)
+  for (const [k, f] of [["res-corefragment", "corefragments.webp"], ["res-poorice", "poorice.webp"]]) {
+    assert.equal(iconFile(k), f, k); assert.equal(PLAIN_KINDS[k], undefined, `${k} is no longer plain`);
+    assert.equal(byFile[f].source, "project-drawn", f); assert.equal(byFile[f].texture, null, f);
+    assert.equal(createHash("sha256").update(readFileSync(new URL(`../src/map/web/icons/${f}`, import.meta.url))).digest("hex"), byFile[f].sha256, `${f} matches its recorded hash`);
+  }
+  assert.match(MANIFEST.notice, /project-drawn/, "the notice says which pictures are not Funcom's");
 });
 
 // ---- issue 232: the fixed places are laid out the same on every sietch ------------------------------------------------------------------------

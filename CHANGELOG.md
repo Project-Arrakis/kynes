@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+#### Map
+
+- **One live picture for everyone behind a shared cache (#384).** `GET /api/map/live?map=...` answers what the stream's snapshot carries, built once per change, with an entity tag. A page marked `data-live="poll"` asks for it on a timer instead of holding a stream, so a proxy can hand one copy to all its visitors. It never draws a picture that has stopped moving, asks nothing while hidden, and goes back to the stream when the service has no such route. A page without the mark is unchanged.
+
 ## [0.6.4] - 2026-12-29
 
 ### Fixed

@@ -2,6 +2,7 @@
 
 import { at, setBase } from "./base.js";
 import { createStore } from "./store.js";
+import { liveInterval } from "./live.js";
 import { createCamera } from "./camera.js";
 import { createRenderer } from "./render.js";
 import { createPanels, fmtDist, h } from "./panels.js";
@@ -23,7 +24,8 @@ import { createMapPicker } from "./mapPicker.js";
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
 setBase(document.documentElement.dataset.base); // the path prefix the server put on <html> (KYNES_BASE_PATH), before anything asks for an address
-const store = createStore();
+const store = createStore({ liveMs: liveInterval(document.documentElement.dataset.live), isHidden: () => document.hidden }); // #384: a page behind a shared cache says data-live="poll"
+document.addEventListener("visibilitychange", () => { if (!document.hidden) store.wake(); }); // a shared picture is not asked for while hidden
 const cam = createCamera();
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };

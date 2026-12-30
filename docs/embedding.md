@@ -91,6 +91,7 @@ The page calls these, under the base path if one is set. They answer `GET` unles
 - `GET /api/map/me` - who is signed in
 - `GET /api/map/owned` - the signed-in player's own bases and vehicles
 - `GET /api/map/stream` - the live stream (server-sent events)
+- `GET /api/map/live` - the live stream's current picture, for a page marked `data-live="poll"` behind a shared cache (see "The shared live picture" in docs/map.md). A proxy that forwards only listed routes must add it before it sets the mark
 - `GET /assets/:name` - a map picture (a file of the assets folder)
 - `GET /healthz` - the health check, for a proxy or a monitor
 - `GET /extra.css` - your own style sheet, only when `KYNES_EXTRA_CSS_FILE` is set; otherwise there is no such route

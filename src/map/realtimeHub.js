@@ -150,6 +150,7 @@ export function createRealtimeHub({
   let abort = null;
   let tickTimer = null;
   let wake = null;
+  let version = 0; // grows when what a viewer would be told changes: the shared live picture (#384) is built again then
 
   // ---- instances (#213) ----------------------------------------------------------------------------
   // The running instances of a map type: the partitions the Console's stream or objects route reports now, and those its partition list
@@ -351,11 +352,12 @@ export function createRealtimeHub({
     for (const v of viewers) if (!mapKey || v.map === mapKey) v.send(event, payload);
   }
 
-  function sendSnap(viewer) {
+  // What a viewer of `map` (and sietch `pt`, null for the default) is told: the "snap" event of a stream, and the shared live picture (#384).
+  function snapshotOf(viewer) {
     const pt = viewPt(viewer);
     const untagged = untaggedOn(viewer.map, pt);
     const sources = sourcesByMap.get(viewer.map) || [];
-    viewer.send("snap", {
+    return {
       t: now(),
       objects: objectsOf(viewer.map, pt).map(compact),
       // this instance's own stream sources (all of the map's while no instance is known)
@@ -381,13 +383,15 @@ export function createRealtimeHub({
       untaggedHere: untagged,
       // the map has two or more copies (latched, see multi): with untaggedHere the page notes that those objects may be from a different sietch
       multi: multi(viewer.map)
-    });
+    };
   }
+  const sendSnap = (viewer) => viewer.send("snap", snapshotOf(viewer));
 
   function setConnected(next, why) {
     if (connected === next && (next || reason === why)) return;
     connected = next;
     reason = next ? "ok" : why || "network";
+    version += 1;
     if (!next) {
       // Never show frozen positions as live.
       dropOwned(false);
@@ -697,6 +701,7 @@ export function createRealtimeHub({
     if (feedConnected === next && (next || feedReason === why)) return;
     feedConnected = next;
     feedReason = next ? "ok" : why || "network";
+    version += 1;
     if (!next) {
       dropOwned(true, true); feedSnapAt = null; named.clear(); logged.clear();
       if (feedStale) { feedStale = false; for (const key of Object.keys(MAPS)) membership.add(key); } // a different state now (the link is down): the page drops the "paused" line
@@ -880,6 +885,7 @@ export function createRealtimeHub({
       const d = (deltas.get(v.map) || []).filter((o) => shownOn(o, pt, untagged)).map((o) => [o.i, o.x, o.y, o.z]);
       if (d.length) v.send("pos", { t, d });
     }
+    if (membership.size || dirty.size) version += 1;
     dirty.clear();
     membership.clear();
 
@@ -971,6 +977,8 @@ export function createRealtimeHub({
     },
     viewerCount: () => viewers.size,
     status,
+    liveSnapshot: (map, pt = null) => snapshotOf({ map, pt: validPartition(pt) ? pt : null }),
+    liveVersion: () => version,
     // A type key ("HaggaBasin") is the map's default instance; an instance key ("HaggaBasin-37") is that instance.
     history: (mapKey, sinceT) => history.since(historyKey(mapKey), sinceT),
     historySpan: (mapKey) => history.span(historyKey(mapKey)),

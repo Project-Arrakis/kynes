@@ -20,6 +20,11 @@ import { VERSION } from "./version.js";
 const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), "web");
 const ASSET_NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}\.(png|webp|jpg|jpeg|svg)$/;
 const MAX_SSE_BUFFER = 1_000_000;
+// The shared live picture (#384). A request costs a map lookup and a write of bytes already made, so its limit is far above the other routes': a relaying proxy
+// asks for at most 27 of them (3 maps x a type key and 8 sietches). A picture is made again after LIVE_REFRESH_MS even when nothing changed, so its `t` advances.
+const LIVE_PER_MINUTE = 3000;
+const LIVE_REFRESH_MS = 5000;
+const LIVE_SLOTS = 64;
 const gzipAsync = promisify(gzip);
 
 // True when the visitor's Accept-Encoding allows gzip (and does not set its quality to 0).
@@ -274,6 +279,44 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, la
   });
 
   const api = express.Router();
+
+  // Ahead of the rules below on purpose: it has its own cache headers and its own limit.
+  const liveLimit = createRateLimiter({ windowMs: 60_000, max: LIVE_PER_MINUTE, now });
+  const liveCache = new Map(); // "map|sietch asked" -> { version, at, json, etag }
+  const liveBoot = now().toString(36); // so a tag from before a restart never matches one made after it
+  let liveBuilds = 0;
+  function livePicture(want) {
+    const slot = `${want.type}|${want.requested ?? ""}`;
+    const version = hub.liveVersion();
+    const t = now();
+    let c = liveCache.get(slot);
+    if (c && c.version === version && t >= c.at && t - c.at < LIVE_REFRESH_MS) return c;
+    const { connected, reason, objects } = hub.status();
+    const json = Buffer.from(JSON.stringify({ v: 1, status: { connected, reason, objects }, snap: hub.liveSnapshot(want.type, want.requested) }));
+    liveBuilds += 1;
+    c = { version, at: t, json, etag: `"l-${liveBoot}-${liveBuilds}"` };
+    liveCache.delete(slot);
+    liveCache.set(slot, c);
+    while (liveCache.size > LIVE_SLOTS) liveCache.delete(liveCache.keys().next().value);
+    return c;
+  }
+  api.get("/live", (req, res) => {
+    res.setHeader("cache-control", "no-store");
+    if (!liveLimit(clientIp(req, config.clientIpHeader))) {
+      res.setHeader("retry-after", "30");
+      return res.status(429).json({ error: "slow down" });
+    }
+    const want = resolveMap(req.query.map);
+    if (!want) return res.status(400).json({ error: "unknown map" });
+    const c = livePicture(want);
+    res.setHeader("cache-control", "no-cache");
+    res.setHeader("etag", c.etag);
+    if (etagMatches(req.headers["if-none-match"], c.etag)) return res.status(304).end();
+    res.setHeader("content-type", "application/json; charset=utf-8");
+    res.setHeader("content-length", c.json.length);
+    return res.end(c.json);
+  });
+
   api.use((req, res, next) => {
     res.setHeader("cache-control", "no-store");
     if (!apiLimit(clientIp(req, config.clientIpHeader))) {

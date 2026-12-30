@@ -7,6 +7,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 ### Changed
 
 - **Overmap landing places wear the game's landing-platform marker (#408)** instead of a plain dot.
+- **Core Fragments and Poor ice have marker pictures (#410).** The game has none for them, so this project drew them in the same frame as the other resources.
 
 ### Fixed
 

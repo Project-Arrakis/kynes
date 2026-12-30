@@ -28,6 +28,8 @@ export const ICON_BY_KIND = Object.freeze({
   "res-scrapmetal": "scrapmetalwreckage.webp", "res-fuelcell": "fuelcellwreckage.webp",
   "res-salvagedplastic": "salvagedplastic.webp", "res-glacialice": "glacialice.webp", "res-irradiatedparts": "irradiatedparts.webp",
   "res-plantfiber": "plantfiber.webp", "res-primrose": "primrosefield.webp", "res-brittlebush": "plantfiber.webp", "res-saguaro": "saguaroseed.webp", "res-flour": "floursand.webp",
+  // no picture in the game: marks drawn by this project, in the frame of the others (#410)
+  "res-corefragment": "corefragments.webp", "res-poorice": "poorice.webp",
   // spice: one picture for every blow state
   "spice-active": "spicefieldlarge.webp", "spice-idle": "spicefieldlarge.webp", "spice-live": "spicefieldlarge.webp",
   "spice-large": "spicefieldlarge.webp", "spice-medium": "spicefieldlarge.webp", "spice-small": "spicefieldlarge.webp", // the size rows of the Spice group: the game too uses the one picture
@@ -66,8 +68,6 @@ export const ICON_BY_KIND = Object.freeze({
 // marker; these are the ones that are known and decided.)
 export const PLAIN_KINDS = Object.freeze({
   "obj-surveypoint": "the game's own map has no picture for a survey point",
-  "res-corefragment": "the game's own picture for core fragments is its question-mark placeholder",
-  "res-poorice": "the game has no name, item or picture for poor ice (it is only a resource-spawner group)"
 });
 
 // Kinds the page draws as a danger: Thumper paints them amber instead of phosphor, Survey rings them in oxblood red.

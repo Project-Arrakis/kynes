@@ -5,7 +5,7 @@
 // that appears later shows up), and `opts` the display options. Nothing personal is in either, so both may travel in the
 // page link.
 
-import { MAP_RESOURCES, resourceName, resourceTip } from "./resources.js";
+import { MAP_HAS_SHIPS, MAP_RESOURCES, resourceName, resourceTip } from "./resources.js";
 import { stormWords } from "./stormZones.js";
 import { DYNAMICS, dynamicOfCat } from "./dynamics.js";
 import { BETA_HIDDEN, CANONICAL, CAVE_SIZES, CAVE_SIZE_KEYS, canonicalFor, DEFAULT_OFF, EMPTY_WORDS, GROUPS, INACTIVE_ROW, KIND_KEY, LIVE_LAYERS, SIZE_LABEL, SPICE_SIZES, STATE_ONLY, spiceSizeKey, CHART_KEYS } from "./kinds.js";
@@ -97,7 +97,7 @@ export function buildTree({ items = [], pending = [], live = [], off = new Set()
     const sp = counted.reduce((a, r) => a + r.sp, 0);
     out.push({ key: g.key, label: g.label, color: g.color, rows: list, n, v, sp, emptyWords: EMPTY_WORDS[g.key] || "none" });
   }
-  return { groups: out, live: CHART_KEYS.has(mapKey) ? [] : liveLayers }; // a chart has no live layers (#326)
+  return { groups: out, live: CHART_KEYS.has(mapKey) ? [] : liveLayers.filter((l) => l.key !== "ships" || MAP_HAS_SHIPS[mapKey] !== false) }; // a chart has no live layers (#326)
 }
 
 // Every kind key the panel lists (for Show all and Hide all).

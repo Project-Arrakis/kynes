@@ -105,7 +105,7 @@ A dynamic that is switched off is neither drawn, counted nor listed: the page ke
 
 The setting hides things for display. It is not a privacy control: the stream still carries the objects to the page, which drops them on arrival. To keep a kind off the wire, leave it out of `KYNES_PUBLIC_KINDS` or `KYNES_FEED_KINDS`.
 
-A visitor has the same choice for themselves with the row switches of the Live layers panel (Sandworms, Sandstorms, Fallen ship): off hides the dynamic from the chart and takes its rows out of Prescience. A spice field follows its size row of the Spice group (flour sand its Resources row): off means no mark, no eruption burst, no Prescience row and no Alerts line for it. The panel's count of a row switched off by the visitor still shows what the server reports, as it did.
+A visitor has the same choice for themselves with the row switches of the Live layers panel (Sandworms, Sandstorms, Fallen ship): off hides the dynamic from the chart and takes its rows out of Prescience. A spice field follows its size row of the Spice group (flour sand its Resources row): off means no mark, no eruption burst, no Prescience row and no Alerts line for it. The panel's count of a row switched off by the visitor still shows what the server reports, as it did. The Polar Sink has no Ships row: no ships fall there (#412).
 
 `/api/map/config` carries `dynamics` (`{ "worms": true, "storms": true, "ships": true, "fields": true }`), additive: a page that finds none treats every dynamic as on.
 

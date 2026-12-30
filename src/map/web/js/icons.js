@@ -34,7 +34,7 @@ export const ICON_BY_KIND = Object.freeze({
   "spice-active": "spicefieldlarge.webp", "spice-idle": "spicefieldlarge.webp", "spice-live": "spicefieldlarge.webp",
   "spice-large": "spicefieldlarge.webp", "spice-medium": "spicefieldlarge.webp", "spice-small": "spicefieldlarge.webp", // the size rows of the Spice group: the game too uses the one picture
   // points of interest
-  "poi-cave": "cave.webp", "poi-sietch": "sietch.webp", "poi-station": "ecolab.webp", "poi-buriedstation": "ecolab.webp", "poi-wreck": "shipwreck.webp",
+  "poi-cave": "cave.webp", "poi-sietch": "sietch.webp", "poi-station": "ecolab.webp", "poi-wreck": "shipwreck.webp",
   "poi-aql": "explorationpointofinterest.png",
   "poi-dungeon": "dungeon.png", // the game's marker table gives The Facility T_UI_IconMapMarkerDungeon_D (#324)
   // the Overmap's places: the game's own four category diamonds (#366); a region shares the places' diamond, as in the game
@@ -76,7 +76,7 @@ export function isHostile(kk) {
 }
 
 // Places that are landmarks: drawn larger and last, never folded into a "+N" plate, named from a lower zoom.
-const LANDMARKS = new Set(["poi-cave", "poi-sietch", "poi-station", "poi-buriedstation", "poi-wreck"]);
+const LANDMARKS = new Set(["poi-cave", "poi-sietch", "poi-station", "poi-wreck"]);
 export const isLandmark = (kk) => LANDMARKS.has(kk);
 
 export const styleOf = (file) => (file.endsWith(".png") ? "glyph" : "badge");
@@ -193,9 +193,8 @@ export function paintPlan(kk, skin, look = "desert") {
   if (hostile) frame = { color: P.hostile, w: 5, double: false, scale: 0.84 };
   else if (kk === "poi-sietch" && P.mono) frame = { color: P.ring, w: 2.5, double: true, scale: 0.84 };
   // In Thumper every place is one phosphor colour, so each point-of-interest group has a ring signature of its own (#15): the cave none, the Sietch two rings, a testing station one
-  // solid ring, a buried station a dotted one (and the wreck site, below, a dashed one). Survey keeps its group colours.
+  // solid ring (and the wreck site, below, a dashed one). Survey keeps its group colours.
   else if (P.mono && kk === "poi-station") frame = { color: P.ring, w: 2.5, double: false, scale: 0.84 };
-  else if (P.mono && kk === "poi-buriedstation") frame = { color: P.ring, w: 3, double: false, dash: [0.1, 4.6], scale: 0.84 };
   // A fixed wreck is a wreck site, not a fallen ship: a dashed ring round the shipwreck picture, in both skins (#13).
   else if (kk === "poi-wreck") frame = { color: P.ring, w: 2.5, double: false, dash: [5, 4], scale: 0.84 };
   return { file, style, backing: null, ring: null, ringW: 0, frame, lo: P.backing, hi, levels: true, recolour: P.mono };

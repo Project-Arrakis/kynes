@@ -11,8 +11,8 @@ const signature = (kk, skin) => {
   return f ? `${f.double ? "double" : "single"}${f.dash ? `-dash${f.dash.join("/")}` : ""}` : "none";
 };
 
-test("Thumper: cave, sietch, testing station, buried station and wreck site each have a ring signature of their own", () => {
-  const kinds = ["poi-cave", "poi-sietch", "poi-station", "poi-buriedstation", "poi-wreck"];
+test("Thumper: cave, sietch, testing station and wreck site each have a ring signature of their own", () => {
+  const kinds = ["poi-cave", "poi-sietch", "poi-station", "poi-wreck"];
   const sigs = kinds.map((k) => signature(k, "thumper"));
   assert.equal(new Set(sigs).size, kinds.length, `signatures: ${sigs.join(", ")}`);
   assert.equal(signature("poi-cave", "thumper"), "none", "the cave is the plain one");
@@ -21,12 +21,11 @@ test("Thumper: cave, sietch, testing station, buried station and wreck site each
 });
 
 test("Survey is unchanged by this: its testing stations keep no ring (group colours tell them), only the wreck site's dashed ring from #13 is there", () => {
-  for (const kk of ["poi-cave", "poi-sietch", "poi-station", "poi-buriedstation"]) assert.equal(paintPlan(kk, "survey").frame, null, kk);
+  for (const kk of ["poi-cave", "poi-sietch", "poi-station"]) assert.equal(paintPlan(kk, "survey").frame, null, kk);
 });
 
 test("the rings are the phosphor colour that already passes contrast, and a danger still wins over a cue", () => {
   assert.equal(paintPlan("poi-station", "thumper").frame.color, PAINT.thumper.ring);
-  assert.equal(paintPlan("poi-buriedstation", "thumper").frame.color, PAINT.thumper.ring);
   assert.equal(paintPlan("enemy-enemycamp", "thumper").frame.color, PAINT.thumper.hostile, "an enemy base keeps its amber ring");
 });
 

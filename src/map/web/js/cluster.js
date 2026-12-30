@@ -122,7 +122,7 @@ export function buildClusters(items, cell) {
     if (!cells) byKind.set(gk, (cells = new Map()));
     const key = cx * 4194304 + cy; // cx, cy are whole numbers well inside +-2,000,000, so this is unique
     let g = cells.get(key);
-    if (!g) cells.set(key, (g = { kk, sub: item.group === "spice" ? item.sub || "" : "", big: bigCave(item), n: 0, sp: 0, x: 0, y: 0, items: [], cell: key, slot: 0, slots: 1, mx: 0, my: 0, fold: false }));
+    if (!g) cells.set(key, (g = { kk, gk, sub: item.group === "spice" ? item.sub || "" : "", big: bigCave(item), n: 0, sp: 0, x: 0, y: 0, items: [], cell: key, slot: 0, slots: 1, mx: 0, my: 0, fold: false }));
     g.n += 1; g.x += item.x; g.y += item.y; g.items.push(item);
     if (item.spent) g.sp += 1;
   }
@@ -241,10 +241,32 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
   // The budget is asked of its own list (the places in view plus every resource, switched on or not: see render.js), remembered apart from the groups.
   // Two lists are asked of it (the resources, and the fixed places on their own grid), so each list keeps its own widths.
   const budgetOf = new Map(); // list -> { sig, cells: Map(cell -> markers) }
+  const own = layout.own || (() => false);
+  // Where each group of the fixed places stands with every row on (kynes#407): its ring is decided from all of them, so a row switched off
+  // or on moves no other marker. Remembered per grid width until the list of all places changes.
+  let seatList = null;
+  const seatSteps = new Map(); // cell -> Map("cell|group" -> group)
+  const seatsAt = (all, cell) => {
+    if (all !== seatList) { seatList = all; seatSteps.clear(); }
+    let seats = seatSteps.get(cell);
+    if (!seats) {
+      if (seatSteps.size >= maxSteps) seatSteps.clear();
+      const { marks } = layoutCells(buildClusters(all.filter((i) => !own(i.kk || i.cat || "")), cell) || [], { ...layout, cap: Infinity });
+      seatSteps.set(cell, (seats = new Map(marks.map((g) => [`${g.cell}|${g.gk}`, g]))));
+    }
+    return seats;
+  };
+  const takeSeats = (marks, seats) => {
+    for (const g of marks) {
+      const seat = g.fold || own(g.kk) || g.n < 2 ? null : seats.get(`${g.cell}|${g.gk}`);
+      if (seat) { g.slot = seat.slot; g.slots = seat.slots; g.ringN = seat.ringN; g.mx = seat.mx; g.my = seat.my; }
+    }
+  };
   return {
     // `fixedCell` (default: the same as `cell`) is the width for everything that is not an owned kind: the fixed places (dangers, landmarks,
     // spice fields) and the rest sit on a grid of their own, so how many resource rows a map has never moves them (issue 232).
-    get(items, signature, cell, fixedCell = cell) {
+    // `all` (optional): every fixed place, switched on or not; the rings are taken from it.
+    get(items, signature, cell, fixedCell = cell, all = null) {
       sync(items, signature);
       const step = fixedCell === cell ? cell : `${cell}|${fixedCell}`;
       if (!steps.has(step)) {
@@ -253,7 +275,6 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
           const groups = buildClusters(items, cell) || [];
           steps.set(step, { groups, ...layoutCells(groups, layout) });
         } else {
-          const own = layout.own || (() => false);
           const owned = items.filter((i) => own(i.kk || i.cat || ""));
           const rest = items.filter((i) => !own(i.kk || i.cat || ""));
           const a = buildClusters(owned, cell) || [];
@@ -262,6 +283,7 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
           const lb = layoutCells(b, layout);
           steps.set(step, { groups: [...a, ...b], marks: [...lb.marks, ...la.marks], markers: la.markers + lb.markers });
         }
+        if (all) takeSeats(steps.get(step).marks, seatsAt(all, fixedCell));
       }
       const entry = steps.get(step);
       steps.delete(step); steps.set(step, entry); // the step in use is the last to be dropped

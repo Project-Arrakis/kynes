@@ -1,0 +1,26 @@
+# Real-browser checks
+
+The `browser` job of CI opens the page in Chromium, served against the fake Console, on every pull request.
+
+| File | What it checks |
+|---|---|
+| `layout.spec.js` | At a fixed list of window sizes, at 100 %, 125 % and 150 % text: no panel covers another, none leaves the window, the top bar fits (the assertions of `scripts/map-layout-check.py`) |
+| `bar.spec.js` | The zoom card and the status bar: names, the Cursor and Sector cells, the zoom buttons, contrast in each look (the assertions of `scripts/map-bar-check.py`) |
+| `screens.spec.js` | A screenshot of each look at 390, 1024 and 1440 px, with a fixed clock, reduced motion and a frozen world |
+| `axe.spec.js` | axe on the DOM panels in each look, on a desktop and a phone |
+
+## Running them
+
+The checks need a browser, so `npm test` does not run them. In the container CI uses (the image named in
+`.github/workflows/ci.yml`): `npm ci && npx playwright test`. Elsewhere, after `npx playwright install chromium`,
+every check but the screenshots compares like for like; the screenshots do not, because fonts differ between systems.
+
+## When a screenshot fails
+
+Download the `browser-report` artifact of the failed run and look at the pictures side by side
+(`playwright-report/index.html`). If the change is intended, copy the new picture over the old one in
+`browser/screenshots/` and commit it with the change that caused it. If it is a defect, fix it or file an issue:
+do not update the picture to make it pass.
+
+The pictures hold only this page and the fake Console's invented world. Never make one against a real server, and
+never with game map pictures installed (`KYNES_ASSETS_DIR`).

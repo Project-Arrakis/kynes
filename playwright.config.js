@@ -1,0 +1,42 @@
+// Real-browser checks of the map page (#415). CI runs them in Playwright's own container, pinned in
+// .github/workflows/ci.yml; the screenshots are compared against pictures made in that container.
+// See browser/README.md.
+
+import { defineConfig } from "@playwright/test";
+
+const PORT = 8080;
+// The browser's default font size: 100 %, 125 %, 150 %. rem sizes and the page's em breakpoints follow it,
+// as a visitor's browser setting does.
+const layoutProject = (text) => ({
+  name: `layout-text-${text}px`,
+  testMatch: "layout.spec.js",
+  metadata: { text },
+  use: { launchOptions: { args: [`--blink-settings=defaultFontSize=${text}`] } }
+});
+
+export default defineConfig({
+  testDir: "browser",
+  testMatch: "*.spec.js",
+  fullyParallel: true,
+  forbidOnly: Boolean(process.env.CI),
+  retries: 0, // a check that passes on the second try has found something
+  workers: process.env.CI ? 4 : undefined,
+  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
+  snapshotPathTemplate: "{testDir}/screenshots/{arg}{ext}",
+  use: {
+    baseURL: `http://127.0.0.1:${PORT}/`,
+    contextOptions: { reducedMotion: "reduce" },
+    trace: "retain-on-failure"
+  },
+  projects: [
+    { name: "page", testIgnore: "layout.spec.js" },
+    layoutProject(16),
+    layoutProject(20),
+    layoutProject(24)
+  ],
+  webServer: {
+    command: `node browser/server.js --port ${PORT}`,
+    url: `http://127.0.0.1:${PORT}/healthz`,
+    reuseExistingServer: !process.env.CI
+  }
+});

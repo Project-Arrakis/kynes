@@ -11,6 +11,10 @@ updates:
       default-days: 7
     open-pull-requests-limit: 3
     groups:
+      # on its own: the CI browser job's container image must be moved by hand to the same version
+      playwright:
+        patterns:
+          - "@playwright/test"
       npm-patch-minor:
         update-types:
           - "patch"

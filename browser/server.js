@@ -1,0 +1,49 @@
+// The page under test: the fake Console and the map service in one process.
+//
+//   node browser/server.js --port 8080 [--clock 2026-01-15T12:00:05Z]
+//
+// --clock starts the process's clock at that moment and freezes the invented world (nothing moves, no field
+// changes phase), so two runs draw the same picture. Without it the fake world runs as usual.
+
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { breachSnap, feedSnap, roamEvents, startFakeConsole, stormSpawnEvents } from "../scripts/map-fake-console.js";
+
+const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
+const port = arg("port", "8080");
+const clock = arg("clock", "");
+
+const at = clock ? Date.parse(clock) : null;
+if (clock) {
+  const real = Date.now.bind(Date);
+  const offset = at - real();
+  Date.now = () => real() + offset;
+}
+
+const fake = await startFakeConsole({
+  port: 0,
+  ...(clock ? { feed: () => feedSnap(at), breaches: () => breachSnap(at), stormSpawns: () => stormSpawnEvents(at), roamers: () => roamEvents(at) } : {})
+});
+if (clock) for (const o of fake.world) o.speed = 0;
+
+// The fake Console's key is a made-up test value; the same one serves as the fake feed's token.
+const keyFile = join(mkdtempSync(join(tmpdir(), "kynes-browser-")), "key");
+writeFileSync(keyFile, fake.key);
+
+Object.assign(process.env, {
+  KYNES_CONSOLE_URL: fake.url,
+  KYNES_API_KEY_FILE: keyFile,
+  KYNES_FEED_URL: fake.url,
+  KYNES_FEED_TOKEN_FILE: keyFile,
+  KYNES_HOST: "127.0.0.1",
+  KYNES_PORT: port,
+  // The checks open hundreds of pages from one machine. Each page names its own invented visitor address in
+  // this header, so the per-visitor request budget does not turn the run into refusals.
+  KYNES_CLIENT_IP_HEADER: "x-test-visitor",
+  KYNES_CLIENT_IP_HEADER_OVERWRITTEN: "1",
+  KYNES_MAX_VIEWERS: "500",
+  KYNES_MAX_VIEWERS_PER_IP: "100"
+});
+
+await import("../src/map/main.js");

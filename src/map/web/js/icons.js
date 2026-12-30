@@ -122,6 +122,10 @@ export const ICE_PAINT = Object.freeze({
   "thumper-light": Object.freeze({ backing: "#eef8ff", ink: "#0b4a7a", ring: "#2b7fbf" })
 });
 
+// The Polar Sink's Heat Source is a red flame, to read as heat (#413). Only the flame: the ring stays the ordinary one, so it does not read as a
+// danger. Thumper keeps its one colour.
+export const HEAT_INK = Object.freeze({ survey: "#b3261e", "survey-dark": "#ff6a50" });
+
 export function hexRgb(hex) {
   const n = Number.parseInt(String(hex).replace("#", ""), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
@@ -179,7 +183,8 @@ export function paintPlan(kk, skin, look = "desert") {
     const ice = ICE_PAINT[Object.hasOwn(ICE_PAINT, skin) ? skin : "survey"];
     return { file, style, backing: ice.backing, ring: ice.ring, ringW: 7, frame: null, lo: ice.backing, hi: ice.ink, levels: false, recolour: true };
   }
-  const hi = hostile && P.mono ? P.hostile : P.ink;
+  const heat = kk === "other-heatsource" ? HEAT_INK[Object.hasOwn(PAINT, skin) ? skin : "survey"] : undefined;
+  const hi = heat || (hostile && P.mono ? P.hostile : P.ink);
   const ring = hostile ? P.hostile : P.ring;
   // Two pairs of kinds share one game picture (#24): the second of each pair (the secret door, the Trial of Aql) has a second thin ring inside the first, in both skins.
   if (style === "glyph") return { file, style, backing: P.backing, ring, ringW: hostile ? 5 : 4, double: SECOND_OF_PAIR.has(kk), frame: null, lo: P.backing, hi, levels: false, recolour: true };

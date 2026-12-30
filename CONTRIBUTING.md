@@ -22,7 +22,7 @@ Kynes is a small project: one Node.js service and the web page it serves. Issues
 1. Branch from `main`.
 2. Make the change with a test. `npm ci && npm test`; the tests need no network and no game server. A change to the page also has to pass the `browser` job ([browser/README.md](browser/README.md)).
 3. A new setting goes in all of: `src/map/env.js` (`SETTING_NAMES`), `.env.example`, and `docs/map.md`. A test checks that the code and `.env.example` agree.
-4. Open a pull request. CI runs the tests, the dependency audit, Semgrep, gitleaks, Trivy, the Dockerfile lint and build, a shell check, and the guards below.
+4. Open a pull request. CI runs the tests, the browser checks, the dependency audit, Semgrep, gitleaks, Trivy, the Dockerfile lint and build, a shell check, and the guards below.
 
 ## Rules that CI enforces
 

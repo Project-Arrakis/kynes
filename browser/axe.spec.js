@@ -10,6 +10,9 @@ const LOOKS = [["survey", "light"], ["survey", "dark"], ["thumper", "light"], ["
 const SIZES = [["desktop", 1440, 900], ["phone", 390, 844]];
 const click = (page, selector) => page.evaluate((s) => document.querySelector(s).click(), selector);
 
+// What each state must show before axe looks, so that a button which stops working is not read as a clean page.
+const SHOWS = { "look panel": ".look", "map list": "#map-list", help: "#help[open]", "atlas sheet": "#atlas", "prescience sheet": "#prescience" };
+
 const STATES = {
   page: async () => {},
   "look panel": async (page) => click(page, "#look-btn"),
@@ -45,8 +48,15 @@ for (const [size, w, h] of SIZES) {
         await page.goto("#map=DeepDesert");
         await ready(page);
         await open(page, size === "phone");
+        if (SHOWS[state]) await expect(page.locator(SHOWS[state])).toBeVisible();
         await page.waitForTimeout(500); // sheets and panels slide in: contrast is read when they stand
-        const { violations } = await new AxeBuilder({ page }).exclude("#table").analyze();
+        // The panels are a little translucent over the canvas, and axe cannot judge contrast over a canvas: it reports
+        // "incomplete" and no violation. With the canvas out of sight it reads the panels over the page's own background.
+        await page.evaluate(() => { document.getElementById("table").style.visibility = "hidden"; });
+        const { violations, incomplete } = await new AxeBuilder({ page }).exclude("#table").analyze();
+        // "imgNode": a picture or canvas behind the text stopped axe from deciding.
+        const undecided = incomplete.filter((v) => v.id === "color-contrast").flatMap((v) => v.nodes).filter((n) => n.any.some((c) => c.data?.messageKey === "imgNode")).map((n) => n.target.join(" "));
+        expect(undecided, "contrast left undecided because of what lies behind the text").toEqual([]);
         const found = violations.flatMap((v) => v.nodes.map((n) => ({ rule: v.id, target: n.target.join(" "), why: n.failureSummary })));
         const here = { state, theme, mode, size };
         const known = (f) => KNOWN.some((k) => k.rule === f.rule && k.target.test(f.target) && (!k.when || k.when(here)));

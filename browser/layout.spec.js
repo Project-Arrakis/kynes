@@ -2,7 +2,7 @@
 // and text sizes (the three projects in playwright.config.js), no panel covers another and none leaves the window.
 // What each rule is for is written in that script's header.
 
-import { test, expect, ready } from "./fixtures.js";
+import { test, expect, hideHint, ready } from "./fixtures.js";
 
 const SIZES = [
   ["desktop-2560x1440", 2560, 1440], ["desktop-1920x1080", 1920, 1080], ["desktop-1440x900", 1440, 900], ["desktop-1366x768", 1366, 768],
@@ -29,6 +29,7 @@ const NO_OVERLAP = [
   ["alerts", "presc"], ["alerts", "rail"], ["alerts", "look"], ["alerts", "bar"], ["alerts", "dock"], ["alerts", "lookbtn"], ["alerts", "hint"], ["tools", "hint"]
 ];
 const BAR_ITEMS = ["home", "brand", "tabs", "auth", "pill", "lookbtn", "help"];
+const TWO_SIETCHES = "http://127.0.0.1:8081/#map=HaggaBasin"; // the second server of playwright.config.js
 const MIN_FILTERS_PX = 120; // a wide window: the filters keep at least this much height beside the Prescience card
 const PRESC_NAME_MIN_PX = 60;
 const PRESC_NAME_MAX_LINES = 3.2;
@@ -248,7 +249,14 @@ async function findings(page, { w, h, state, acts, inset }) {
   const rects = await page.evaluate(rectsOf, PANELS);
   const height = (k) => (rects[k] ? rects[k][3] - rects[k][1] : 0);
   const chrome = height("bar") + height("dock") + height("strip");
-  if (chrome > h - 60) return { skip: `the top bar, the status bar and the dock alone fill the window (${Math.round(chrome)} of ${h} px)` };
+  if (chrome > h - 60) bad.push(`the top bar, the status bar and the dock alone fill the window (${Math.round(chrome)} of ${h} px)`);
+  // a state that did not open would pass every overlap rule
+  if (acts.includes("look") && !rects.look) bad.push("the Map style panel did not open");
+  if (acts.includes("map") && !rects.maplist) bad.push("the list of maps did not open");
+  if (acts.includes("dossier") && !rects.rail) bad.push("the dossier did not open");
+  if (narrow && acts.includes("atlas") && !rects.atlas) bad.push("the Atlas sheet did not open");
+  if (narrow && acts.includes("presc") && !acts.includes("look") && !rects.presc) bad.push("the Prescience sheet did not open");
+  if (acts.includes("longname") && !(await page.evaluate(() => Boolean(document.querySelector("#map-btn .map-btn-sietch"))))) bad.push("the Map button has no sietch name to lengthen");
 
   const prescInAtlas = await page.evaluate(() => Boolean(document.getElementById("prescience")?.closest("#atlas")));
   if (prescInAtlas === narrow) bad.push("the Prescience is not where this layout puts it (a card in the Atlas on a wide window, a sheet on a narrow one)");
@@ -325,10 +333,10 @@ for (const [name, w, h, notch] of SIZES) {
       await page.setViewportSize({ width: w, height: h });
       const inset = notch ? NOTCH : null;
       if (inset) await (await page.context().newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: inset });
-      await page.goto("#map=DeepDesert");
+      if (!acts.includes("hint")) await hideHint(page); // it appears on a timer: present or not would depend on the runner's speed
+      await page.goto(acts.includes("longname") ? TWO_SIETCHES : "#map=DeepDesert");
       await ready(page);
       const result = await findings(page, { w, h, state, acts, inset });
-      test.skip(Boolean(result.skip), result.skip);
       const expected = testInfo.project.metadata.text === 16 && result.narrow;
       let bad = result.bad;
       if (expected) {

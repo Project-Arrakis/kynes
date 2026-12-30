@@ -55,8 +55,8 @@ test("names of the zoom card and the status bar", async ({ page }) => {
   const strip = page.locator("#strip");
   expect(await strip.getAttribute("role")).toBeNull();
   expect(await strip.getAttribute("aria-label")).toBeNull();
-  await expect(strip).toContainText(/Cursor/i);
-  await expect(strip).toContainText(/Sector/i);
+  await expect(strip).toContainText(/Cursor/i, { useInnerText: true }); // drawn text only
+  await expect(strip).toContainText(/Sector/i, { useInnerText: true });
 });
 
 test("the Cursor and Sector cells on a map with a grid", async ({ page }) => {

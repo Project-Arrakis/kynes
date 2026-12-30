@@ -5,6 +5,7 @@
 import { defineConfig } from "@playwright/test";
 
 const PORT = 8080;
+const SIETCH_PORT = 8081; // a second server whose Hagga Basin has two sietches, for the long-name layout states
 // The browser's default font size: 100 %, 125 %, 150 %. rem sizes and the page's em breakpoints follow it,
 // as a visitor's browser setting does.
 const layoutProject = (text) => ({
@@ -34,9 +35,9 @@ export default defineConfig({
     layoutProject(20),
     layoutProject(24)
   ],
-  webServer: {
-    command: `node browser/server.js --port ${PORT}`,
-    url: `http://127.0.0.1:${PORT}/healthz`,
+  webServer: [[PORT, ""], [SIETCH_PORT, " --two-sietches"]].map(([port, flags]) => ({
+    command: `node browser/server.js --port ${port}${flags}`,
+    url: `http://127.0.0.1:${port}/healthz`,
     reuseExistingServer: !process.env.CI
-  }
+  }))
 });

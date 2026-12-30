@@ -4,10 +4,10 @@ The `browser` job of CI opens the page in Chromium, served against the fake Cons
 
 | File | What it checks |
 |---|---|
-| `layout.spec.js` | At a fixed list of window sizes, at 100 %, 125 % and 150 % text: no panel covers another, none leaves the window, the top bar fits (the assertions of `scripts/map-layout-check.py`) |
-| `bar.spec.js` | The zoom card and the status bar: names, the Cursor and Sector cells, the zoom buttons, contrast in each look (the assertions of `scripts/map-bar-check.py`) |
+| `layout.spec.js` | At a fixed list of window sizes, at 100 %, 125 % and 150 % text: no panel covers another, none leaves the window, the top bar fits (ported from `scripts/map-layout-check.py`) |
+| `bar.spec.js` | The zoom card and the status bar: names, the Cursor and Sector cells, the zoom buttons, contrast in each look (ported from `scripts/map-bar-check.py`) |
 | `screens.spec.js` | A screenshot of each look at 390, 1024 and 1440 px, with a fixed clock, reduced motion and a frozen world |
-| `axe.spec.js` | axe on the DOM panels in each look, on a desktop and a phone |
+| `axe.spec.js` | axe on the DOM panels in each look, on a desktop and a phone (the map canvas is hidden, so contrast is read against the page behind it) |
 
 ## Running them
 

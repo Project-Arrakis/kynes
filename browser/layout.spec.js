@@ -294,11 +294,11 @@ async function findings(page, { w, h, state, acts, inset }) {
     else if (await page.evaluate(armPress)) {
       await toastGone(page);
       try {
-        await page.click("#alert-go", { timeout: 2000 });
+        await page.click("#alert-go", { timeout: 5000 }); // the script's 2 s timed out once with four workers busy
         if ((await page.evaluate(() => window.__pressed || 0)) !== 1) bad.push("a press on the Alerts strip did not reach it while the first-run card is shown");
       } catch (error) {
         const lines = String(error.message).split("\n");
-        bad.push(`the Alerts strip cannot be pressed while the first-run card is shown: ${(lines.find((l) => l.includes("intercepts pointer events")) || lines[0]).trim()}`);
+        bad.push(`the Alerts strip cannot be pressed while the first-run card is shown: ${(lines.find((l) => l.includes("intercepts pointer events")) || lines.slice(0, 12).join(" | ")).trim()}`);
       }
     }
   }

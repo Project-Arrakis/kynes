@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+- **Category names are in the plain face again (#395).** Creatures, Weather, Points of interest and the other filter categories are bold capitals in the system sans at 12 px, on one line, as in the editor. Panel headings stay in Dune Rise.
+
 ## [0.7.1] - 2026-12-29
 
 ### Changed

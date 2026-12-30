@@ -196,7 +196,7 @@ canvas.ico { border-radius: 0; } /* a picture of the registry, painted for the s
 .layers { display: flex; flex-direction: column; gap: 4px; }
 .layers .grp, .layers .lgroup { margin: 0; }
 .layers .head { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 2px; }
-.layers .head .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.layers .head .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.857rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; } /* a category name: the plain face, 12 px bold capitals, as in the editor (issue 395) */
 .layers .head .n, .layers .sub .n { flex: none; font-size: 0.75rem; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .layers .head > .dot { width: 14px; height: 14px; border-radius: 50%; transform: none; background: var(--dot); flex: none; }
 /* Thumper is one phosphor colour, amber only for a danger: a group's dot is an outline, not the group's own colour */
@@ -531,8 +531,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .fold > summary { min-height: 44px; display: flex; align-items: center; }
 }
 
-/* Headings and category names only (issue 391): never rows, numbers or names of places, which Dune Rise cannot fully write (no percent sign, dashes,
+/* Panel headings only (issues 391 and 395): never category names, rows, numbers or names of places, which Dune Rise cannot fully write (no percent sign, dashes,
    middle dot or accented letters). One weight and capitals-height letters, so uppercase and no faux bold. Last in the sheet, so it wins over the rules above. */
-.brand-name, .panel h2, .presc-head, .sheet-title, .filters-title, .layers .head .name, .fold > summary, .look-title, .look-label,
+.brand-name, .panel h2, .presc-head, .sheet-title, .filters-title, .fold > summary, .look-title, .look-label,
 .dossier h4, .dlg-head h2, .dlg-body h3 { font-family: var(--head); font-weight: 400; font-synthesis: none; text-transform: uppercase; }
-.layers .head .name { white-space: normal; line-height: 1.2; } /* the wider letters wrap on a narrow phone rather than being cut (issue 391) */

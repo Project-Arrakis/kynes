@@ -72,13 +72,18 @@ test("ring: two places of each of three kinds in one cell; switching one kind of
 });
 
 test("grid: a kind that tips the view over the marker budget does not regroup the others when it is switched", () => {
-  const items = [];
-  // trading posts in pairs a small step apart, over the whole map: each pair is one marker on a fine grid
-  for (let i = 0; i < 17; i += 1) for (let j = 0; j < 17; j += 1) { const x = -430000 + i * 45000; const y = -430000 + j * 45000; items.push(place("TradingPost", x, y), place("TradingPost", x + 9000, y + 9000)); }
-  // and landing places of their own, enough to pass 350 markers together
-  for (let i = 0; i < 17; i += 1) for (let j = 0; j < 6; j += 1) items.push(place("OvermapLanding", -420000 + i * 45000, -400000 + j * 130000));
-  const landing = items.find((i) => i.cat === "landing");
+  const others = [];
+  // two ordinary kinds, a pair of each on a grid over the whole map: together they stay inside the marker budget
+  const pair = (subtype, x, y) => others.push(place(subtype, x, y), place(subtype, x + 9000, y + 9000));
+  for (let i = 0; i < 12; i += 1) for (let j = 0; j < 12; j += 1) { pair("TradingPost", -440000 + i * 65536, -440000 + j * 65536); pair("Trainer", -430000 + i * 65536, -430000 + j * 65536); }
+  // and the landing places, which tip it over
+  const landings = [];
+  for (let i = 0; i < 12; i += 1) for (let j = 0; j < 12; j += 1) landings.push(place("OvermapLanding", -420000 + i * 65536, -420000 + j * 65536), place("OvermapLanding", -415000 + i * 65536, -415000 + j * 65536));
+  const items = [...others, ...landings];
+  const landing = landings[0];
+  assert.equal(landing.cat, "landing");
   const all = spots(items, new Set());
-  const without = spots(items, new Set([landing.kk]));
-  assertSameSpots(all, without, landing.kk);
+  const never = spots(others, new Set());
+  assert.ok([...never].some(([mark, spot]) => all.get(mark) !== spot), "the landing places do tip the grid, or this test says nothing");
+  assertSameSpots(all, spots(items, new Set([landing.kk])), landing.kk);
 });

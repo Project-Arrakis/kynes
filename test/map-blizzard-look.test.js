@@ -8,10 +8,11 @@ import { stormZones } from "../src/map/web/js/stormZones.js";
 
 // Canvases that record what is done to them. `pixels` is what getImageData gives (a fill of one grey and alpha), or null for a canvas that cannot be read.
 function rig({ grey = 160, alpha = 200, readable = true } = {}) {
-  const log = { asked: [], put: [], laid: [], fills: [] };
+  const log = { asked: [], put: [], laid: [], fills: [], made: [] };
   const makeCanvas = (w, h) => {
     const store = { canvas: null, globalAlpha: 1, globalCompositeOperation: "source-over" };
     const cv = { width: w, height: h };
+    log.made.push(cv);
     const g = new Proxy(store, {
       get(t, k) {
         if (k in t) return t[k];
@@ -40,7 +41,7 @@ function rig({ grey = 160, alpha = 200, readable = true } = {}) {
   const screen = makeCanvas(2560, 1440);
   const draw = (extra = {}) => cloud.draw(screen.getContext(), { key: "s", sx: 1280, sy: 720, R: 2000, Ruu: 424000, zones: stormZones("PolarCap"), heading: 270, t: 1000, skin: "survey", look: "polar", reduced: false, width: 2560, height: 1440, ...extra });
   const onScreen = () => log.laid.filter((d) => d.on === screen);
-  return { log, draw, onScreen };
+  return { log, draw, onScreen, forget: (keys) => cloud.forget(new Set(keys)) };
 }
 const lum = ([r, g, b]) => 0.299 * r + 0.587 * g + 0.114 * b;
 
@@ -92,4 +93,34 @@ test("a canvas that cannot be read still gets a white-out, and nothing throws", 
   assert.equal(log.put.length, 0);
   assert.ok(log.fills.includes("rgba(236,244,252,0.920)"), log.fills.join(" "));
   assert.equal(onScreen().length, 1);
+});
+
+// where the snow stands, as a part of one tile: what the eye sees as its phase
+const phases = (log) => log.laid.filter((d) => d.op === "source-atop").map((d) => { const side = d.args[0].width - BLIZZARD.outSide; return [(d.args[1] + side) / side, (d.args[2] + side) / side]; });
+
+test("zooming or a drifting edge does not throw the snow somewhere else: its phase does not depend on the picture's size", () => {
+  const at = (width) => { const r = rig(); r.draw({ t: 600000, width, sx: width / 2 }); return phases(r.log); };
+  const a = at(1200), b = at(1212);
+  a.forEach(([x, y], i) => {
+    assert.ok(Math.abs(x - b[i][0]) < 0.02, `x ${x} ${b[i][0]}`);
+    assert.ok(Math.abs(y - b[i][1]) < 0.02, `y ${y} ${b[i][1]}`);
+  });
+});
+
+test("two storms heading different ways keep their own snow: nothing is remade every frame", () => {
+  const { log, draw } = rig();
+  const frame = (i) => { draw({ key: "a", heading: 0, t: 1000 + i * 16 }); draw({ key: "b", heading: 180, t: 1000 + i * 16 }); };
+  frame(0); frame(1);
+  const made = log.made.length;
+  for (let i = 2; i < 20; i += 1) frame(i);
+  assert.equal(log.made.length, made, "no new canvases after the first frames");
+});
+
+test("leaving the storm behind releases the snow's memory", () => {
+  const { log, draw, forget } = rig();
+  draw();
+  const sheets = log.laid.filter((d) => d.op === "source-atop").map((d) => d.args[0]);
+  assert.ok(sheets.every((c) => c.width > BLIZZARD.outSide));
+  forget([]);
+  assert.ok(sheets.every((c) => c.width === 0 && c.height === 0), "sheets released");
 });

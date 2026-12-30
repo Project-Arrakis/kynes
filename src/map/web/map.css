@@ -3,7 +3,10 @@
    .skin-thumper: a seismic radar (dark glass, phosphor)
    Text floor: nothing is set below 12px. Narrow screens reflow instead of shrinking type. */
 
-:root { --bar-h: 3.25rem; --dock-h: 0px; --strip-h: 1.75rem; --gap: 12px; --radius: 10px; --tap: 36px; --tool: 32px; --tools-h: calc(var(--tool) + 12px); --side-w: 340px; }
+:root {
+  /* the faces, for every look (issue 391) */
+  --font: "Segoe UI Variable Text", "Segoe UI", "Trebuchet MS", system-ui, sans-serif; --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --head: "Dune Rise", var(--font); --bar-h: 3.25rem; --dock-h: 0px; --strip-h: 1.75rem; --gap: 12px; --radius: 10px; --tap: 36px; --tool: 32px; --tools-h: calc(var(--tool) + 12px); --side-w: 340px; }
 
 /* The treatment of the map picture (#137): today's steps for each look, as the defaults of the variables an embedding style sheet may change. The page reads them back; with none changed the picture is drawn exactly as before.
    The names are --map-treat-<look>-<step>-op and -fill; src/map/web/js/look.js holds the same table, and a test keeps the two equal. */
@@ -36,8 +39,6 @@
   --bg: #cdb685; --card: rgba(236, 222, 184, .93); --card-2: rgba(222, 204, 160, .95); --solid: #ecdeb8; --solid-2: #decca0;
   --ink: #2c1f0e; --ink-2: #54401f; --line: rgba(58, 42, 20, .45); --accent: #a85d14; --accent-ink: #fff4d9;
   --glow: rgba(168, 93, 20, .35); --shadow: 0 6px 22px rgba(40, 24, 6, .35);
-  --font: "Segoe UI Variable Text", "Segoe UI", "Trebuchet MS", system-ui, sans-serif; --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
-  --head: "Dune Rise", var(--font);
   --chip: rgba(255, 246, 220, .6);
   color-scheme: light;
 }

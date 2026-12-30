@@ -1,7 +1,7 @@
 // blizzard.js -- the Polar Sink's storm in the Survey looks (#414). It is the desert storm's cloud, recoloured by its own light and dark
-// into cold colours (so its billows stay), with gusts and snow driving sideways through it. The cloud picture is small and remade a few
-// times a second; only the snow moves every frame, so it costs less to draw than the desert storm.
-export const BLIZZARD = Object.freeze({ cloudSide: 384, outSide: 768, rebuildMs: 100, alpha: 0.86, slope: 0.3 });
+// into cold colours (so its billows stay), with gusts and snow driving sideways through it. The cloud is drawn once for a storm and then
+// only moved and scaled, and the snow is two ready-made sheets that slide, so it costs less to draw than the desert storm.
+export const BLIZZARD = Object.freeze({ cloudSide: 512, outSide: 768, alpha: 0.86, slope: 0.3, headingStep: 5 });
 
 const TILE = 256;
 const STOPS = [[0, [18, 34, 66]], [0.38, [58, 100, 158]], [0.68, [160, 196, 235]], [1, [255, 255, 255]]];
@@ -32,16 +32,17 @@ function recolour(g, w, h) {
   g.putImageData(px, 0, 0);
 }
 
-// a tile of flakes that joins with itself on every side; the same every time
+// a tile of slanted flakes that joins with itself on every side; the same every time
 function flakes(makeCanvas, count, length, width, alpha, seed) {
   const c = makeCanvas(TILE, TILE), g = c.getContext("2d");
   let s = seed;
   const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const along = Math.cos(BLIZZARD.slope), down = Math.sin(BLIZZARD.slope);
   g.lineCap = "round";
   for (let i = 0; i < count; i++) {
     const x = r() * TILE, y = r() * TILE, l = length * (0.5 + r()), a = alpha * (0.4 + 0.6 * r());
     g.strokeStyle = `rgba(255,255,255,${a.toFixed(3)})`; g.lineWidth = width * (0.6 + 0.8 * r());
-    for (const ox of [-TILE, 0, TILE]) for (const oy of [-TILE, 0, TILE]) { g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + l, y + oy); g.stroke(); }
+    for (const ox of [-TILE, 0, TILE]) for (const oy of [-TILE, 0, TILE]) { g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + l * along, y + oy + l * down); g.stroke(); }
   }
   return c;
 }
@@ -61,49 +62,69 @@ function gusts(makeCanvas) {
   return c;
 }
 
+const SPEEDS = [150, 320]; // screen px a second: the far sheet, the near one
+const mod = (v, m) => ((v % m) + m) % m;
+
 export function createBlizzard({ makeCanvas }) {
-  let layers = null; // [picture, speed in screen px a second]
-  const snowLayers = () => (layers ||= [[gusts(makeCanvas), 260], [flakes(makeCanvas, 520, 1, 1.4, 0.85, 7), 90], [flakes(makeCanvas, 170, 5, 2.1, 0.95, 99), 210], [flakes(makeCanvas, 46, 11, 3.6, 1, 1234), 390]]);
+  let tiles = null; // [far tiles, near tiles]
+  const snowTiles = () => (tiles ||= [[gusts(makeCanvas), flakes(makeCanvas, 520, 1, 1.4, 0.85, 7)], [flakes(makeCanvas, 170, 5, 2.1, 0.95, 99), flakes(makeCanvas, 46, 11, 3.6, 1, 1234)]]);
+  let sheets = null; // the two sliding sheets, made again only when the picture's size or the wind's side changes
+
+  function snowSheets(w, h, side, west) {
+    const key = `${w},${h},${side},${west}`;
+    if (sheets?.key === key) return sheets.pair;
+    const pair = snowTiles().map((layer) => {
+      const c = makeCanvas(w + side, h + side), g = c.getContext("2d");
+      g.save();
+      if (west) { g.translate(w + side, 0); g.scale(-1, 1); } // mirrored: the flakes slant the other way
+      for (const tile of layer) for (let y = 0; y < h + side; y += side) for (let x = 0; x < w + side; x += side) g.drawImage(tile, x, y, side, side);
+      g.restore();
+      return c;
+    });
+    sheets = { key, pair };
+    return pair;
+  }
 
   // snow only where there is cloud, moving east, or west when the storm heads west
-  function drive(g, w, h, k, o, patterns) {
+  function drive(g, w, h, k, o) {
     const west = Number.isFinite(o.heading) && Math.cos((o.heading * Math.PI) / 180) < -0.2;
-    const half = Math.hypot(w, h) / (2 * k) + TILE;
+    const side = Math.max(32, Math.round(TILE * k)), pair = snowSheets(w, h, side, west);
     g.globalCompositeOperation = "source-atop";
-    g.save(); g.translate(w / 2, h / 2); g.rotate(west ? Math.PI - BLIZZARD.slope : BLIZZARD.slope); g.scale(k, k);
-    snowLayers().forEach(([picture, speed], i) => {
-      const off = o.reduced ? 0 : ((o.t / 1000) * speed) % TILE, lift = o.reduced ? 0 : Math.sin(o.t / 500 + speed) * 9;
-      patterns[i] ||= g.createPattern(picture, "repeat");
-      g.save(); g.translate(off, lift); g.fillStyle = patterns[i]; g.fillRect(-half - off, -half - lift, half * 2, half * 2); g.restore();
+    pair.forEach((sheet, i) => {
+      const gone = o.reduced ? 0 : (o.t / 1000) * SPEEDS[i] * k;
+      g.drawImage(sheet, mod((west ? -gone : gone) * Math.cos(BLIZZARD.slope), side) - side, mod(gone * Math.sin(BLIZZARD.slope), side) - side);
     });
-    g.restore();
     g.globalCompositeOperation = "source-over";
   }
 
-  // entry: this storm's kept pictures; box: the part of the screen it covers; paint(g, o, dx, dy, w, h): the desert cloud onto g
-  function draw(ctx, entry, o, box, paint, epoch) {
-    const frame = o.reduced ? 0 : Math.floor(o.t / BLIZZARD.rebuildMs), near = (v) => Math.round(v / 8);
-    // a drifting storm does not remake the cloud each frame: the last picture is moved with it
-    const sig = ["b", frame, near(o.sx), near(o.sy), near(o.width || 0), near(o.height || 0), o.R.toFixed(1), o.Ruu, o.zones ? o.zones.sig : "-", Number.isFinite(o.heading) ? Math.round(o.heading) : "-", o.reduced ? 1 : 0, epoch].join();
+  // entry: this storm's kept pictures; box: the part of the screen it covers; reach: screen px from the storm's middle to the edge of its
+  // cloud; paint(g, o, dx, dy, w, h): the desert cloud onto g
+  function draw(ctx, entry, o, box, reach, paint, epoch) {
+    const step = BLIZZARD.headingStep, heading = Number.isFinite(o.heading) ? mod(Math.round(o.heading / step) * step, 360) : o.heading;
+    const sig = ["b", o.Ruu, o.zones ? o.zones.sig : "-", Number.isFinite(heading) ? heading : "-", epoch].join();
+    const S = BLIZZARD.cloudSide;
     if (entry.sig !== sig) {
-      const wide = { x0: box.x0 - 10, y0: box.y0 - 10, ow: box.ow + 20, oh: box.oh + 20 }; // room to move before the next one
-      const c = Math.min(1, BLIZZARD.cloudSide / Math.max(wide.ow, wide.oh)), cw = Math.max(1, Math.ceil(wide.ow * c)), ch = Math.max(1, Math.ceil(wide.oh * c));
-      if (entry.canvas.width !== cw || entry.canvas.height !== ch) { entry.canvas.width = cw; entry.canvas.height = ch; }
-      const g = entry.canvas.getContext("2d", { willReadFrequently: true });
-      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.clearRect(0, 0, cw, ch);
-      paint(g, c < 1 ? { ...o, sx: o.sx * c, sy: o.sy * c, R: o.R * c } : o, wide.x0 * c, wide.y0 * c, cw, ch);
-      recolour(g, cw, ch);
-      entry.sig = sig; entry.box = wide; entry.at = [o.sx, o.sy];
+      if (entry.canvas.width !== S || entry.canvas.height !== S) { entry.canvas.width = S; entry.canvas.height = S; }
+      // read back once, on a canvas made for that; the finished cloud is kept on an ordinary one, which is quick to lay down
+      const read = makeCanvas(S, S), r = read.getContext("2d", { willReadFrequently: true });
+      r.clearRect(0, 0, S, S);
+      // the whole storm, its middle in the middle of the picture: the same cloud whatever the view
+      paint(r, { ...o, heading, sx: S / 2, sy: S / 2, R: (o.R * S) / (2 * reach), t: 0, width: S, height: S }, 0, 0, S, S);
+      recolour(r, S, S);
+      const g = entry.canvas.getContext("2d");
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, S, S); g.drawImage(read, 0, 0);
+      entry.sig = sig;
     }
-    const { x0, y0, ow, oh } = entry.box;
+    const { x0, y0, ow, oh } = box;
     const k = Math.min(1, BLIZZARD.outSide / Math.max(ow, oh)), w = Math.max(1, Math.ceil(ow * k)), h = Math.max(1, Math.ceil(oh * k));
-    if (!entry.out) { entry.out = makeCanvas(w, h); entry.patterns = []; }
+    if (!entry.out) entry.out = makeCanvas(w, h);
     if (entry.out.width !== w || entry.out.height !== h) { entry.out.width = w; entry.out.height = h; }
     const g = entry.out.getContext("2d");
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.clearRect(0, 0, w, h);
-    g.drawImage(entry.canvas, 0, 0, w, h);
-    drive(g, w, h, k, o, entry.patterns);
-    ctx.save(); ctx.globalAlpha = BLIZZARD.alpha; ctx.drawImage(entry.out, x0 + o.sx - entry.at[0], y0 + o.sy - entry.at[1], ow, oh); ctx.restore();
+    const per = S / (2 * reach); // picture px for a screen px
+    g.drawImage(entry.canvas, (x0 - (o.sx - reach)) * per, (y0 - (o.sy - reach)) * per, ow * per, oh * per, 0, 0, w, h);
+    drive(g, w, h, k, o);
+    ctx.save(); ctx.globalAlpha = BLIZZARD.alpha; ctx.drawImage(entry.out, x0, y0, ow, oh); ctx.restore();
   }
 
   return { draw };

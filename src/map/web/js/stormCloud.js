@@ -314,7 +314,7 @@ export function createStormCloud({ makeCanvas, storm = base }) {
     if (polar && o.skin !== "thumper") {
       let kept = clouds.get(o.key);
       if (!kept) { kept = { canvas: makeCanvas(1, 1), sig: "" }; clouds.set(o.key, kept); }
-      blizzard.draw(ctx, kept, o, { x0, y0, ow, oh }, (g, at2, dx, dy, w, h) => paintBase(g, at2, dx, dy, w, h, seed, false), sheetEpoch);
+      blizzard.draw(ctx, kept, o, { x0, y0, ow, oh }, reach, (g, at2, dx, dy, w, h) => paintBase(g, at2, dx, dy, w, h, seed, false), sheetEpoch);
       return;
     }
     // The picture is made at most RASTER_MAX px on a side and scaled up when it is laid down: a storm that fills a big screen costs the same as a small one.

@@ -8,7 +8,7 @@ import { stormZones } from "../src/map/web/js/stormZones.js";
 
 // Canvases that record what is done to them. `pixels` is what getImageData gives (a fill of one grey and alpha), or null for a canvas that cannot be read.
 function rig({ grey = 160, alpha = 200, readable = true } = {}) {
-  const log = { asked: [], moves: [], turns: [], put: [], laid: [], fills: [] };
+  const log = { asked: [], put: [], laid: [], fills: [] };
   const makeCanvas = (w, h) => {
     const store = { canvas: null, globalAlpha: 1, globalCompositeOperation: "source-over" };
     const cv = { width: w, height: h };
@@ -26,9 +26,7 @@ function rig({ grey = 160, alpha = 200, readable = true } = {}) {
         if (k === "createImageData") return (a, b) => ({ data: new Uint8ClampedArray(a * b * 4), width: a, height: b });
         if (k === "createRadialGradient") return () => ({ addColorStop() {} });
         if (k === "createPattern") return () => "pattern";
-        if (k === "translate") return (x, y) => log.moves.push([Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
-        if (k === "rotate") return (a) => log.turns.push(a);
-        if (k === "drawImage") return () => log.laid.push({ on: cv, alpha: t.globalAlpha });
+        if (k === "drawImage") return (...args) => log.laid.push({ on: cv, alpha: t.globalAlpha, op: t.globalCompositeOperation, args });
         if (k === "fillRect") return () => log.fills.push(String(t.fillStyle));
         return () => {};
       },
@@ -67,22 +65,25 @@ test("the cloud's own pixels are recoloured, so its billows stay; its soft edge 
   assert.equal(a, 77);
 });
 
-test("it costs no more than the desert storm: a small cloud picture, remade at most every rebuild interval", () => {
+test("it costs no more than the desert storm: the cloud is drawn once for a storm, then only moved and scaled", () => {
   const { log, draw, onScreen } = rig();
-  for (let t = 1000; t < 1000 + BLIZZARD.rebuildMs; t += 16) draw({ t });
-  assert.equal(log.asked.length, 1, "one cloud for all the frames of an interval");
+  for (let i = 0; i < 60; i += 1) draw({ t: 1000 + i * 100, sx: 1280 + i * 9, sy: 720 - i * 4, R: 2000 + i * 30, heading: 270 + (i % 2) });
+  assert.equal(log.asked.length, 1, "one cloud for sixty frames of drifting, panning and zooming");
+  assert.equal(log.put.length, 1, "read back once");
   assert.ok(Math.max(log.asked[0].w, log.asked[0].h) <= BLIZZARD.cloudSide, `${log.asked[0].w}x${log.asked[0].h}`);
-  draw({ t: 1000 + 3 * BLIZZARD.rebuildMs });
-  assert.equal(log.asked.length, 2);
+  draw({ heading: 300 });
+  assert.equal(log.asked.length, 2, "a storm that turns is drawn again");
   assert.ok(onScreen().every((d) => d.alpha === BLIZZARD.alpha), "laid on the map at the blizzard's strength");
 });
 
-test("the snow drives sideways: it moves every frame, stands still for reduced motion, and follows the storm east or west", () => {
-  const at = (extra) => { const r = rig(); r.draw(extra); return r.log; };
-  assert.notDeepEqual(at({ t: 1000 }).moves, at({ t: 1050 }).moves);
-  assert.deepEqual(at({ t: 1000, reduced: true }).moves, at({ t: 9000, reduced: true }).moves);
-  const east = at({ heading: 0 }).turns[0], west = at({ heading: 180 }).turns[0];
-  assert.ok(Math.cos(east) > 0.9 && Math.cos(west) < -0.9, `${east} ${west}`);
+test("the snow drives sideways: it slides every frame, stands still for reduced motion, and follows the storm east or west", () => {
+  const snow = (extra) => { const r = rig(); r.draw(extra); return r.log.laid.filter((d) => d.op === "source-atop").map((d) => d.args.slice(1)); };
+  assert.equal(snow({}).length, 2, "two sheets, clipped to the cloud");
+  assert.notDeepEqual(snow({ t: 1000 }), snow({ t: 1050 }));
+  assert.deepEqual(snow({ t: 1000, reduced: true }), snow({ t: 9000, reduced: true }));
+  const step = (heading) => snow({ heading, t: 1020 })[0][0] - snow({ heading, t: 1000 })[0][0];
+  assert.ok(step(0) > 0, `east ${step(0)}`);
+  assert.ok(step(180) < 0, `west ${step(180)}`);
 });
 
 test("a canvas that cannot be read still gets a white-out, and nothing throws", () => {

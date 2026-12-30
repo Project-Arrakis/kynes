@@ -2,7 +2,7 @@
 
 What is wrong or unfinished in the map today, kept honest at every release. The release notes of each version carry a copy of this list as it stood on the day (its "Known issues" section); this file is the living one. If a problem is not here, it is not known: tell us on the issue tracker.
 
-As of 2026-12-30 (version 0.7.6).
+As of 2026-12-30 (version 0.7.7).
 
 ## Data
 
@@ -12,6 +12,7 @@ As of 2026-12-30 (version 0.7.6).
 - **The Polar Sink list can take a moment on a first visit, and some of its plants are not drawn** (#93). Since the feed reads the Polar Sink, the page shows its live list; a few thousand plants are left out by the list's size cap, plants first, and the page says how many. A first visit after a quiet spell waits for the live list, five seconds at most, and shows the Console's own shorter list only when the feed takes longer.
 - **Some Trial of Aql caves may still be filed as plain Sietches** (#70). The Trial of Aql has its own entry, but the caves and Sietch Ta'lab only move there once the optional fixed-places file is made again from the game export (see "Fixed places from the game's files" in `docs/map.md`).
 - **Cave size shows only when the places file carries sizes** (#124). The size is the game's exploration marker size class matched to the place by name. A fixed-places file made with a size file (`--sizes`, see "Fixed places from the game's files" in `docs/map.md`) now takes effect: before a duplicate of a Console cave is dropped, its size is copied onto the Console's nearest cave of the same kind (#288). Until the places file carries sizes no "Cave size" switch shows, and a cave with no size is always shown. The Deep Desert has no size data.
+- **The ultra rare loot marks have not been checked in game** (#431). A marked Deep Desert cave is one the game's files give an ultra rare loot spawner; whether the server always puts loot there is not known. Caves on other maps are not marked.
 
 ## Live data
 

@@ -46,6 +46,8 @@ export function sanitizeRow(row, publicTypes) {
   if (Number.isInteger(row.journeyStep) && row.journeyStep >= 1 && row.journeyStep <= 99) out.journeyStep = row.journeyStep;
   // The size class of a cave (small, medium or large), set by the operator's sidecar when the places file was made (#124): exactly one of those words, or nothing.
   if (row.caveSize === "small" || row.caveSize === "medium" || row.caveSize === "large") out.caveSize = row.caveSize;
+  // A cave the game's files give an ultra rare loot spawner (#431), set by the converter's side file: only a plain `true` says so.
+  if (row.ultraLoot === true) out.ultraLoot = true;
   if (name) out.name = name;
   if (subtype) out.subtype = subtype;
   if (label) out.subtypeLabel = label;
@@ -211,11 +213,11 @@ const REPLACES = Object.freeze({ AqlTrialCave: ["Sietch"], AqlSietchTalab: ["Sie
 const CAVE_SIZE_WORDS = new Set(["small", "medium", "large"]);
 
 // The places file's row is a duplicate of a Console row (the Console serves the caves) and is dropped, but its cave size is the one thing the Console does not have (#124, #288):
-// that one field is copied onto the nearest Console row of the same kind within SAME_PLACE_UU, never over a size the row has, never any other field. The Console's row is copied
+// that field, and the ultra rare loot mark (#431), are copied onto the nearest Console row of the same kind within SAME_PLACE_UU, never over one the row has, never any other field. The Console's row is copied
 // (the input list is the cached Console list and must not change).
 export function mergePlaces(consoleRows, placeRows) {
   let out = [...consoleRows];
-  const sized = new Map(); // a Console row -> its copy that carries the size
+  const marked = new Map(); // a Console row -> its copy that carries the marks
   for (const p of placeRows) {
     const gone = REPLACES[p.subtype];
     if (gone) out = out.filter((r) => !(r.type === p.type && gone.includes(r.subtype) && Math.hypot(r.x - p.x, r.y - p.y) <= SAME_PLACE_UU));
@@ -230,17 +232,25 @@ export function mergePlaces(consoleRows, placeRows) {
     const keys = [`${p.type}|${p.subtype}`, ...(ALSO_SERVED_AS[p.subtype] || []).map((s) => `poi|${s}`)];
     const dup = keys.some((k) => (byKind.get(k) || []).some((r) => Math.hypot(r.x - p.x, r.y - p.y) <= SAME_PLACE_UU));
     if (!dup) out.push(p);
-    else if (p.subtype === "Cave" && CAVE_SIZE_WORDS.has(p.caveSize)) {
+    else if (p.subtype === "Cave") {
+      // the two marks the Console does not have: the size (#288) and ultra rare loot (#431)
+      const size = CAVE_SIZE_WORDS.has(p.caveSize) ? p.caveSize : null;
+      const ultra = p.ultraLoot === true;
+      if (!size && !ultra) continue;
       let near = null;
       let best = Infinity;
       for (const r of byKind.get(`${p.type}|${p.subtype}`) || []) {
         const d = Math.hypot(r.x - p.x, r.y - p.y);
         if (d <= SAME_PLACE_UU && d < best) { best = d; near = r; }
       }
-      if (near && !near.caveSize && !sized.has(near)) {
-        const at = out.indexOf(near);
-        if (at >= 0) { const copy = { ...near, caveSize: p.caveSize }; sized.set(near, copy); out[at] = copy; }
-      }
+      if (!near) continue;
+      const cur = marked.get(near) || near;
+      const add = {};
+      if (size && !cur.caveSize) add.caveSize = size;
+      if (ultra && !cur.ultraLoot) add.ultraLoot = true;
+      if (!Object.keys(add).length) continue;
+      const at = out.indexOf(cur);
+      if (at >= 0) { const copy = { ...cur, ...add }; marked.set(near, copy); out[at] = copy; }
     }
   }
   return out;

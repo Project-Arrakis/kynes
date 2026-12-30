@@ -1,4 +1,4 @@
-// Issue 391: a look changes colours and map styling, never the typefaces. Text is the system sans, headings and category names are Dune Rise.
+// Issue 391: a look changes colours and map styling, never the typefaces. Text is the system sans, panel headings are Dune Rise, category names are not (issue 395).
 import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
@@ -23,17 +23,23 @@ test("the faces are set once, on the root: no look sets its own", () => {
   assert.doesNotMatch(css, /Georgia|Palatino|Iowan/);
 });
 
-test("headings and category names are in Dune Rise, one weight, in capitals; rows and numbers are not", () => {
+test("panel headings are in Dune Rise, one weight, in capitals; category names, rows and numbers are not", () => {
   const head = rules.filter((r) => /font-family:\s*var\(--head\)/.test(r.body));
   assert.equal(head.length, 1);
   const sels = head[0].sel.split(",").map((s) => s.trim());
-  for (const s of [".brand-name", ".panel h2", ".presc-head", ".sheet-title", ".filters-title", ".layers .head .name", ".fold > summary", ".look-title", ".look-label", ".dlg-head h2", ".dlg-body h3"]) assert.ok(sels.includes(s), s);
+  for (const s of [".brand-name", ".panel h2", ".presc-head", ".sheet-title", ".filters-title", ".fold > summary", ".look-title", ".look-label", ".dlg-head h2", ".dlg-body h3"]) assert.ok(sels.includes(s), s);
   for (const s of sels) assert.doesNotMatch(s, /\.sub\b|\.n\b|\.results|\.strip|\bdd\b|\.brand-sub/, s);
   assert.match(head[0].body, /font-weight:\s*400/);
   assert.match(head[0].body, /font-synthesis:\s*none/);
   assert.match(head[0].body, /text-transform:\s*uppercase/);
-  assert.ok(rules.some((r) => r.sel === ".layers .head .name" && /white-space:\s*normal/.test(r.body)), "a category name wraps on a narrow phone rather than being cut");
   assert.ok(css.trimEnd().endsWith("}") && css.lastIndexOf("var(--head)") > css.lastIndexOf("font-weight: 700"), "the heading rule comes after the rules it overrides");
+});
+
+test("a category name is the plain face, 12 px bold capitals on one line, as in the editor", () => {
+  const name = rules.filter((r) => r.sel.split(",").some((x) => x.trim() === ".layers .head .name"));
+  assert.equal(name.length, 1, "one rule styles a category name");
+  for (const want of [/font-size:\s*0\.857rem/, /font-weight:\s*700/, /letter-spacing:\s*\.05em/, /text-transform:\s*uppercase/, /white-space:\s*nowrap/]) assert.match(name[0].body, want);
+  assert.doesNotMatch(name[0].body, /font-family|var\(--head\)/);
 });
 
 test("the words drawn on the map use the same faces in every look", () => {

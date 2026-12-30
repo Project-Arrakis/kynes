@@ -35,27 +35,27 @@ const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
 export const SKINS = {
   survey: {
     base: "#cdb685", ink: "#3a2a14", faint: "rgba(58,42,20,.34)", accent: "#a85d14", accentInk: "#fff4d9", label: "#2c1f0e", labelHalo: "rgba(236,220,180,.9)",
-    gridLine: "rgba(58,42,20,.16)", gridEdge: "rgba(58,42,20,.59)", chipBg: "#f0e4c2", chipInk: "#2c1f0e", chipEdge: "rgba(58,42,20,.55)", font: "Georgia, serif",
+    gridLine: "rgba(58,42,20,.16)", gridEdge: "rgba(58,42,20,.59)", chipBg: "#f0e4c2", chipInk: "#2c1f0e", chipEdge: "rgba(58,42,20,.55)", font: '"Segoe UI Variable Text", "Segoe UI", "Trebuchet MS", system-ui, sans-serif',
     wash: "rgba(96,60,22,.26)", stormA: "rgba(196,140,70,.46)", stormB: "rgba(196,140,70,0)", sand: "rgba(120,78,30,.75)", worm: "#7d2410", ripple: "rgba(125,36,16,",
     mapBack: "#bfa570", frame: "#3a2a14", shadow: { color: "rgba(40,24,6,.4)", blur: 18, dy: 4 }, desk: "rgba(58,42,20,.075)", sweep: null, vignette: "rgba(40,24,6,.42)", scan: "rgba(0,0,0,.2)"
   },
   // Survey in the dark: the same chart on a dimmed, warm parchment (the picture is treated by look.js MAP_TREATMENT), cream ink, brass accent.
   "survey-dark": {
     base: "#2a2016", ink: "#f1e3c2", faint: "rgba(241,227,194,.34)", accent: "#e0902f", accentInk: "#1d1206", label: "#f4e8c8", labelHalo: "rgba(28,20,10,.9)",
-    gridLine: "rgba(241,227,194,.16)", gridEdge: "rgba(255,255,255,.59)", chipBg: "#2f2416", chipInk: "#f4e8c8", chipEdge: "rgba(241,227,194,.55)", font: "Georgia, serif",
+    gridLine: "rgba(241,227,194,.16)", gridEdge: "rgba(255,255,255,.59)", chipBg: "#2f2416", chipInk: "#f4e8c8", chipEdge: "rgba(241,227,194,.55)", font: '"Segoe UI Variable Text", "Segoe UI", "Trebuchet MS", system-ui, sans-serif',
     wash: "rgba(224,144,47,.22)", stormA: "rgba(224,160,80,.4)", stormB: "rgba(224,160,80,0)", sand: "rgba(240,190,110,.8)", worm: "#ff8a5c", ripple: "rgba(255,138,92,",
     mapBack: "#4a3b26", frame: "#e8d5a8", shadow: { color: "rgba(0,0,0,.6)", blur: 18, dy: 4 }, desk: "rgba(241,227,194,.05)", sweep: null, vignette: "rgba(0,0,0,.5)", scan: "rgba(0,0,0,.2)"
   },
   thumper: {
     base: "#03100c", ink: "#7dffd0", faint: "rgba(80,255,190,.22)", accent: "#37ffa8", accentInk: "#012016", label: "#c9ffee", labelHalo: "rgba(2,14,10,.9)",
-    gridLine: "rgba(80,255,190,.15)", gridEdge: "rgba(255,255,255,.59)", chipBg: "#021a12", chipInk: "#c9ffee", chipEdge: "rgba(80,255,190,.5)", font: "ui-monospace, monospace",
+    gridLine: "rgba(80,255,190,.15)", gridEdge: "rgba(255,255,255,.59)", chipBg: "#021a12", chipInk: "#c9ffee", chipEdge: "rgba(80,255,190,.5)", font: '"Segoe UI Variable Text", "Segoe UI", "Trebuchet MS", system-ui, sans-serif',
     wash: "rgba(40,255,170,.38)", stormA: "rgba(255,196,90,.30)", stormB: "rgba(255,196,90,0)", sand: "rgba(255,214,140,.8)", worm: "#ffb347", ripple: "rgba(255,179,71,",
     mapBack: "#06241b", frame: "rgba(55,255,168,.7)", shadow: { color: "rgba(55,255,168,.35)", blur: 14, dy: 0 }, desk: null, sweep: "55,255,168", vignette: "rgba(0,0,0,.6)", scan: "rgba(0,0,0,.2)"
   },
   // Thumper in the light: the same radar on a pale relief, dark green ink, the sweep and the rings in a deep green.
   "thumper-light": {
     base: "#e1efe8", ink: "#075a3d", faint: "rgba(10,107,73,.3)", accent: "#0a7d52", accentInk: "#f2fff9", label: "#06281c", labelHalo: "rgba(240,250,245,.9)",
-    gridLine: "rgba(10,107,73,.16)", gridEdge: "rgba(10,107,73,.59)", chipBg: "#f2fbf7", chipInk: "#06281c", chipEdge: "rgba(10,107,73,.55)", font: "ui-monospace, monospace",
+    gridLine: "rgba(10,107,73,.16)", gridEdge: "rgba(10,107,73,.59)", chipBg: "#f2fbf7", chipInk: "#06281c", chipEdge: "rgba(10,107,73,.55)", font: '"Segoe UI Variable Text", "Segoe UI", "Trebuchet MS", system-ui, sans-serif',
     wash: "rgba(10,125,82,.24)", stormA: "rgba(214,120,10,.35)", stormB: "rgba(214,120,10,0)", sand: "rgba(170,95,10,.8)", worm: "#9a4406", ripple: "rgba(154,68,6,",
     mapBack: "#bfd8cb", frame: "rgba(10,107,73,.8)", shadow: { color: "rgba(6,70,50,.3)", blur: 14, dy: 0 }, desk: null, sweep: "10,125,82", vignette: "rgba(6,70,50,.25)", scan: "rgba(6,70,50,.08)"
   }
@@ -263,7 +263,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const { w, h } = cam;
     const cx = cam.ox; const cy = cam.oy;
     ctx.save();
-    ctx.strokeStyle = S.faint; ctx.fillStyle = S.ink; ctx.lineWidth = 1; ctx.font = "12px ui-monospace, monospace";
+    ctx.strokeStyle = S.faint; ctx.fillStyle = S.ink; ctx.lineWidth = 1; ctx.font = '12px "Cascadia Mono", Consolas, ui-monospace, monospace';
     const diag = Math.hypot(w, h);
     for (const m of [250, 500, 1000, 2000, 5000, 10000, 25000, 50000, 100000]) {
       const r = m * 100 * cam.zoom;
@@ -888,7 +888,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(sx, sy, rad, -Math.PI / 2, -Math.PI / 2 + frac * TAU); ctx.stroke();
       if (bubbleLabelShown(left, cam.zoom / cam.fitZoom)) { // the time to the eruption, at every zoom, in the reference map's words (#176)
         const words = bubbleShort(left);
-        ctx.font = "700 12px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+        ctx.font = '700 12px "Cascadia Mono", Consolas, ui-monospace, monospace'; ctx.textAlign = "center"; ctx.textBaseline = "top";
         ctx.lineWidth = 3; ctx.strokeStyle = S.labelHalo; ctx.strokeText(words, sx, sy + 18);
         ctx.fillStyle = S.label; ctx.fillText(words, sx, sy + 18);
       }

@@ -23,6 +23,11 @@ art (or renders of the game's own map meshes, re-shaded by the operator). They
 are not part of this repository or of its container image: each operator copies
 them from their own Console install, for use on their own server.
 
+Heading typeface: src/map/web/fonts/DuneRise.ttf is Dune Rise, used unmodified for headings and category names.
+Copyright (c) 2021, Fontswan (https://fontswan.com), with Reserved Font Name Dune Rise. Licensed under the SIL Open
+Font License, Version 1.1; the full text is in src/map/web/fonts/DuneRise-OFL.txt. It is not covered by this project's
+licence.
+
 Marker icons: src/map/web/icons/ holds the small marker pictures the page draws
 (resources, places, enemy bases, trainers, House representatives, hazards, worms
 and storms). They are Funcom art from Dune: Awakening, not covered by this

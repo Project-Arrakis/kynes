@@ -40,6 +40,8 @@ test("a category name is the plain face, 12 px bold capitals on one line, as in 
   assert.equal(name.length, 1, "one rule styles a category name");
   for (const want of [/font-size:\s*0\.857rem/, /font-weight:\s*700/, /letter-spacing:\s*\.05em/, /text-transform:\s*uppercase/, /white-space:\s*nowrap/]) assert.match(name[0].body, want);
   assert.doesNotMatch(name[0].body, /font-family|var\(--head\)/);
+  const others = rules.filter((r) => r.sel.split(",").some((x) => /\.layers\b.*\.name$/.test(x.trim()) && /head/.test(x)) && r !== name[0]);
+  for (const r of others) assert.doesNotMatch(r.body, /font-(weight|size|family)|letter-spacing|text-transform/, `no other rule restyles a category name, sub-categories included (issue 399): ${r.sel}`);
 });
 
 test("the words drawn on the map use the same faces in every look", () => {

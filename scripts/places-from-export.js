@@ -2,10 +2,13 @@
 // Turns an operator's own export of fixed places (read from their game files) into the file KYNES_PLACES_FILE points at.
 //
 //   node scripts/places-from-export.js <export-folder> --out <output-folder>
-//   node scripts/places-from-export.js --places <places.json> [--layouts <layouts.json>] [--sizes <cave-sizes.json>] --out <output-folder>
+//   node scripts/places-from-export.js --places <places.json> [--layouts <layouts.json>] [--sizes <cave-sizes.json>] [--ultra-loot <ids.json>] --out <output-folder>
 //
 // `--sizes` is optional: { "sizes": { "<place id>": "small" | "medium" | "large" } }, the size class the game gives a cave's exploration marker, matched
 // to the place by the operator. It sets `caveSize` on the Cave rows it names (only those) and changes nothing else; a size that is not one of the three words refuses the file.
+//
+// `--ultra-loot` is optional (#431): { "layouts": { "00": ["<place id>", ...], ... } }, the Deep Desert caves of each layout that the game's files give an ultra rare loot
+// spawner. It sets `ultraLoot: true` on the Cave rows it names, in that layout only, and changes nothing else.
 //
 // The export folder holds one `places-*.json` ({ "HaggaBasin": [...], "DeepDesert": [...], "PolarCap": [...] }) and,
 // optionally, one `dd-all-layouts-*.json` ({ "00": [...], ... "11": [...] }, the Deep Desert rows of each layout). Without
@@ -70,7 +73,7 @@ export const CAVE_SIZE_WORDS = Object.freeze(["small", "medium", "large"]);
 
 // One row of the export -> one row of the places file, or null for a subtype this script does not carry.
 // `caveSize` (from the optional sidecar, see convertExport) is carried only on a Cave row.
-export function convertRow(row, where, caveSize) {
+export function convertRow(row, where, caveSize, ultra = false) {
   if (!isObject(row)) throw new ExportError(`${where}: not an object`);
   const spec = SUBTYPES[row.subtype];
   if (!spec) return null;
@@ -96,18 +99,21 @@ export function convertRow(row, where, caveSize) {
     if (!CAVE_SIZE_WORDS.includes(caveSize)) throw new ExportError(`${where}: caveSize must be small, medium or large`);
     if (row.subtype === "Cave") out.caveSize = caveSize;
   }
+  if (ultra && row.subtype === "Cave") out.ultraLoot = true;
   return out;
 }
 
 // A list of export rows -> { rows, skipped: { subtype: count } }. Ids must be unique inside the list.
-export function convertList(rows, where, sizes = null, report = null) {
+export function convertList(rows, where, sizes = null, report = null, ultraIds = null, ultraReport = null) {
   if (!Array.isArray(rows)) throw new ExportError(`${where}: not a list`);
   const out = [];
   const skipped = {};
   const seen = new Set();
   rows.forEach((row, i) => {
     const size = sizes && isObject(row) && typeof row.id === "string" && sizes.has(row.id) ? sizes.get(row.id) : undefined;
-    const r = convertRow(row, `${where}[${i}]`, size);
+    const ultra = Boolean(ultraIds && isObject(row) && ultraIds.has(row.id));
+    const r = convertRow(row, `${where}[${i}]`, size, ultra);
+    if (ultra) { ultraReport.seen.add(row.id); if (r && r.ultraLoot) ultraReport.applied += 1; else ultraReport.notCave += 1; }
     if (size !== undefined) { report.seen.add(row.id); if (r && "caveSize" in r) report.applied += 1; else report.notCave += 1; }
     const onChart = where === "Overmap";
     if (r && Boolean(SUBTYPES[row.subtype].chart) !== onChart) throw new ExportError(`${where}[${i}]: ${onChart ? "only the Overmap's own kinds go on it" : "an Overmap kind goes on the Overmap only"}`);
@@ -134,10 +140,24 @@ export function readSizes(sidecar) {
 }
 
 // The places file for the service, and what went into it. `sizes` is the optional cave sizes sidecar (see readSizes): the export format itself does not change.
-export function convertExport({ places, layouts, sizes }) {
+// The ultra rare loot sidecar (#431): { "layouts": { "00".."11": ["<place id>", ...] } }. Read into a Map of Sets; anything else refuses the whole file.
+export function readUltraLoot(sidecar) {
+  if (!isObject(sidecar) || !isObject(sidecar.layouts)) throw new ExportError("the ultra loot file must be an object with a \"layouts\" object");
+  const map = new Map();
+  for (const [k, ids] of Object.entries(sidecar.layouts)) {
+    if (!LAYOUT_KEY.test(k) || !Array.isArray(ids) || !ids.every((id) => typeof id === "string" && id)) throw new ExportError("ultra loot file: each layout (00 to 11) must be a list of place ids");
+    map.set(k, new Set(ids));
+  }
+  return map;
+}
+
+export function convertExport({ places, layouts, sizes, ultraLoot }) {
   if (!isObject(places)) throw new ExportError("the places file must be an object with a list for each map");
   const sizeMap = sizes === undefined ? null : readSizes(sizes);
   const report = { applied: 0, notCave: 0, seen: new Set() };
+  const ultraMap = ultraLoot === undefined ? null : readUltraLoot(ultraLoot);
+  let ultraReport = null;
+  if (ultraMap) ultraReport = { applied: 0, notCave: 0, unknownId: 0, layouts: ultraMap.size };
   const result = {};
   const counts = {};
   const skipped = {};
@@ -169,7 +189,10 @@ export function convertExport({ places, layouts, sizes }) {
     counts.DeepDesert = {};
     skipped.DeepDesert = {};
     for (const k of Object.keys(perLayout).sort()) {
-      const r = convertList(perLayout[k], `DeepDesert layout ${k}`, sizeMap, report);
+      const ids = ultraMap?.get(k) || null;
+      const found = { applied: 0, notCave: 0, seen: new Set() };
+      const r = convertList(perLayout[k], `DeepDesert layout ${k}`, sizeMap, report, ids, found);
+      if (ids) { ultraReport.applied += found.applied; ultraReport.notCave += found.notCave; ultraReport.unknownId += ids.size - found.seen.size; }
       result.DeepDesert[k] = r.rows;
       counts.DeepDesert[k] = bySubtype(r.rows);
       for (const [s, n] of Object.entries(r.skipped)) skipped.DeepDesert[s] = (skipped.DeepDesert[s] || 0) + n;
@@ -177,7 +200,9 @@ export function convertExport({ places, layouts, sizes }) {
   }
   if (!MAP_KEYS.some((k) => k in result)) throw new ExportError("nothing to write: the export has none of HaggaBasin, DeepDesert, PolarCap, Overmap");
   const sizeReport = sizeMap ? { applied: report.applied, notCave: report.notCave, unknownId: sizeMap.size - report.seen.size } : null;
-  return { result, counts, skipped, sizeReport };
+  // a layout the file names and the export does not have: all its ids match no place
+  if (ultraMap) for (const [k, ids] of ultraMap) if (!perLayout[k]) ultraReport.unknownId += ids.size;
+  return { result, counts, skipped, sizeReport, ultraReport };
 }
 
 function bySubtype(rows) {
@@ -197,10 +222,10 @@ function findIn(dir, pattern, what) {
 }
 
 function parseArgs(argv) {
-  const args = { dir: null, places: null, layouts: null, sizes: null, out: null };
+  const args = { dir: null, places: null, layouts: null, sizes: null, "ultra-loot": null, out: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--places" || a === "--layouts" || a === "--sizes" || a === "--out") {
+    if (a === "--places" || a === "--layouts" || a === "--sizes" || a === "--ultra-loot" || a === "--out") {
       if (i + 1 >= argv.length) throw new ExportError(`${a} needs a value`);
       args[a.slice(2)] = argv[++i];
     } else if (a.startsWith("--")) throw new ExportError(`unknown option ${a}`);
@@ -227,11 +252,12 @@ export function run(argv, { out = (s) => process.stdout.write(`${s}\n`) } = {}) 
   if (!placesFile) throw new ExportError("no places file: give an export folder with a places-*.json, or --places FILE");
   const outDir = resolve(args.out);
   if (inside(REPO, outDir)) throw new ExportError("the output folder is inside this repository; the data file must never be committed");
-  const { result, counts, skipped, sizeReport } = convertExport({ places: readJson(placesFile), layouts: layoutsFile ? readJson(layoutsFile) : undefined, sizes: args.sizes ? readJson(args.sizes) : undefined });
+  const { result, counts, skipped, sizeReport, ultraReport } = convertExport({ places: readJson(placesFile), layouts: layoutsFile ? readJson(layoutsFile) : undefined, sizes: args.sizes ? readJson(args.sizes) : undefined, ultraLoot: args["ultra-loot"] ? readJson(args["ultra-loot"]) : undefined });
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, "places.json"), `${JSON.stringify(result)}\n`, { mode: 0o640 });
   out("places.json written");
   if (sizeReport) out(`cave sizes: ${sizeReport.applied} applied; ${sizeReport.unknownId} in the file match no place; ${sizeReport.notCave} name a place that is not a cave (not carried)`);
+  if (ultraReport) out(`ultra rare loot: ${ultraReport.applied} caves marked; ${ultraReport.unknownId} ids match no place; ${ultraReport.notCave} name a place that is not a cave (not carried)`);
   for (const key of MAP_KEYS) {
     if (!(key in counts)) continue;
     if (key === "DeepDesert") {

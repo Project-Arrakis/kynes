@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+#### Map
+
+- **Caves with ultra rare loot are drawn larger (#431).** On the Deep Desert, a cave the fixed-places file marks as ultra rare loot wears the large cave icon, its card says so, and the Points of interest group explains the larger icon. The mark comes from the converter's new optional `--ultra-loot` file; without it nothing changes. It is what the game's files place there, not a sighting.
+
 ## [0.7.6] - 2026-12-30
 
 ### Changed

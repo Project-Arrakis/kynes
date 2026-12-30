@@ -32,6 +32,10 @@ if (clock) for (const o of fake.world) o.speed = 0;
 const keyFile = join(mkdtempSync(join(tmpdir(), "kynes-browser-")), "key");
 writeFileSync(keyFile, fake.key);
 
+// Nothing from the caller's own settings: a places file, a field list or a folder of map pictures set in a
+// developer's shell would end up in the reference pictures, which hold invented data only.
+for (const name of Object.keys(process.env)) if (/^(KYNES|MENTAT_MAP)_/.test(name)) delete process.env[name];
+
 Object.assign(process.env, {
   KYNES_CONSOLE_URL: fake.url,
   KYNES_API_KEY_FILE: keyFile,

@@ -110,7 +110,7 @@ export function staticKind(cat, sub, title) {
       const m = resourceSlug(s);
       return m ? row(`res-${m}`, "resource", resourceName(m)) : row(`res-${s || "plant"}`, "resource", title);
     }
-    case "station": return s.startsWith("buried") ? row("poi-buriedstation", "poi", "Buried Testing Station") : row("poi-station", "poi", title);
+    case "station": return row("poi-station", "poi", "Testing Station"); // Imperial and buried: one row, one switch (#427); each card keeps the station's own title
     case "cave": case "dungeon": case "sietch": return row(`poi-${cat}`, "poi", title);
     case "wreck": return row("poi-wreck", "poi", "Wreck sites"); // the row says what the notes say (#297); the place keeps the game's own title, "Shipwreck", on its card and in the search
     case "aql": return row("poi-aql", "poi", "Trial of Aql");

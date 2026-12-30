@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+#### Map
+
+- **One Testing Station switch (#427).** Imperial and buried testing stations had a row each with the same picture, so the Imperial switch looked broken on the Deep Desert. One row now shows and hides them all; each card keeps the station's own name. A link or saved filter that names the old buried row still works, and if the old Imperial switch was off, the new one starts off. In the Thumper look a buried station no longer has its dotted ring.
+
 ## [0.7.5] - 2026-12-30
 
 ### Changed

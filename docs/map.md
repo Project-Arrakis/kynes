@@ -282,7 +282,7 @@ The Console serves the fixed places players have found, and the Deep Desert has 
 | `AqlTrialAltar`, `AqlTrialEntrance`, `AqlTrialCave`, `AqlSietchTalab`, `AqlSietchDoor` | Trial of Aql (one row; the dossier says "Trial of Aql, step N", N from 1 to 8, 8 being the Sietch) | Points of interest |
 | `PentashieldKey`, `SecretDoor` | Pentashield key, Secret door | Objectives |
 | `Intel` | Intel pickup | Intel |
-| `BuriedEcolab` | Buried Testing Station (a position worked out to about 12 m says so in its dossier) | Points of interest |
+| `BuriedEcolab` | Buried Testing Station, in the Testing Station row with the Imperial ones (a position worked out to about 12 m says so in its dossier) | Points of interest |
 | `Cave`, `Ecolab`, `Shipwreck`, `TradingPost`, fortresses | unchanged | unchanged |
 
 The page shows only the step **number**. The game's journey has step texts for the altar, the first entrance and the door but none for the entrances of trials 2 to 7, and the texts are not published; the page does not invent one.

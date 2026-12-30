@@ -6,13 +6,11 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Changed
 - **The Heat Source flame is red (#413)** in the two Survey looks.
-
 - **Overmap landing places wear the game's landing-platform marker (#408)** instead of a plain dot.
 - **Core Fragments and Poor ice have marker pictures (#410).** The game has none for them, so this project drew them in the same frame as the other resources.
 
 ### Fixed
 - **The Polar Sink offers no ships and no sandworms (#412).** Neither is there, so its panel has no Ships or Sandworms row.
-
 - **Switching a filter row moves no other marker (#407).** Markers that share a grid cell kept moving to make room, so switching Overmap landing shifted caves and trading posts. Their ring and grid are now settled from every place, switched on or not.
 
 ## [0.7.4] - 2026-12-29

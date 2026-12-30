@@ -341,7 +341,8 @@ for (const [name, w, h, notch] of SIZES) {
       const expected = testInfo.project.metadata.text === 16 && result.narrow;
       let bad = result.bad;
       if (expected) {
-        expect(bad.filter((m) => KNOWN_420.test(m)), "#420 no longer happens here: remove KNOWN_420").not.toEqual([]);
+        // with a sietch's name on the button (the long name states) the overlap shows at some sizes only: allowed, not required
+        if (!acts.includes("longname")) expect(bad.filter((m) => KNOWN_420.test(m)), "#420 no longer happens here: remove KNOWN_420").not.toEqual([]);
         bad = bad.filter((m) => !KNOWN_420.test(m));
       }
       expect(bad).toEqual([]);

@@ -50,14 +50,17 @@ for (const [size, w, h] of SIZES) {
         await open(page, size === "phone");
         if (SHOWS[state]) await expect(page.locator(SHOWS[state])).toBeVisible();
         await page.waitForTimeout(500); // sheets and panels slide in: contrast is read when they stand
+        const scan = () => new AxeBuilder({ page }).exclude("#table");
+        const { violations } = await scan().analyze();
         // The panels are a little translucent over the canvas, and axe cannot judge contrast over a canvas: it reports
-        // "incomplete" and no violation. With the canvas out of sight it reads the panels over the page's own background.
+        // "incomplete" and no violation. A second pass, for contrast only, has the canvas out of sight and reads the
+        // panels over the page's own background. (Only contrast: other rules would see a page without its map.)
         await page.evaluate(() => { document.getElementById("table").style.visibility = "hidden"; });
-        const { violations, incomplete } = await new AxeBuilder({ page }).exclude("#table").analyze();
+        const contrast = await scan().withRules(["color-contrast"]).analyze();
         // "imgNode": a picture or canvas behind the text stopped axe from deciding.
-        const undecided = incomplete.filter((v) => v.id === "color-contrast").flatMap((v) => v.nodes).filter((n) => n.any.some((c) => c.data?.messageKey === "imgNode")).map((n) => n.target.join(" "));
+        const undecided = contrast.incomplete.flatMap((v) => v.nodes).filter((n) => n.any.some((c) => c.data?.messageKey === "imgNode")).map((n) => n.target.join(" "));
         expect(undecided, "contrast left undecided because of what lies behind the text").toEqual([]);
-        const found = violations.flatMap((v) => v.nodes.map((n) => ({ rule: v.id, target: n.target.join(" "), why: n.failureSummary })));
+        const found = [...violations, ...contrast.violations].flatMap((v) => v.nodes.map((n) => ({ rule: v.id, target: n.target.join(" "), why: n.failureSummary })));
         const here = { state, theme, mode, size };
         const known = (f) => KNOWN.some((k) => k.rule === f.rule && k.target.test(f.target) && (!k.when || k.when(here)));
         expect(found.filter((f) => !known(f))).toEqual([]);

@@ -68,16 +68,16 @@ const mod = (v, m) => ((v % m) + m) % m;
 export function createBlizzard({ makeCanvas }) {
   let tiles = null; // [far tiles, near tiles]
   const snowTiles = () => (tiles ||= [[gusts(makeCanvas), flakes(makeCanvas, 520, 1, 1.4, 0.85, 7)], [flakes(makeCanvas, 170, 5, 2.1, 0.95, 99), flakes(makeCanvas, 46, 11, 3.6, 1, 1234)]]);
-  let sheets = null; // the two sliding sheets, made again only when the picture's size or the wind's side changes
+  let sheets = null; // the two sliding sheets, as big as the largest picture: made again only when the flakes' size or the wind's side changes
 
-  function snowSheets(w, h, side, west) {
-    const key = `${w},${h},${side},${west}`;
+  function snowSheets(side, west) {
+    const key = `${side},${west}`, size = BLIZZARD.outSide + side;
     if (sheets?.key === key) return sheets.pair;
     const pair = snowTiles().map((layer) => {
-      const c = makeCanvas(w + side, h + side), g = c.getContext("2d");
+      const c = makeCanvas(size, size), g = c.getContext("2d");
       g.save();
-      if (west) { g.translate(w + side, 0); g.scale(-1, 1); } // mirrored: the flakes slant the other way
-      for (const tile of layer) for (let y = 0; y < h + side; y += side) for (let x = 0; x < w + side; x += side) g.drawImage(tile, x, y, side, side);
+      if (west) { g.translate(size, 0); g.scale(-1, 1); } // mirrored: the flakes slant the other way
+      for (const tile of layer) for (let y = 0; y < size; y += side) for (let x = 0; x < size; x += side) g.drawImage(tile, x, y, side, side);
       g.restore();
       return c;
     });
@@ -86,9 +86,9 @@ export function createBlizzard({ makeCanvas }) {
   }
 
   // snow only where there is cloud, moving east, or west when the storm heads west
-  function drive(g, w, h, k, o) {
+  function drive(g, k, o) {
     const west = Number.isFinite(o.heading) && Math.cos((o.heading * Math.PI) / 180) < -0.2;
-    const side = Math.max(32, Math.round(TILE * k)), pair = snowSheets(w, h, side, west);
+    const side = Math.max(32, Math.round((TILE * k) / 16) * 16), pair = snowSheets(side, west); // in steps, so a pan does not remake them
     g.globalCompositeOperation = "source-atop";
     pair.forEach((sheet, i) => {
       const gone = o.reduced ? 0 : (o.t / 1000) * SPEEDS[i] * k;
@@ -123,7 +123,7 @@ export function createBlizzard({ makeCanvas }) {
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.clearRect(0, 0, w, h);
     const per = S / (2 * reach); // picture px for a screen px
     g.drawImage(entry.canvas, (x0 - (o.sx - reach)) * per, (y0 - (o.sy - reach)) * per, ow * per, oh * per, 0, 0, w, h);
-    drive(g, w, h, k, o);
+    drive(g, k, o);
     ctx.save(); ctx.globalAlpha = BLIZZARD.alpha; ctx.drawImage(entry.out, x0, y0, ow, oh); ctx.restore();
   }
 

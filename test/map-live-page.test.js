@@ -148,7 +148,7 @@ test("live page: nothing is asked while the page is hidden; looking again asks a
 const CFG = { pushHz: 2, maps: [{ key: "HaggaBasin", label: "Hagga Basin", bounds: { minX: -1, maxX: 1, minY: -1, maxY: 1 } }], kinds: [], instances: { HaggaBasin: [] } };
 const worm = { i: 1, k: "worm", c: "BP_Crea_SandwormArrakis_C", x: 10, y: 20, z: 0 };
 
-async function storeInPollMode(t, live, frames = []) {
+async function storeInPollMode(t, live, frames = [], history = null) {
   const w = world();
   const asked = [];
   const streams = [];
@@ -156,6 +156,7 @@ async function storeInPollMode(t, live, frames = []) {
     asked.push(String(url));
     if (String(url).includes("/api/map/config")) return answer(200, CFG);
     if (String(url).includes("/api/map/live")) return live(w, asked.filter((u) => u.includes("/live")).length);
+    if (history && String(url).includes("/api/map/history")) return history();
     return answer(200, { rows: [], frames: String(url).includes("/api/map/history") ? frames : [] }, { etag: '"d"' });
   };
   class FakeSource { constructor(url) { streams.push(url); } addEventListener() {} close() {} }
@@ -312,4 +313,75 @@ test("live store: once on the stream for want of the route, another map opens on
   await w.run(100);
   assert.equal(asked.filter((u) => u.includes("/live")).length, before);
   assert.equal(streams.length, 2);
+});
+
+test("live page: the computer's clock set back does not lose the moment a picture stops being live", async () => {
+  const w = world();
+  let back = 0;
+  let hung = false;
+  const { p, seen } = poller(w, (n, opts) => (hung ? new Promise((_ok, no) => opts.signal.addEventListener("abort", () => no(new Error("aborted")))) : answer(200, picture(w.now()))), { now: () => w.now() - back });
+  p.start();
+  await w.run(100);
+  hung = true;
+  back = 3_600_000;
+  await w.run(LIVE.HELD_MS + 2000);
+  p.close();
+  assert.equal(seen.stale, 1);
+});
+
+test("live page: a picture that ran out while the page was hidden goes on return, whatever the clock says by then", async () => {
+  const w = world();
+  let back = 0;
+  let hidden = false;
+  let hung = false;
+  const { p, seen } = poller(w, (n, opts) => (hung ? new Promise((_ok, no) => opts.signal.addEventListener("abort", () => no(new Error("aborted")))) : answer(200, picture(w.now()))), { now: () => w.now() - back, isHidden: () => hidden });
+  p.start();
+  await w.run(100);
+  hidden = true;
+  await w.run(60_000);
+  back = 3_600_000;
+  hidden = false;
+  hung = true;
+  p.wake();
+  await w.run(LIVE.WAKE_GRACE_MS + 10);
+  p.close();
+  assert.equal(seen.stale, 1);
+});
+
+test("live page: after a sleep that held the timers back, the next ask says the old picture is not live", async () => {
+  const w = world();
+  let ahead = 0;
+  let down = false;
+  const { p, seen } = poller(w, () => { if (down) throw new Error("no network yet"); return answer(200, picture(w.now())); }, { now: () => w.now() + ahead });
+  p.start();
+  await w.run(100);
+  down = true;
+  ahead = 3_600_000;
+  await w.run(1200);
+  p.close();
+  assert.equal(seen.stale, 1);
+});
+
+test("live page: a second of delay in an answer does not move the server's clock", async () => {
+  const w = world(Date.UTC(2026, 11, 29, 12, 0, 0, 900));
+  const { p, seen } = poller(w, (n) => answer(200, picture(w.now()), { date: new Date(w.now() - (n % 2 ? 0 : 400)).toUTCString() }));
+  p.start();
+  await w.run(10_000);
+  p.close();
+  assert.equal(new Set(seen.pictures.map((x) => x.skew)).size, 1, seen.pictures.map((x) => x.skew).join(","));
+});
+
+test("live store: looked at again while the first history read is out, a refused second read does not leave the trails empty", async (t) => {
+  let n = 0;
+  let release;
+  const first = new Promise((ok) => { release = ok; });
+  const { w, store } = await storeInPollMode(t, (clock) => answer(200, picture(clock.now(), [worm])), [], () => {
+    n += 1;
+    return n === 1 ? first.then(() => answer(200, { rows: [], frames: [{ t: 1, o: [] }] })) : answer(429, {});
+  });
+  store.wake();
+  await w.run(50);
+  release();
+  await w.run(50);
+  assert.ok(store.s.frames.some((f) => f.t === 1), JSON.stringify(store.s.frames));
 });

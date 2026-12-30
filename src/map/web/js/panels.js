@@ -261,7 +261,7 @@ export function createPanels(app) {
       tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config), covered: s.covered });
       app.filtersChanged();
     }
-    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, notes().live, notes().resources, notes().log]);
+    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.note, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, notes().live, notes().resources, notes().log]);
     if (!force && sig === treeSig) { refreshFcount(); return; }
     treeSig = sig;
     // the headers are rebuilt below and the old ones never get a pointerleave: drop any highlight left over from them
@@ -315,6 +315,7 @@ export function createPanels(app) {
       const grp = h("div", { class: "grp" }, head);
       if (g.key === "resource" && notes().resources) grp.append(h("p", { class: "grp-note" }, notes().resources)); // #213
       if (open && g.rows.length > 1) grp.append(h("div", { class: "items" }, g.rows.map((r) => kindRow(r, { emptyWords: g.emptyWords, color: g.color }))));
+      if (g.note && (open || g.rows.length === 1)) grp.append(h("p", { class: "grp-note" }, g.note)); // #431
       body.push(grp);
     }
     const scroller = host.closest("#filters");
@@ -450,6 +451,7 @@ export function createPanels(app) {
       if (view.origin && !isChart()) { const dx = x - view.origin.x; const dy = y - view.origin.y; dd.push(h("dt", {}, "From origin"), h("dd", {}, `${fmtDist(Math.hypot(dx, dy))} ${bearing(dx, dy)}`)); }
       if (item.confidence) dd.push(h("dt", {}, "Position"), h("dd", {}, positionWords(item.confidence)));
       if (item.cat === "aql" && item.step) dd.push(h("dt", {}, "Journey"), h("dd", {}, `Trial of Aql, step ${item.step}`));
+      if (item.ul) dd.push(h("dt", {}, "Loot"), h("dd", {}, "Ultra rare")); // #431
       if (item.spent) dd.push(h("dt", {}, "State"), h("dd", {}, SPENT_WORDS));
       if (item.cat === "spice" || item.cat === "spice_active" || item.cat === "flour") {
         const left = s.nextCycleAt ? Date.parse(s.nextCycleAt) - store.serverNow() : null;

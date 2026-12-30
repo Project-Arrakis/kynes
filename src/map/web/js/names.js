@@ -177,6 +177,7 @@ export function classifyStatic(rowIn) {
     kk: kind.key,
     sz: cat === "spice" || cat === "spice_active" ? spiceSizeKey(spiceSize(row)) : "", // the size row of the Spice group that switches this field
     cs: cat === "cave" ? caveSizeKey(row.caveSize) : "", // the Cave size row that switches this cave (none when the places file gives it no size)
+    ul: cat === "cave" && row.ultraLoot === true, // ultra rare loot (#431): drawn larger, said on the card
     group: kind.group,
     kindLabel: kind.label,
     live: false,
@@ -191,7 +192,7 @@ export function classifyStatic(rowIn) {
     name: row.name || "",
     step: Number.isInteger(row.journeyStep) ? row.journeyStep : 0,
     spent: row.spent === true,
-    hay: `${title} ${info.label} ${row.subtype || ""} ${row.name || ""} ${SYNONYMS[cat] || ""} ${row.sector || ""}${row.spent === true ? " spent" : ""}`.toLowerCase(),
+    hay: `${title} ${info.label} ${row.subtype || ""} ${row.name || ""} ${SYNONYMS[cat] || ""} ${row.sector || ""}${row.spent === true ? " spent" : ""}${cat === "cave" && row.ultraLoot === true ? " ultra rare loot" : ""}`.toLowerCase(),
     raw: row
   };
 }

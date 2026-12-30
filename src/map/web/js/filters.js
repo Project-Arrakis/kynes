@@ -9,6 +9,7 @@ import { MAP_HAS_SHIPS, MAP_HAS_WORMS, MAP_RESOURCES, resourceName, resourceTip 
 import { stormWords } from "./stormZones.js";
 import { DYNAMICS, dynamicOfCat } from "./dynamics.js";
 import { BETA_HIDDEN, CANONICAL, CAVE_SIZES, CAVE_SIZE_KEYS, canonicalFor, DEFAULT_OFF, EMPTY_WORDS, GROUPS, INACTIVE_ROW, KIND_KEY, LIVE_LAYERS, SIZE_LABEL, SPICE_SIZES, STATE_ONLY, spiceSizeKey, CHART_KEYS } from "./kinds.js";
+import { ultraLootNote } from "./kinds.js";
 
 export const OPT_DEFAULTS = Object.freeze({ grid: true, trails: true, rings: true, labels: false, iceShelf: true, picture: true, hover: false, stormArea: true, lightning: false, counts: false });
 export const OPT_KEYS = Object.freeze(Object.keys(OPT_DEFAULTS));
@@ -95,7 +96,7 @@ export function buildTree({ items = [], pending = [], live = [], off = new Set()
     const n = counted.reduce((a, r) => a + r.n, 0);
     const v = counted.reduce((a, r) => a + r.v, 0);
     const sp = counted.reduce((a, r) => a + r.sp, 0);
-    out.push({ key: g.key, label: g.label, color: g.color, rows: list, n, v, sp, emptyWords: EMPTY_WORDS[g.key] || "none" });
+    out.push({ key: g.key, label: g.label, color: g.color, rows: list, n, v, sp, emptyWords: EMPTY_WORDS[g.key] || "none", note: g.key === "poi" && items.some((i) => i.ul) ? ultraLootNote(items.some((i) => i.cs === "cave-large")) : "" });
   }
   return { groups: out, live: CHART_KEYS.has(mapKey) ? [] : liveLayers.filter((l) => (l.key !== "ships" || MAP_HAS_SHIPS[mapKey] !== false) && (l.key !== "creatures" || MAP_HAS_WORMS[mapKey] !== false)) }; // a chart has no live layers (#326)
 }

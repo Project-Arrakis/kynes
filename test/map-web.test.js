@@ -258,9 +258,24 @@ test("breach drawing: under prefers-reduced-motion it is static, and with motion
   }
 });
 
+test("an active breach centres the sandworm icon without a heading, then leaves a mound", () => {
+  const icon = {};
+  for (const reduced of [true, false]) {
+    const { ctx, log } = recorder();
+    drawBreach(ctx, SKINS.survey, breachLook("breaching", 1000), 321, 654, 0, reduced, 1, icon);
+    assert.deepEqual(log.find(([name]) => name === "drawImage"), ["drawImage", icon, 306, 639, 30, 30]);
+    assert.ok(!log.some(([name]) => name === "ellipse" || name === "rotate"));
+    log.length = 0;
+    drawBreach(ctx, SKINS.survey, breachLook("breached", 1000), 321, 654, 0, reduced, 1, icon);
+    assert.ok(log.some(([name]) => name === "ellipse"));
+    assert.ok(!log.some(([name]) => name === "drawImage"));
+  }
+});
+
 test("breach drawing: it draws at the point it is given and reports a radius a finger can hit", () => {
   const { ctx, log } = recorder();
   const r = drawBreach(ctx, SKINS.survey, breachLook("breaching", 1000), 321, 654, 0, false, 1);
+  assert.ok(log.some(([name]) => name === "bezierCurveTo"), "without assets the fallback is a worm");
   assert.ok(log.some(([name, x, y]) => name === "arc" && x === 321 && y === 654), "rings are centred on the exact point");
   assert.ok(r >= 12);
   const src = web("js/render.js");

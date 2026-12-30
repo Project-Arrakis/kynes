@@ -1,15 +1,15 @@
 // breachDraw.js -- how a worm breach looks on the canvas, at its exact point.
 //
-// Breaching: rings churn outward from a darkening mound. Has breached, and
+// Breaching: rings churn outward from the sandworm icon. Has breached, and
 // gone: the mound settles, holds, and fades. Under reduced motion nothing
-// moves: one ring and the mound are drawn still, and the mound dims in two
+// moves: the ring and marker stay still, and the mound dims in two
 // steps instead of fading. The context is passed in so this can be tested
 // without a browser. Returns the radius the mark takes up, in pixels.
 
 const TAU = Math.PI * 2;
 const hash = (n) => { let x = Math.imul(n | 0, 0x9e3779b1) ^ 0x85ebca6b; x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d); return ((x ^ (x >>> 12)) >>> 0) / 4294967296; };
 
-export function drawBreach(ctx, S, look, sx, sy, perf, reduced, base = 1) {
+export function drawBreach(ctx, S, look, sx, sy, perf, reduced, base = 1, wormIcon = null) {
   const fade = reduced ? (look.alpha > 0.5 ? 1 : 0.5) : look.alpha;
   ctx.save();
   ctx.lineWidth = 2.2; ctx.strokeStyle = `${S.ripple}1)`;
@@ -24,8 +24,18 @@ export function drawBreach(ctx, S, look, sx, sy, perf, reduced, base = 1) {
         ctx.fillRect(sx + Math.cos(a) * (6 + q * 22) - 1, sy + Math.sin(a) * (6 + q * 22) * 0.6 - q * 10 - 1, 2.4, 2.4);
       }
     }
-    ctx.globalAlpha = base; ctx.fillStyle = S.worm; ctx.strokeStyle = S.ink; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.ellipse(sx, sy, 9, 6.5, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.globalAlpha = base;
+    // The breach has a position but no heading. Leave the arrow to roaming worms.
+    if (wormIcon) ctx.drawImage(wormIcon, sx - 15, sy - 15, 30, 30);
+    else {
+      // A small emerging worm for hosts without the game icon assets.
+      ctx.translate(sx, sy);
+      ctx.fillStyle = S.worm; ctx.strokeStyle = S.chipBg; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(-10, 9);
+      ctx.bezierCurveTo(-7, -11, 3, -15, 12, -6);
+      ctx.lineTo(8, 2); ctx.lineTo(5, -2); ctx.lineTo(1, 1);
+      ctx.quadraticCurveTo(-2, 4, 1, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
   } else if (look.phase === "mound") {
     ctx.globalAlpha = base * fade * 0.85; ctx.fillStyle = S.worm;
     ctx.beginPath(); ctx.ellipse(sx, sy, 10, 7, 0, 0, TAU); ctx.fill();

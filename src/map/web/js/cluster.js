@@ -47,7 +47,8 @@ export const groupPx = (size, n, z = 1) => Math.min(groupMaxPx(z), Math.round(si
 // A cave of the game's large size class (#124) is drawn LARGE_CAVE_PLUS px larger than an ordinary cave at the same zoom (a landmark gets 6). It has a group of its own, so
 // a group is all large or all ordinary and one picture size fits it; the kind, the picture and the filter row are the same as for any cave.
 export const LARGE_CAVE_PLUS = 8;
-export const bigCave = (item) => item?.cs === "cave-large";
+// A cave with ultra rare loot (#431) is drawn the same way.
+export const bigCave = (item) => item?.cs === "cave-large" || item?.ul === true;
 export const groupKey = (item) => {
   const kk = item.kk || item.cat || "";
   if (bigCave(item)) return `${kk}|large`;

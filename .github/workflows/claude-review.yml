@@ -13,6 +13,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: Project-Arrakis/.github/.github/workflows/reusable-claude-review.yml@a1069c90950cc3eb3b8b3b7f226c47724b325315 # Project-Arrakis/.github#17, repin to the merge commit
+    uses: Project-Arrakis/.github/.github/workflows/reusable-claude-review.yml@44112b6fc48b085fc4803138ffc5cdfb05fd17d6 # Project-Arrakis/.github#17, repin to the merge commit
     secrets:
       claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

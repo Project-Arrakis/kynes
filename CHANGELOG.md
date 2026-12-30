@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+#### Map
+
+- **A breaching worm shows the worm picture (#435).** The plain oval under a breach's ripples is now the sandworm's marker picture, during the breach and while its mark fades.
+
 ## [0.7.7] - 2026-12-30
 
 ### Added

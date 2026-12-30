@@ -32,6 +32,7 @@ test("headings and category names are in Dune Rise, one weight, in capitals; row
   assert.match(head[0].body, /font-weight:\s*400/);
   assert.match(head[0].body, /font-synthesis:\s*none/);
   assert.match(head[0].body, /text-transform:\s*uppercase/);
+  assert.ok(rules.some((r) => r.sel === ".layers .head .name" && /white-space:\s*normal/.test(r.body)), "a category name wraps on a narrow phone rather than being cut");
   assert.ok(css.trimEnd().endsWith("}") && css.lastIndexOf("var(--head)") > css.lastIndexOf("font-weight: 700"), "the heading rule comes after the rules it overrides");
 });
 

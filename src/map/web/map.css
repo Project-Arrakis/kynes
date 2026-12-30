@@ -535,3 +535,4 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
    middle dot or accented letters). One weight and capitals-height letters, so uppercase and no faux bold. Last in the sheet, so it wins over the rules above. */
 .brand-name, .panel h2, .presc-head, .sheet-title, .filters-title, .layers .head .name, .fold > summary, .look-title, .look-label,
 .dossier h4, .dlg-head h2, .dlg-body h3 { font-family: var(--head); font-weight: 400; font-synthesis: none; text-transform: uppercase; }
+.layers .head .name { white-space: normal; line-height: 1.2; } /* the wider letters wrap on a narrow phone rather than being cut (issue 391) */

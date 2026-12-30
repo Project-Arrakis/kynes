@@ -59,4 +59,5 @@ test("page: a marked cave is drawn as a large one, groups apart from plain caves
   const note = (items) => buildTree({ items, mapKey: "DeepDesert" }).groups.find((g) => g.key === "poi").note;
   assert.equal(note([rich, plain]), "Larger cave icons: ultra rare loot.");
   assert.equal(note([plain]), "");
+  assert.equal(note([rich, classifyStatic(cave("3", 0, 0, { caveSize: "large" }))]), "Larger cave icons: large caves and ultra rare loot.");
 });

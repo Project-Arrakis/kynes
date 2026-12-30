@@ -46,7 +46,7 @@ export const INACTIVE_ROW = Object.freeze(["spice-idle", "Inactive fields"]);
 export const CAVE_SIZES = Object.freeze([["cave-small", "Cave size: small"], ["cave-medium", "Cave size: medium"], ["cave-large", "Cave size: large"]]);
 export const CAVE_SIZE_KEYS = Object.freeze(new Set(CAVE_SIZES.map(([k]) => k)));
 // What the Points of interest group says when the map has caves with ultra rare loot (#431): they are drawn larger.
-export const ULTRA_LOOT_NOTE = "Larger cave icons: ultra rare loot.";
+export const ultraLootNote = (alsoLarge) => (alsoLarge ? "Larger cave icons: large caves and ultra rare loot." : "Larger cave icons: ultra rare loot.");
 export const caveSizeKey = (size) => (size === "small" || size === "medium" || size === "large" ? `cave-${size}` : "");
 export const SIZE_LABEL = Object.freeze(Object.fromEntries(SPICE_SIZES));
 // The size row a spice field belongs to; a field whose size is not known is the neutral Large, as its title has always said.

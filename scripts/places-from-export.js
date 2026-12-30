@@ -139,7 +139,6 @@ export function readSizes(sidecar) {
   return map;
 }
 
-// The places file for the service, and what went into it. `sizes` is the optional cave sizes sidecar (see readSizes): the export format itself does not change.
 // The ultra rare loot sidecar (#431): { "layouts": { "00".."11": ["<place id>", ...] } }. Read into a Map of Sets; anything else refuses the whole file.
 export function readUltraLoot(sidecar) {
   if (!isObject(sidecar) || !isObject(sidecar.layouts)) throw new ExportError("the ultra loot file must be an object with a \"layouts\" object");
@@ -151,6 +150,7 @@ export function readUltraLoot(sidecar) {
   return map;
 }
 
+// The places file for the service, and what went into it. `sizes` is the optional cave sizes sidecar (see readSizes): the export format itself does not change.
 export function convertExport({ places, layouts, sizes, ultraLoot }) {
   if (!isObject(places)) throw new ExportError("the places file must be an object with a list for each map");
   const sizeMap = sizes === undefined ? null : readSizes(sizes);

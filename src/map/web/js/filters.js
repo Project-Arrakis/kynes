@@ -202,7 +202,10 @@ export function itemShown(item, off, tokens) {
 // that are on although the default has them off) and `opt` (display options changed from their default, "nogrid" for a
 // default-on option that is off, "hover" for a default-off one that is on). `f=d` says "the default view". Never anything
 // about a person.
-const validKeys = (list) => [...new Set(list.filter((k) => typeof k === "string" && KIND_KEY.test(k)))].slice(0, MAX_KINDS);
+// The buried stations had a row of their own until #427; they share the Testing Station row now. A stored or linked "off" for the old row is dropped (the shared row's own
+// switch decides), and a link that SHOWED the old row shows the shared one (see decodeFilters).
+const RETIRED_STATION = "poi-buriedstation";
+const validKeys = (list) => [...new Set(list.filter((k) => typeof k === "string" && KIND_KEY.test(k) && k !== RETIRED_STATION))].slice(0, MAX_KINDS);
 
 // A long list of hidden kinds is the usual reason a link is too long to share. When the kinds on this map are known (`universe`: every kind of the panel) and
 // naming the few that are SHOWN is shorter than naming the many that are hidden, the link carries `only=` (the shown kinds) instead of `hide=`/`show=`; the page
@@ -243,7 +246,7 @@ export function decodeFilters(get) {
   // `only`: the kinds that are on; the rest of the map's kinds are off once the page knows them (see offFromOnly). "-" says none is on.
   const only = get("only");
   // a value with no valid kind in it (a mangled link) is ignored; only "-" means none
-  if (only) { const keys = only === "-" ? [] : validKeys(split(only)); if (only === "-" || keys.length) state.only = new Set(retiredToSizes(keys)); }
+  if (only) { const keys = only === "-" ? [] : validKeys(split(only).map((k) => (k === RETIRED_STATION ? "poi-station" : k))); if (only === "-" || keys.length) state.only = new Set(retiredToSizes(keys)); }
   for (const token of split(get("opt"))) {
     const off = token.startsWith("no");
     const key = OPT_KEYS.find((k) => k.toLowerCase() === (off ? token.slice(2) : token));

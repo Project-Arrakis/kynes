@@ -7,7 +7,7 @@ import { classifyStatic } from "../src/map/web/js/names.js";
 // invented rows, never a real place
 const station = (id, subtype) => classifyStatic({ id, type: "poi", subtype, x: 1, y: 2 });
 const items = [station("1", "Ecolab"), station("2", "BuriedEcolab")];
-const stationRows = (off) => buildTree({ items, off, mapKey: "DeepDesert" }).flatMap((g) => g.rows).filter((r) => /station/i.test(r.label));
+const stationRows = (off) => buildTree({ items, off, mapKey: "DeepDesert" }).groups.flatMap((g) => g.rows).filter((r) => /station/i.test(r.label));
 const link = (params) => decodeFilters((k) => params[k] ?? null);
 const storage = (value) => ({ getItem: () => JSON.stringify(value) });
 

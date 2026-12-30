@@ -16,6 +16,10 @@ logs/
 # scripts/sync-map-assets.sh from an operator's own Console install. Never commit them (the marker
 # icons in src/map/web/icons/ and the two storm sheets in src/map/web/storm/ are the exceptions, see NOTICE).
 map-assets/
+
+# what the browser checks write (the screenshots they compare against are committed, browser/screenshots/)
+playwright-report/
+test-results/
 assets/
 *.webp
 # ...except the marker icons this repository ships (src/map/web/icons/, listed in its MANIFEST.json).

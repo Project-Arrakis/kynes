@@ -6,6 +6,9 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Changed
 
+- Claude reviews each pull request (advisory). For contributors; nothing changes for operators or visitors.
+- CI opens the page in a real browser: layout, screenshots of each look and accessibility checks (#415). For contributors; nothing changes for operators or visitors.
+
 #### Map
 
 - **A breaching worm shows the worm picture (#435).** The plain oval under a breach's ripples is now the sandworm's marker picture, during the breach and while its mark fades.

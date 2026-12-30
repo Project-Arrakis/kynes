@@ -203,7 +203,6 @@ canvas.ico { border-radius: 0; } /* a picture of the registry, painted for the s
 .skin-thumper .layers .head > .dot { background: transparent; border: 2px solid var(--accent); }
 .skin-thumper .layers .head > .dot[data-hostile] { border-color: #ffb347; }
 .layers .livedot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
-.layers .sub-head .name { font-weight: 500; }
 .chev-btn { flex: none; width: 24px; height: 28px; background: none; border: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .chev-btn i { width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; }
 .chev-btn[aria-expanded="true"] i { transform: rotate(45deg); }

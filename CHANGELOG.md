@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+- **Sub-category names are bold like the others (#399).** Creatures, Weather and Ships under Live layers were a medium weight.
+
 ## [0.7.2] - 2026-12-29
 
 ### Changed

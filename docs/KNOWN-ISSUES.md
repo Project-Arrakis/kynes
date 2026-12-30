@@ -2,7 +2,7 @@
 
 What is wrong or unfinished in the map today, kept honest at every release. The release notes of each version carry a copy of this list as it stood on the day (its "Known issues" section); this file is the living one. If a problem is not here, it is not known: tell us on the issue tracker.
 
-As of 2026-12-29 (version 0.7.0).
+As of 2026-12-29 (version 0.7.1).
 
 ## Data
 
@@ -15,7 +15,8 @@ As of 2026-12-29 (version 0.7.0).
 
 ## Live data
 
-- **The shared live picture has not been run behind a real proxy or on a phone** (#384). Only a page that is marked for it uses it. Behind a proxy that keeps the answer for about a second, what it shows is expected to be one to three seconds old; this has not been measured.
+- **The shared live picture has not been seen with a real crowd or on a phone** (#384). Only a page that is marked for it uses it. Behind one relaying proxy that keeps the answer for about a second, three paired reads showed it 0 to 1.1 seconds behind the service.
+- **The new typefaces have not been looked at on a real phone or on another operating system** (#391). Text uses the system's own sans serif, so it differs from one system to another.
 - **A far field that the live feed has not shown can be listed in the wrong place** (#382). This is on the outer parts of the Deep Desert, for a field with no field list; once the live feed shows the field, the page moves it to the true place until it is closed.
 - **Selecting a spice field can hide others of the same state nearby** (#379). This is at the zoom levels where markers are grouped; clearing the selection brings them back.
 - **The Deep Desert field lists can miss Large fields** (#374). A Large field is listed only where it has been seen in game; with a list in use, one that is not listed shows only while it is up, marked as not listed.

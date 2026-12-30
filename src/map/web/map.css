@@ -36,7 +36,8 @@
   --bg: #cdb685; --card: rgba(236, 222, 184, .93); --card-2: rgba(222, 204, 160, .95); --solid: #ecdeb8; --solid-2: #decca0;
   --ink: #2c1f0e; --ink-2: #54401f; --line: rgba(58, 42, 20, .45); --accent: #a85d14; --accent-ink: #fff4d9;
   --glow: rgba(168, 93, 20, .35); --shadow: 0 6px 22px rgba(40, 24, 6, .35);
-  --font: Georgia, "Iowan Old Style", "Palatino Linotype", serif; --mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font: "Segoe UI Variable Text", "Segoe UI", "Trebuchet MS", system-ui, sans-serif; --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --head: "Dune Rise", var(--font);
   --chip: rgba(255, 246, 220, .6);
   color-scheme: light;
 }
@@ -52,7 +53,6 @@
   --bg: #03100c; --card: rgba(4, 22, 17, .88); --card-2: rgba(6, 34, 26, .92); --solid: #04160f; --solid-2: #072a1f;
   --ink: #c9ffee; --ink-2: #86d6b9; --line: rgba(80, 255, 190, .3); --accent: #37ffa8; --accent-ink: #012016;
   --glow: rgba(55, 255, 168, .35); --shadow: 0 0 0 1px rgba(80, 255, 190, .12), 0 8px 30px rgba(0, 0, 0, .6);
-  --font: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; --mono: var(--font);
   --chip: rgba(55, 255, 168, .08);
   color-scheme: dark;
 }
@@ -66,6 +66,9 @@
 }
 
 * { box-sizing: border-box; }
+/* One set of faces for every look (issue 391): text in the system sans, numbers in the plain monospace, headings and category names in Dune Rise
+   (SIL Open Font License 1.1, fonts/DuneRise-OFL.txt). A look changes colours and map styling, never the faces. */
+@font-face { font-family: "Dune Rise"; src: url("fonts/DuneRise.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
 html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: var(--ink); font: 0.875rem/1.4 var(--font); -webkit-text-size-adjust: 100%; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .muted { color: var(--ink-2); }
@@ -524,3 +527,8 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .rail-tab { width: 44px; height: 56px; }
   .fold > summary { min-height: 44px; display: flex; align-items: center; }
 }
+
+/* Headings and category names only (issue 391): never rows, numbers or names of places, which Dune Rise cannot fully write (no percent sign, dashes,
+   middle dot or accented letters). One weight and capitals-height letters, so uppercase and no faux bold. Last in the sheet, so it wins over the rules above. */
+.brand-name, .panel h2, .presc-head, .sheet-title, .filters-title, .layers .head .name, .fold > summary, .look-title, .look-label,
+.dossier h4, .dlg-head h2, .dlg-body h3 { font-family: var(--head); font-weight: 400; font-synthesis: none; text-transform: uppercase; }

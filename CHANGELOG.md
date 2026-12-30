@@ -4,6 +4,11 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+- **Survey and Thumper use the same typefaces (issue 391).** Text is in the system sans serif and numbers in a plain monospace in both looks; headings and
+  category names are in Dune Rise (SIL Open Font License 1.1, shipped with its licence). A look changes colours and map styling only.
+
 ## [0.7.0] - 2026-12-29
 
 ### Added

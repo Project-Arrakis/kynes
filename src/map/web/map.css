@@ -534,3 +534,4 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
    middle dot or accented letters). One weight and capitals-height letters, so uppercase and no faux bold. Last in the sheet, so it wins over the rules above. */
 .brand-name, .panel h2, .presc-head, .sheet-title, .filters-title, .fold > summary, .look-title, .look-label,
 .dossier h4, .dlg-head h2, .dlg-body h3 { font-family: var(--head); font-weight: 400; font-synthesis: none; text-transform: uppercase; }
+.panel h2, .presc-head, .sheet-title, .filters-title, .fold > summary { font-size: 0.786rem; letter-spacing: .02em; } /* a panel heading, as in the editor: 11 px, with the tight spacing its wide letters want (issue 403) */

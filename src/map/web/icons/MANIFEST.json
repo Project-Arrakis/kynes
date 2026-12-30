@@ -331,6 +331,12 @@
       "sha256": "bbf041add2d58d8e1fa6641bc46864859a260db1e283eff80bb41692e8a74129"
     },
     {
+      "file": "landingplatform.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconMapMarkerLandingPLatform_D",
+      "sha256": "71ef1df9452a85f4e9ade61b18adc9c8c70739f439089b3bbc56fa468abbee10"
+    },
+    {
       "file": "magnetiteore.webp",
       "source": "console-marker-set",
       "texture": null,

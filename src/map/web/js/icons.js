@@ -54,6 +54,8 @@ export const ICON_BY_KIND = Object.freeze({
   // live layers
   "live-worm": "mapsandworm.png", "live-storm": "mapsandstorm.png",
   "live-ship": "smallshipwreck.png", // a fallen ship wears the game's own small-shipwreck marker glyph (as the reference map does), not the Shipwrecks place picture (#207)
+  // where one lands from the Overmap: the game's own landing-platform marker (#408)
+  "trade-landing": "landingplatform.png",
   // other places of the game's marker tables
   "other-heatsource": "hazard_fire.png", // the Polar Sink's Heat Source: the game's marker table gives it T_Ui_Debuff_Burning_Icon_D, the texture of this file (#207)
   // House representatives, one picture per house
@@ -63,7 +65,6 @@ export const ICON_BY_KIND = Object.freeze({
 // Kinds that keep a plain marker on purpose, and why. (A kind the table does not know, such as a new subtype, also keeps a plain
 // marker; these are the ones that are known and decided.)
 export const PLAIN_KINDS = Object.freeze({
-  "trade-landing": "travel destinations keep a plain marker",
   "obj-surveypoint": "the game's own map has no picture for a survey point",
   "res-corefragment": "the game's own picture for core fragments is its question-mark placeholder",
   "res-poorice": "the game has no name, item or picture for poor ice (it is only a resource-spawner group)"

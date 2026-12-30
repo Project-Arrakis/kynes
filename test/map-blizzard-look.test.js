@@ -100,7 +100,7 @@ const phases = (log) => log.laid.filter((d) => d.op === "source-atop").map((d) =
 
 test("zooming or a drifting edge does not throw the snow somewhere else: its phase does not depend on the picture's size", () => {
   const at = (width) => { const r = rig(); r.draw({ t: 600000, width, sx: width / 2 }); return phases(r.log); };
-  const a = at(1200), b = at(1212);
+  const a = at(2560), b = at(2572); // the wider side of the screen sizes the picture
   a.forEach(([x, y], i) => {
     assert.ok(Math.abs(x - b[i][0]) < 0.02, `x ${x} ${b[i][0]}`);
     assert.ok(Math.abs(y - b[i][1]) < 0.02, `y ${y} ${b[i][1]}`);

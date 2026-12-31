@@ -9,7 +9,8 @@ import { nextStopIndex, stepText, summaryText } from "./describe.js";
 export function createStepper({ renderer, view, cam, app, say, where, markDirty, leave }) {
   let at = null; // the marker the keyboard is on: { x, y, kk }
   let byPointer = false; // the map took focus, or last got input, from the mouse or a finger
-  const same = (a, b) => Boolean(a && b) && a.kk === b.kk && Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1;
+  // A mark of the framing page (#445) has an id of its own: two may stand on one spot, and it may move while the keyboard is on it.
+  const same = (a, b) => Boolean(a && b) && (a.uid || b.uid ? a.uid === b.uid : a.kk === b.kk && Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1);
 
   function clear() {
     at = null;
@@ -17,8 +18,8 @@ export function createStepper({ renderer, view, cam, app, say, where, markDirty,
   }
   function stepTo(stops, i, extra = "") {
     const s = stops[i];
-    at = { x: s.x, y: s.y, kk: s.kk };
-    view.focus = { x: s.x, y: s.y, kk: s.kk };
+    at = { x: s.x, y: s.y, kk: s.kk, ...(s.host ? { host: true, uid: s.uid } : {}) };
+    view.focus = { ...at };
     markDirty();
     say(stepText(i, stops.length, s, s.cluster ? where(s.x, s.y) : "") + extra);
   }
@@ -59,7 +60,7 @@ export function createStepper({ renderer, view, cam, app, say, where, markDirty,
         if (!hit) return;
         if (hit.cluster) app.flyTo(hit.x, hit.y, null, { zoomBoost: Math.max(cam.zoom / cam.fitZoom * 2.2, 2.6) });
         else app.selectItem(hit.item);
-      } else if (e.key === "Escape" && at) {
+      } else if (e.key === "Escape" && at && !view.host?.picking()) { // while the framing page waits for a point (#445) Escape ends that first
         e.preventDefault();
         e.stopPropagation(); // leaving the markers, not also dropping the selection
         clear();

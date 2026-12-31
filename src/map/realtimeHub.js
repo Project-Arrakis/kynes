@@ -97,6 +97,7 @@ export function createRealtimeHub({
   // Running instances (sietches, #213): the operator's default per map type ({ HaggaBasin: 37 }) and the Console's partition list
   // (instances.js: { rows(type) -> [{ partition, name, alive }] }), for the names and for instances the stream does not see yet.
   defaultInstances = {},
+  listStopped = false, // #445: offer the listed copies that are stopped too (host layers); the page shows them only when it is framed
   names = null,
   untaggedOnMulti = UNTAGGED_ON_MULTI,
   defaultGraceMs = DEFAULT_GRACE_MS
@@ -253,11 +254,15 @@ export function createRealtimeHub({
     // the held default (down, for up to the grace time) stays on the list, marked `running: false`, so the copies that do run stay reachable from
     // the picker and from their links while the type key shows the held one (delta review N3)
     const shown = def !== null && !list.includes(def) ? [...list, def].sort((a, b) => a - b) : list;
-    const out = shown.map((pt) => {
+    // #445: the listed copies that are stopped go after the running ones are counted, so the cap never drops a running one
+    const stopped = listStopped ? rows.filter((r) => r.alive === false && validPartition(r.partition) && !shown.includes(r.partition)).map((r) => r.partition).slice(0, Math.max(0, MAX_INSTANCES - shown.length)) : [];
+    const all = stopped.length ? [...shown, ...stopped].sort((a, b) => a - b) : shown;
+    const out = all.map((pt) => {
       // a copy without a name is numbered by its place in the Console's list (partition order), so a number does not shift when another
       // copy stops; without the list, by its place among the running ones
-      const e = { key: instanceKey(type, pt), partition: pt, name: plainName(type, pt, rows, list.includes(pt) ? list : shown), named: Boolean(named.get(pt)), default: pt === def };
+      const e = { key: instanceKey(type, pt), partition: pt, name: plainName(type, pt, rows, list.includes(pt) ? list : all), named: Boolean(named.get(pt)), default: pt === def };
       if (!list.includes(pt)) e.running = false;
+      if (stopped.includes(pt)) e.stopped = true;
       return e;
     });
     // names are unique on the picker: a repeat (two copies with one label, or a label equal to another copy's number) gets its place added

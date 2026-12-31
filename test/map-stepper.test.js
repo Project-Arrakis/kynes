@@ -139,3 +139,35 @@ test("keys: the view is described when the keyboard focuses the map, never after
   s.blur(); s.focus();
   assert.equal(log.said.length, 2);
 });
+
+// #445: two host marks may stand on one spot, and a host mark may move while the keyboard is on it: it is known by its own id
+test("keys: host marks on one spot are told apart, and a moved one is still found, by their own id", () => {
+  const stop = (uid, x) => ({ host: true, uid, kk: "host-0", x, y: 0, cluster: false, n: 1, label: uid, item: { title: uid, kind: "Players", uid } });
+  const marks = [stop("h:a", 0), stop("h:b", 0), stop("h:c", 10)];
+  const { key, view, state, log } = rig({ stops: marks });
+  key("Enter");
+  assert.equal(view.focus.uid, "h:a");
+  key("Tab");
+  assert.equal(view.focus.uid, "h:b", "the second mark on the same spot, not the first again");
+  state.stops = [marks[0], stop("h:b", 40), marks[2]];
+  key("Tab");
+  assert.equal(view.focus.uid, "h:c", "the one after it, though it moved");
+  key("Enter");
+  assert.deepEqual(log.opened.map((i) => i.uid), ["h:c"]);
+});
+
+test("keys: while the framing page waits for a point, Escape goes on to the page, which ends the pick; the next one leaves the markers", () => {
+  const { s, key, log, view } = rig();
+  let picking = true;
+  view.host = { picking: () => picking };
+  key("Enter");
+  const first = key("Escape");
+  assert.equal(first.prevented, false);
+  assert.equal(first.stopped, false, "the page's own Escape handler has to see it");
+  assert.equal(s.stepping(), true);
+  assert.equal(log.left, 0);
+  picking = false;
+  assert.equal(key("Escape").stopped, true);
+  assert.equal(s.stepping(), false);
+  assert.equal(log.left, 1);
+});

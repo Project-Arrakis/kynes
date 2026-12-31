@@ -5,7 +5,7 @@ import { classifyStatic, classifyLive } from "./names.js";
 import { sectorForWorldPoint, storedAxis } from "./place.js";
 import { breachLook } from "./breach.js";
 import { at } from "./base.js";
-import { apiMapKey, defaultPartition, instancesOf } from "./sietch.js";
+import { apiMapKey, defaultPartition, instancesOf, offered } from "./sietch.js";
 import { dynamicOfCat, switchedOff } from "./dynamics.js";
 import { createLivePoller } from "./live.js";
 import { fiefItem, fiefsBelong, readFiefs } from "./fiefs.js";
@@ -50,7 +50,7 @@ const FIEFS_MS = 300_000; // how often the members' sub-fiefs are asked for agai
 
 // `fiefs`: whether this service has a list of members' sub-fiefs (#449).
 // `liveMs`: null to hold the live stream, or how often (ms) to ask for the shared live picture instead (#384, live.js).
-export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl = globalThis.EventSource, now = () => Date.now(), liveMs = null, fiefs = false, isHidden = () => false, timers = undefined } = {}) {
+export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl = globalThis.EventSource, now = () => Date.now(), liveMs = null, fiefs = false, isHidden = () => false, timers = undefined, framed = () => Boolean(globalThis.window) && globalThis.window.parent !== globalThis.window } = {}) {
   const handlers = new Map();
   const on = (name, fn) => { (handlers.get(name) || handlers.set(name, new Set()).get(name)).add(fn); return () => handlers.get(name).delete(fn); };
   const emit = (name, arg) => { for (const fn of handlers.get(name) || []) fn(arg); };
@@ -99,8 +99,12 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     return { body: await response.json(), etag: response.headers.get("etag") };
   }
 
+  // #445: stopped copies are offered only to a page framed for host layers; any other page never sees them.
+  const offersStopped = () => s.config?.hostLayers === true && framed();
+
   async function loadConfig() {
     s.config = (await getJson(at("/api/map/config"))).body;
+    if (s.config.instances) s.config.instances = Object.fromEntries(Object.entries(s.config.instances).map(([k, list]) => [k, offered(list, offersStopped())]));
     // #345: the open map takes what was just read, so its picture changes together with the layout the Map list says
     const def = s.mapKey ? s.config.maps?.find((m) => m.key === s.mapKey) : null;
     if (def) s.mapDef = def;
@@ -427,9 +431,10 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     if (moved || wrongTrails) readHistory(s.gen).catch(() => { /* the trails start again from the live objects */ });
     s.feedTagged = p.feedTagged === true; // #335: the feed names the copy shown
     if (Array.isArray(p.instances)) {
-      const sig = JSON.stringify(p.instances);
+      const listed = offered(p.instances, offersStopped());
+      const sig = JSON.stringify(listed);
       if (sig !== s.instancesSig) {
-        s.instancesSig = sig; s.instances = p.instances;
+        s.instancesSig = sig; s.instances = listed;
         const gen = s.gen;
         emit("instances", s);
         if (gen !== s.gen) return; // #348: the page opened another view from that announcement: the rest of this snapshot belongs to the old one

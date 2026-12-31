@@ -22,7 +22,7 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").re
 const NOW = 1_800_000_000_000;
 const ORIGIN = "https://example.org";
 const BOUNDS = { minX: -1000, maxX: 1000, minY: -2000, maxY: 2000 };
-const MAPS = [{ key: "HaggaBasin", bounds: BOUNDS }, { key: "PolarCap", bounds: { minX: -10, maxX: 10, minY: -10, maxY: 10 } }];
+const MAPS = [{ key: "HaggaBasin", bounds: BOUNDS }, { key: "PolarCap", bounds: { minX: -10, maxX: 10, minY: -10, maxY: 10 } }, { key: "Overmap", chart: true, bounds: BOUNDS }];
 
 const point = (over = {}) => ({ id: "p1", x: 0, y: 0, name: "One", note: "", ...over });
 const layer = (over = {}) => ({ id: "l1", group: "People", label: "Players", color: "#12ab9F", icon: "player", points: [point()], ...over });
@@ -36,8 +36,8 @@ function framed({ on = true, top = false, partition = 3, map = "HaggaBasin" } = 
   const win = { location: { origin: ORIGIN }, addEventListener: (type, fn) => listeners.push([type, fn]) };
   win.parent = top ? win : parent;
   win.postMessage = parent.postMessage;
-  const world = { now: NOW, map, partition, changes: 0 };
-  const host = connectHost({ win, on, maps: () => MAPS, shown: () => ({ map: world.map, partition: world.partition }), onChange: () => { world.changes += 1; }, now: () => world.now });
+  const world = { now: NOW, map, partition, changes: 0, focused: [], picks: 0 };
+  const host = connectHost({ win, on, maps: () => MAPS, shown: () => ({ map: world.map, partition: world.partition }), onChange: () => { world.changes += 1; }, onPick: () => { world.picks += 1; }, onFocus: (item) => { world.focused.push(item); }, now: () => world.now });
   const send = (data, over = {}) => { for (const [type, fn] of listeners) if (type === "message") fn({ source: parent, origin: ORIGIN, data, ...over }); };
   const refusals = () => sent.filter((m) => m.data.type === "refused").map((m) => m.data.reason);
   return { host, send, sent, refusals, listeners, world, parent, win };
@@ -152,7 +152,9 @@ const points = (n) => many(n, (i) => point({ id: `p${i}` }));
 const inLayer = (over) => message({ layers: [layer(over)] });
 const inPoint = (over) => inLayer({ points: [point(over)] });
 const REFUSED = [
-  ["type", { kynes: 1, type: "pick", on: true }], ["type", { kynes: 1, type: "focus", layer: "l1", id: "p1" }], ["type", { kynes: 1 }],
+  ["type", { kynes: 1, type: "select", layer: "l1", id: "p1" }], ["type", { kynes: 1, type: "point", x: 0, y: 0 }], ["type", { kynes: 1 }],
+  ...[undefined, null, 0, 1, "true"].map((on) => ["on", { kynes: 1, type: "pick", on }]),
+  ...[undefined, null, 7, "", "i".repeat(65)].flatMap((v) => [["id", { kynes: 1, type: "focus", layer: v, id: "p1" }], ["id", { kynes: 1, type: "focus", layer: "l1", id: v }]]),
   ...[undefined, null, 5, "Nowhere", "PolarCap_1", "__proto__"].map((map) => ["map", message({ map })]),
   ...["3", 0, -1, 1.5, NaN, Infinity, 2 ** 53, true, [3]].map((partition) => ["partition", message({ partition })]),
   ...[undefined, null, String(NOW), NaN, Infinity, 0, -1, NOW + AHEAD_MS + 1].map((readAt) => ["readAt", message({ readAt })]),
@@ -210,9 +212,9 @@ test("the limits themselves are taken: 32 layers, 10,000 points, an id of 64, th
   assert.deepEqual(f.refusals(), []);
 });
 
-test("only the listed fields are kept: no note, no point id, no unknown field", () => {
+test("only the listed fields are kept: no unknown field of the message, a layer or a point", () => {
   const f = framed();
-  f.send({ ...message({ layers: [layer({ steam: "LEAK", points: [point({ note: "LEAK", id: "LEAK-ID", hp: "LEAK" })] })] }), token: "LEAK" });
+  f.send({ ...message({ layers: [layer({ steam: "LEAK", points: [point({ hp: "LEAK", steam: "LEAK" })] })] }), token: "LEAK" });
   assert.equal(f.refusals().length, 0);
   assert.doesNotMatch(JSON.stringify([f.host.drawable(), f.host.rows()]), /LEAK/);
 });
@@ -402,7 +404,7 @@ test("the module and its list touch no storage, link, network or filter state; t
 // ---- drawing --------------------------------------------------------------------------------------------------------------------------
 
 // The chart with a recording canvas: each shape begins by setting its layer's colour, so the marks are counted by it.
-function chart(host, { z = 1, labels = false, counts = false, partitionMap = "HaggaBasin", inset = { l: 0, t: 0, r: 0, b: 0 }, centre = null } = {}) {
+function chart(host, { z = 1, labels = false, counts = false, partitionMap = "HaggaBasin", inset = { l: 0, t: 0, r: 0, b: 0 }, centre = null, tokens = [] } = {}) {
   const calls = [];
   const props = {};
   const ctx = new Proxy({}, {
@@ -424,14 +426,14 @@ function chart(host, { z = 1, labels = false, counts = false, partitionMap = "Ha
     s: { config: {}, mapKey: partitionMap, mapDef: { key: partitionMap, label: "Hagga Basin", bounds: BOUNDS, grid: false, image: "x" }, items: [], byUid: new Map(), live: new Map(), loadedStaticOnce: true, noStatic: false, followTrails: new Map() },
     drawable: () => [], serverNow: () => NOW, trail: () => [], trailTimed: () => []
   };
-  const view = { skin: "survey", reduced: true, layers: { counts, labels, grid: false, picture: false, trails: false, rings: false, stormArea: false, iceShelf: false }, off: new Set(), tokens: [], hoverKind: null, hoverUid: null, selectedUid: null, mine: [], origin: null, focus: null, host };
+  const view = { skin: "survey", reduced: true, layers: { counts, labels, grid: false, picture: false, trails: false, rings: false, stormArea: false, iceShelf: false }, off: new Set(), tokens, hoverKind: null, hoverUid: null, selectedUid: null, mine: [], origin: null, focus: null, host };
   const renderer = createRenderer({ canvas: makeCanvas(), cam, store, view, onNeedFrame() {} });
   renderer.resize(1000, 1000, 1, inset);
   cam.zoom = cam.fitZoom * z; cam.fitted = false;
   if (centre) [cam.cx, cam.cy] = centre;
   const frame = () => { calls.length = 0; renderer.draw(0, 0); return calls; };
   frame(); // one frame warms the shared painter and the grain
-  return { frame, renderer, cam };
+  return { frame, renderer, cam, view };
 }
 const marksOf = (calls, color) => calls.filter((c) => c[0] === "set" && c[1] === "fillStyle" && c[2] === color).length;
 const textsOf = (calls) => calls.filter((c) => c[0] === "fillText").map((c) => c[1]);
@@ -527,21 +529,351 @@ test("chart: close up, 10,000 points in one spot are grouped again, and up to 2,
   assert.equal(marksOf(chart(f.host, { z: 8 }).frame(), "#ff0001"), 2500);
 });
 
-test("chart: the host's marks are not picked or stepped to yet, so they are never described as places", () => {
-  const f = framed();
-  f.send(message());
-  const { frame, renderer, cam } = chart(f.host);
-  frame();
-  assert.equal(renderer.pick(...cam.toScreen(0, 0)), null);
-  assert.deepEqual(renderer.stops(), []);
-});
-
 test("docs: the guide and the contract say what the switch is for and what it refuses", () => {
   const guide = read("docs/map.md");
   assert.match(guide, /## Layers of the page around the map/);
   assert.match(guide, /behind the login/);
   assert.match(read(".env.example"), /^# KYNES_HOST_LAYERS=0$/m);
-  const reasons = new Set([...read("src/map/web/js/hostLayers.js").matchAll(/no\("([\w-]+)"\)/g)].map((m) => m[1]));
+  const reasons = new Set([...read("src/map/web/js/hostLayers.js").matchAll(/(?:no|refuse)\("([\w-]+)"\)/g)].map((m) => m[1]));
   const doc = read("docs/embedding.md");
   for (const r of [...reasons, "type"]) assert.ok(doc.split("\n").find((l) => l.startsWith("- `refused`")).includes(`\`${r}\``), `the reason ${r} is listed`);
+});
+
+// ---- slice 2: selecting, picking a point, moving to a mark, search and the keyboard -----------------------------------------------------
+
+const ofType = (f, type) => f.sent.filter((m) => m.data.type === type).map((m) => m.data);
+const ask = (f, on = true) => f.send({ kynes: 1, type: "pick", on });
+const focusOn = (f, layerId = "l1", id = "p1") => f.send({ kynes: 1, type: "focus", layer: layerId, id });
+const two = (over = {}) => message({ layers: [layer({ points: [point({ id: "a", x: 100, y: 100, name: "Aria", note: "carries spice" }), point({ id: "b", x: -500, y: -900, name: "Bashar", note: "" })] })], ...over });
+
+test("points keep their id and note: the note loses control characters and is cut as a name is", () => {
+  const f = framed();
+  f.send(inPoint({ id: "kept-id", note: "\u202ean\u0007ote " + "x".repeat(100) }));
+  const [p] = f.host.drawable().items;
+  assert.equal(p.id, "kept-id");
+  assert.equal(p.note, ("anote " + "x".repeat(100)).slice(0, 64));
+  assert.equal(p.title, "One");
+  assert.equal(p.kind, "Players");
+  f.send(inPoint({ note: undefined }));
+  assert.equal(f.host.drawable().items[0].note, "");
+});
+
+test("an id is counted in characters, as the docs say, not in code units (#448)", () => {
+  const f = framed();
+  const worm = "\u{1f41b}";
+  f.send(inLayer({ id: worm.repeat(64), points: [point({ id: worm.repeat(40) })] }));
+  assert.deepEqual(f.refusals(), []);
+  f.send(inLayer({ id: worm.repeat(65) }));
+  f.send(inPoint({ id: worm.repeat(33) + "i".repeat(32) }));
+  f.send(inPoint({ id: "i".repeat(100_000) }));
+  assert.deepEqual(f.refusals(), ["id", "id", "id"]);
+});
+
+test("what the chart asks at every frame does not grow with the switched-off ids (#448)", () => {
+  const f = framed();
+  f.send(message());
+  f.host.setAll(false);
+  for (let n = 0; n < 200; n += 1) f.send(message({ layers: [layer({ id: `new-${n}` })] }));
+  assert.ok(f.host.drawable().sig.length < 32, f.host.drawable().sig);
+  f.send(message({ layers: [layer({ id: "shown" })] }));
+  const off = f.host.drawable();
+  f.host.setLayer("shown", true);
+  assert.notEqual(f.host.drawable().sig, off.sig, "a switch still changes it");
+  assert.equal(f.host.drawable().items.length, 1);
+});
+
+test("select: the chosen mark is remembered and the host is told its layer and id; nothing for a mark that is not there", () => {
+  const f = framed();
+  f.send(two());
+  const [a] = f.host.drawable().items;
+  assert.equal(f.host.hasSelection(), false);
+  assert.equal(f.host.select(a).id, "a");
+  assert.deepEqual(ofType(f, "select"), [{ kynes: 1, type: "select", layer: "l1", id: "a" }]);
+  assert.equal(f.host.hasSelection(), true);
+  assert.equal(f.host.drawable().selected, a.uid);
+  f.host.select(a);
+  assert.equal(ofType(f, "select").length, 2, "every click is told: the host may have closed its card");
+  // the same mark after the host read it again, somewhere else: still the selected one, and select() answers with where it is now
+  f.send(message({ layers: [layer({ points: [point({ id: "a", x: 300, y: 7 })] })] }));
+  assert.equal(f.host.drawable().selected, a.uid);
+  assert.equal(f.host.select(a, { tell: false }).x, 300);
+  assert.equal(ofType(f, "select").length, 2);
+  f.host.select(null);
+  assert.equal(f.host.hasSelection(), false);
+  assert.equal(f.host.drawable().selected, null);
+  assert.equal(ofType(f, "select").length, 2, "letting go is not a message");
+  f.send(message({ layers: [layer({ points: [point({ id: "z" })] })] }));
+  assert.equal(f.host.select(a), null, "gone from the layers");
+  assert.equal(ofType(f, "select").length, 2);
+});
+
+test("select: an empty message, another map and another copy let the selection go", () => {
+  for (const change of [(f) => f.send(message({ layers: [] })), (f) => { f.world.map = "PolarCap"; f.host.sync(); }, (f) => { f.world.partition = 4; f.host.sync(); }]) {
+    const f = framed();
+    f.host.sync();
+    f.send(two());
+    f.host.select(f.host.drawable().items[0]);
+    change(f);
+    assert.equal(f.host.hasSelection(), false);
+  }
+});
+
+test("pick: one point, of the map and copy shown, then the mode ends and the host is told both", () => {
+  const f = framed();
+  f.host.sync();
+  assert.equal(f.host.point(1, 2), null, "not asked: nothing is sent");
+  ask(f);
+  assert.equal(f.host.picking(), true);
+  assert.equal(f.world.picks, 1);
+  assert.equal(f.host.point(12.4, -7.6), "sent");
+  assert.deepEqual(f.sent.slice(-2).map((m) => m.data), [{ kynes: 1, type: "point", map: "HaggaBasin", partition: 3, x: 12, y: -8 }, { kynes: 1, type: "pick", on: false }]);
+  assert.equal(f.host.picking(), false);
+  assert.equal(f.host.point(1, 2), null, "one shot");
+  assert.equal(ofType(f, "point").length, 1);
+  assert.ok(f.sent.every((m) => m.target === ORIGIN));
+});
+
+test("pick: a place outside the map gives no point and the mode goes on; the edges are inside", () => {
+  const f = framed();
+  ask(f);
+  const before = f.sent.length;
+  for (const [x, y] of [[1001, 0], [-1001, 0], [0, 2001], [0, -2001], [NaN, 0], [0, Infinity]]) assert.equal(f.host.point(x, y), "outside", `${x} ${y}`);
+  assert.equal(f.sent.length, before);
+  assert.equal(f.host.picking(), true);
+  assert.equal(f.host.point(1000, -2000), "sent");
+});
+
+test("pick: refused on a chart and while the copy is not known, and the host is told the mode is off", () => {
+  for (const [world, reason] of [[{ map: "Overmap", partition: null }, "map"], [{ map: "Overmap", partition: 3 }, "map"], [{ map: null }, "map"], [{ partition: null }, "partition"], [{ partition: 0 }, "partition"]]) {
+    const f = framed(world);
+    ask(f);
+    assert.deepEqual(f.sent.filter((m) => ["refused", "pick"].includes(m.data.type)).map((m) => m.data), [{ kynes: 1, type: "refused", reason }, { kynes: 1, type: "pick", on: false }], JSON.stringify(world));
+    assert.equal(f.host.picking(), false);
+    assert.equal(f.world.picks, 0);
+  }
+});
+
+test("pick: the host ends it without an answer; Escape in the map ends it and tells the host once", () => {
+  const f = framed();
+  ask(f);
+  ask(f, false);
+  assert.equal(f.host.picking(), false);
+  assert.deepEqual(ofType(f, "pick"), []);
+  assert.equal(f.host.cancelPick(), false);
+  assert.deepEqual(ofType(f, "pick"), []);
+  ask(f);
+  assert.equal(f.host.cancelPick(), true);
+  assert.equal(f.host.cancelPick(), false);
+  assert.deepEqual(ofType(f, "pick"), [{ kynes: 1, type: "pick", on: false }]);
+});
+
+test("pick: ends when the map or the copy changes, before the new view is told, and no point of the old one is ever sent", () => {
+  for (const change of [{ map: "PolarCap" }, { partition: 4 }, { partition: null }]) {
+    const f = framed();
+    f.host.sync();
+    ask(f);
+    Object.assign(f.world, change);
+    f.host.tick();
+    assert.equal(f.host.picking(), false, JSON.stringify(change));
+    assert.deepEqual(f.sent.slice(-2).map((m) => m.data.type), ["pick", "view"]);
+    const g = framed();
+    ask(g);
+    Object.assign(g.world, change);
+    assert.equal(g.host.point(1, 1), null, "clicked before the next frame noticed");
+    assert.deepEqual(ofType(g, "point"), []);
+    assert.deepEqual(ofType(g, "pick"), [{ kynes: 1, type: "pick", on: false }]);
+  }
+});
+
+test("pick: asked again while picking it goes on without a word, and focus and layers do not end it", () => {
+  const f = framed();
+  f.send(two());
+  ask(f);
+  const before = f.sent.length;
+  ask(f); focusOn(f, "l1", "a"); f.send(two());
+  assert.equal(f.sent.length, before);
+  assert.equal(f.host.picking(), true);
+  assert.equal(f.host.point(0, 0), "sent");
+  assert.equal(ofType(f, "point").length, 1);
+});
+
+test("pick and focus change nothing about the layers, paused ones included", () => {
+  const f = framed();
+  f.send(message({ paused: true }));
+  ask(f); ask(f, false); focusOn(f, "nope"); f.send({ kynes: 1, type: "pick", on: "x" });
+  f.world.now += 3_600_000;
+  assert.equal(f.host.drawable().items.length, 1);
+});
+
+test("focus: the page is asked to move to the mark, which is selected and its row switched on; the host is not told it was selected", () => {
+  const f = framed();
+  f.send(two());
+  f.host.setAll(false);
+  focusOn(f, "l1", "b");
+  assert.deepEqual(f.world.focused.map((p) => [p.id, p.x, p.y]), [["b", -500, -900]]);
+  assert.equal(f.host.rows().layers[0].on, true);
+  assert.equal(f.host.drawable().selected, f.world.focused[0].uid);
+  assert.deepEqual(ofType(f, "select"), []);
+  assert.deepEqual(f.refusals(), []);
+});
+
+test("focus: a mark that is not on the map shown is refused as id and the page is not moved", () => {
+  const cases = [
+    (f) => focusOn(f, "l1", "nope"), (f) => focusOn(f, "nope", "a"),
+    (f) => { f.world.partition = 4; focusOn(f, "l1", "a"); },
+    (f) => { f.world.now = NOW + FRESH_MS; focusOn(f, "l1", "a"); },
+    (f) => { f.send(message({ layers: [] })); focusOn(f, "l1", "a"); }
+  ];
+  for (const run of cases) {
+    const f = framed();
+    f.send(two());
+    run(f);
+    assert.deepEqual(f.refusals(), ["id"]);
+    assert.equal(f.world.focused.length, 0);
+    assert.equal(f.host.hasSelection(), false);
+  }
+});
+
+test("matches: the search words are looked for in a mark's name and note; a row that is off says so; another copy has none", () => {
+  const f = framed();
+  f.send(two());
+  const names = (...tokens) => f.host.matches(tokens).map((c) => c.item.title);
+  assert.deepEqual(names("aria"), ["Aria"]);
+  assert.deepEqual(names("spice", "carries"), ["Aria"]);
+  assert.deepEqual(names("bash"), ["Bashar"]);
+  assert.deepEqual(names("players"), [], "the layer's label is not searched");
+  assert.deepEqual(names(), []);
+  assert.deepEqual(f.host.matches(["aria"]).map((c) => [c.x, c.y, c.on]), [[100, 100, true]]);
+  f.host.setLayer("l1", false);
+  assert.deepEqual(f.host.matches(["aria"]).map((c) => c.on), [false]);
+  f.world.partition = 9;
+  assert.deepEqual(names("aria"), []);
+});
+
+test("chart: a host mark is picked under the pointer and stepped to from the keyboard, a group as a group", () => {
+  const f = framed();
+  f.send(message({ layers: [layer({ points: [point({ id: "a", x: 500, y: 500, name: "Aria", note: "n" })] }), layer({ id: "l2", label: "Carts", icon: "vehicle", points: many(3, (i) => point({ id: `v${i}`, x: -500, y: -500, name: `Cart ${i}` })) })] }));
+  const { frame, renderer, cam } = chart(f.host);
+  frame();
+  const one = renderer.pick(...cam.toScreen(500, 500));
+  assert.equal(one.host, true);
+  assert.equal(one.item.title, "Aria");
+  assert.equal(one.item.id, "a");
+  const group = renderer.pick(...cam.toScreen(-500, -500));
+  assert.equal(group.host, true);
+  assert.equal(group.cluster, true);
+  assert.equal(group.n, 3);
+  assert.equal(group.label, "Carts");
+  const stops = renderer.stops();
+  assert.deepEqual(stops.map((s) => [s.host, s.label, s.n]).sort(), [[true, "Aria", 1], [true, "Carts", 3]]);
+  assert.ok(stops.find((s) => s.label === "Aria").uid);
+  assert.equal(renderer.summary().places, 4);
+});
+
+test("chart: a search draws only the host marks whose name or note has the words, each where it is", () => {
+  const f = framed();
+  f.send(message({ layers: [layer({ color: "#ff0001", points: many(10, (i) => point({ id: `p${i}`, x: i * 2, y: 0, name: `Name ${i}`, note: i === 4 ? "harvester" : "" })) })] }));
+  const c = chart(f.host, { tokens: ["harvester"] });
+  assert.equal(marksOf(c.frame(), "#ff0001"), 1);
+  assert.equal(c.renderer.pick(...c.cam.toScreen(8, 0)).item.id, "p4");
+  c.view.tokens = ["nothing"];
+  assert.equal(marksOf(c.frame(), "#ff0001"), 0);
+  c.view.tokens = ["name"];
+  assert.equal(marksOf(c.frame(), "#ff0001"), 10, "few matches are not grouped");
+  c.view.tokens = [];
+  assert.equal(marksOf(c.frame(), "#ff0001"), 1);
+});
+
+test("chart: the selected mark is ringed at its own place, named, out of its group, and kept while a search hides the rest", () => {
+  const f = framed();
+  f.send(message({ layers: [layer({ color: "#ff0001", points: many(5, (i) => point({ id: `p${i}`, x: 100 + i, y: 100, name: `Name ${i}` })) })] }));
+  const c = chart(f.host, { counts: true });
+  c.frame();
+  f.host.select(f.host.drawable().items[2]);
+  const calls = c.frame();
+  const [x, y] = c.cam.toScreen(102, 100);
+  const at = (k) => k[0] === "arc" && Math.abs(k[1] - x) < 0.01 && Math.abs(k[2] - y) < 0.01;
+  assert.ok(calls.filter(at).length >= 3, "the disc and the ring round it");
+  assert.ok(textsOf(calls).includes("Name 2"), "named without Labels");
+  assert.ok(textsOf(calls).includes("4"), "its group counts the other four");
+  assert.equal(c.renderer.pick(x, y).item.id, "p2");
+  c.view.tokens = ["nothing"];
+  assert.equal(marksOf(c.frame(), "#ff0001"), 1);
+  f.host.setLayer("l1", false);
+  assert.equal(marksOf(c.frame(), "#ff0001"), 0, "its row is off: not drawn, selected or not");
+});
+
+test("chart: the keyboard's ring is round the host mark it is on, and follows it", () => {
+  const f = framed();
+  f.send(inPoint({ x: 0, y: 0 }));
+  const c = chart(f.host);
+  c.frame();
+  const [stop] = c.renderer.stops();
+  c.view.focus = { x: stop.x, y: stop.y, kk: stop.kk, uid: stop.uid, host: true };
+  f.send(inPoint({ x: 400, y: 400 }));
+  const calls = c.frame();
+  const [x, y] = c.cam.toScreen(400, 400);
+  assert.ok(calls.some((k) => k[0] === "arc" && Math.abs(k[1] - x) < 0.01 && Math.abs(k[2] - y) < 0.01 && k[3] >= 21));
+  const [ox, oy] = c.cam.toScreen(0, 0);
+  assert.ok(!calls.some((k) => k[0] === "arc" && Math.abs(k[1] - ox) < 0.01 && Math.abs(k[2] - oy) < 0.01), "nothing is left at the old place");
+});
+
+test("chart: pick mode is said on the chart, only while it lasts", () => {
+  const f = framed();
+  const c = chart(f.host);
+  const said = () => textsOf(c.frame()).filter((s) => /Pick a point/.test(s)).length;
+  assert.equal(said(), 0);
+  ask(f);
+  assert.equal(said(), 1);
+  f.host.cancelPick();
+  assert.equal(said(), 0);
+});
+
+test("pick: while a point is asked for, nothing else is picked: the ring stays and no select goes to the host", () => {
+  const f = framed();
+  f.send(two());
+  const [a, b] = f.host.drawable().items;
+  f.host.select(a);
+  const ringed = f.host.drawable().selected;
+  ask(f);
+  const before = f.sent.length;
+  assert.equal(f.host.select(b)?.id, "b", "the answer is the mark still, so the view can move to it");
+  assert.equal(f.host.select(null), null);
+  assert.equal(f.sent.length, before, "a select now would change whom the host is picking the point for");
+  assert.equal(f.host.drawable().selected, ringed);
+  assert.equal(f.host.picking(), true);
+  f.host.point(0, 0);
+  f.host.select(b);
+  assert.deepEqual(ofType(f, "select").at(-1), { kynes: 1, type: "select", layer: "l1", id: "b" });
+});
+
+test("pick and focus from another origin or another window do nothing and are not answered", () => {
+  const f = framed();
+  f.send(two());
+  const before = f.sent.length;
+  for (const over of [{ origin: "https://other.example.org" }, { origin: "null" }, { source: {} }]) {
+    f.send({ kynes: 1, type: "pick", on: true }, over);
+    f.send({ kynes: 1, type: "focus", layer: "l1", id: "a" }, over);
+  }
+  assert.equal(f.host.picking(), false);
+  assert.equal(f.host.hasSelection(), false);
+  assert.equal(f.world.picks, 0);
+  assert.deepEqual(f.world.focused, []);
+  assert.equal(f.sent.length, before);
+});
+
+test("camera: the zoom a move will end at is known while it is under way, so the next move can keep it", () => {
+  const cam = createCamera();
+  cam.resize(800, 600);
+  cam.setBounds(BOUNDS);
+  cam.fit();
+  cam.zoomAt(4, 400, 300);
+  const zoom = cam.zoom;
+  assert.equal(cam.restZoom(), zoom);
+  cam.flyTo(900, 1900, zoom);
+  cam.step(performance.now() + 550);
+  assert.ok(cam.zoom < zoom * 0.99, "half way the view is lifted");
+  assert.ok(Math.abs(cam.restZoom() - zoom) < zoom * 1e-9);
+  cam.step(performance.now() + 5000);
+  assert.equal(cam.restZoom(), cam.zoom);
 });

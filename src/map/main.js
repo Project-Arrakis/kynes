@@ -54,7 +54,8 @@ const layoutSource = createLayoutSource({ client, override: config.ddLayout, log
 const pictureSource = createPictureSource({ client, log });
 const hub = createRealtimeHub({
   client, allowedKinds: config.publicKinds, feedKinds: config.feed?.kinds || [], pushHz: config.pushHz, maxObjects: config.maxObjects, log, loopDelay: createLoopDelay(),
-  defaultInstances: config.defaultInstances, names: instanceNames
+  defaultInstances: config.defaultInstances, names: instanceNames,
+  listStopped: config.hostLayers === true
 });
 // The feed's live resource list (ore, scrap, plants), asked for on demand with a short time limit so a slow feed never holds the page up.
 const resources = config.feed

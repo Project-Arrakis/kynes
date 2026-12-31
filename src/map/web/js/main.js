@@ -22,6 +22,7 @@ import { versionChip } from "./versionChip.js";
 import { createMapPicker } from "./mapPicker.js";
 import { connectHost } from "./hostLayers.js";
 import { createHostPanel } from "./hostPanel.js";
+import { shapeNode } from "./hostShapes.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
@@ -66,6 +67,7 @@ const app = {
   copy(text, message) { navigator.clipboard?.writeText(text).then(() => app.toast(message), () => app.toast("Copy blocked by the browser")); },
   copyLink() { writeHash(); app.copy(location.href, "Link copied"); },
   select(uid) {
+    view.host?.select(null); // #445: one thing is picked at a time, the map's or the framing page's
     view.selectedRow = uid && (store.s.byUid.has(uid) ? uid : store.rowOf(uid)); // the place picked, so the selection and the link outlive a bloom (#377)
     uid = store.s.covered.get(uid)?.uid ?? uid; // a field the live feed shows: its card, not the row's
     view.selectedUid = uid; view.selectedWorld = null;
@@ -77,6 +79,15 @@ const app = {
     dirty = true;
   },
   selectItem(item, { fly = false } = {}) {
+    if (item.host) { // #445: a mark of the framing page: ringed here, and told to that page, which has its card
+      app.select(null);
+      const mark = view.host.select(item);
+      if (mark && fly) app.flyTo(mark.x, mark.y, mark);
+      if (PHONE.matches) closeSheets();
+      dirty = true;
+      return;
+    }
+    view.host?.select(null);
     view.selectedRow = store.s.byUid.has(item.uid) ? item.uid : store.rowOf(item.uid); // #377, as in select()
     item = store.s.covered.get(item.uid) || item;
     view.selectedUid = item.uid; view.selectedWorld = null;
@@ -263,6 +274,10 @@ const pointers = new Map();
 let drag = null;
 let pinch = null;
 let press = null;
+let fingerDown = false; // the last press was a finger's
+// #445: where and when a point was just given: the rest of a double click there picks nothing and zooms nothing.
+let spent = null;
+const spentAt = (x, y) => spent !== null && performance.now() - spent.t < 600 && Math.hypot(x - spent.x, y - spent.y) < 24;
 
 // A fingertip is about 44 px across; a marker is 20 to 36 px. A touch counts as on a marker 8 px further out than a pointer does.
 const TOUCH_SLACK = 13;
@@ -274,9 +289,13 @@ canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture(e.pointerId);
   const [x, y] = localXY(e);
   pointers.set(e.pointerId, { x, y });
+  fingerDown = e.pointerType === "touch";
+  // #445: a press while picking stops a move of the view, so the point is what was under the pointer
+  const picking = Boolean(view.host?.picking());
+  if (picking) { cam.anim = null; view.followUid = null; }
   if (pointers.size === 1) {
     drag = { x, y, sx: x, sy: y, moved: false };
-    if (e.pointerType === "touch") press = setTimeout(() => { if (drag && !drag.moved) { const [wx, wy] = cam.toWorld(x, y); app.setOrigin({ x: wx, y: wy }); drag = null; } }, 600);
+    if (e.pointerType === "touch" && !picking) press = setTimeout(() => { if (drag && !drag.moved) { const [wx, wy] = cam.toWorld(x, y); app.setOrigin({ x: wx, y: wy }); drag = null; } }, 600);
   } else if (pointers.size === 2) {
     clearTimeout(press); drag = null;
     const [a, b] = [...pointers.values()];
@@ -313,14 +332,24 @@ function endPointer(e) {
   pointers.delete(e.pointerId);
   if (pointers.size < 2) pinch = null;
   canvas.classList.remove("dragging");
-  if (wasClick) {
+  if (wasClick && view.host?.picking()) { // #445: the click the framing page asked for, before anything is selected
+    const [wx, wy] = cam.toWorld(x, y);
+    const gave = e.button > 0 ? null : view.host.point(wx, wy);
+    if (gave === "sent") spent = { x, y, t: performance.now() };
+    if (gave === "outside") app.toast("That is outside the map. Click or tap on the map, or press Esc to cancel.");
+  } else if (wasClick && !spentAt(x, y)) {
     const touch = e.pointerType === "touch";
     const hit = renderer.pick(x, y, touch ? TOUCH_SLACK : 5);
     if (hit?.cluster) {
       // A finger has no hover: say what the group was, then zoom into it.
       if (touch) app.toast(describeMark(hit, nearWords(hit.x, hit.y)).spoken);
       app.flyTo(hit.x, hit.y, null, { zoomBoost: Math.max(cam.zoom / cam.fitZoom * 2.2, 2.6) }); hideHint();
-    } else if (hit) { if (hit.item.cat === "fief") hideTip(); app.selectItem(hit.item); } else if (view.selectedUid) app.select(null);
+    } else if (hit) {
+      if (hit.item.cat === "fief") hideTip();
+      // #445: a finger has no hover and the framing page's mark has no card here: say what was tapped
+      if (touch && hit.host) app.toast(describeMark(hit, "").spoken);
+      app.selectItem(hit.item);
+    } else if (view.selectedUid || view.host?.hasSelection()) app.select(null);
   }
   drag = pointers.size === 1 ? { ...[...pointers.values()][0], sx: 0, sy: 0, moved: true } : null;
 }
@@ -334,8 +363,8 @@ canvas.addEventListener("wheel", (e) => {
   cam.zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)), x, y);
   view.followUid = null; dirty = true; scheduleHash();
 }, { passive: false });
-canvas.addEventListener("dblclick", (e) => { const [x, y] = localXY(e); cam.zoomAt(2, x, y); dirty = true; scheduleHash(); });
-canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); const [x, y] = localXY(e); const [wx, wy] = cam.toWorld(x, y); app.setOrigin({ x: wx, y: wy }); });
+canvas.addEventListener("dblclick", (e) => { const [x, y] = localXY(e); if (spentAt(x, y)) return; cam.zoomAt(2, x, y); dirty = true; scheduleHash(); });
+canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); if (fingerDown && view.host?.picking()) return; const [x, y] = localXY(e); const [wx, wy] = cam.toWorld(x, y); app.setOrigin({ x: wx, y: wy }); });
 
 // ---- hover, tooltip, status bar ---------------------------------------------------------------------
 const tip = $("tip");
@@ -375,9 +404,10 @@ function hover(x, y, e) {
   if (hit && !carded && e.pointerType !== "touch") {
     // The card wears the same picture as the marker and the filter row.
     const d = describeMark(hit, hit.cluster ? nearWords(hit.x, hit.y) : "");
-    if (hit.cluster) tip.replaceChildren(icons().node(markIconKind(hit), 20), h("div", {}, h("b", {}, d.title), `${d.detail} · click to zoom in`));
+    const picture = hit.host ? shapeNode(hit.layer || hit.item.layer) : icons().node(markIconKind(hit), 20);
+    if (hit.cluster) tip.replaceChildren(picture, h("div", {}, h("b", {}, d.title), `${d.detail} · click to zoom in`));
     else if (hit.item.cat === "fief") { if (tipOf !== hit.item) tip.replaceChildren(fiefCard(hit.item, icons().node(hit.item.kk, 28))); } // #449
-    else tip.replaceChildren(icons().node(markIconKind(hit), 20), h("div", {}, h("b", {}, d.title), d.detail, ...(hit.item.spent ? [h("br"), SPENT_WORDS] : [])));
+    else tip.replaceChildren(picture, h("div", {}, h("b", {}, d.title), d.detail, ...(hit.item.spent ? [h("br"), SPENT_WORDS] : [])));
     tipOf = hit.item || null;
     tip.classList.toggle("tip-fief", hit.item?.cat === "fief");
     say(d.spoken);
@@ -405,9 +435,11 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (picker?.isOpen()) { picker.close(); picker.button.focus(); return; }
     if (!lookSheet.hidden) { setLookOpen(false); lookBtn.focus(); return; }
+    // #445: the first Escape only ends the pick; without preventDefault the browser would also empty a search box that has the keyboard
+    if (!$("help").open && view.host?.cancelPick()) { e.preventDefault(); return; }
     if (!$("hint").hidden) hideHint();
     if (typing) { $("q").value = ""; setQuery(""); $("q").blur(); }
-    else if (view.selectedUid) app.select(null);
+    else if (view.selectedUid || view.host?.hasSelection()) app.select(null);
     return;
   }
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -679,9 +711,27 @@ $("signout").addEventListener("click", async () => {
 // ---- the page that frames the map (#445): its own layers, only with KYNES_HOST_LAYERS and only in a frame ------------------------------
 function initHost(cfg) {
   let hostPanel = null;
+  let found = ""; // the framing page's marks in the search results: the list is made again only when they change
+  const refreshFound = () => {
+    const next = view.tokens.length ? JSON.stringify(view.host.matches(view.tokens).map((c) => [c.item.uid, c.item.title, c.item.note, c.x, c.y, c.on])) : "";
+    if (next !== found) { found = next; panels.refreshResults(); }
+  };
   view.host = connectHost({
     win: window, on: cfg.hostLayers, maps: () => store.s.config.maps, shown: () => ({ map: store.s.mapKey, partition: currentSietch() }),
-    onChange: () => { hostPanel?.refresh(); dirty = true; }
+    onChange: () => {
+      hostPanel?.refresh();
+      if (hostPanel) refreshFound();
+      canvas.classList.toggle("picking", Boolean(view.host?.picking()));
+      dirty = true;
+    },
+    onPick: () => { hideTip(); if (PHONE.matches) closeSheets(); say("Pick a point: click or tap the map. Escape cancels."); },
+    onFocus: (mark) => {
+      app.select(null);
+      view.host.select(mark, { tell: false }); // the framing page named it: it is not told its own choice
+      cam.flyTo(mark.x, mark.y, cam.restZoom(), { reduced: view.reduced });
+      if (PHONE.matches) closeSheets();
+      dirty = true;
+    }
   });
   if (!view.host) return;
   hostPanel = createHostPanel({ host: view.host, list: $("layers") });

@@ -8,6 +8,7 @@ import { fieldAlert } from "./alerts.js";
 import { hiddenByRows, switchedOff } from "./dynamics.js";
 import { bubbleAbout, bloomTimeLeft } from "./bubbling.js";
 import { icons } from "./iconPaint.js";
+import { shapeNode } from "./hostShapes.js";
 import { DEFAULT_OFF, LIVE_LAYERS, SPICE_SIZES } from "./kinds.js";
 import { shareOf } from "./shipLook.js";
 import { hasIcon } from "./icons.js";
@@ -163,18 +164,19 @@ export function createPanels(app) {
     list.hidden = !searching;
     if (!searching) { list.replaceChildren(); updateFade(); return; }
     if (s.ready === false) { list.replaceChildren(h("li", { class: "more" }, "Loading this map's places…")); updateFade(); return; } // #328: not "nothing matches" before there is anything to match
-    const r = rankResults({ cands: candidates(), ref, tokens: view.tokens, off: view.off, cap: RESULT_CAP });
+    const r = withHostMarks(rankResults({ cands: candidates(), ref, tokens: view.tokens, off: view.off, cap: RESULT_CAP }), ref);
     $("search-note-text").textContent = r.total ? `The map shows the ${r.total} match${r.total === 1 ? "" : "es"} only` : "The map shows matches only";
     const rows = [];
     if (r.total && r.offCount) rows.push(h("li", { class: "more" }, r.offCount === r.total ? `All ${r.offCount} are off` : `${r.offCount} of ${r.total} are off`));
     for (const c of r.rows) {
       const item = c.item;
       const go = () => {
-        if (!c.on) { for (const k of offKeys(item, view.off)) view.off = turnOn(view.off, k); changed(); }
+        if (!c.on && item.host) view.host.setLayer(item.layer.id, true);
+        else if (!c.on) { for (const k of offKeys(item, view.off)) view.off = turnOn(view.off, k); changed(); }
         app.selectItem(item, { fly: true });
       };
       rows.push(h("li", { class: c.on ? "" : "off" }, h("button", { type: "button", [GO]: "1", title: c.on ? `${item.title}, ${item.kindLabel || item.kind}, ${where(item, c.x, c.y)}` : "Click to switch its kind on and go there", onclick: go },
-        iconEl(item),
+        item.host ? shapeNode(item.layer) : iconEl(item),
         h("span", { class: "txt" }, h("span", { class: "t" }, `${item.title}${c.on ? "" : " (off)"}`), h("span", { class: "s" }, `${isChart() ? item.kindLabel : item.kind}${item.member ? ` of ${item.member}` : ""} · ${whereShort(item, c.x, c.y)}`)),
         !isChart() && h("span", { class: "d" }, `${fmtDist(c.d)} ${bearing(c.x - ref.x, c.y - ref.y)}`))));
     }
@@ -183,6 +185,15 @@ export function createPanels(app) {
     else if (!r.total) rows.push(h("li", { class: "more" }, "Nothing matches. The server may not have recorded it yet."));
     list.replaceChildren(...rows);
     updateFade();
+  }
+
+  // #445: the framing page's marks that match are listed with the map's own matches: switched-on rows first, then the nearest.
+  function withHostMarks(r, ref) {
+    const marks = (view.host?.matches(view.tokens) || []).map((c) => ({ ...c, d: Math.hypot(c.x - ref.x, c.y - ref.y) }));
+    if (!marks.length) return r;
+    const rows = [...r.rows, ...marks].sort((a, b) => (a.on === b.on ? a.d - b.d : a.on ? -1 : 1)).slice(0, RESULT_CAP);
+    const total = r.total + marks.length;
+    return { rows, total, more: Math.max(0, total - rows.length), offCount: r.offCount + marks.filter((c) => !c.on).length };
   }
 
   // A soft fade at the foot of the list while more rows wait below, so no row is cut off without a hint.

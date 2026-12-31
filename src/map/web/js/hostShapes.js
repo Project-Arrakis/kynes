@@ -17,4 +17,17 @@ export function hostShape(ctx, icon, x, y, size, color, ink) {
   if (icon === "player") { ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(x, y, r * 0.25, 0, Math.PI * 2); ctx.fill(); }
 }
 
+// The shape as a small picture of its own, for the filter list, the search results and the hover card.
+const ROW_PX = 20;
+export const INK = "#1d1610";
+export function shapeNode(layer) {
+  const ratio = Math.min(3, Math.max(1, globalThis.devicePixelRatio || 1));
+  const el = document.createElement("canvas");
+  el.className = "ico";
+  el.setAttribute("aria-hidden", "true");
+  el.width = Math.round(ROW_PX * ratio); el.height = el.width;
+  hostShape(el.getContext("2d"), layer.icon, el.width / 2, el.width / 2, el.width, layer.color, INK);
+  return el;
+}
+
 export const readTime = (ms) => new Date(ms).toLocaleString();

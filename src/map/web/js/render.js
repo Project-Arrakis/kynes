@@ -226,7 +226,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     if (notice) drawNotice(S, (x0 + x1) / 2, noticeTop, notice);
     // In the middle of the free area, not of the chart: it must be in sight wherever the view is (#445), below the chart's own notice if that is there too.
     const hostTop = cam.inset.t + 10;
-    if (host?.paused && host.items.length) drawNotice(S, cam.ox, notice && noticeTop < hostTop + 32 ? noticeTop + 32 : hostTop, `This site's layers were read at ${readTime(host.readAt)}`, cam.fw - 8);
+    const hostLine = view.host?.picking() ? "Pick a point: click or tap the map. Esc cancels." : host?.paused && host.items.length ? `This site's layers were read at ${readTime(host.readAt)}` : "";
+    if (hostLine) drawNotice(S, cam.ox, notice && noticeTop < hostTop + 32 ? noticeTop + 32 : hostTop, hostLine, cam.fw - 8);
   }
 
   // Ruled lines across the whole table, anchored on the chart centre.
@@ -772,17 +773,20 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       }
     }
     lastPlates = flushPlates(S);
-    // The keyboard focus: a ring round the marker the visitor stepped to.
-    if (view.focus) {
+    // The keyboard focus: a ring round the marker the visitor stepped to. A mark of the framing page gets its ring where it is drawn (drawHost).
+    if (view.focus && !view.focus.host) {
       // at the marker as it is drawn (a group on a ring sits off its true place), else at the place itself
       const at = drawn.find((d) => d.kk === view.focus.kk && Math.abs((d.x ?? d.item?.x) - view.focus.x) < 1 && Math.abs((d.y ?? d.item?.y) - view.focus.y) < 1);
       const [fx, fy] = at ? [at.sx, at.sy] : cam.toScreen(view.focus.x, view.focus.y);
-      const ringR = Math.max(21, (at?.r || 15) + 5); // clear of the picture, however big the group
-      ctx.save();
-      ctx.lineWidth = 5; ctx.strokeStyle = S.base; ctx.beginPath(); ctx.arc(fx, fy, ringR, 0, TAU); ctx.stroke();
-      ctx.lineWidth = 2.5; ctx.strokeStyle = S.accent; ctx.beginPath(); ctx.arc(fx, fy, ringR, 0, TAU); ctx.stroke();
-      ctx.restore();
+      ring(fx, fy, Math.max(21, (at?.r || 15) + 5), S); // clear of the picture, however big the group
     }
+  }
+
+  function ring(sx, sy, r, S) {
+    ctx.save();
+    ctx.lineWidth = 5; ctx.strokeStyle = S.base; ctx.beginPath(); ctx.arc(sx, sy, r, 0, TAU); ctx.stroke();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = S.accent; ctx.beginPath(); ctx.arc(sx, sy, r, 0, TAU); ctx.stroke();
+    ctx.restore();
   }
 
 
@@ -988,30 +992,55 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   }
 
   // The layers of the page that frames the map (#445), grouped like fixed places: the marks of one layer that lie close together are one larger
-  // mark. A lone mark is always at its exact place. They are not in `drawn`, so they are not picked, hovered or stepped to yet.
+  // mark. A lone mark is always at its exact place. They go into `drawn` as places do, so they are picked, hovered and stepped to; `host` tells
+  // them apart.
   const hostCache = createClusterCache(12, { own: () => true }); // each layer keeps its own groups: none is folded into another's
   let hostLevel = -1;
   let hostCell = 0;
+  let hostSplit = { from: null, sig: "", list: [], picked: null };
+  // The marks to draw: those that hold every search word, and apart from them the selected one, which is drawn on its own whatever is searched.
+  // Worked out again only when the marks, the selection or the words change.
+  function splitHost(host) {
+    const sig = `${host.selected ?? ""}|${view.tokens.join(" ")}`;
+    if (host.items !== hostSplit.from || sig !== hostSplit.sig) {
+      const list = [];
+      let picked = null;
+      for (const p of host.items) {
+        if (p.uid === host.selected) picked = p;
+        else if (view.tokens.every((t) => p.hay.includes(t))) list.push(p);
+      }
+      hostSplit = { from: host.items, sig, list, picked };
+    }
+    return hostSplit;
+  }
   function drawHost(host, S) {
-    const list = host.items;
+    const { list, picked } = splitHost(host);
     const z = cam.zoom / cam.fitZoom;
     const size = markerSize(z);
     const inView = (x, y) => { const [sx, sy] = cam.toScreen(x, y); return sx >= -40 && sy >= -40 && sx <= cam.w + 40 && sy <= cam.h + 40; };
     const alpha = view.hoverKind ? 0.16 : 1; // Highlight on hover dims everything but the kind pointed at
     const boxes = [];
+    const named = []; // the hovered and the selected mark are always named, whatever else is in the way
     const mark = (item, n, x, y, dx = 0, dy = 0) => {
       const [px, py] = cam.toScreen(x, y);
       const sx = px + dx; const sy = py + dy;
       const w = groupPx(size, n, z);
       ctx.globalAlpha = alpha;
       hostShape(ctx, item.layer.icon, sx, sy, w, item.layer.color, S.ink);
-      if (n > 1) addPlate(badgeText(n), n, sx, sy, w, false, alpha);
+      if (n > 1) {
+        addPlate(badgeText(n), n, sx, sy, w, false, alpha);
+        drawn.push({ host: true, cluster: true, kk: item.kk, n, sp: 0, label: item.layer.label, layer: item.layer, items: [], sx, sy, r: Math.max(w / 2 + 6, 14), x, y });
+        return;
+      }
+      drawn.push({ host: true, item, sx, sy, r: Math.max(w / 2 + 2, 12) });
+      if (item === picked || item.uid === view.hoverUid) named.push([item.name, sx, sy + w / 2 + 3]);
       else if (view.layers.labels && z >= 2.2) label(item.name, sx, sy + w / 2 + 3, S, boxes);
     };
     ctx.save();
     counts.length = 0;
     hostLevel = levelIndexFor(z, hostLevel);
-    let cell = hostCell = cellWorld(LEVELS[hostLevel].px, cam.zoom, hostCell);
+    // as with places, a search with few matches is never grouped: each match is drawn where it is
+    let cell = hostCell = view.tokens.length && list.length <= FEW_MATCHES ? 0 : cellWorld(LEVELS[hostLevel].px, cam.zoom, hostCell);
     if (!cell && list.length > MAX_SINGLE_MARKS) {
       let n = 0;
       for (const p of list) if (inView(p.x, p.y)) n += 1;
@@ -1029,7 +1058,19 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       for (const g of marks) if (g.n > 1) mark(g.items[0], g.n, g.x, g.y, ...(g.crowd ? nudgeOffset(g.items[0].layer.index, size) : []));
       for (const g of marks) if (g.n === 1) mark(g.items[0], 1, g.x, g.y);
     }
+    if (picked && inView(picked.x, picked.y)) mark(picked, 1, picked.x, picked.y); // on top
     flushPlates(S);
+    ctx.globalAlpha = 1;
+    if (picked) {
+      const d = drawn.find((m) => m.item === picked);
+      if (d) ring(d.sx, d.sy, d.r + 4, S);
+    }
+    if (view.focus?.host) {
+      const f = view.focus;
+      const at = drawn.find((d) => d.host && (f.uid ? d.item?.uid === f.uid : d.cluster && d.kk === f.kk && Math.abs(d.x - f.x) < 1 && Math.abs(d.y - f.y) < 1));
+      if (at) ring(at.sx, at.sy, Math.max(21, at.r + 5), S);
+    }
+    for (const [text, sx, sy] of named) label(text, sx, sy, S, []);
     ctx.restore();
   }
 
@@ -1151,7 +1192,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (d.sx < 0 || d.sy < 0 || d.sx > cam.w || d.sy > cam.h) continue;
       const wx = d.x ?? d.item?.x; const wy = d.y ?? d.item?.y;
       if (!Number.isFinite(wx) || !Number.isFinite(wy)) continue;
-      out.push({ cluster: Boolean(d.cluster), fold: Boolean(d.fold), topKk: d.topKk || "", topLabel: d.topLabel || "", topN: d.topN || 0, kk: d.kk || d.item?.kk || "", n: d.cluster ? d.n : 1, sp: d.sp || 0, kinds: d.kinds || 0, label: d.cluster ? d.label : d.item.title, kindLabel: d.cluster ? d.label : (d.item.kindLabel || d.item.kind || ""), item: d.item || null, x: wx, y: wy, sx: d.sx, sy: d.sy, dist: Math.hypot(d.sx - cam.w / 2, d.sy - cam.h / 2) });
+      out.push({ ...(d.host ? { host: true, uid: d.item?.uid } : {}), cluster: Boolean(d.cluster), fold: Boolean(d.fold), topKk: d.topKk || "", topLabel: d.topLabel || "", topN: d.topN || 0, kk: d.kk || d.item?.kk || "", n: d.cluster ? d.n : 1, sp: d.sp || 0, kinds: d.kinds || 0, label: d.cluster ? d.label : d.item.title, kindLabel: d.cluster ? d.label : (d.item.kindLabel || d.item.kind || ""), item: d.item || null, x: wx, y: wy, sx: d.sx, sy: d.sy, dist: Math.hypot(d.sx - cam.w / 2, d.sy - cam.h / 2) });
     }
     out.sort((a, b) => a.dist - b.dist);
     return out.slice(0, limit);

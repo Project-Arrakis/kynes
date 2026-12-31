@@ -105,6 +105,8 @@ export function createCamera() {
     const lift = Math.min(1.4, dist / Math.max(cam.fw, cam.fh)); // in e-folds of zoom
     cam.anim = { t0: performance.now(), ms, x0: cam.cx, y0: cam.cy, z0: Math.log(cam.zoom), x1: x, y1: y, z1: Math.log(target), lift, onDone };
   };
+  // The zoom the view is at, or will be at when the move under way ends: a move lifts the view on its way, so that is not a zoom to keep.
+  cam.restZoom = () => (cam.anim ? Math.exp(cam.anim.z1) : cam.zoom);
   // Returns true while a move is in progress.
   cam.step = (now) => {
     const a = cam.anim;

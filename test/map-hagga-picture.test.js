@@ -15,6 +15,7 @@ import * as catalog from "../src/map/catalog.js";
 import { createMapApp } from "../src/map/server.js";
 import { createConsoleClient } from "../src/map/consoleClient.js";
 import { DEFAULT_PUBLIC_KINDS } from "../src/map/config.js";
+import { createCamera } from "../src/map/web/js/camera.js";
 
 const text = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const idle = { setInterval: () => 0, clearInterval() {} };
@@ -150,11 +151,35 @@ test("Deep Desert: while a layout's picture is drawn, nothing is said of the fla
   assert.equal(mismatches(other.logs).length, 1, "that layout has no picture, so the flat one is drawn");
 });
 
-test("page: a picture list read again moves the camera's limits to the rectangle that came with it", () => {
+test("page: a picture list read again refits an unmoved view only when the rectangle changed", () => {
+  const cam = createCamera();
+  cam.resize(400, 800);
+  cam.setBounds({ ...OLD });
+  cam.fit();
+  cam.setSheet(600); // a tall sheet on a phone: the picture stays as it is on screen
+  const seen = { cx: cam.cx, cy: cam.cy, zoom: cam.zoom };
+  assert.equal(cam.followBounds({ ...OLD }), false, "the same rectangle, read again");
+  assert.deepEqual({ cx: cam.cx, cy: cam.cy, zoom: cam.zoom }, seen);
+  assert.equal(cam.followBounds({ ...NEW }), true);
+  assert.deepEqual(cam.bounds, NEW);
+  assert.equal(cam.cx, (NEW.minX + NEW.maxX) / 2, "an unmoved view is fitted to the new rectangle");
+});
+
+test("page: a view the visitor moved keeps its place when the rectangle changes", () => {
+  const cam = createCamera();
+  cam.setBounds({ ...OLD });
+  cam.fit();
+  cam.panBy(50, 0);
+  const cx = cam.cx;
+  assert.equal(cam.followBounds({ ...NEW }), true);
+  assert.equal(cam.cx, cx);
+});
+
+test("page: the list read again hands the rectangle to the camera", () => {
   const main = text("src/map/web/js/main.js");
   const reload = main.slice(main.indexOf("async function reloadChoices"), main.indexOf("function refreshSietch"));
-  assert.match(reload, /cam\.setBounds\(store\.s\.mapDef\.bounds\)/);
-  assert.match(reload, /if \(cam\.fitted\) cam\.fit\(\)/);
+  assert.match(reload, /cam\.followBounds\(store\.s\.mapDef\.bounds\)/);
+  assert.doesNotMatch(reload, /cam\.(fit|setBounds)\(/);
 });
 
 test("Polar Sink: picture and ice shelf are taken as .webp or .png, the .webp first", async () => {

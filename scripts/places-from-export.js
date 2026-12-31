@@ -30,6 +30,7 @@ import { dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { readAreaMap } from "../src/map/web/js/hazards.js";
+import { outlineOf, toSteps } from "./hazard-outline.js";
 
 export class ExportError extends Error {}
 
@@ -156,8 +157,8 @@ export function readUltraLoot(sidecar) {
 }
 
 // The game's hazard areas (#460): one data asset for each map, a list of areas of one type each, made of spheres and turned boxes. A property's name
-// ends in a generated id, so it is matched by its start. A box's size in the export is half of each side (Unreal's box extent), so the
-// file gets twice that: the whole width and height. Its yaw is taken as it is.
+// ends in a generated id, so it is matched by its start. A box's size is its whole width and height; its yaw is taken as it is. Each area is written
+// as the outline the game's own map draws for it (hazard-outline.js), not as its shapes.
 const AREA_ASSETS = [["DA_WorldMap_AreasData_Survival_1", "HaggaBasin"], ["DA_WorldMap_AreasData_DeepDesert_1", "DeepDesert"]];
 const AREA_TYPES = { NewEnumerator0: "drumsand", NewEnumerator1: "radiation-low", NewEnumerator2: "quicksand", NewEnumerator3: "radiation-high" };
 
@@ -180,21 +181,35 @@ function convertArea(area, where) {
     if (typeof v !== "number" || !Number.isFinite(v)) throw new ExportError(`${where}: a shape lacks a number`);
     return v;
   };
-  const whole = (v) => Math.round(num(v));
-  const circles = spheres.map((c, i) => [whole(c?.X), whole(c?.Y), whole(radii[i])]);
+  const length = (v) => {
+    if (num(v) < 0) throw new ExportError(`${where}: a shape has a size below nothing`);
+    return v;
+  };
+  const circles = spheres.map((c, i) => [num(c?.X), num(c?.Y), length(radii[i])]);
   const rects = boxes.map((c, i) => {
     if (Math.abs(num(turns[i]?.Pitch)) > 0.5 || Math.abs(num(turns[i]?.Roll)) > 0.5) throw new ExportError(`${where}: a box is tilted, which the map cannot draw`);
-    return [whole(c?.X), whole(c?.Y), whole(2 * num(sizes[i]?.X)), whole(2 * num(sizes[i]?.Y)), Math.round(num(turns[i]?.Yaw) * 100) / 100];
+    return [num(c?.X), num(c?.Y), length(sizes[i]?.X), length(sizes[i]?.Y), num(turns[i]?.Yaw)];
   });
-  const once = (list) => [...new Map(list.map((s) => [s.join(), s])).values()]; // the game repeats a shape here and there
-  return { kind: AREA_TYPES[type], circles: once(circles), boxes: once(rects) };
+  return { kind: AREA_TYPES[type], circles, boxes: rects }; // every shape, in the asset's order: the game joins them one after the other
 }
 
-// The export's world assets -> { areas: { <map>: [area] }, counts: { <map>: { <kind>: n } }, unknown: { <map>: n } }.
+function outlined({ kind, circles, boxes }, where) {
+  try {
+    return { kind, rings: outlineOf(circles, boxes).map(toSteps) };
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    throw new ExportError(`${where}: ${error.message}`);
+  }
+}
+
+// The export's world assets -> { areas: { <map>: [area] }, counts: { <map>: { <kind>: n } }, points: { <map>: n }, repeated: { <map>: n },
+// unknown: { <map>: n } }.
 export function convertAreas(worldAssets) {
   if (!isObject(worldAssets) || !Array.isArray(worldAssets.assets)) throw new ExportError("the world assets file must be an object with an \"assets\" list");
   const areas = {};
   const counts = {};
+  const points = {};
+  const repeated = {};
   const unknown = {};
   const missing = []; // an asset renamed or gone after a game patch is said, not passed over
   for (const [id, key] of AREA_ASSETS) {
@@ -204,19 +219,27 @@ export function convertAreas(worldAssets) {
     if (!Array.isArray(list)) throw new ExportError(`${id}: no list of areas`);
     areas[key] = [];
     counts[key] = {};
+    points[key] = 0;
+    repeated[key] = 0;
     unknown[key] = 0;
+    const seen = new Set(); // the game lists an area twice here and there: the same shapes, one area
     list.forEach((raw, i) => {
-      const area = convertArea(raw, `${key} area ${i}`);
-      if (!area) { unknown[key] += 1; return; }
-      if (!area.circles.length && !area.boxes.length) return; // nothing to draw
+      const shapes = convertArea(raw, `${key} area ${i}`);
+      if (!shapes) { unknown[key] += 1; return; }
+      const same = JSON.stringify(shapes);
+      if (seen.has(same)) { repeated[key] += 1; return; }
+      seen.add(same);
+      const area = outlined(shapes, `${key} area ${i}`);
+      if (!area.rings.length) return; // nothing to draw
       areas[key].push(area);
       counts[key][area.kind] = (counts[key][area.kind] || 0) + 1;
+      points[key] += area.rings.reduce((n, ring) => n + ring.length / 2, 0);
     });
   }
   if (!Object.keys(areas).length) throw new ExportError(`the world assets file holds no areas: neither ${AREA_ASSETS.map(([id]) => id).join(" nor ")}`);
   const checked = readAreaMap(areas);
   if (!checked.areas) throw new ExportError(`the areas are not ones the map takes (${checked.reason})`);
-  return { areas: checked.areas, counts, unknown, missing };
+  return { areas: checked.areas, counts, points, repeated, unknown, missing };
 }
 
 // The places file for the service, and what went into it. `sizes` is the optional cave sizes sidecar (see readSizes): the export format itself does not change.
@@ -273,7 +296,7 @@ export function convertExport({ places, layouts, sizes, ultraLoot, worldAssets }
   if (ultraMap) for (const [k, ids] of ultraMap) if (!perLayout[k]) ultraReport.unknownId += ids.size;
   const made = worldAssets === undefined ? null : convertAreas(worldAssets);
   if (made) result.hazardAreas = made.areas;
-  return { result, counts, skipped, sizeReport, ultraReport, areaReport: made ? { counts: made.counts, unknown: made.unknown, missing: made.missing } : null };
+  return { result, counts, skipped, sizeReport, ultraReport, areaReport: made ? { counts: made.counts, points: made.points, repeated: made.repeated, unknown: made.unknown, missing: made.missing } : null };
 }
 
 function bySubtype(rows) {
@@ -330,7 +353,8 @@ export function run(argv, { out = (s) => process.stdout.write(`${s}\n`) } = {}) 
   if (sizeReport) out(`cave sizes: ${sizeReport.applied} applied; ${sizeReport.unknownId} in the file match no place; ${sizeReport.notCave} name a place that is not a cave (not carried)`);
   if (!areaReport) out("no hazard areas: give --world-assets FILE (the export's world-assets.json) to draw the quicksand, drumsand and radiation areas");
   else for (const [key, c] of Object.entries(areaReport.counts)) {
-    out(`hazard areas, ${key}: ${total(c)} (${list(c)})`);
+    out(`hazard areas, ${key}: ${total(c)} (${list(c)}), ${areaReport.points[key]} outline points`);
+    if (areaReport.repeated[key]) out(`  listed twice by the game, written once: ${areaReport.repeated[key]}`);
     if (areaReport.unknown[key]) out(`  not carried (an area type this script does not know): ${areaReport.unknown[key]}`);
   }
   for (const id of areaReport?.missing || []) out(`no hazard areas for ${AREA_ASSETS.find(([asset]) => asset === id)[1]}: the world assets file has no ${id}`);

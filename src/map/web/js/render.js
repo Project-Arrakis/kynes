@@ -30,7 +30,7 @@ import { drawStormArrow } from "./stormArrow.js";
 import { stormDim, stormLook, stormZones } from "./stormZones.js";
 import { SPICE_RING, drawFoldStack } from "./overviewCues.js";
 import { hostShape, readTime } from "./hostShapes.js";
-import { AREA_TITLES, HAZARD_KINDS, areaRowKey, areaShown, areasOf, boxCorners, drawnShapes, hazardAt, rowCounts, unionOutline } from "./hazards.js";
+import { AREA_TITLES, HAZARD_KINDS, anchorsOf, areaBox, areaRowKey, areaShown, areasOf, hazardAt, hazeAlpha, ringBox, rowCounts } from "./hazards.js";
 // The fixed place of each resource kind among the others, for seating two kinds that share a cell.
 const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
 
@@ -69,11 +69,13 @@ export const SKINS = {
 const SAND = "rgb(226,58,42)";
 const SAND_DOT = "rgb(255,196,184)"; // the dots and the drumsand's outline
 const DRUMSAND = { grid: { gap: 10, r: 1.3 }, ring: { inset: 6, size: 4.4, gap: 9 }, edge: 1.25 };
-const HAZE = { colour: "rgb(214,228,78)", steps: [1, 0.93, 0.86, 0.79, 0.72, 0.65] }; // the zone at its own size, then drawn in: a fade without a blur
+// A picture of the fade, made once: its longer side (smaller where there are many zones, so that they never take long to make), and how far in, of
+// the zone's depth, the haze is full.
+const HAZE = { colour: [214, 228, 78], side: 192, least: 32, pixels: 150_000, fade: 0.45 };
 const HAZARD_STYLE = {
   quicksand: { fill: SAND, fillAlpha: 0.2, stripes: true },
   drumsand: { fill: SAND, fillAlpha: 0.34, dots: true },
-  "radiation-low": { haze: 0.3 }, // what the steps add up to at the heart of the zone
+  "radiation-low": { haze: 0.3 }, // at the heart of the zone
   "radiation-high": { haze: 0.42 }
 };
 
@@ -172,36 +174,54 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   const areasNow = () => areasOf(store.s.config, store.s.mapDef?.key);
   const areaPaths = new WeakMap(); // a list of areas -> kind -> what it is painted from, in world units: worked out once, panning and zooming only move it
 
-  // The union of the shapes of a kind, each drawn in to `f` of its size: every shape wound the same way, so one fill of the whole path is their union.
-  function unionPath(circles, boxes, f = 1) {
+  // The rings of some areas as one path. Outer edges and holes go round opposite ways, so a fill of the whole path is the union of the areas.
+  function ringPath(areas) {
     const path = new Path2D();
-    const drawn = drawnShapes(circles.map(([x, y, r]) => [x, y, r * f]), boxes.map(([x, y, w, h, yaw]) => [x, y, w * f, h * f, yaw]));
-    for (const [x, y, r] of drawn.circles) { path.moveTo(x + r, y); path.arc(x, y, r, 0, TAU); path.closePath(); }
-    for (const box of drawn.boxes) {
-      const [first, ...rest] = boxCorners(box);
-      path.moveTo(...first);
-      for (const corner of rest) path.lineTo(...corner);
-      path.closePath();
+    for (const { rings } of areas) {
+      for (const ring of rings) {
+        path.moveTo(ring[0], ring[1]);
+        for (let i = 2; i < ring.length; i += 2) path.lineTo(ring[i], ring[i + 1]);
+        path.closePath();
+      }
     }
     return path;
   }
 
-  // Half the size of a shape, and of the usual shape of a kind: what says on screen how much of the look can be seen.
-  const halves = ({ circles, boxes }) => [...circles.map(([, , r]) => r), ...boxes.map(([, , w, h]) => Math.min(w, h) / 2)];
-  const usual = (of) => { const all = of.flatMap(halves).sort((a, b) => a - b); return all[all.length >> 1]; };
+  // Half the narrow side of the usual area of a kind: what says on screen how much of the look can be seen.
+  const usual = (of) => { const all = of.map((a) => { const [minX, minY, maxX, maxY] = areaBox(a); return Math.min(maxX - minX, maxY - minY) / 2; }).sort((x, y) => x - y); return all[all.length >> 1]; };
 
-  // Where the picture of a radiation zone may go: the middles of its shapes, the largest first, then points well inside them.
-  function anchors({ circles, boxes }) {
-    const shapes = [
-      ...circles.map(([x, y, r]) => ({ x, y, size: Math.PI * r * r, rx: r * 0.55, ry: r * 0.55, yaw: 0 })),
-      ...boxes.map(([x, y, w, h, yaw]) => ({ x, y, size: w * h, rx: w * 0.3, ry: h * 0.3, yaw }))
-    ].sort((a, b) => b.size - a.size);
-    const aside = shapes.slice(0, 4).flatMap(({ x, y, rx, ry, yaw }) => {
-      const a = (yaw * Math.PI) / 180;
-      const [cos, sin] = [Math.cos(a), Math.sin(a)];
-      return [[x + rx * cos, y + rx * sin], [x - rx * cos, y - rx * sin], [x - ry * sin, y + ry * cos], [x + ry * sin, y - ry * cos]];
-    });
-    return { spots: [...shapes.map(({ x, y }) => [x, y]), ...aside], half: Math.max(...halves({ circles, boxes })) };
+  // The areas whose boxes lie over one another, so that their haze is one picture and is not laid twice.
+  function groups(of) {
+    const out = [];
+    for (const a of of) {
+      let group = { areas: [a], box: areaBox(a) };
+      for (let i = out.length - 1; i >= 0; i -= 1) {
+        const [x0, y0, x1, y1] = out[i].box;
+        const [u0, v0, u1, v1] = group.box;
+        if (x0 > u1 || u0 > x1 || y0 > v1 || v0 > y1) continue;
+        group = { areas: [...out[i].areas, ...group.areas], box: [Math.min(x0, u0), Math.min(y0, v0), Math.max(x1, u1), Math.max(y1, v1)] };
+        out.splice(i, 1);
+        i = out.length; // the group has grown: the others are looked at again
+      }
+      out.push(group);
+    }
+    return out;
+  }
+
+  // The haze of a group as a small picture in world units. Stretched with smoothing it fades evenly at any zoom, and costs a frame one copy.
+  function hazePicture({ areas, box }, zones, side) {
+    const [minX, minY, maxX, maxY] = box;
+    const scale = side / Math.max(maxX - minX, maxY - minY);
+    const width = Math.max(2, Math.round((maxX - minX) * scale));
+    const height = Math.max(2, Math.round((maxY - minY) * scale));
+    const alpha = hazeAlpha(areas, box, width, height, areas.map((a) => Math.max(1, zones.get(a).half * HAZE.fade)));
+    const picture = document.createElement("canvas");
+    picture.width = width; picture.height = height;
+    const g = picture.getContext("2d");
+    const image = g.createImageData(width, height);
+    alpha.forEach((v, i) => image.data.set([...HAZE.colour, v], i * 4));
+    g.putImageData(image, 0, 0);
+    return { picture, x: minX, y: minY, w: maxX - minX, h: maxY - minY };
   }
 
   function pathsOf(areas) {
@@ -211,24 +231,14 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     for (const kind of HAZARD_KINDS) {
       const of = areas.filter((a) => a.kind === kind);
       if (!of.length) continue;
-      const circles = of.flatMap((a) => a.circles);
-      const boxes = of.flatMap((a) => a.boxes);
       const style = HAZARD_STYLE[kind];
       if (style.haze) {
-        built.set(kind, { haze: HAZE.steps.map((f) => unionPath(circles, boxes, f)), zones: of.map(anchors), half: usual(of) });
+        const zones = new Map(of.map((a) => [a, anchorsOf(a)]));
+        const side = Math.max(HAZE.least, Math.min(HAZE.side, Math.round(Math.sqrt(HAZE.pixels / of.length))));
+        built.set(kind, { haze: groups(of).map((group) => hazePicture(group, zones, side)), zones: [...zones.values()], half: usual(of) });
         continue;
       }
-      const path = { fill: unionPath(circles, boxes), half: usual(of) };
-      if (style.dots) {
-        const drawn = drawnShapes(circles, boxes);
-        path.outline = unionOutline(drawn.circles, drawn.boxes); // null: too many shapes over one another to work out; drawn without outline and ring
-        path.edge = path.outline && new Path2D();
-        for (const p of path.outline || []) {
-          if (p.arc) { const [x, y, r, from, to] = p.arc; path.edge.moveTo(x + r * Math.cos(from), y + r * Math.sin(from)); path.edge.arc(x, y, r, from, to); }
-          else { const [x1, y1, x2, y2] = p.line; path.edge.moveTo(x1, y1); path.edge.lineTo(x2, y2); }
-        }
-      }
-      built.set(kind, path);
+      built.set(kind, { fill: ringPath(of), rings: style.dots ? of.flatMap((a) => a.rings) : null, half: usual(of) });
     }
     areaPaths.set(areas, built);
     return built;
@@ -265,51 +275,65 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     g.globalAlpha = alpha; g.fillStyle = pattern; g.fill(path);
   }
 
-  // The ring of dots inside the drumsand's rim: the outline's own pieces, each drawn in by a few pixels and stroked as dots. A shape too small on
-  // screen to hold the ring, or out of view, is passed over.
-  function ringDots(g, outline) {
+  // A ring moved `step` into its area (which lies on the same side of an outer edge and of a hole's), and how long it then is.
+  function insetRing(ring, step) {
+    const n = ring.length / 2;
+    const normal = (i) => { // of the side that ends at point i
+      const a = 2 * ((i + n - 1) % n);
+      const b = 2 * (i % n);
+      const [dx, dy] = [ring[b] - ring[a], ring[b + 1] - ring[a + 1]];
+      const length = Math.hypot(dx, dy) || 1;
+      return [-dy / length, dx / length];
+    };
+    const points = [];
+    for (let i = 0; i < n; i += 1) {
+      const [ax, ay] = normal(i);
+      const [bx, by] = normal(i + 1);
+      const k = 1 + ax * bx + ay * by;
+      const [mx, my] = k > 0.5 ? [(ax + bx) / k, (ay + by) / k] : [bx, by]; // a very sharp turn takes the next side's own way in
+      points.push([ring[2 * i] + mx * step, ring[2 * i + 1] + my * step]);
+    }
+    const length = points.reduce((sum, [x, y], i) => sum + Math.hypot(points[(i + 1) % n][0] - x, points[(i + 1) % n][1] - y), 0);
+    return { points, length };
+  }
+
+  // The ring of dots inside the drumsand's rim: each edge drawn in by a few pixels and stroked as dots, a whole number of them so that none bunch
+  // where it closes. A ring too small on screen to hold them, or out of view, is passed over.
+  function ringDots(g, rings) {
     const { inset, size, gap } = DRUMSAND.ring;
-    const step = inset / cam.zoom;
     const [left, top] = cam.toWorld(0, 0);
     const [right, bottom] = cam.toWorld(cam.w, cam.h);
-    g.beginPath();
-    for (const p of outline) {
-      if (p.arc) {
-        const [x, y, r, from, to] = p.arc;
-        if ((p.deep ?? r) * cam.zoom <= 2 * inset || x + r < left || x - r > right || y + r < top || y - r > bottom) continue;
-        const ring = Math.max(0, r - step);
-        g.moveTo(x + ring * Math.cos(from), y + ring * Math.sin(from));
-        g.arc(x, y, ring, from, to);
-      } else {
-        const [x1, y1, x2, y2] = p.line;
-        if (p.deep * cam.zoom <= 2 * inset || Math.max(x1, x2) < left || Math.min(x1, x2) > right || Math.max(y1, y2) < top || Math.min(y1, y2) > bottom) continue;
-        const length = Math.hypot(x2 - x1, y2 - y1);
-        const [ix, iy] = [(-(y2 - y1) / length) * step, ((x2 - x1) / length) * step]; // inwards
-        g.moveTo(x1 + ix, y1 + iy);
-        g.lineTo(x2 + ix, y2 + iy);
-      }
+    g.lineCap = "round"; g.lineWidth = size / cam.zoom;
+    for (const ring of rings) {
+      const [minX, minY, maxX, maxY] = ringBox(ring);
+      if (Math.min(maxX - minX, maxY - minY) * cam.zoom <= 4 * inset || maxX < left || minX > right || maxY < top || minY > bottom) continue;
+      const { points: [first, ...rest], length } = insetRing(ring, inset / cam.zoom);
+      g.beginPath();
+      g.moveTo(...first);
+      for (const point of rest) g.lineTo(...point);
+      g.closePath();
+      g.setLineDash([0, length / Math.max(1, Math.round((length * cam.zoom) / gap))]);
+      g.stroke();
     }
-    g.lineCap = "round"; g.lineWidth = size / cam.zoom; g.setLineDash([0, gap / cam.zoom]); g.stroke();
   }
 
   function paintArea(g, style, path, strength) {
     g.save();
     const k = cam.zoom * dpr; // the paths are in world units: the same place cam.toScreen gives
     g.setTransform(k, 0, 0, k, (cam.ox - cam.cx * cam.zoom) * dpr, (cam.oy - cam.cy * cam.zoom) * dpr);
-    const across = 2 * path.half * cam.zoom; // the usual zone of the kind, in screen pixels
     if (path.haze) {
-      const steps = path.haze.slice(0, Math.max(1, Math.min(path.haze.length, Math.round(across / 12)))); // a step for every 6 px of its radius
-      g.globalAlpha = strength * (1 - (1 - style.haze) ** (1 / steps.length)); g.fillStyle = HAZE.colour;
-      for (const step of steps) g.fill(step);
+      g.globalAlpha = strength * style.haze;
+      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+      for (const { picture, x, y, w, h } of path.haze) g.drawImage(picture, x, y, w, h);
     } else {
       g.globalAlpha = strength * style.fillAlpha; g.fillStyle = style.fill; g.fill(path.fill);
       if (style.stripes) fillPattern(g, stripes(g), path.fill, strength * 0.5);
-      if (style.dots && across >= 2 * DRUMSAND.grid.gap) fillPattern(g, dots(g), path.fill, strength * 0.7);
-      if (path.edge) {
+      if (style.dots) {
+        if (2 * path.half * cam.zoom >= 2 * DRUMSAND.grid.gap) fillPattern(g, dots(g), path.fill, strength * 0.7);
         g.globalAlpha = strength * 0.85; g.strokeStyle = SAND_DOT;
-        g.lineCap = "butt"; g.lineWidth = DRUMSAND.edge / cam.zoom; g.setLineDash([]); g.stroke(path.edge);
+        g.lineCap = "butt"; g.lineJoin = "round"; g.lineWidth = DRUMSAND.edge / cam.zoom; g.setLineDash([]); g.stroke(path.fill);
         g.globalAlpha = strength * 0.9;
-        ringDots(g, path.outline);
+        ringDots(g, path.rings);
       }
     }
     g.restore();

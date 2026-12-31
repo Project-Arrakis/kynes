@@ -153,12 +153,17 @@ test.describe("frame time with 600 areas", () => {
       await timeFrames(page);
       await open(page, "", z);
       const hazards = page.getByRole("checkbox", { name: "Hazards", exact: true });
-      await hazards.uncheck();
-      const before = await median(page);
-      const movingBefore = await panned(page);
-      await hazards.check();
-      const after = await median(page);
-      const movingAfter = await panned(page);
+      // Without and with, twice each: the lower of two medians is the run a busy machine disturbed least.
+      const still = { without: [], with: [] };
+      const moving = { without: [], with: [] };
+      for (let round = 0; round < 2; round += 1) {
+        for (const state of ["without", "with"]) {
+          await hazards.setChecked(state === "with");
+          still[state].push(await median(page));
+          moving[state].push(await panned(page));
+        }
+      }
+      const [before, after, movingBefore, movingAfter] = [still.without, still.with, moving.without, moving.with].map((m) => Math.min(...m));
       console.log(`frame time, ${name}: still ${before.toFixed(1)} ms without, ${after.toFixed(1)} ms with 600 hazard areas; moving ${movingBefore.toFixed(1)} ms without, ${movingAfter.toFixed(1)} ms with`);
       expect(before, "the drawing itself is what is timed").toBeGreaterThan(1);
       expect.soft(after - before, "a still frame").toBeLessThan(20);

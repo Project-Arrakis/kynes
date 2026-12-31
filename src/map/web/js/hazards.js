@@ -1,6 +1,8 @@
 // hazards.js -- the quicksand, drumsand and radiation areas (#460). Pure: the server reads the places file through it, and the page reads the config
-// answer through it and works out what to draw. An area is { kind, circles: [[x, y, radius]], boxes: [[x, y, width, height, yaw]] } in world units;
-// width and height are the whole sides, yaw is in degrees, and +y is down the screen. A box is drawn with its corners rounded (CORNER).
+// answer through it and works out what to draw. An area is { kind, rings }: its edges as closed rings, already worked out by the game's own shape
+// formula (scripts/hazard-outline.js). As written, a ring is [x, y, dx, dy, ...]: the first point and then the step to each next one, in world units,
+// +y down the screen. As held by the page (areasOf) it is [x, y, x, y, ...]. An outer edge goes one way round and the edge of a hole the other: what
+// a nonzero fill covers is the area, and that is what is drawn and what the pointer finds.
 
 import { classifyStatic } from "./names.js";
 
@@ -8,15 +10,23 @@ export const HAZARD_KINDS = Object.freeze(["radiation-low", "radiation-high", "d
 export const AREA_MAPS = Object.freeze(["HaggaBasin", "DeepDesert", "PolarCap"]);
 export const AREA_TITLES = Object.freeze({ quicksand: "Quicksand", drumsand: "Drumsand", "radiation-low": "Radiation", "radiation-high": "High radiation" });
 export const MAX_AREAS = 5000; // on one map
-export const MAX_SHAPES = 20000; // on one map
+export const MAX_RINGS = 20000; // on one map
+export const MAX_POINTS = 200_000; // on one map; the game's largest has about 23,000
 const MAX_AXIS = 10_000_000;
-const MAX_SIZE = 2_000_000;
 
 const isObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
-const within = (v, max) => typeof v === "number" && Math.abs(v) <= max; // false for NaN and for anything that is no number
-const size = (v) => within(v, MAX_SIZE) && v > 0;
-const isCircle = (c) => Array.isArray(c) && c.length === 3 && within(c[0], MAX_AXIS) && within(c[1], MAX_AXIS) && size(c[2]);
-const isBox = (b) => Array.isArray(b) && b.length === 5 && within(b[0], MAX_AXIS) && within(b[1], MAX_AXIS) && size(b[2]) && size(b[3]) && within(b[4], 360);
+
+// A ring as written: at least three points, every number finite, and every point it leads to on the map's axes.
+function isRing(ring) {
+  if (!Array.isArray(ring) || ring.length < 6 || ring.length % 2) return false;
+  let [x, y] = [0, 0];
+  for (let i = 0; i < ring.length; i += 2) {
+    if (!Number.isFinite(ring[i]) || !Number.isFinite(ring[i + 1])) return false;
+    x += ring[i]; y += ring[i + 1];
+    if (!(Math.abs(x) <= MAX_AXIS && Math.abs(y) <= MAX_AXIS)) return false;
+  }
+  return true;
+}
 
 // { areas: { <map>: [area] } } rebuilt from the listed fields only, or { reason }: one thing that is wrong refuses all of it.
 export function readAreaMap(raw) {
@@ -26,29 +36,50 @@ export function readAreaMap(raw) {
     if (!AREA_MAPS.includes(key)) return { reason: "unknown_map" };
     if (!Array.isArray(list)) return { reason: "not_a_list" };
     if (list.length > MAX_AREAS) return { reason: "too_many_areas" };
-    let shapes = 0;
+    let rings = 0;
+    let points = 0;
     const out = [];
     for (const a of list) {
-      if (!isObject(a) || !Array.isArray(a.circles) || !Array.isArray(a.boxes)) return { reason: "bad_area" };
+      if (!isObject(a)) return { reason: "bad_area" };
+      // circles and boxes: a file made before the outlines were. It must be made again with the converter.
+      if (Object.hasOwn(a, "circles") || Object.hasOwn(a, "boxes")) return { reason: "old_form" };
+      if (!Array.isArray(a.rings)) return { reason: "bad_area" };
       if (!HAZARD_KINDS.includes(a.kind)) return { reason: "bad_kind" };
-      shapes += a.circles.length + a.boxes.length;
-      if (shapes > MAX_SHAPES) return { reason: "too_many_shapes" };
-      if (!a.circles.length && !a.boxes.length) return { reason: "empty_area" };
-      if (!a.circles.every(isCircle) || !a.boxes.every(isBox)) return { reason: "bad_shape" };
-      out.push({ kind: a.kind, circles: a.circles.map((c) => [...c]), boxes: a.boxes.map((b) => [...b]) });
+      if (!a.rings.length) return { reason: "empty_area" };
+      rings += a.rings.length;
+      if (rings > MAX_RINGS) return { reason: "too_many_rings" };
+      const copy = [];
+      for (const ring of a.rings) {
+        points += Array.isArray(ring) ? ring.length / 2 : 0;
+        if (points > MAX_POINTS) return { reason: "too_many_points" };
+        if (!isRing(ring)) return { reason: "bad_shape" };
+        copy.push(ring.slice());
+      }
+      out.push({ kind: a.kind, rings: copy });
     }
     areas[key] = out;
   }
   return { areas };
 }
 
-const read = new WeakMap(); // config answer -> its areas (or null)
+// A written ring's steps added up: [x, y, x, y, ...].
+function pointsOf(ring) {
+  const out = ring.slice();
+  for (let i = 2; i < out.length; i += 1) out[i] += out[i - 2];
+  return out;
+}
+
+const read = new WeakMap(); // config answer -> its areas as points (or null)
 
 // The areas of one map in a config answer, or null. The same answer gives the same list, so what is built from a list is kept with it.
 export function areasOf(config, mapKey) {
   if (!config?.hazardAreas) return null;
   let areas = read.get(config);
-  if (areas === undefined) read.set(config, (areas = readAreaMap(config.hazardAreas).areas || null));
+  if (areas === undefined) {
+    const { areas: written } = readAreaMap(config.hazardAreas);
+    areas = written ? Object.fromEntries(Object.entries(written).map(([key, list]) => [key, list.map((a) => ({ kind: a.kind, rings: a.rings.map(pointsOf) }))])) : null;
+    read.set(config, areas);
+  }
   return areas && Object.hasOwn(areas, mapKey) && areas[mapKey].length ? areas[mapKey] : null;
 }
 
@@ -97,210 +128,104 @@ export function dotShownBeside(areas) {
 }
 
 // ---- geometry ---------------------------------------------------------------------------------------------------------------------------
+// The rings below are points, as areasOf holds them.
 
-const TAU = Math.PI * 2;
-const EPS = 1; // world units (1 cm): a boundary counts as covered when just outside it lies another shape, so two shapes side by side have no line between them
-
-const turn = (yaw) => { const a = (yaw * Math.PI) / 180; return [Math.cos(a), Math.sin(a)]; };
-
-export function boxCorners([x, y, w, h, yaw]) {
-  const [cos, sin] = turn(yaw);
-  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => {
-    const lx = (u * w) / 2;
-    const ly = (v * h) / 2;
-    return [x + lx * cos - ly * sin, y + lx * sin + ly * cos];
-  });
-}
-
-// The game shows no sharp rectangle: a box's corners are rounded by this part of its shorter side (compared with the game's own map).
-export const CORNER = 0.4;
-
-// What is drawn for these shapes, as circles and sharp boxes: a rounded box is two boxes across one another and a circle in each corner. A corner's
-// circle carries, fourth, the shorter side of its box.
-export function drawnShapes(circles, boxes) {
-  const corners = [];
-  const across = [];
-  for (const [x, y, w, h, yaw] of boxes) {
-    const short = Math.min(w, h);
-    const r = CORNER * short;
-    const [cos, sin] = turn(yaw);
-    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      const lx = u * (w / 2 - r);
-      const ly = v * (h / 2 - r);
-      corners.push([x + lx * cos - ly * sin, y + lx * sin + ly * cos, r, short]);
-    }
-    across.push([x, y, w, h - 2 * r, yaw], [x, y, w - 2 * r, h, yaw]);
+const boxes = new WeakMap(); // ring -> [minX, minY, maxX, maxY]
+export function ringBox(ring) {
+  let box = boxes.get(ring);
+  if (box) return box;
+  box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < ring.length; i += 2) {
+    box[0] = Math.min(box[0], ring[i]); box[1] = Math.min(box[1], ring[i + 1]);
+    box[2] = Math.max(box[2], ring[i]); box[3] = Math.max(box[3], ring[i + 1]);
   }
-  return { circles: [...circles, ...corners], boxes: across };
+  boxes.set(ring, box);
+  return box;
+}
+export const areaBox = ({ rings }) => rings.map(ringBox).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
+
+// How many times the rings go round a point, as a canvas' nonzero fill counts it.
+function winding(rings, px, py) {
+  let turns = 0;
+  for (const ring of rings) {
+    const [minX, minY, maxX, maxY] = ringBox(ring);
+    if (px < minX || px > maxX || py < minY || py > maxY) continue; // such a ring adds nothing
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      const [x1, y1, x2, y2] = [ring[j], ring[j + 1], ring[i], ring[i + 1]];
+      if ((y1 <= py) === (y2 <= py)) continue;
+      const side = (x2 - x1) * (py - y1) - (px - x1) * (y2 - y1);
+      if (y1 <= py) { if (side > 0) turns += 1; } else if (side < 0) turns -= 1;
+    }
+  }
+  return turns;
 }
 
-// A point in a box's own frame.
-function local([x, y, , , yaw], px, py) {
-  const [cos, sin] = turn(yaw);
-  return [(px - x) * cos + (py - y) * sin, -(px - x) * sin + (py - y) * cos];
-}
-const inCircle = ([x, y, r], px, py) => (px - x) ** 2 + (py - y) ** 2 <= r * r;
-// A point in a box as it is drawn, with its corners rounded.
-function inRounded(box, px, py) {
-  const [lx, ly] = local(box, px, py);
-  const r = CORNER * Math.min(box[2], box[3]);
-  const [qx, qy] = [Math.abs(lx) - (box[2] / 2 - r), Math.abs(ly) - (box[3] / 2 - r)];
-  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) <= r;
+// How far a point is from the nearest edge of the rings.
+function edgeDistance(rings, px, py) {
+  let best = Infinity;
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      const [ax, ay] = [ring[j], ring[j + 1]];
+      const [dx, dy] = [ring[i] - ax, ring[i + 1] - ay];
+      const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+      best = Math.min(best, (px - ax - t * dx) ** 2 + (py - ay - t * dy) ** 2);
+    }
+  }
+  return Math.sqrt(best);
 }
 
-// The kind drawn on top at a world point, among those `shown(kind)` allows, or null.
+// The kind drawn on top at a world point, among those `shown(kind)` allows, or null. Areas of one kind are one union, as they are filled.
 export function hazardAt(areas, x, y, shown) {
   for (let i = HAZARD_KINDS.length - 1; i >= 0; i -= 1) {
     const kind = HAZARD_KINDS[i];
     if (!shown(kind)) continue;
-    for (const a of areas) if (a.kind === kind && (a.circles.some((c) => inCircle(c, x, y)) || a.boxes.some((b) => inRounded(b, x, y)))) return kind;
+    let turns = 0;
+    for (const a of areas) if (a.kind === kind) turns += winding(a.rings, x, y);
+    if (turns !== 0) return kind;
   }
   return null;
 }
 
-// Intervals are [from, to] pairs. Angles are kept in [0, TAU), one that goes past TAU as two.
-function angles(from, to) {
-  if (to - from >= TAU) return [[0, TAU]];
-  const a = ((from % TAU) + TAU) % TAU;
-  const b = a + (to - from);
-  return b <= TAU ? [[a, b]] : [[a, TAU], [0, b - TAU]];
-}
-const overlap = (first, second) => first.flatMap(([a, b]) => second.map(([c, d]) => [Math.max(a, c), Math.min(b, d)]).filter(([from, to]) => to > from));
-// What is left of [0, end] without the covered intervals.
-function uncovered(covered, end) {
-  covered.sort((a, b) => a[0] - b[0]);
-  const free = [];
-  let at = 0;
-  for (const [from, to] of covered) {
-    if (from > at) free.push([at, from]);
-    at = Math.max(at, to);
-  }
-  if (at < end) free.push([at, end]);
-  return free.filter(([from, to]) => to - from > 1e-9);
-}
+const SPOTS = 24; // the points tried on each side of an area's box
 
-// The angles of the circle (x, y, r) that lie in another circle.
-function arcInCircle(x, y, r, [cx, cy, cr]) {
-  const d = Math.hypot(cx - x, cy - y);
-  if (d === 0) return r <= cr ? [[0, TAU]] : [];
-  const k = (r * r + d * d - cr * cr) / (2 * r * d);
-  if (k <= -1) return [[0, TAU]];
-  if (k >= 1) return [];
-  const mid = Math.atan2(cy - y, cx - x);
-  const half = Math.acos(k);
-  return angles(mid - half, mid + half);
-}
-// The angles of the circle (x, y, r) that lie in a box: within its four sides, one after the other.
-function arcInBox(x, y, r, box) {
-  const [lx, ly] = local(box, x, y);
-  const yaw = (box[4] * Math.PI) / 180;
-  let inside = [[0, TAU]];
-  // each side allows cos(angle - side) <= room / r, in the box's frame
-  for (const [side, room] of [[0, box[2] / 2 - lx], [Math.PI, box[2] / 2 + lx], [Math.PI / 2, box[3] / 2 - ly], [-Math.PI / 2, box[3] / 2 + ly]]) {
-    const m = room / r;
-    if (m >= 1) continue;
-    if (m <= -1) return [];
-    inside = overlap(inside, angles(side + Math.acos(m) + yaw, side + TAU - Math.acos(m) + yaw));
-  }
-  return inside;
-}
-// The part of the segment from (x, y) by (dx, dy), as 0..1, that lies in a circle.
-function lineInCircle(x, y, dx, dy, [cx, cy, r]) {
-  const a = dx * dx + dy * dy;
-  const b = 2 * ((x - cx) * dx + (y - cy) * dy);
-  const c = (x - cx) ** 2 + (y - cy) ** 2 - r * r;
-  const disc = b * b - 4 * a * c;
-  if (disc <= 0) return [];
-  const from = Math.max(0, (-b - Math.sqrt(disc)) / (2 * a));
-  const to = Math.min(1, (-b + Math.sqrt(disc)) / (2 * a));
-  return to > from ? [[from, to]] : [];
-}
-function lineInBox(x, y, dx, dy, box) {
-  const start = local(box, x, y);
-  const end = local(box, x + dx, y + dy);
-  let from = 0;
-  let to = 1;
-  for (const axis of [0, 1]) {
-    const half = box[2 + axis] / 2;
-    const step = end[axis] - start[axis];
-    if (Math.abs(step) < 1e-9) {
-      if (Math.abs(start[axis]) > half) return [];
-      continue;
-    }
-    const a = (-half - start[axis]) / step;
-    const b = (half - start[axis]) / step;
-    from = Math.max(from, Math.min(a, b));
-    to = Math.min(to, Math.max(a, b));
-  }
-  return to > from ? [[from, to]] : [];
-}
-
-// A file within the limits above can still hold shapes that all lie over one another, and working out their outline would hang the page. Past either
-// bound there is none. The game's largest map needs about 4,300 pairs out of 250,000 comparisons.
-const MAX_PAIRS = 50_000;
-const MAX_COMPARED = 5_000_000;
-
-// For each shape, the others whose surroundings it reaches: found by a sweep along x. Null when there are too many.
-function neighbours(shapes) {
-  let pairs = 0;
-  let compared = 0;
-  const near = shapes.map(() => []);
-  const order = shapes.map((_, i) => i).sort((a, b) => shapes[a].minX - shapes[b].minX);
-  for (let i = 0; i < order.length; i += 1) {
-    const a = shapes[order[i]];
-    for (let j = i + 1; j < order.length && shapes[order[j]].minX <= a.maxX + 2 * EPS; j += 1) {
-      const b = shapes[order[j]];
-      compared += 1;
-      if (compared > MAX_COMPARED) return null;
-      if (b.minY > a.maxY + 2 * EPS || a.minY > b.maxY + 2 * EPS) continue;
-      pairs += 1;
-      if (pairs > MAX_PAIRS) return null;
-      near[order[i]].push(b);
-      near[order[j]].push(a);
+// Where something may be put on an area: points well inside it, the deepest first, apart from one another. `half` is the depth of the deepest.
+export function anchorsOf(a) {
+  const [minX, minY, maxX, maxY] = areaBox(a);
+  const inside = [];
+  for (let j = 0; j < SPOTS; j += 1) {
+    for (let i = 0; i < SPOTS; i += 1) {
+      const x = minX + ((i + 0.5) / SPOTS) * (maxX - minX);
+      const y = minY + ((j + 0.5) / SPOTS) * (maxY - minY);
+      if (winding(a.rings, x, y) !== 0) inside.push([x, y, edgeDistance(a.rings, x, y)]);
     }
   }
-  return near;
+  inside.sort((p, q) => q[2] - p[2]);
+  const half = inside.length ? inside[0][2] : 0;
+  const spots = [];
+  for (const [x, y, deep] of inside) {
+    if (spots.length >= 16 || deep < half / 2) break;
+    if (spots.every(([u, v]) => Math.hypot(x - u, y - v) >= half / 3)) spots.push([x, y]);
+  }
+  return { spots, half };
 }
 
-const once = (list) => [...new Map(list.map((s) => [s.join(), s])).values()];
-
-// The edge of the union of circles and boxes, as pieces: { arc: [x, y, radius, from, to] } (radians, from < to) or { line: [x1, y1, x2, y2], deep }
-// (`deep`: how far the box reaches behind that side; a corner's arc has its box's shorter side).
-// Each shape's own boundary, without the parts that another shape covers. Null when the shapes are too many over one another (neighbours).
-export function unionOutline(circles, boxes) {
-  const shapes = [
-    ...once(circles).map((c) => ({ circle: c, minX: c[0] - c[2], maxX: c[0] + c[2], minY: c[1] - c[2], maxY: c[1] + c[2] })),
-    ...once(boxes).map((b) => {
-      const corners = boxCorners(b);
-      const xs = corners.map((c) => c[0]);
-      const ys = corners.map((c) => c[1]);
-      return { box: b, corners, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
-    })
-  ];
-  const near = neighbours(shapes);
-  if (!near) return null;
-  const pieces = [];
-  shapes.forEach((shape, i) => {
-    if (shape.circle) {
-      const [x, y, r, deep] = shape.circle;
-      const covered = near[i].flatMap((o) => (o.circle ? arcInCircle(x, y, r + EPS, o.circle) : arcInBox(x, y, r + EPS, o.box)));
-      const free = uncovered(covered, TAU);
-      // an arc through angle 0 is one piece, so its dashes run on
-      if (free.length > 1 && free[0][0] === 0 && free.at(-1)[1] === TAU) free.at(-1)[1] = TAU + free.shift()[1];
-      for (const [from, to] of free) if ((to - from) * r > 2 * EPS) pieces.push({ arc: [x, y, r, from, to], ...(deep ? { deep } : {}) });
-      return;
+// The radiation haze of some areas over a rectangle of the world, as `width` x `height` strengths 0 to 255: nothing outside, full from `fades[i]`
+// inside area i, and a smooth curve between, with no steps that would show as rings.
+export function hazeAlpha(areas, [minX, minY, maxX, maxY], width, height, fades) {
+  const alpha = new Uint8ClampedArray(width * height);
+  const spans = areas.map(areaBox);
+  for (let j = 0; j < height; j += 1) {
+    const y = minY + ((j + 0.5) / height) * (maxY - minY);
+    for (let i = 0; i < width; i += 1) {
+      const x = minX + ((i + 0.5) / width) * (maxX - minX);
+      let best = 0;
+      areas.forEach((a, n) => {
+        const [x0, y0, x1, y1] = spans[n];
+        if (best >= 1 || x < x0 || x > x1 || y < y0 || y > y1 || winding(a.rings, x, y) === 0) return;
+        best = Math.max(best, Math.min(1, edgeDistance(a.rings, x, y) / fades[n]));
+      });
+      alpha[j * width + i] = 255 * best * best * (3 - 2 * best); // flat at both ends
     }
-    for (let side = 0; side < 4; side += 1) {
-      const [x1, y1] = shape.corners[side];
-      const [x2, y2] = shape.corners[(side + 1) % 4];
-      const dx = x2 - x1;
-      const dy = y2 - y1;
-      const length = Math.hypot(dx, dy);
-      const ox = x1 + (dy / length) * EPS; // the same side, just outside
-      const oy = y1 - (dx / length) * EPS;
-      const covered = near[i].flatMap((o) => (o.circle ? lineInCircle(ox, oy, dx, dy, o.circle) : lineInBox(ox, oy, dx, dy, o.box)));
-      for (const [from, to] of uncovered(covered, 1)) if ((to - from) * length > 2 * EPS) pieces.push({ line: [x1 + dx * from, y1 + dy * from, x1 + dx * to, y1 + dy * to], deep: shape.box[side % 2 === 0 ? 3 : 2] });
-    }
-  });
-  return pieces;
+  }
+  return alpha;
 }

@@ -364,15 +364,22 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
   // #460: the hazard areas travel in this answer, so a proxy that lets the page's routes through needs nothing new. They are large and change only
   // with the places file: an answer that carries them has a tag (an unchanged one is not sent again) and is compressed. Without them it is as before.
   let packedConfig = null; // { tag, gz }: compressed once for each version
-  async function sendWithAreas(req, res, answer) {
-    const json = Buffer.from(JSON.stringify(answer));
-    const tag = createHash("sha1").update(json).digest("hex").slice(0, 16);
+  const writtenAreas = new WeakMap(); // the areas -> { json, hash }: written out once for each version of the places file, not at every ask
+  async function sendWithAreas(req, res, answer, areas) {
+    let written = writtenAreas.get(areas);
+    if (!written) {
+      const text = JSON.stringify(areas);
+      writtenAreas.set(areas, (written = { json: text, hash: createHash("sha1").update(text).digest("hex") }));
+    }
+    const head = JSON.stringify(answer);
+    const tag = createHash("sha1").update(head).update(written.hash).digest("hex").slice(0, 16);
     const wantGzip = acceptsGzip(req.headers["accept-encoding"]);
     const etag = `"c-${tag}${wantGzip ? "-gz" : ""}"`;
     res.setHeader("cache-control", "no-cache");
     res.setHeader("vary", "Accept-Encoding");
     res.setHeader("etag", etag);
     if (etagMatches(req.headers["if-none-match"], etag)) return res.status(304).end();
+    const json = Buffer.from(`${head.slice(0, -1)},"hazardAreas":${written.json}}`); // the answer, with the areas as its last field
     let body = json;
     if (wantGzip) {
       if (packedConfig?.tag !== tag) packedConfig = { tag, gz: compress(json).catch((error) => { if (packedConfig?.tag === tag) packedConfig = null; throw error; }) }; // a failure is not kept
@@ -414,7 +421,7 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
       instances: Object.fromEntries(MAP_KEYS.map((key) => [key, hub.instances ? hub.instances(key) : []]))
     };
     const hazardAreas = typeof store.hazardAreas === "function" ? store.hazardAreas() : null;
-    return hazardAreas ? sendWithAreas(req, res, { ...answer, hazardAreas }) : res.json(answer);
+    return hazardAreas ? sendWithAreas(req, res, answer, hazardAreas) : res.json(answer);
   });
 
   // The answer for a map can be a few megabytes (the live resource list), so it is written out once per change, not once

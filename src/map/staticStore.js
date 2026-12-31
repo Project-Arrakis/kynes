@@ -133,7 +133,7 @@ export function mergeResources(consoleRows, feedRows, usable) {
 //     "DeepDesert": { "06": [ ... ] },       // one list per layout, "00" to "11"; a plain list is also accepted
 //     "PolarCap": [ ... ],
 //     "Overmap": [ ... ],                     // a chart: these rows are all it shows (#326)
-//     "hazardAreas": { "HaggaBasin": [ ... ] } }  // #460: quicksand, drumsand and radiation areas (web/js/hazards.js)
+//     "hazardAreas": { "HaggaBasin": [ { "kind", "rings" } ] } }  // #460: the outlines of the quicksand, drumsand and radiation areas (web/js/hazards.js)
 // Same sanitiser and the same public-type allow-list as the Console's rows; a row the Console also reports at the same
 // place (within 90 uu) is not doubled.
 //

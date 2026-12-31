@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createServer, request } from "node:http";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -243,7 +243,7 @@ function sync(from, already = []) {
     for (const name of from) writeFileSync(join(src, name), "x");
     for (const name of already) writeFileSync(join(dst, name), "old");
     const run = spawnSync("bash", [SYNC, src, dst], { encoding: "utf8" });
-    return { status: run.status, err: run.stderr, has: (name) => existsSync(join(dst, name)) };
+    return { status: run.status, err: run.stderr, left: readdirSync(dst) };
   } finally { rmSync(src, { recursive: true, force: true }); rmSync(dst, { recursive: true, force: true }); }
 }
 const posix = process.platform === "win32" ? { skip: "bash script: run on Linux" } : {};
@@ -262,7 +262,7 @@ test("sync-map-assets: an older picture left beside a new one is said, and kept"
   assert.equal(run.status, 0, run.err);
   assert.match(run.err, /note: .*hagga-basin\.png/);
   assert.match(run.err, /note: .*deep-desert\.webp is drawn/);
-  assert.ok(run.has("hagga-basin.png") && run.has("deep-desert.png"), "nothing is deleted");
+  assert.ok(run.left.includes("hagga-basin.png") && run.left.includes("deep-desert.png"), "nothing is deleted");
 });
 
 test("sync-map-assets: a map with a .png only or a .webp only is not warned about", posix, () => {

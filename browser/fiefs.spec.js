@@ -33,6 +33,7 @@ test("pointing shows the picture, the name and the member; a click opens the car
   await expect(card).toContainText("example-one");
   await expect.poll(() => card.locator("img").evaluate((i) => i.naturalWidth)).toBe(320);
   await expect(tip).toBeHidden();
+  await card.getByRole("button", { name: "Copy link" }).click(); // the page writes its link then
   await expect.poll(() => page.url()).toContain("sel=m%3A1");
   expect(page.url()).not.toContain("Sandstone");
   expect(errors).toEqual([]);
@@ -53,7 +54,7 @@ test("a link opens the card, and an entry that is taken away closes it", async (
   await open(page, "&sel=m%3A1");
   await expect(page.locator("#dossier h3")).toHaveText("Sandstone Hold");
   await page.route("**/api/map/fiefs", (route) => route.fulfill({ status: 404, contentType: "application/json", body: "{}" }));
-  await page.clock.runFor(301_000);
+  await page.clock.fastForward(301_000);
   await expect(page.locator("#dossier")).toBeHidden();
 });
 

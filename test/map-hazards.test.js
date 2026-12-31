@@ -459,6 +459,24 @@ test("look: the radiation picture lies on the areas' own canvas, under every mar
   assert.ok(picture >= 0 && picture < copied, "painted before the areas are copied onto the chart");
 });
 
+// Seen from far off a zone is a few pixels: the grid, the steps of the fade and the picture would not be seen, and drawing them for hundreds of
+// zones costs every frame of a moving map.
+test("look: a zone only a few pixels across is filled once, with no grid and no picture", (t) => {
+  const c = chart(t, { areas: [circle("radiation-low", 0, 0, 900), circle("radiation-low", 20000, 0, 900), circle("drumsand", 0, 20000, 500)] });
+  globalThis.picturesArrive = true;
+  c.cam.cx += 1; // painted again
+  c.draw();
+  const fills = areaFills(c);
+  assert.equal(fills.length, 2, "one fill for the haze, one for the sand");
+  assert.ok(Math.abs(fills[0].at(-1) - 0.3) < 0.01, "at the strength the steps would add up to");
+  assert.equal(pictures(c).length, 0);
+  c.cam.zoom *= 10;
+  c.cam.cx = 0; c.cam.cy = 0;
+  c.draw();
+  assert.ok(areaFills(c).length > 2, "closer, the fade and the grid are there");
+  assert.ok(pictures(c).length >= 1, "and the picture");
+});
+
 // ---- places.json -------------------------------------------------------------------------------------------------------------------
 
 test("places file: the areas are read with the places; a bad part refuses the areas only, and the last good ones stay", () => {

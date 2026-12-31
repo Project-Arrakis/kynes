@@ -209,7 +209,7 @@ test("the area under a point: by its rings, holes left open; quicksand over drum
   const holed = held([area("quicksand", discPoints(0, 0, 1000), reversed(discPoints(0, 0, 400)))]);
   assert.equal(hazardAt(holed, 0, 0, all), null);
   assert.equal(hazardAt(holed, 700, 0, all), "quicksand");
-  const two = held([holed && area("quicksand", discPoints(0, 0, 1000), reversed(discPoints(0, 0, 400))), circle("quicksand", 0, 0, 200)]);
+  const two = held([area("quicksand", discPoints(0, 0, 1000), reversed(discPoints(0, 0, 400))), circle("quicksand", 0, 0, 200)]);
   assert.equal(hazardAt(two, 0, 0, all), "quicksand", "another area in the hole fills it");
   assert.equal(hazardAt(two, 300, 0, all), null);
 });
@@ -638,13 +638,19 @@ test("config answer: without areas it is as it was; with them it carries them, w
   assert.equal(none.headers.etag, undefined);
 });
 
-test("config answer: a compression that fails once is not kept: the next ask is served", async (t) => {
+test("config answer: where compressing fails it goes uncompressed, so the map still opens; it is logged and not kept", async (t) => {
   let fail = true;
   const compress = async (bytes) => { if (fail) { fail = false; throw new Error("no memory"); } return gzipSync(bytes); };
-  const url = `${await service(t, { hazardAreas: () => areaMap([circle("quicksand", 0, 0, 1)]) }, "", { compress })}/api/map/config`;
-  assert.equal((await raw(url, { "accept-encoding": "gzip" })).status, 500);
+  const logged = [];
+  const url = `${await service(t, { hazardAreas: () => areaMap([circle("quicksand", 0, 0, 1)]) }, "", { compress, log: (event) => logged.push(event) })}/api/map/config`;
+  const plain = await raw(url, { "accept-encoding": "gzip" });
+  assert.equal(plain.status, 200);
+  assert.equal(plain.headers["content-encoding"], undefined);
+  assert.doesNotMatch(plain.headers.etag, /-gz/, "the tag is that of what was sent");
+  assert.equal(JSON.parse(plain.body).hazardAreas.HaggaBasin.length, 1);
+  assert.ok(logged.includes("map.config.compress_failed"), `${logged}`);
   const next = await raw(url, { "accept-encoding": "gzip" });
-  assert.equal(next.status, 200);
+  assert.equal(next.headers["content-encoding"], "gzip");
   assert.equal(JSON.parse(gunzipSync(next.body)).hazardAreas.HaggaBasin.length, 1);
 });
 
@@ -729,6 +735,22 @@ test("converter: an areas asset that is not there is named, not passed over in s
   const said = [];
   run(["--places", join(dir, "places.json.in"), "--out", join(dir, "out"), "--world-assets", join(dir, "world-assets.json")], { out: (s) => said.push(s) });
   assert.match(said.join("\n"), /no hazard areas for HaggaBasin: the world assets file has no DA_WorldMap_AreasData_Survival_1/);
+});
+
+test("converter: writing a file without areas over one that had them is said", (t) => {
+  const dir = tmp(t);
+  writeFileSync(join(dir, "places.json.in"), JSON.stringify({ HaggaBasin: [] }));
+  writeFileSync(join(dir, "world-assets.json"), JSON.stringify(worldAssets([exportArea(2, { spheres: [[1, 1, 100]] })])));
+  const args = ["--places", join(dir, "places.json.in"), "--out", join(dir, "out")];
+  const said = [];
+  const say = { out: (s) => said.push(s) };
+  run(args, say);
+  assert.doesNotMatch(said.join("\n"), /had hazard areas/, "there was nothing before");
+  run([...args, "--world-assets", join(dir, "world-assets.json")], say);
+  assert.doesNotMatch(said.join("\n"), /had hazard areas/);
+  said.length = 0;
+  run(args, say);
+  assert.match(said.join("\n"), /warning: the places.json replaced had hazard areas and this one has none/);
 });
 
 test("converter: what is not as expected refuses the whole export", () => {

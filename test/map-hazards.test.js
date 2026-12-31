@@ -294,6 +294,7 @@ test("chart: a frame in which nothing moved copies the areas and paints none; wh
     "the size": () => { c.renderer.resize(1000, 800, 1, { l: 0, t: 0, r: 0, b: 0 }); },
     "the pixel ratio": () => { c.renderer.resize(1000, 800, 2, { l: 0, t: 0, r: 0, b: 0 }); },
     "a switch": () => { c.view.off.add(areaRowKey("quicksand")); },
+    "the switch back": () => { c.view.off.delete(areaRowKey("quicksand")); },
     "the search": () => { c.view.tokens = tokensOf("drumsand"); },
     "the highlight": () => { c.view.hoverKind = "poi-cave"; },
     "the list of areas": () => { c.store.s.config = { hazardAreas: areaMap([circle("drumsand", 0, 0, 900)]) }; }

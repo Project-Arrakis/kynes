@@ -11,10 +11,6 @@ updates:
       default-days: 7
     open-pull-requests-limit: 3
     groups:
-      # on its own: the CI browser job's container image must be moved by hand to the same version
-      playwright:
-        patterns:
-          - "@playwright/test"
       npm-patch-minor:
         update-types:
           - "patch"
@@ -22,6 +18,27 @@ updates:
       npm-major:
         update-types:
           - "major"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "deps"
+
+  - package-ecosystem: "npm"
+    directory: "/browser"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "10:05"
+      timezone: "America/Los_Angeles"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
+    groups:
+      # on its own: the CI browser job's container image must be moved by hand to the same version
+      playwright:
+        patterns:
+          - "@playwright/test"
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]

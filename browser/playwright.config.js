@@ -16,7 +16,7 @@ const layoutProject = (text) => ({
 });
 
 export default defineConfig({
-  testDir: "browser",
+  testDir: ".",
   testMatch: "*.spec.js",
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
@@ -37,6 +37,7 @@ export default defineConfig({
   ],
   webServer: [[PORT, ""], [SIETCH_PORT, " --two-sietches"]].map(([port, flags]) => ({
     command: `node browser/server.js --port ${port}${flags}`,
+    cwd: "..", // the map is started from the repository's root, as it runs
     url: `http://127.0.0.1:${port}/healthz`,
     reuseExistingServer: !process.env.CI
   }))

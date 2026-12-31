@@ -1,0 +1,14 @@
+{
+  "name": "kynes-browser-checks",
+  "private": true,
+  "description": "The packages of the real-browser checks, apart from the map's own, which only holds what the map needs to run.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1"
+  }
+}

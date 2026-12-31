@@ -685,6 +685,18 @@ test("pick: ends when the map or the copy changes, before the new view is told, 
   }
 });
 
+test("pick: asked again while picking it goes on without a word, and focus and layers do not end it", () => {
+  const f = framed();
+  f.send(two());
+  ask(f);
+  const before = f.sent.length;
+  ask(f); focusOn(f, "l1", "a"); f.send(two());
+  assert.equal(f.sent.length, before);
+  assert.equal(f.host.picking(), true);
+  assert.equal(f.host.point(0, 0), "sent");
+  assert.equal(ofType(f, "point").length, 1);
+});
+
 test("pick and focus change nothing about the layers, paused ones included", () => {
   const f = framed();
   f.send(message({ paused: true }));

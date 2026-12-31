@@ -315,7 +315,11 @@ export function middlesOf(a, r, frame = null) {
     if (out.length && p[2] < 0.6 * r) break;
     if (out.every((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) >= r && necked(p, q))) out.push(p);
   }
-  return out;
+  // each in the middle of the cells about as deep round it, so that it is not half a cell off
+  return out.map(([x, y, d]) => {
+    const round = inside.filter(([u, v, e]) => e >= 0.97 * d && Math.hypot(u - x, v - y) <= r / 2);
+    return [round.reduce((sum, c) => sum + c[0], 0) / round.length, round.reduce((sum, c) => sum + c[1], 0) / round.length, d];
+  });
 }
 
 const BAND = 0.03; // of the frame's width: quicksand this close to a side of the map is the band along its edge

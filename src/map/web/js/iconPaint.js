@@ -112,7 +112,7 @@ export function createIconPainter({ doc = document } = {}) {
 
   // `variant` asks for a kind's symbol on the sand whatever the list shows: "symbol" on its plate, "bare" the drawing alone with a soft edge.
   function paint(kk, forSkin, side, variant) {
-    const plan = paintPlan(kk, forSkin, look, variant !== undefined || areas.has(kk));
+    const plan = variant === undefined ? paintPlan(kk, forSkin, look, areas.has(kk)) : paintPlan(kk, forSkin, look, true);
     if (!plan) return null;
     if (plan.style === "plate") return plate(plan, side);
     const img = image(plan.file);

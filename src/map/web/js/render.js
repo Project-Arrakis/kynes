@@ -424,7 +424,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const base = drumSize(2 * sand.half * cam.zoom);
     for (const middles of sand.middles) {
       let drums = middles.map(([x, y, depth]) => {
-        const size = depth < 0.85 * sand.half ? Math.min(base, drumSize(2 * depth * cam.zoom)) : base; // a smaller circle than usual has a smaller drum
+        const size = depth < 0.75 * sand.half ? Math.min(base, drumSize(2 * depth * cam.zoom)) : base; // a smaller circle than usual has a smaller drum
         return { x, y, size, at: cam.toScreen(x, y) };
       });
       if (drums.some((p, i) => drums.slice(i + 1).some((q) => Math.hypot(p.at[0] - q.at[0], p.at[1] - q.at[1]) < DRUM.reach * (p.size + q.size)))) drums = drums.slice(0, 1);

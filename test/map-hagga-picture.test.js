@@ -1,6 +1,7 @@
 // #447: a map's picture and its rectangle go together. Console v1.4.73 and older ship hagga-basin.png; v1.4.75 and newer ship hagga-basin.webp, drawn to another
-// rectangle, and say which on GET /api/map/markers (`maps.<map>`). The picture drawn is one the install has, always with its own rectangle. Every map takes its
-// picture as .webp or .png; where both lie on the same rectangle the .webp is drawn, and a .png alone keeps working.
+// rectangle, and say which on GET /api/map/markers (`maps.<map>`). The picture drawn is one the install has, always with its own rectangle: the catalog's. The
+// Console's numbers are never drawn with, since it changed them for a picture that did not change (deep-desert.png, v1.4.7 and v1.4.47); its answer only chooses
+// between files. Every map takes its picture as .webp or .png; where both lie on the same rectangle the .webp is drawn, and a .png alone keeps working.
 // NOT CHECKED against a live Console: the answers are shaped as the Console's own code writes them.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -22,17 +23,18 @@ const idle = { setInterval: () => 0, clearInterval() {} };
 const OLD = Object.freeze({ minX: -456752.21, maxX: 354547.46, minY: -450630.14, maxY: 353821.95 });
 const NEW = Object.freeze({ minX: -469392, maxX: 367792, minY: -469392, maxY: 367792 });
 const DEEP = Object.freeze({ minX: -1268450, maxX: 1158400, minY: -1261434, maxY: 1165416 });
-const DEEP_OLDER = Object.freeze({ minX: -1177656, maxX: 1072344, minY: -1177066, maxY: 1072934 }); // the Console's, v1.4.7 to v1.4.46
+// What older Consoles said of the same deep-desert.png: v1.3.16 to v1.4.6, and v1.4.7 to v1.4.46.
+const DEEP_SAID_BEFORE = [{ minX: -1268624.82, maxX: 1163312.83, minY: -1266548.17, maxY: 1162416.13 }, { minX: -1177656, maxX: 1072344, minY: -1177066, maxY: 1072934 }];
 const POLAR = Object.freeze({ minX: -203200, maxX: 203200, minY: -203200, maxY: 203200 });
 const says = (file, frame) => ({ file, ...frame });
 const answer = (image, frame) => ({ coriolisLayout: null, rows: [], maps: { HaggaBasin: { key: "HaggaBasin", image, width: 4096, height: 4096, ...frame }, DeepDesert: {} } });
 
-async function served(files, { picture, said, asks = 1 } = {}) {
+async function served(files, { picture, said, layout, asks = 1 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "map-picture-"));
   for (const name of files) writeFileSync(join(dir, name), "x");
   const logs = [];
   const config = { publicKinds: DEFAULT_PUBLIC_KINDS, feed: null, publicTypes: ["ore"], pushHz: 2, stormRadiusUu: 1, wormRingUu: 1, homeUrl: "", assetsDir: dir, maxViewers: 2, maxViewersPerIp: 1, clientIpHeader: "", staticRate: 100000, ddLayout: null };
-  const server = createServer(createMapApp({ config, hub: { status: () => ({ ok: true }) }, store: {}, log: (event, fields) => logs.push([event, fields]), ...(picture || said ? { picture: said ? (key) => said[key] ?? null : (key) => (key === "HaggaBasin" ? picture() : null) } : {}) }));
+  const server = createServer(createMapApp({ config, hub: { status: () => ({ ok: true }) }, store: {}, log: (event, fields) => logs.push([event, fields]), ...(layout === undefined ? {} : { layout: () => layout }), ...(picture || said ? { picture: said ? (key) => said[key] ?? null : (key) => (key === "HaggaBasin" ? picture() : null) } : {}) }));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address();
   const get = () => new Promise((resolve, reject) => { const r = request({ host: "127.0.0.1", port, path: "/api/map/config" }, (res) => { const c = []; res.on("data", (d) => c.push(d)); res.on("end", () => resolve(JSON.parse(Buffer.concat(c).toString()))); }); r.on("error", reject); r.end(); });
@@ -84,11 +86,13 @@ test("with both pictures in the folder the Console's choice is drawn; unknown, t
   assert.deepEqual(unknown.hagga.bounds, NEW);
 });
 
-test("a Console that gives a known picture another rectangle is followed, and it is reported", async () => {
-  const other = { minX: -500000, maxX: 400000, minY: -500000, maxY: 400000 };
-  const { hagga, logs } = await served(["hagga-basin.webp"], { picture: () => says("hagga-basin.webp", other), asks: 2 });
-  assert.deepEqual(hagga.bounds, other);
-  assert.equal(mismatches(logs).length, 1);
+test("the Console's rectangle for a known picture is never drawn with: the picture keeps its own, and the difference is reported", async () => {
+  for (const other of [{ minX: -500000, maxX: 400000, minY: -500000, maxY: 400000 }, { minX: 0, maxX: 1, minY: 0, maxY: 1 }]) {
+    const { hagga, logs } = await served(["hagga-basin.webp"], { picture: () => says("hagga-basin.webp", other), asks: 2 });
+    assert.equal(hagga.image, "/assets/hagga-basin.webp");
+    assert.deepEqual(hagga.bounds, NEW);
+    assert.equal(mismatches(logs).length, 1);
+  }
 });
 
 test("a picture with no known rectangle is not drawn, and it is reported", async () => {
@@ -124,13 +128,33 @@ test("Deep Desert: a .png alone keeps working, a .webp alone works, and with bot
   }
 });
 
-test("Deep Desert: an older Console's .png is on that Console's rectangle, and the .webp does not stand in for it", async () => {
-  const said = { DeepDesert: says("deep-desert.png", DEEP_OLDER) };
-  const { deep, logs } = await served(["deep-desert.png", "deep-desert.webp"], { said, asks: 2 });
-  assert.equal(deep.image, "/assets/deep-desert.png");
-  assert.deepEqual(deep.bounds, DEEP_OLDER);
-  assert.equal(mismatches(logs).length, 1);
-  assert.equal(mismatches(logs)[0][1].map, "DeepDesert");
+test("Deep Desert: an older Console's other numbers for the same picture move nothing, with a .png alone as before", async () => {
+  for (const before of DEEP_SAID_BEFORE) {
+    const said = { DeepDesert: says("deep-desert.png", before) };
+    for (const [files, drawn] of [[["deep-desert.png"], "deep-desert.png"], [["deep-desert.png", "deep-desert.webp"], "deep-desert.webp"]]) {
+      const { deep, logs } = await served(files, { said, asks: 2 });
+      assert.equal(deep.image, `/assets/${drawn}`);
+      assert.deepEqual(deep.bounds, DEEP, JSON.stringify(before));
+      assert.equal(mismatches(logs).length, 1);
+      assert.equal(mismatches(logs)[0][1].map, "DeepDesert");
+    }
+  }
+});
+
+test("Deep Desert: while a layout's picture is drawn, nothing is said of the flat one", async () => {
+  const said = { DeepDesert: says("deep-desert.png", DEEP_SAID_BEFORE[1]) };
+  const { deep, logs } = await served(["deep-desert.png", "deep-desert-L06.webp"], { said, layout: 6 });
+  assert.equal(deep.image, "/assets/deep-desert-L06.webp");
+  assert.equal(mismatches(logs).length, 0);
+  const other = await served(["deep-desert.png", "deep-desert-L06.webp"], { said, layout: 7 });
+  assert.equal(mismatches(other.logs).length, 1, "that layout has no picture, so the flat one is drawn");
+});
+
+test("page: a picture list read again moves the camera's limits to the rectangle that came with it", () => {
+  const main = text("src/map/web/js/main.js");
+  const reload = main.slice(main.indexOf("async function reloadChoices"), main.indexOf("function refreshSietch"));
+  assert.match(reload, /cam\.setBounds\(store\.s\.mapDef\.bounds\)/);
+  assert.match(reload, /if \(cam\.fitted\) cam\.fit\(\)/);
 });
 
 test("Polar Sink: picture and ice shelf are taken as .webp or .png, the .webp first", async () => {
@@ -163,7 +187,7 @@ test("the Console's answer: only that map's picture file and a sane rectangle ar
   assert.equal(catalog.consolePicture("DeepDesert", { image: "/images/maps/hagga-basin.webp", ...DEEP }), null, "another map's picture");
   assert.equal(catalog.consolePicture("__proto__", { image: "/images/maps/hagga-basin.webp", ...NEW }), null);
   const good = answer("/images/maps/hagga-basin.webp", NEW).maps.HaggaBasin;
-  const bad = [null, undefined, "x", [], { ...good, image: undefined }, { ...good, image: 7 }, { ...good, image: "/images/maps/sietch.webp" }, { ...good, image: "/images/maps/hagga-basin.svg" },
+  const bad = [null, undefined, "x", [], { ...good, image: undefined }, { ...good, image: 7 }, { ...good, image: "/images/maps/sietch.webp" }, { ...good, image: "/images/maps/hagga-basin.svg" }, { ...good, image: "/images/maps/hagga-basin.jpg" },
     { ...good, image: "/images/maps/hagga-basin.webp/.." }, { ...good, minX: "-469392" }, { ...good, maxX: good.minX }, { ...good, maxY: Infinity }, { ...good, minY: NaN }, { ...good, maxX: 1e12 }];
   for (const entry of bad) assert.equal(catalog.consolePicture("HaggaBasin", entry), null, JSON.stringify(entry));
 });

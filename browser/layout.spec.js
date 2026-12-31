@@ -91,12 +91,28 @@ function showAlert() {
   return true;
 }
 
-function armPress() {
+// Can the Alerts strip be pressed: is it on top at its own middle and at both ends? The strip is there only while a spice
+// field is about to erupt, and the fake feed's fields move on during a run, so it is shown and measured in ONE step: no
+// update of the page's data can come in between (#439).
+function alertReach() {
+  const box = document.getElementById("alerts");
   const b = document.getElementById("alert-go");
-  if (!b) return false;
-  window.__pressed = 0;
-  b.addEventListener("click", () => { window.__pressed += 1; });
-  return true;
+  if (!box || !b) return "it is not in the page";
+  const was = box.hidden;
+  const text = document.getElementById("alert-text");
+  box.hidden = false;
+  if (!text.textContent) text.textContent = "Spice field in H4 erupting now";
+  const r = b.getBoundingClientRect();
+  let problem = "";
+  if (r.width < 1 || r.height < 1) problem = "it takes no room";
+  else {
+    for (const x of [r.left + 4, r.left + r.width / 2, r.right - 4]) {
+      const hit = document.elementFromPoint(x, r.top + r.height / 2);
+      if (!hit || !b.contains(hit)) { problem = `${hit ? hit.id || hit.className || hit.tagName : "nothing"} takes the press`; break; }
+    }
+  }
+  box.hidden = was;
+  return problem;
 }
 
 // The top bar (#126): its items sit in one row inside the bar, overlap nothing, and none is squeezed or wraps.
@@ -291,15 +307,10 @@ async function findings(page, { w, h, state, acts, inset }) {
   }
   if (acts.includes("hint")) {
     if (!rects.hint) bad.push("the first-run card is not shown in the state hint-shown");
-    else if (await page.evaluate(armPress)) {
+    else {
       await toastGone(page);
-      try {
-        await page.click("#alert-go", { timeout: 5000 }); // the script's 2 s timed out once with four workers busy
-        if ((await page.evaluate(() => window.__pressed || 0)) !== 1) bad.push("a press on the Alerts strip did not reach it while the first-run card is shown");
-      } catch (error) {
-        const lines = String(error.message).split("\n");
-        bad.push(`the Alerts strip cannot be pressed while the first-run card is shown: ${(lines.find((l) => l.includes("intercepts pointer events")) || lines.slice(0, 12).join(" | ")).trim()}`);
-      }
+      const problem = await page.evaluate(alertReach);
+      if (problem) bad.push(`the Alerts strip cannot be pressed while the first-run card is shown: ${problem}`);
     }
   }
   if (inset) {

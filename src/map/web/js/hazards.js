@@ -56,29 +56,28 @@ export function areasOf(config, mapKey) {
 
 // Each kind stands for the dots of one row of the Hazards group, so it is read as such a dot is: the same row, switch, words for the search.
 const dot = (subtype, subtypeLabel) => classifyStatic({ id: subtype, type: "hazard", subtype, ...(subtypeLabel ? { subtypeLabel } : {}), x: 0, y: 0 });
-const radiation = { swatch: "radiation", item: dot("Hazard_Radiation") };
+const radiation = { item: dot("Hazard_Radiation") };
 const LIKE = {
-  quicksand: { swatch: "quicksand", item: dot("Hazard_Quicksand") },
-  drumsand: { swatch: "drumsand", item: dot("Hazard_Drumsand", "Drumsand zone") },
+  quicksand: { item: dot("Hazard_Quicksand") },
+  drumsand: { item: dot("Hazard_Drumsand", "Drumsand zone") },
   "radiation-low": radiation,
   "radiation-high": radiation
 };
 
 export const areaRowKey = (kind) => LIKE[kind].item.kk;
-export const areaSwatch = (kind) => LIKE[kind].swatch;
 export function areaShown(kind, off, tokens) {
   const { item } = LIKE[kind];
   return !off.has(item.kk) && tokens.every((t) => item.hay.includes(t));
 }
 
-// Row key -> { n: its areas, label, swatch }.
+// Row key -> { n: its areas, label }.
 export function rowCounts(areas) {
   const rows = new Map();
   for (const { kind } of areas) {
-    const { item, swatch } = LIKE[kind];
+    const { item } = LIKE[kind];
     const row = rows.get(item.kk);
     if (row) row.n += 1;
-    else rows.set(item.kk, { n: 1, label: item.kindLabel, swatch });
+    else rows.set(item.kk, { n: 1, label: item.kindLabel });
   }
   return rows;
 }

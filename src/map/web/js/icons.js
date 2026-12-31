@@ -195,6 +195,36 @@ export function remap(data, lo, hi, { levels = false } = {}) {
 
 const SECOND_OF_PAIR = new Set(["obj-secretdoor", "poi-aql"]);
 
+// A hazard that has areas on the chart wears the colour they are drawn in (#460), in every look: red for the sand, yellow-green for radiation, both
+// darker on a light disc so that they still read.
+export const HAZARD_TINT = Object.freeze({
+  survey: Object.freeze({ sand: "#b8281a", radiation: "#66700a" }),
+  thumper: Object.freeze({ sand: "#e23a2a", radiation: "#e1eb50" }),
+  "survey-dark": Object.freeze({ sand: "#e23a2a", radiation: "#e1eb50" }),
+  "thumper-light": Object.freeze({ sand: "#b8281a", radiation: "#66700a" })
+});
+// How each of the three game textures is tinted (they are faint grey patterns): `gain` multiplies its alpha, from the alpha `solid` on a pixel is full
+// (the dots of drumsand), `spread` draws the picture that many of its own pixels to each side as well (so that the dots are still there on a row's small
+// mark), and `lit` leaves its black outline out.
+const HAZARD_ART = Object.freeze({
+  "hazard-hazardquicksand": Object.freeze({ of: "sand", gain: 2 }),
+  "hazard-hazarddrumsand": Object.freeze({ of: "sand", gain: 0.12, solid: 170, spread: 4 }),
+  "hazard-hazardradiation": Object.freeze({ of: "radiation", lit: true })
+});
+
+// Makes RGBA pixels one colour, keeping the shape in their alpha. Returns the data.
+export function tintPixels(data, rgb, { gain = 1, solid = 256, lit = false } = {}) {
+  for (let o = 0; o < data.length; o += 4) {
+    let a = data[o + 3] >= solid ? 255 : data[o + 3] * gain;
+    if (lit) a *= (0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2]) / 255;
+    data[o] = rgb[0];
+    data[o + 1] = rgb[1];
+    data[o + 2] = rgb[2];
+    data[o + 3] = Math.min(255, Math.round(a));
+  }
+  return data;
+}
+
 // How one picture is painted for one skin: the plan the painter follows (pure, so a test can check it).
 // A danger is not told by its colour alone: it gets a thick ring (a glyph) or a ring round the badge, a shape cue that survives
 // colour blindness. In Thumper the Sietch, which shares its glyph with the Cave, gets a double thin ring.
@@ -212,6 +242,11 @@ export function paintPlan(kk, skin, look = "desert") {
   const heat = kk === "other-heatsource" ? HEAT_INK[Object.hasOwn(PAINT, skin) ? skin : "survey"] : undefined;
   const hi = heat || (hostile && P.mono ? P.hostile : P.ink);
   const ring = hostile ? P.hostile : P.ring;
+  if (Object.hasOwn(HAZARD_ART, kk)) {
+    const art = HAZARD_ART[kk];
+    const color = HAZARD_TINT[Object.hasOwn(HAZARD_TINT, skin) ? skin : "survey"][art.of];
+    return { file, style, backing: P.backing, ring, ringW: 5, double: false, frame: null, lo: P.backing, hi, levels: false, recolour: true, tint: { ...art, color }, inner: 0.72 };
+  }
   // Two pairs of kinds share one game picture (#24): the second of each pair (the secret door, the Trial of Aql) has a second thin ring inside the first, in both skins.
   if (style === "glyph") return { file, style, backing: P.backing, ring, ringW: hostile ? 5 : 4, double: SECOND_OF_PAIR.has(kk), frame: null, lo: P.backing, hi, levels: false, recolour: true };
   // a badge: Survey keeps its colours; Thumper makes it one colour

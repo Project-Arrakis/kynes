@@ -23,7 +23,7 @@ import { createMapPicker } from "./mapPicker.js";
 import { connectHost } from "./hostLayers.js";
 import { createHostPanel } from "./hostPanel.js";
 import { shapeNode } from "./hostShapes.js";
-import { areaSwatch } from "./hazards.js";
+import { areaRowKey } from "./hazards.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
@@ -415,7 +415,7 @@ function hover(x, y, e) {
     say(d.spoken);
     placeTip(e);
   } else if (area) {
-    tip.replaceChildren(h("span", { class: `hz-swatch hz-${areaSwatch(area.kind)}` }), h("div", {}, h("b", {}, area.title), area.detail));
+    tip.replaceChildren(icons().node(areaRowKey(area.kind), 20), h("div", {}, h("b", {}, area.title), area.detail));
     tipOf = null;
     tip.classList.remove("tip-fief");
     say(`${area.title}, ${area.detail.toLowerCase()}`);

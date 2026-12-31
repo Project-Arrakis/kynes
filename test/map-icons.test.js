@@ -1366,7 +1366,7 @@ test("hazard icons: tinting keeps the shape: hatching is made full, the dots of 
   const tinted = (kk, data) => [...tintPixels(data, [200, 10, 10], art(kk))];
   assert.deepEqual(tinted("hazard-hazardquicksand", px([120, 120, 120, 128], [0, 0, 0, 0])), [200, 10, 10, 255, 200, 10, 10, 0]);
   const [, , , fill, , , , dot] = tinted("hazard-hazarddrumsand", px([112, 112, 112, 128], [112, 112, 112, 192]));
-  assert.ok(fill >= 60 && fill <= 130 && dot === 255, `fill ${fill}, dot ${dot}`);
+  assert.ok(fill > 0 && fill <= 40 && dot === 255, `fill ${fill}, dot ${dot}`);
   const [, , , outline, , , , blade] = tinted("hazard-hazardradiation", px([0, 0, 0, 128], [255, 255, 255, 255]));
   assert.deepEqual([outline, blade], [0, 255]);
 });

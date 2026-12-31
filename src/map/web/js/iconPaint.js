@@ -5,7 +5,7 @@
 // A picture that does not load (a blocked or refused request, a flaky network) is asked for once more a few seconds later; until
 // it arrives, every place that would show it shows the dot of its kind instead, never a blank gap.
 
-import { PAINT, dotPaint, hasIcon, hexRgb, iconFile, iconUrl, paintPlan, remap } from "./icons.js";
+import { PAINT, dotPaint, hasIcon, hexRgb, iconFile, iconUrl, paintPlan, remap, tintPixels } from "./icons.js";
 
 const SIDE = 64; // the bitmap every icon is painted at; a sharper one (2 x) is painted for a high-density screen or a big picture
 const RETRY_MS = 4000;
@@ -71,6 +71,24 @@ export function createIconPainter({ doc = document } = {}) {
     return t;
   }
 
+  // A hazard's picture in one colour (#460). Tinted at its own size and scaled after, so that a small mark keeps what its pattern is made of.
+  function tinted(img, tint) {
+    const t = doc.createElement("canvas");
+    t.width = img.naturalWidth; t.height = img.naturalHeight;
+    const tg = t.getContext("2d", { willReadFrequently: true });
+    tg.drawImage(img, 0, 0);
+    const px = tg.getImageData(0, 0, t.width, t.height);
+    tintPixels(px.data, hexRgb(tint.color), tint);
+    tg.putImageData(px, 0, 0);
+    const d = tint.spread;
+    if (!d) return t;
+    const wide = doc.createElement("canvas");
+    wide.width = t.width; wide.height = t.height;
+    const wg = wide.getContext("2d");
+    for (const [x, y] of [[0, 0], [-d, 0], [d, 0], [0, -d], [0, d]]) wg.drawImage(t, x, y);
+    return wide;
+  }
+
   function ring(g, side, radius, width, colour) {
     g.strokeStyle = colour; g.lineWidth = width;
     g.beginPath(); g.arc(side / 2, side / 2, radius, 0, Math.PI * 2); g.stroke();
@@ -114,8 +132,8 @@ export function createIconPainter({ doc = document } = {}) {
       g.beginPath(); g.arc(side / 2, side / 2, side / 2 - 2 * u, 0, Math.PI * 2); g.fill();
       ring(g, side, side / 2 - (plan.ringW / 2 + 0.5) * u, plan.ringW * u, plan.ring);
       if (plan.double) ring(g, side, side / 2 - (plan.ringW * 2 + 3) * u, 2.5 * u, plan.ring); // the second of a pair that shares a picture (#24)
-      const inner = Math.round(side * 0.6);
-      g.drawImage(recoloured(img, inner, plan), (side - inner) / 2, (side - inner) / 2);
+      const inner = Math.round(side * (plan.inner || 0.6));
+      g.drawImage(plan.tint ? tinted(img, plan.tint) : recoloured(img, inner, plan), (side - inner) / 2, (side - inner) / 2, inner, inner);
     } else if (plan.frame) {
       // a badge inside a ring: a danger (thick ring) or the Sietch of Thumper (double thin ring)
       const f = plan.frame;

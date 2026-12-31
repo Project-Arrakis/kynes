@@ -68,7 +68,7 @@ export function buildTree({ items = [], pending = [], live = [], off = new Set()
     if (item.spent) row.sp += n;
   }
   // #460: a kind drawn as areas is counted as its areas, not as its dots
-  if (areas) for (const [key, { n, label, swatch }] of rowCounts(areas)) Object.assign(addRow("hazard", key, label, null), { n, v: off.has(key) ? 0 : n, sp: 0, swatch });
+  if (areas) for (const [key, { n, label }] of rowCounts(areas)) Object.assign(addRow("hazard", key, label, null), { n, v: off.has(key) ? 0 : n, sp: 0 });
   // live rows: only what the beta publishes
   const liveRows = new Map();
   const polarStorm = stormWords(mapKey); // the Polar Sink calls its storm a blizzard

@@ -145,7 +145,7 @@ The rules of `pick`, `focus` and `select`:
 - *Which mark.* `focus` takes a mark of the layers now drawn, on the map and copy shown: anything else is refused (`id`). Send `layers` first.
 - *Picked.* The picked mark stays ringed until the visitor clicks an empty place, presses Escape or picks something of the map, the map or copy changes, or the mark leaves the layers. No message says that it was let go. A mark that moves to another layer (a player who goes offline, if the host keeps those apart) is another mark: it loses its ring, and the host sends `focus` to ring it again.
 - *Moving something.* The map only reports the point. What is moved, the confirmation and the permission are the host's.
-- *While picking.* `pick` with `on: true` again keeps picking, now for the map and copy shown, and nothing is sent back. `focus` and `layers` do not end pick mode. Nothing is picked while picking: a search result only takes the view there, Enter on a stepped mark of the host does nothing, no `select` is sent, and the ringed mark stays. So a `point` is always for what was picked before `pick`, or last given to `focus`.
+- *While picking.* `pick` with `on: true` again keeps picking, now for the map and copy shown, and nothing is sent back. `focus` and `layers` do not end pick mode. None of the host's marks can be picked while picking: a search result for one only takes the view there, Enter on a stepped one does nothing, no `select` is sent, and the ringed mark stays. The map's own places still open their cards. So a `point` is always for what was picked before `pick`, or last given to `focus`.
 - *No keyboard picking.* A point is taken from a mouse, pen or finger only.
 
 The rules of `layers`:

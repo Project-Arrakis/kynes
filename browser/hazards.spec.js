@@ -86,7 +86,7 @@ test("the area under the pointer is named; with its kind switched off it is not"
   await page.mouse.move(at.x, at.y);
   await expect(page.locator("#tip")).toContainText("Drumsand");
   await expect(page.locator("#tip")).toContainText("Hazard area");
-  await page.locator("#hide-all").click();
+  await page.getByRole("checkbox", { name: "Hazards", exact: true }).setChecked(false);
   await page.mouse.move(at.x + 1, at.y);
   await expect(page.locator("#tip")).toBeHidden();
 });
@@ -97,7 +97,7 @@ for (const skin of ["survey", "thumper"]) {
     const at = await screenOf(page, { x: SPOT.x + 4000, y: SPOT.y }); // inside the area, clear of the place its dot would be
     await page.mouse.move(5, 5);
     const shown = await pixel(page, at);
-    await page.locator("#hide-all").click();
+    await page.getByRole("checkbox", { name: "Hazards", exact: true }).setChecked(false);
     await expect.poll(() => pixel(page, at)).not.toBe(shown);
   });
 }
@@ -179,11 +179,13 @@ test.describe("frame time with 600 areas", () => {
         }
       }
       const [before, after, movingBefore, movingAfter] = [still.without, still.with, moving.without, moving.with].map((m) => Math.min(...m.map((run) => run.ms)));
-      const [stillPaints, movingPaints] = [still, moving].map((of) => Math.max(...of.with.map((run) => run.paints)) - Math.max(...of.without.map((run) => run.paints)));
+      const [stillPaints, movingPaints] = [still, moving].map((of) => Math.max(...of.with.map((run) => run.paints)));
+      const without = Math.max(...[...still.without, ...moving.without].map((run) => run.paints));
       console.log(`frame time, ${name}: still ${before.toFixed(1)} ms without, ${after.toFixed(1)} ms with 600 hazard areas; moving ${movingBefore.toFixed(1)} ms without, ${movingAfter.toFixed(1)} ms with`);
       expect(before, "the drawing itself is what is timed").toBeGreaterThan(0);
       expect.soft(after - before, "a still frame").toBeLessThan(20);
       expect.soft(movingAfter - movingBefore, "a moving frame").toBeLessThan(2.5 * movingBefore);
+      expect.soft(without, "with the areas off nothing of theirs is painted").toBe(0);
       expect.soft(stillPaints, "a still frame paints no area").toBe(0);
       // quicksand: its colour and its stripes; drumsand: its colour, its dots where they can be seen, and its outline
       expect.soft(movingPaints, "a moving frame paints the areas").toBeGreaterThanOrEqual(4);

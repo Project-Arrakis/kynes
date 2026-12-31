@@ -386,9 +386,9 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
       try {
         body = await packedConfig.gz;
         res.setHeader("content-encoding", "gzip");
-      } catch {
+      } catch (error) {
         // The page cannot open without this answer: it goes as it is, under the plain tag.
-        log("map.config.compress_failed", {});
+        log("map.config.compress_failed", { why: String(error?.code || error?.message || "unknown").slice(0, 80) });
         res.setHeader("etag", tagged(false));
       }
     }

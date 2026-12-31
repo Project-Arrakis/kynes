@@ -212,13 +212,15 @@ function outlined({ kind, circles, boxes }, tolerance, where) {
 
 // The export's world assets -> { areas: { <map>: [area] }, counts: { <map>: { <kind>: n } }, points: { <map>: n }, repeated: { <map>: n },
 // unknown: { <map>: n }, missing: [asset], leftOut: [map] }.
-export function convertAreas(worldAssets) {
+// `allowNone`: a world assets file with none of the lists is taken too (--allow-areas-lost), and gives no areas.
+export function convertAreas(worldAssets, { allowNone = false } = {}) {
   if (!isObject(worldAssets) || !Array.isArray(worldAssets.assets)) throw new ExportError("the world assets file must be an object with an \"assets\" list");
   const areas = {};
   const counts = {};
   const points = {};
   const repeated = {};
   const unknown = {};
+  const empty = {};
   const missing = []; // an asset renamed or gone after a game patch is said, not passed over
   for (const [id, key, tolerance] of AREA_ASSETS) {
     const asset = worldAssets.assets.find((a) => isObject(a) && a.id === id);
@@ -230,6 +232,7 @@ export function convertAreas(worldAssets) {
     points[key] = 0;
     repeated[key] = 0;
     unknown[key] = 0;
+    empty[key] = 0;
     const seen = new Set(); // the game lists an area twice here and there: the same shapes, one area
     list.forEach((raw, i) => {
       const shapes = convertArea(raw, `${key} area ${i}`);
@@ -238,21 +241,21 @@ export function convertAreas(worldAssets) {
       if (seen.has(same)) { repeated[key] += 1; return; }
       seen.add(same);
       const area = outlined(shapes, tolerance, `${key} area ${i}`);
-      if (!area.rings.length) return; // nothing to draw
+      if (!area.rings.length) { empty[key] += 1; return; } // nothing to draw
       areas[key].push(area);
       counts[key][area.kind] = (counts[key][area.kind] || 0) + 1;
       points[key] += area.rings.reduce((n, ring) => n + ring.length / 2, 0);
     });
   }
-  if (!Object.keys(areas).length) throw new ExportError(`the world assets file holds no areas: no ${AREA_ASSETS.map(([id]) => id).join(", no ")}`);
+  if (!Object.keys(areas).length && !allowNone) throw new ExportError(`the world assets file holds no areas: no ${AREA_ASSETS.map(([id]) => id).join(", no ")}. --allow-areas-lost writes the file without them.`);
   const checked = readAreaMap(areas);
   if (!checked.areas) throw new ExportError(`the areas are not ones the map takes (${checked.reason})`);
   const leftOut = LEFT_OUT.filter(([id]) => worldAssets.assets.some((a) => isObject(a) && a.id === id)).map(([, key]) => key);
-  return { areas: checked.areas, counts, points, repeated, unknown, missing, leftOut };
+  return { areas: checked.areas, counts, points, repeated, unknown, empty, missing, leftOut };
 }
 
 // The places file for the service, and what went into it. `sizes` is the optional cave sizes sidecar (see readSizes): the export format itself does not change.
-export function convertExport({ places, layouts, sizes, ultraLoot, worldAssets }) {
+export function convertExport({ places, layouts, sizes, ultraLoot, worldAssets, allowNoAreas = false }) {
   if (!isObject(places)) throw new ExportError("the places file must be an object with a list for each map");
   const sizeMap = sizes === undefined ? null : readSizes(sizes);
   const report = { applied: 0, notCave: 0, seen: new Set() };
@@ -303,9 +306,9 @@ export function convertExport({ places, layouts, sizes, ultraLoot, worldAssets }
   const sizeReport = sizeMap ? { applied: report.applied, notCave: report.notCave, unknownId: sizeMap.size - report.seen.size } : null;
   // a layout the file names and the export does not have: all its ids match no place
   if (ultraMap) for (const [k, ids] of ultraMap) if (!perLayout[k]) ultraReport.unknownId += ids.size;
-  const made = worldAssets === undefined ? null : convertAreas(worldAssets);
+  const made = worldAssets === undefined ? null : convertAreas(worldAssets, { allowNone: allowNoAreas });
   if (made) result.hazardAreas = made.areas;
-  return { result, counts, skipped, sizeReport, ultraReport, areaReport: made ? { counts: made.counts, points: made.points, repeated: made.repeated, unknown: made.unknown, missing: made.missing, leftOut: made.leftOut } : null };
+  return { result, counts, skipped, sizeReport, ultraReport, areaReport: made ? { counts: made.counts, points: made.points, repeated: made.repeated, unknown: made.unknown, empty: made.empty, missing: made.missing, leftOut: made.leftOut } : null };
 }
 
 function bySubtype(rows) {
@@ -347,7 +350,7 @@ const inside = (dir, path) => { const r = relative(dir, path); return r === "" |
 function areasHeld(file) {
   try {
     const areas = JSON.parse(readFileSync(file, "utf8")).hazardAreas;
-    return Object.fromEntries(Object.entries(areas || {}).filter(([, list]) => Array.isArray(list) && list.length).map(([key, list]) => [key, [...new Set(list.map((a) => a?.kind))]]));
+    return Object.fromEntries(Object.entries(areas || {}).filter(([, list]) => Array.isArray(list) && list.length).map(([key, list]) => [key, [...new Set(list.map((a) => a?.kind).filter((kind) => typeof kind === "string"))]]));
   } catch (error) {
     return error.code === "ENOENT" ? {} : null;
   }
@@ -356,6 +359,7 @@ function areasHeld(file) {
 // Why a map ends with no areas. `report` is null where no world assets were given.
 function whyNoKind(key, report) {
   if (report?.unknown[key]) return `${report.unknown[key]} of its areas are of a type this script does not know`;
+  if (report?.empty[key]) return `${report.empty[key]} of its areas have no shape to draw`;
   return "the export has none of that kind";
 }
 function whyNone(key, report) {
@@ -364,6 +368,7 @@ function whyNone(key, report) {
   if (!asset) return "this script writes no areas for that map";
   if (report.missing.includes(asset)) return `the world assets file has no ${asset}`;
   if (report.unknown[key]) return `${report.unknown[key]} of its areas are of a type this script does not know`;
+  if (report.empty[key]) return `none of its areas has a shape to draw`;
   return "its list of areas is empty";
 }
 
@@ -409,7 +414,7 @@ export function run(argv, { out = (s) => process.stdout.write(`${s}\n`), writeFi
   if (!placesFile) throw new ExportError("no places file: give an export folder with a places-*.json, or --places FILE");
   const outDir = resolve(args.out);
   if (inside(REPO, outDir)) throw new ExportError("the output folder is inside this repository; the data file must never be committed");
-  const { result, counts, skipped, sizeReport, ultraReport, areaReport } = convertExport({ places: readJson(placesFile), layouts: layoutsFile ? readJson(layoutsFile) : undefined, sizes: args.sizes ? readJson(args.sizes) : undefined, ultraLoot: args["ultra-loot"] ? readJson(args["ultra-loot"]) : undefined, worldAssets: args["world-assets"] ? readJson(args["world-assets"]) : undefined });
+  const { result, counts, skipped, sizeReport, ultraReport, areaReport } = convertExport({ places: readJson(placesFile), layouts: layoutsFile ? readJson(layoutsFile) : undefined, sizes: args.sizes ? readJson(args.sizes) : undefined, ultraLoot: args["ultra-loot"] ? readJson(args["ultra-loot"]) : undefined, worldAssets: args["world-assets"] ? readJson(args["world-assets"]) : undefined, allowNoAreas: Boolean(args["allow-areas-lost"]) });
   const target = join(outDir, "places.json");
   // What the new file would no longer have: a map's areas, or one kind of them. Of a file that cannot be read, every map the script writes areas for
   // is taken to have some. A map left out on purpose is no loss.
@@ -437,6 +442,7 @@ export function run(argv, { out = (s) => process.stdout.write(`${s}\n`), writeFi
     out(`hazard areas, ${key}: ${total(c)} (${list(c)}), ${areaReport.points[key]} outline points`);
     if (areaReport.repeated[key]) out(`  listed twice by the game, written once: ${areaReport.repeated[key]}`);
     if (areaReport.unknown[key]) out(`  not carried (an area type this script does not know): ${areaReport.unknown[key]}`);
+    if (areaReport.empty[key]) out(`  not carried (an area with no shape to draw): ${areaReport.empty[key]}`);
   }
   for (const id of areaReport?.missing || []) out(`no hazard areas for ${AREA_ASSETS.find(([asset]) => asset === id)[1]}: the world assets file has no ${id}`);
   for (const key of areaReport?.leftOut || []) out(`hazard areas, ${key}: left out; ${LEFT_OUT.find(([, map]) => map === key)[2]}`);

@@ -251,7 +251,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (group.made !== made) {
         const pg = group.picture.getContext("2d");
         const image = pg.createImageData(group.picture.width, group.picture.height);
-        hazeBlend(...fades, lowPeak, highPeak).forEach((v, i) => image.data.set([...look.colour, v], i * 4));
+        const alpha = hazeBlend(...fades, lowPeak, highPeak);
+        const [red, green, blue] = look.colour;
+        for (let i = 0, o = 0; i < alpha.length; i += 1, o += 4) { image.data[o] = red; image.data[o + 1] = green; image.data[o + 2] = blue; image.data[o + 3] = alpha[i]; }
         pg.putImageData(image, 0, 0);
         group.made = made;
       }
@@ -305,11 +307,11 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       made = { haze: built.haze, zones: of.map((a) => zoneOf(areas, frame, a)) };
     } else {
       made = { fill: ringPath(of), rings: style.dots ? of.flatMap((a) => a.rings) : null, half: usual(of) };
-      // where the symbols go: the middles of drumsand's circles; for quicksand each cluster's patches, with the points inside each
+      // where the symbols go: the middles of drumsand's circles; for quicksand each cluster's patches, the points inside one found when it is tried
       if (kind === "drumsand") made.middles = of.map((a) => middlesOf(a, made.half, frame));
-      else made.clusters = patchClusters(of, frame).map((patches) => patches.map((a) => {
-        const [minX, minY, maxX, maxY] = areaBox(a);
-        return { narrow: Math.min(maxX - minX, maxY - minY), spots: anchorsOf(a, frame).spots };
+      else made.clusters = patchClusters(of, frame).map((patches) => patches.map((area) => {
+        const [minX, minY, maxX, maxY] = areaBox(area);
+        return { area, narrow: Math.min(maxX - minX, maxY - minY), spots: null };
       }));
     }
     built.kinds.set(kind, made);
@@ -437,13 +439,15 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     }
   }
 
-  // A spiral on its plate once for each cluster of quicksand patches: on the first of its patches that can hold it, on a free point inside.
+  // A spiral on its plate once for each cluster of quicksand patches: on the first of its patches that can hold it, on a free point inside. It covers
+  // at most 0.7 of the patch's narrow side, so that a small patch is still seen round it.
   function paintSpirals(g, sand, bitmap, most, strength, frame, taken) {
     for (const patches of sand.clusters) {
-      for (const { narrow, spots } of patches) {
-        const size = Math.min(most, narrow * cam.zoom);
+      for (const patch of patches) {
+        const size = Math.min(most, 0.7 * patch.narrow * cam.zoom);
         if (size < DRUM.least) continue;
-        const spot = spots.find(([x, y]) => within(frame, x, y, size / 2) && clear(taken, ...cam.toScreen(x, y), size / 2));
+        patch.spots ||= anchorsOf(patch.area, frame).spots;
+        const spot = patch.spots.find(([x, y]) => within(frame, x, y, size / 2) && clear(taken, ...cam.toScreen(x, y), size / 2));
         if (!spot) continue;
         const [sx, sy] = cam.toScreen(...spot);
         taken.push([sx, sy, size / 2]);

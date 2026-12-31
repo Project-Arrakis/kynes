@@ -903,13 +903,13 @@ test("look: a low and a high zone over one another are one picture, the high one
 test("look: the haze follows the switches, the highlight and the look", (t) => {
   const c = chart(t, { areas: overlapping });
   const { low, high } = HAZE_LOOKS.survey;
-  c.view.off.add(areaRowKey("radiation-low"));
+  c.view.tokens = tokensOf("high"); // the two share a row and its switch: the search tells them apart
   c.draw();
   assert.deepEqual([strengthAt(c, 0, 0, 20000), strengthAt(c, -10000, 0, 20000)], [Math.round(255 * high), 0]);
-  c.view.off.clear();
-  c.view.hoverKind = areaRowKey("radiation-low");
+  c.view.tokens = [];
+  c.view.hoverKind = "poi-cave"; // another kind pointed at: both are dimmed
   c.draw();
-  assert.equal(strengthAt(c, 0, 0, 20000), Math.round(255 * low), "the dimmed high one is under the low one");
+  assert.deepEqual([strengthAt(c, 0, 0, 20000), strengthAt(c, -10000, 0, 20000)], [Math.round(255 * 0.16 * high), Math.round(255 * 0.16 * low)]);
   c.view.hoverKind = null;
   c.view.paint = "thumper";
   c.draw();

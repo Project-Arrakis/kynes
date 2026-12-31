@@ -797,3 +797,54 @@ test("converter: --world-assets adds the areas to places.json and prints counts 
   assert.match(said.join("\n"), /no hazard areas/);
   assert.equal(convertExport({ places: { HaggaBasin: [] } }).areaReport, null);
 });
+
+// ---- the map's frame ------------------------------------------------------------------------------------------------------------------
+// The game's map stops its areas at its edge. The frame here is the chart's picture: -400,000 to 400,000 each way.
+
+test("frame: the areas are painted clipped to the map's frame", (t) => {
+  const c = chart(t, { areas: [circle("quicksand", 400000, 0, 20000)] });
+  c.cam.cx = 390000; c.draw();
+  const at = (name, from = 0) => c.calls.findIndex((x, i) => i >= from && x[0] === name);
+  const rect = c.calls.findIndex((x) => x[0] === "rect" && x[1] === -400000 && x[2] === -400000 && x[3] === 800000 && x[4] === 800000);
+  assert.ok(rect >= 0, "the frame, in world units");
+  const clip = at("clip", rect);
+  const fill = c.calls.findIndex(c.isArea);
+  const copy = c.calls.findIndex(c.isLayer);
+  assert.ok(clip > rect && clip < fill, "clipped before anything is painted");
+  const world = c.calls.slice(0, rect).filter((x) => x[0] === "setTransform").at(-1);
+  assert.equal(world[1], c.cam.zoom, "under the transform of the world");
+  // the save the clip was made under is closed after the last area is painted and before the areas are copied onto the chart
+  const save = c.calls.slice(0, rect).map((x) => x[0]).lastIndexOf("save");
+  let depth = 0;
+  const closed = c.calls.findIndex((x, i) => i >= save && (depth += x[0] === "save" ? 1 : x[0] === "restore" ? -1 : 0) === 0);
+  const lastFill = c.calls.map(c.isArea).lastIndexOf(true);
+  assert.ok(save >= 0 && closed > lastFill && closed < copy, `${save} ${closed} ${lastFill} ${copy}`);
+});
+
+test("frame: outside it nothing answers to the pointer", (t) => {
+  const c = chart(t, { areas: [circle("quicksand", 400000, 0, 20000), circle("radiation-high", 0, -400000, 20000)] });
+  assert.equal(c.renderer.areaAt(...c.at(395000, 0))?.title, "Quicksand");
+  assert.equal(c.renderer.areaAt(...c.at(405000, 0)), null);
+  assert.equal(c.renderer.areaAt(...c.at(0, -395000))?.title, "High radiation");
+  assert.equal(c.renderer.areaAt(...c.at(0, -405000)), null);
+});
+
+test("frame: a radiation zone over the edge carries its picture inside the frame", (t) => {
+  const c = chart(t, { areas: [circle("radiation-low", 405000, 0, 30000)] });
+  globalThis.picturesArrive = true;
+  c.cam.cx = 390000; c.draw();
+  const [picture, ...more] = pictures(c);
+  assert.ok(picture && !more.length);
+  const [x] = c.cam.toWorld(picture[2] + picture[4], picture[3]); // its right edge
+  assert.ok(x <= 400000, `${x}`);
+});
+
+test("frame: an area wholly outside it is neither counted nor listed", () => {
+  const config = { hazardAreas: areaMap([circle("quicksand", 0, 0, 500), circle("quicksand", 450000, 0, 500), circle("drumsand", 400200, 0, 500)]) };
+  const frame = { minX: -400000, maxX: 400000, minY: -400000, maxY: 400000 };
+  assert.equal(areasOf(config, "HaggaBasin").length, 3, "no frame: all of them");
+  const inside = areasOf(config, "HaggaBasin", frame);
+  assert.deepEqual(inside.map((a) => a.kind), ["quicksand", "drumsand"]);
+  assert.equal(areasOf(config, "HaggaBasin", { ...frame }), inside, "the same list again, so what is built from it is kept");
+  assert.equal(areasOf({ hazardAreas: areaMap([circle("quicksand", 450000, 0, 500)]) }, "HaggaBasin", frame), null);
+});

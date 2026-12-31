@@ -976,7 +976,7 @@ test("converter: an area with no size is counted and said, not passed over", (t)
   const said = [];
   const say = { out: (s) => said.push(s) };
   run([...args, ...assets("both.json", [sand, exportArea(0, { spheres: [[50000, 1, 100]] })])], say);
-  const nothing = [sand, exportArea(0, { spheres: [[50000, 1, 0]] })];
+  const nothing = [sand, exportArea(0)]; // no sphere and no box
   assert.throws(() => run([...args, ...assets("flat.json", nothing)], say), (e) => e instanceof ExportError && /drumsand on HaggaBasin[\s\S]*no shape to draw/.test(e.message));
   said.length = 0;
   run([...args, ...assets("flat.json", nothing), "--allow-areas-lost"], say);

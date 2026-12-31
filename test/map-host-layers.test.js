@@ -294,8 +294,66 @@ test("paused: they stay and carry the read time; the next message without it sta
   f.send(message({ readAt: f.world.now }));
   assert.equal(f.host.drawable().items.length, 1);
   f.send(message({ readAt: f.world.now, layers: [] }));
-  assert.equal(f.host.drawable().items.length, 0);
+  assert.equal(f.host.drawable()?.items.length ?? 0, 0);
   assert.equal(f.host.rows(), null, "nothing to list, and not called out of date");
+});
+
+test("paused: an empty message always clears, whatever its read time, map, copy or paused say, and is not refused (review M1)", () => {
+  for (const over of [{ readAt: undefined }, { readAt: NOW + AHEAD_MS + 1 }, { readAt: 0 }, { map: "Nowhere" }, { map: undefined }, { partition: "3" }, { partition: null }, { partition: 9 }, { paused: undefined }]) {
+    const f = framed();
+    f.send(message({ paused: true }));
+    f.send(message({ layers: [], ...over }));
+    assert.equal(f.host.drawable()?.items.length ?? 0, 0, JSON.stringify(over));
+    assert.equal(f.host.rows(), null, JSON.stringify(over));
+    assert.deepEqual(f.refusals(), [], JSON.stringify(over));
+  }
+});
+
+test("paused: once a later layers message is refused, the old positions have 30 seconds left, and more refusals add none (review M1)", () => {
+  const f = framed();
+  f.send(message({ paused: true, readAt: NOW - 90_000 }));
+  f.world.now = NOW + 3_600_000;
+  f.send({ kynes: 1, type: "pick", on: true });
+  f.world.now += FRESH_MS; f.host.tick();
+  assert.equal(f.host.drawable().items.length, 1, "a message of another type starts nothing");
+  const refusedAt = f.world.now;
+  f.send(inLayer({ icon: "poi-cave" }));
+  assert.equal(f.host.drawable().paused, true, "still drawn, still with its read time");
+  f.world.now = refusedAt + FRESH_MS - 1;
+  f.send(inLayer({ icon: "poi-cave" }));
+  assert.equal(f.host.drawable().items.length, 1);
+  f.world.now = refusedAt + FRESH_MS;
+  assert.equal(f.host.drawable(), null);
+  assert.equal(f.host.rows().lapsed, true);
+  f.send(message({ paused: true }));
+  f.world.now += 3_600_000;
+  assert.equal(f.host.drawable().items.length, 1, "an accepted message starts again without a limit");
+});
+
+test("Hide all holds for layers that come back after a lapse and for ids not in the message at the time, until Show all or a row is switched on (review M2)", () => {
+  const f = framed();
+  const ids = () => (f.host.drawable()?.items || []).map((p) => p.layer.id);
+  const three = () => message({ readAt: f.world.now, layers: [layer(), layer({ id: "l2" }), layer({ id: "l3" })] });
+  f.send(three());
+  f.host.setLayer("l1", false);
+  f.send(message({ layers: [layer({ id: "l2" })] }));
+  f.host.setAll(false); // l1 was switched off by hand and is not in this message; l3 is not either
+  f.send(three());
+  assert.deepEqual(ids(), [], "neither the row switched off before nor an id not in the message");
+  f.world.now += FRESH_MS; f.host.tick();
+  f.host.setAll(true);
+  f.host.setAll(false); // with nothing there at all
+  f.send(three());
+  assert.deepEqual(ids(), [], "after a lapse");
+  assert.ok(f.host.rows().layers.every((l) => !l.on), "and the rows say so");
+  f.host.setLayer("l2", true);
+  assert.deepEqual(ids(), ["l2"], "one row on: the others stay off");
+  f.send(message({ readAt: f.world.now, layers: [layer(), layer({ id: "l2" }), layer({ id: "new" })] }));
+  assert.deepEqual(ids(), ["l2", "new"], "Hide all is over: a layer never seen is shown");
+  f.host.setAll(false);
+  f.host.setAll(true);
+  f.send(message({ readAt: f.world.now, layers: [layer(), layer({ id: "newer" })] }));
+  assert.deepEqual(ids(), ["l1", "newer"]);
 });
 
 test("a new message replaces all layers; a layer switched off stays off by its id; Show all and Hide all reach them", () => {
@@ -326,7 +384,7 @@ test("the module and its list touch no storage, link, network or filter state; t
 // ---- drawing --------------------------------------------------------------------------------------------------------------------------
 
 // The chart with a recording canvas: each shape begins by setting its layer's colour, so the marks are counted by it.
-function chart(host, { z = 1, labels = false, counts = false, partitionMap = "HaggaBasin" } = {}) {
+function chart(host, { z = 1, labels = false, counts = false, partitionMap = "HaggaBasin", inset = { l: 0, t: 0, r: 0, b: 0 }, centre = null } = {}) {
   const calls = [];
   const props = {};
   const ctx = new Proxy({}, {
@@ -344,7 +402,6 @@ function chart(host, { z = 1, labels = false, counts = false, partitionMap = "Ha
   globalThis.Image = class { set src(_) {} };
   const cam = createCamera();
   cam.setBounds(BOUNDS);
-  const inset = { l: 0, t: 0, r: 0, b: 0 };
   const store = {
     s: { config: {}, mapKey: partitionMap, mapDef: { key: partitionMap, label: "Hagga Basin", bounds: BOUNDS, grid: false, image: "x" }, items: [], byUid: new Map(), live: new Map(), loadedStaticOnce: true, noStatic: false, followTrails: new Map() },
     drawable: () => [], serverNow: () => NOW, trail: () => [], trailTimed: () => []
@@ -353,6 +410,7 @@ function chart(host, { z = 1, labels = false, counts = false, partitionMap = "Ha
   const renderer = createRenderer({ canvas: makeCanvas(), cam, store, view, onNeedFrame() {} });
   renderer.resize(1000, 1000, 1, inset);
   cam.zoom = cam.fitZoom * z; cam.fitted = false;
+  if (centre) [cam.cx, cam.cy] = centre;
   const frame = () => { calls.length = 0; renderer.draw(0, 0); return calls; };
   frame(); // one frame warms the shared painter and the grain
   return { frame, renderer, cam };
@@ -407,6 +465,21 @@ test("chart: the read time is on the chart while the host is paused, and only th
   assert.equal(said().length, 0);
   f.send(message({ paused: true }));
   assert.equal(said().length, 1);
+});
+
+test("chart: the read time stays in the visible free area, wherever the view is panned (review M3)", () => {
+  const f = framed();
+  f.send(message({ paused: true }));
+  const inset = { l: 300, t: 60, r: 12, b: 90 };
+  for (const [z, centre] of [[1, null], [8, [0, 0]], [8, [-1000, -2000]], [8, [1000, 2000]], [8, [1000, -2000]], [20, [-1000, 2000]]]) {
+    const calls = chart(f.host, { z, centre, inset }).frame();
+    const at = calls.findIndex((c) => c[0] === "fillText" && /layers were read at/.test(c[1]));
+    assert.ok(at > 0);
+    const [, x, y, w, h] = calls.slice(0, at).findLast((c) => c[0] === "fillRect"); // the notice's own box
+    const said = `z${z} ${centre}: ${x},${y} ${w}x${h}`;
+    assert.ok(x >= inset.l && x + w <= 1000 - inset.r, said);
+    assert.ok(y >= inset.t && y + h <= 1000 - inset.b, said);
+  }
 });
 
 test("chart: 10,000 points in 32 layers stay within a bounded number of marks at every zoom, and no zoom loses a layer", () => {

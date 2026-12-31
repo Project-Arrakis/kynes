@@ -57,6 +57,15 @@ export function createCamera() {
     cam.zoom = Math.min(cam.maxZoom, Math.max(cam.minZoom, cam.zoom));
   };
   cam.setBounds = (b) => { cam.bounds = b; cam.recalcLimits(); };
+  // The shown map's rectangle, read again (#447). Nothing happens when it is the one the camera has: a refit would shrink the picture behind a tall sheet.
+  // A changed one moves the limits, and an automatic fit follows it. Returns whether it changed.
+  cam.followBounds = (b) => {
+    const old = cam.bounds;
+    if (old && old.minX === b.minX && old.maxX === b.maxX && old.minY === b.minY && old.maxY === b.maxY) return false;
+    cam.setBounds(b);
+    if (cam.fitted) cam.fit();
+    return true;
+  };
   cam.fit = () => {
     const b = cam.bounds;
     cam.cx = (b.minX + b.maxX) / 2;

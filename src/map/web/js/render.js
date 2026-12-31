@@ -983,7 +983,6 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   let hostLevel = -1;
   let hostCell = 0;
   let hostSplit = { from: null, sig: "", list: [], picked: null };
-  const MAX_HOST_NAMES = 150; // with Labels on: thousands of marks may be in view, and writing a name for each stalls the frame (#448)
   // The marks to draw: those that hold every search word, and apart from them the selected one, which is drawn on its own whatever is searched.
   // Worked out again only when the marks, the selection or the words change.
   function splitHost(host) {
@@ -1020,7 +1019,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       }
       drawn.push({ host: true, item, sx, sy, r: Math.max(w / 2 + 2, 12) });
       if (item === picked || item.uid === view.hoverUid) named.push([item.name, sx, sy + w / 2 + 3]);
-      else if (view.layers.labels && z >= 2.2 && boxes.length < MAX_HOST_NAMES) label(item.name, sx, sy + w / 2 + 3, S, boxes);
+      else if (view.layers.labels && z >= 2.2) label(item.name, sx, sy + w / 2 + 3, S, boxes);
     };
     ctx.save();
     counts.length = 0;

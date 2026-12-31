@@ -23,6 +23,7 @@ import { createMapPicker } from "./mapPicker.js";
 import { connectHost } from "./hostLayers.js";
 import { createHostPanel } from "./hostPanel.js";
 import { shapeNode } from "./hostShapes.js";
+import { areaSwatch } from "./hazards.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
@@ -400,6 +401,7 @@ function hover(x, y, e) {
   const uid = hit?.item?.uid || null;
   if (uid !== view.hoverUid) { view.hoverUid = uid; dirty = true; }
   canvas.classList.toggle("pick", Boolean(hit));
+  const area = !hit && e.pointerType !== "touch" ? renderer?.areaAt(x, y) : null; // #460: no marker here, so the hazard area is named
   const carded = hit?.item?.cat === "fief" && hit.item.uid === view.selectedUid; // #449: its details card is open and says the same, with the picture
   if (hit && !carded && e.pointerType !== "touch") {
     // The card wears the same picture as the marker and the filter row.
@@ -411,10 +413,19 @@ function hover(x, y, e) {
     tipOf = hit.item || null;
     tip.classList.toggle("tip-fief", hit.item?.cat === "fief");
     say(d.spoken);
-    tip.hidden = false;
-    tip.style.left = `${Math.min(window.innerWidth - 270, e.clientX + 14)}px`;
-    tip.style.top = `${Math.max(8, Math.min(window.innerHeight - Math.max(60, tip.offsetHeight + 8), e.clientY + 14))}px`;
+    placeTip(e);
+  } else if (area) {
+    tip.replaceChildren(h("span", { class: `hz-swatch hz-${areaSwatch(area.kind)}` }), h("div", {}, h("b", {}, area.title), area.detail));
+    tipOf = null;
+    tip.classList.remove("tip-fief");
+    say(`${area.title}, ${area.detail.toLowerCase()}`);
+    placeTip(e);
   } else hideTip();
+}
+function placeTip(e) {
+  tip.hidden = false;
+  tip.style.left = `${Math.min(window.innerWidth - 270, e.clientX + 14)}px`;
+  tip.style.top = `${Math.max(8, Math.min(window.innerHeight - Math.max(60, tip.offsetHeight + 8), e.clientY + 14))}px`;
 }
 
 // ---- the map for a keyboard or a screen reader ------------------------------------------------------------

@@ -52,7 +52,7 @@ test("the area under the pointer is named; with its kind switched off it is not"
 for (const skin of ["survey", "thumper"]) {
   test(`the area changes the picture in the ${skin} theme, and goes with its switch`, async ({ page }) => {
     await open(page, `${ONLY}&skin=${skin}`);
-    const at = await screenOf(page, SPOT);
+    const at = await screenOf(page, { x: SPOT.x + 4000, y: SPOT.y }); // inside the area, clear of the place its dot would be
     await page.mouse.move(5, 5);
     const shown = await pixel(page, at);
     await page.locator("#hide-all").click();

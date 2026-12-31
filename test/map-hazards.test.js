@@ -232,8 +232,10 @@ function chart(t, { areas = null, items = [], off = new Set(), tokens = [], hove
   cam.zoom = cam.fitZoom * 8; cam.fitted = false; [cam.cx, cam.cy] = [0, 0];
   const draw = () => { calls.length = 0; renderer.draw(0, 0); };
   draw();
-  const filled = () => calls.filter((c) => c[0] === "fill" && c[1] instanceof globalThis.Path2D);
-  return { renderer, cam, view, store, calls, paths, draw, filled, at: (x, y) => cam.toScreen(x, y) };
+  // a path built shape by shape: the icon painter's own paths are made from a string and have no such steps
+  const isArea = (c) => c[0] === "fill" && c[1] instanceof globalThis.Path2D && c[1].ops.length > 0;
+  const filled = () => calls.filter(isArea);
+  return { renderer, cam, view, store, calls, paths, draw, filled, isArea, at: (x, y) => cam.toScreen(x, y) };
 }
 
 test("chart: a kind with areas is drawn as areas and its dots are not drawn; without areas the dot is, as before", (t) => {
@@ -284,7 +286,7 @@ test("chart: the areas lie under the marks, in every paint", (t) => {
     const items = [dotItem("c", "Hazard_Quicksand", 0, 0)];
     const c = chart(t, { skin, items, areas: [circle("drumsand", 0, 0, 5000)] });
     const [sx, sy] = c.at(0, 0);
-    const area = c.calls.findIndex((x) => x[0] === "fill" && x[1] instanceof globalThis.Path2D);
+    const area = c.calls.findIndex(c.isArea);
     const mark = c.calls.findIndex((x, i) => i > area && x[0] === "arc" && Math.abs(x[1] - sx) < 1 && Math.abs(x[2] - sy) < 1);
     const markPicture = c.calls.findIndex((x, i) => i > area && x[0] === "drawImage" && Math.abs(x[2] + x[4] / 2 - sx) < 1);
     assert.ok(area >= 0 && (mark > area || markPicture > area), skin);

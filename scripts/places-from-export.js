@@ -4,6 +4,9 @@
 //   node scripts/places-from-export.js <export-folder> --out <output-folder>
 //   node scripts/places-from-export.js --places <places.json> [--layouts <layouts.json>] [--sizes <cave-sizes.json>] [--ultra-loot <ids.json>] --out <output-folder>
 //
+// `--world-assets <world-assets.json>` is optional (#460): the export's world assets. The quicksand, drumsand and radiation areas of Hagga Basin and the
+// Deep Desert are read from it and written into places.json as `hazardAreas`. Run it again after a game patch.
+//
 // `--sizes` is optional: { "sizes": { "<place id>": "small" | "medium" | "large" } }, the size class the game gives a cave's exploration marker, matched
 // to the place by the operator. It sets `caveSize` on the Cave rows it names (only those) and changes nothing else; a size that is not one of the three words refuses the file.
 //
@@ -20,11 +23,13 @@
 // nothing is written. The data file belongs to the operator and is never committed; this script refuses to write inside
 // the repository it lives in.
 //
-// No dependencies; plain Node. The functions are exported for the tests, which use small invented rows.
+// No dependencies beyond the map's own code; plain Node. The functions are exported for the tests, which use small invented rows.
 
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { readAreaMap } from "../src/map/web/js/hazards.js";
 
 export class ExportError extends Error {}
 
@@ -150,8 +155,70 @@ export function readUltraLoot(sidecar) {
   return map;
 }
 
+// The game's hazard areas (#460): one data asset for each map, a list of areas of one type each, made of spheres and turned boxes. A property's name
+// ends in a generated id, so it is matched by its start. A box's size is its whole width and height, and its yaw is taken as it is.
+const AREA_ASSETS = [["DA_WorldMap_AreasData_Survival_1", "HaggaBasin"], ["DA_WorldMap_AreasData_DeepDesert_1", "DeepDesert"]];
+const AREA_TYPES = { NewEnumerator0: "drumsand", NewEnumerator1: "radiation-low", NewEnumerator2: "quicksand", NewEnumerator3: "radiation-high" };
+
+function convertArea(area, where) {
+  if (!isObject(area)) throw new ExportError(`${where}: not an object`);
+  const get = (name) => {
+    const hits = Object.keys(area).filter((k) => k.startsWith(`${name}_`));
+    if (hits.length !== 1) throw new ExportError(`${where}: one ${name} property is expected, found ${hits.length}`);
+    return area[hits[0]];
+  };
+  const type = get("Type");
+  if (!Object.hasOwn(AREA_TYPES, type)) return null;
+  const [spheres, radii, boxes, sizes, turns] = ["Spheres", "SpheresRadius", "Boxes", "BoxesSize", "BoxesRotation"].map((name) => {
+    const list = get(name);
+    if (!Array.isArray(list)) throw new ExportError(`${where}: ${name} is not a list`);
+    return list;
+  });
+  if (spheres.length !== radii.length || boxes.length !== sizes.length || boxes.length !== turns.length) throw new ExportError(`${where}: the shape lists differ in length`);
+  const num = (v) => {
+    if (typeof v !== "number" || !Number.isFinite(v)) throw new ExportError(`${where}: a shape lacks a number`);
+    return v;
+  };
+  const whole = (v) => Math.round(num(v));
+  const circles = spheres.map((c, i) => [whole(c?.X), whole(c?.Y), whole(radii[i])]);
+  const rects = boxes.map((c, i) => {
+    if (Math.abs(num(turns[i]?.Pitch)) > 0.5 || Math.abs(num(turns[i]?.Roll)) > 0.5) throw new ExportError(`${where}: a box is tilted, which the map cannot draw`);
+    return [whole(c?.X), whole(c?.Y), whole(sizes[i]?.X), whole(sizes[i]?.Y), Math.round(num(turns[i]?.Yaw) * 100) / 100];
+  });
+  const once = (list) => [...new Map(list.map((s) => [s.join(), s])).values()]; // the game repeats a shape here and there
+  return { kind: AREA_TYPES[type], circles: once(circles), boxes: once(rects) };
+}
+
+// The export's world assets -> { areas: { <map>: [area] }, counts: { <map>: { <kind>: n } }, unknown: { <map>: n } }.
+export function convertAreas(worldAssets) {
+  if (!isObject(worldAssets) || !Array.isArray(worldAssets.assets)) throw new ExportError("the world assets file must be an object with an \"assets\" list");
+  const areas = {};
+  const counts = {};
+  const unknown = {};
+  for (const [id, key] of AREA_ASSETS) {
+    const asset = worldAssets.assets.find((a) => isObject(a) && a.id === id);
+    if (!asset) continue;
+    const list = asset.properties?.Areas;
+    if (!Array.isArray(list)) throw new ExportError(`${id}: no list of areas`);
+    areas[key] = [];
+    counts[key] = {};
+    unknown[key] = 0;
+    list.forEach((raw, i) => {
+      const area = convertArea(raw, `${key} area ${i}`);
+      if (!area) { unknown[key] += 1; return; }
+      if (!area.circles.length && !area.boxes.length) return; // nothing to draw
+      areas[key].push(area);
+      counts[key][area.kind] = (counts[key][area.kind] || 0) + 1;
+    });
+  }
+  if (!Object.keys(areas).length) throw new ExportError(`the world assets file holds no areas: neither ${AREA_ASSETS.map(([id]) => id).join(" nor ")}`);
+  const checked = readAreaMap(areas);
+  if (!checked.areas) throw new ExportError(`the areas are not ones the map takes (${checked.reason})`);
+  return { areas: checked.areas, counts, unknown };
+}
+
 // The places file for the service, and what went into it. `sizes` is the optional cave sizes sidecar (see readSizes): the export format itself does not change.
-export function convertExport({ places, layouts, sizes, ultraLoot }) {
+export function convertExport({ places, layouts, sizes, ultraLoot, worldAssets }) {
   if (!isObject(places)) throw new ExportError("the places file must be an object with a list for each map");
   const sizeMap = sizes === undefined ? null : readSizes(sizes);
   const report = { applied: 0, notCave: 0, seen: new Set() };
@@ -202,7 +269,9 @@ export function convertExport({ places, layouts, sizes, ultraLoot }) {
   const sizeReport = sizeMap ? { applied: report.applied, notCave: report.notCave, unknownId: sizeMap.size - report.seen.size } : null;
   // a layout the file names and the export does not have: all its ids match no place
   if (ultraMap) for (const [k, ids] of ultraMap) if (!perLayout[k]) ultraReport.unknownId += ids.size;
-  return { result, counts, skipped, sizeReport, ultraReport };
+  const made = worldAssets === undefined ? null : convertAreas(worldAssets);
+  if (made) result.hazardAreas = made.areas;
+  return { result, counts, skipped, sizeReport, ultraReport, areaReport: made ? { counts: made.counts, unknown: made.unknown } : null };
 }
 
 function bySubtype(rows) {
@@ -222,10 +291,10 @@ function findIn(dir, pattern, what) {
 }
 
 function parseArgs(argv) {
-  const args = { dir: null, places: null, layouts: null, sizes: null, "ultra-loot": null, out: null };
+  const args = { dir: null, places: null, layouts: null, sizes: null, "ultra-loot": null, "world-assets": null, out: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--places" || a === "--layouts" || a === "--sizes" || a === "--ultra-loot" || a === "--out") {
+    if (a === "--places" || a === "--layouts" || a === "--sizes" || a === "--ultra-loot" || a === "--world-assets" || a === "--out") {
       if (i + 1 >= argv.length) throw new ExportError(`${a} needs a value`);
       args[a.slice(2)] = argv[++i];
     } else if (a.startsWith("--")) throw new ExportError(`unknown option ${a}`);
@@ -252,11 +321,16 @@ export function run(argv, { out = (s) => process.stdout.write(`${s}\n`) } = {}) 
   if (!placesFile) throw new ExportError("no places file: give an export folder with a places-*.json, or --places FILE");
   const outDir = resolve(args.out);
   if (inside(REPO, outDir)) throw new ExportError("the output folder is inside this repository; the data file must never be committed");
-  const { result, counts, skipped, sizeReport, ultraReport } = convertExport({ places: readJson(placesFile), layouts: layoutsFile ? readJson(layoutsFile) : undefined, sizes: args.sizes ? readJson(args.sizes) : undefined, ultraLoot: args["ultra-loot"] ? readJson(args["ultra-loot"]) : undefined });
+  const { result, counts, skipped, sizeReport, ultraReport, areaReport } = convertExport({ places: readJson(placesFile), layouts: layoutsFile ? readJson(layoutsFile) : undefined, sizes: args.sizes ? readJson(args.sizes) : undefined, ultraLoot: args["ultra-loot"] ? readJson(args["ultra-loot"]) : undefined, worldAssets: args["world-assets"] ? readJson(args["world-assets"]) : undefined });
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, "places.json"), `${JSON.stringify(result)}\n`, { mode: 0o640 });
   out("places.json written");
   if (sizeReport) out(`cave sizes: ${sizeReport.applied} applied; ${sizeReport.unknownId} in the file match no place; ${sizeReport.notCave} name a place that is not a cave (not carried)`);
+  if (!areaReport) out("no hazard areas: give --world-assets FILE (the export's world-assets.json) to draw the quicksand, drumsand and radiation areas");
+  else for (const [key, c] of Object.entries(areaReport.counts)) {
+    out(`hazard areas, ${key}: ${total(c)} (${list(c)})`);
+    if (areaReport.unknown[key]) out(`  not carried (an area type this script does not know): ${areaReport.unknown[key]}`);
+  }
   if (ultraReport) out(`ultra rare loot: ${ultraReport.applied} caves marked; ${ultraReport.unknownId} ids match no place; ${ultraReport.notCave} name a place that is not a cave (not carried)`);
   for (const key of MAP_KEYS) {
     if (!(key in counts)) continue;

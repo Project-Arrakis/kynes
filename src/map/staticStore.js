@@ -22,6 +22,7 @@ const plantFrame = (m) => ({ minX: m.minX, maxX: m.maxX, minY: m.minY, maxY: m.m
 import { buildPlantIndex } from "./plantIndex.js";
 import { staticKind } from "./web/js/kinds.js";
 import { insidePlayable, playableArea, resourceAllowed } from "./web/js/resources.js";
+import { readAreaMap } from "./web/js/hazards.js";
 
 const MAX_ROWS = 30_000;
 const POI_TTL_MS = 5 * 60_000;
@@ -131,7 +132,8 @@ export function mergeResources(consoleRows, feedRows, usable) {
 //   { "HaggaBasin": [ { "id": "x", "type": "poi", "subtype": "Cave", "name": "...", "x": 1, "y": 2 } ],
 //     "DeepDesert": { "06": [ ... ] },       // one list per layout, "00" to "11"; a plain list is also accepted
 //     "PolarCap": [ ... ],
-//     "Overmap": [ ... ] }                    // a chart: these rows are all it shows (#326)
+//     "Overmap": [ ... ],                     // a chart: these rows are all it shows (#326)
+//     "hazardAreas": { "HaggaBasin": [ ... ] } }  // #460: quicksand, drumsand and radiation areas (web/js/hazards.js)
 // Same sanitiser and the same public-type allow-list as the Console's rows; a row the Console also reports at the same
 // place (within 90 uu) is not doubled.
 //
@@ -161,6 +163,11 @@ export function parsePlacesFile(text) {
       continue;
     }
     return { reason: "bad_map_list" };
+  }
+  if (Object.hasOwn(data, "hazardAreas")) {
+    const { areas } = readAreaMap(data.hazardAreas);
+    if (!areas) return { reason: "bad_hazard_areas" };
+    byMap.hazardAreas = areas;
   }
   return { byMap };
 }
@@ -605,6 +612,12 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
 
   const charts = new Map(); // key -> { places, view }
   return {
+    // #460: the places file's hazard areas, or null: none, or hazards are not among what this map publishes.
+    hazardAreas() {
+      if (!allowed.has("hazard")) return null;
+      const areas = places().hazardAreas;
+      return areas && Object.values(areas).some((list) => list.length) ? areas : null;
+    },
     // A chart (#326) is the operator's places of it and nothing else: the Console and the feed are never asked. Only places ("poi") are taken.
     // Null for a key that is no chart. Built once for each version of the places file.
     chart(key) {

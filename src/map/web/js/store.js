@@ -102,8 +102,12 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   // #445: stopped copies are offered only to a page framed for host layers; any other page never sees them.
   const offersStopped = () => s.config?.hostLayers === true && framed();
 
+  let configTag = null; // #460: a config with hazard areas is large and has a tag: an unchanged one is not sent again
   async function loadConfig() {
-    s.config = (await getJson(at("/api/map/config"))).body;
+    const r = await getJson(at("/api/map/config"), configTag && s.config ? { "if-none-match": configTag } : undefined);
+    if (r.notModified) return s.config;
+    configTag = r.etag || null;
+    s.config = r.body;
     if (s.config.instances) s.config.instances = Object.fromEntries(Object.entries(s.config.instances).map(([k, list]) => [k, offered(list, offersStopped())]));
     // #345: the open map takes what was just read, so its picture changes together with the layout the Map list says
     const def = s.mapKey ? s.config.maps?.find((m) => m.key === s.mapKey) : null;

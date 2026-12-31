@@ -40,7 +40,7 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 | `KYNES_ASSETS_DIR` | none | folder filled by `sync-map-assets.sh`; without it the maps draw without art |
 | `KYNES_DD_LAYOUT` | none | a manual override of the live Deep Desert layout, a whole number 0 to 11 (the game picks one per week). Unset, the service reads the Console's `coriolisLayout` (see "Where each kind of place comes from"); set, this number is the layout and the Console is not asked. With a layout known and `deep-desert-L<NN>.webp` in the assets folder (two digits: `deep-desert-L06.webp`), the Deep Desert draws that layout's picture and the page shows "Layout N" beside the map name. Layout unknown (not set and the Console does not say), or the picture missing: the flat Deep Desert picture and no layout-specific places (a layout number that is known but whose picture is missing is still shown). **Remedy for a gap:** after the Console itself restarts it may report no layout (`null`) until the Deep Desert server next starts, and the page then shows no layout-specific places; set `KYNES_DD_LAYOUT` to the current layout to cover the gap (it is the override, and the Console is not asked). A value that is not a whole number from 0 to 11 is ignored and logged, and the Console's layout is used |
 | `KYNES_DEFAULT_INSTANCE` | none | the sietch an older link or a map-type link opens, per map: `<map>-<partition id>`, comma separated, one per map (`HaggaBasin-37`). Used only while that sietch runs; otherwise, and unset, the Hagga Basin opens the first sietch by name (A to Z) and the other maps their lowest running partition. A bad entry is left out and logged (`map.default_instance_ignored`); the service still starts. See "One map per running sietch" |
-| `KYNES_PLACES_FILE` | none | optional JSON of extra fixed places from the operator's own game files; see "Fixed places from the game's files" below. A file that is not valid is refused whole and logged (`map.places.refused`) |
+| `KYNES_PLACES_FILE` | none | optional JSON of extra fixed places and of the hazard areas, from the operator's own game files; see "Fixed places from the game's files" and "Hazard areas" below. A file that is not valid is refused whole and logged (`map.places.refused`) |
 | `KYNES_SPICE_FIELDS_FILE` | none | optional JSON of the Deep Desert's spice fields, one list per layout, from the operator's own game files; see "Spice fields of the live layout" below. A file that is not valid is refused whole and logged (`map.spice_fields.refused`) |
 | `KYNES_PUBLIC_KINDS` | `worm,storm,coriolis` | live kinds shown |
 | `KYNES_DYNAMIC_WORMS` | `1` | `0`: the sandworms (and their breaches) are switched off for every visitor, see "Switching live dynamics off" below. Anything other than 1/0 (yes/no, true/false) stops the service at start |
@@ -303,7 +303,8 @@ The Console serves the fixed places players have found, and the Deep Desert has 
 { "HaggaBasin": [ { "id": "a1", "type": "poi", "subtype": "Cave", "name": "...", "x": 0, "y": 0, "z": 0 } ],
   "DeepDesert": { "00": [ ... ], "01": [ ... ], ... "11": [ ... ] },
   "PolarCap": [ ... ],
-  "Overmap": [ ... ] }
+  "Overmap": [ ... ],
+  "hazardAreas": { "HaggaBasin": [ ... ], "DeepDesert": [ ... ] } }
 ```
 
 - Only `id`, `type`, `x`, `y` (required), `z`, `name`, `subtype`, `subtypeLabel`, `sector`, `confidence`, `journeyStep`, `caveSize` (exactly `small`, `medium` or `large`) and `ultraLoot` (exactly `true`) are read; every other field is dropped, and a `type` that is not a fixed-place type (players, bases, storage and vehicles are not) drops the row. `journeyStep` is a whole number from 1 to 99. `x`, `y`, `z` are world centimetres, the same space as the Console's rows.
@@ -339,6 +340,26 @@ node scripts/places-from-export.js <export-folder> --out <output-folder>
 Every row is rebuilt from the allow-list above (so nothing else of an export can travel), its subtype must be one the script knows (an unknown subtype is not carried and is counted in the output), and a row that is not what it should be (wrong type for its subtype, bad coordinates, a missing or duplicate id) refuses the whole input: nothing is written. It also refuses an output folder inside this repository. It prints the rows written per map and per layout. Point `KYNES_PLACES_FILE` at the result, readable by the map service user only.
 
 **Source note.** The help dialog says: "Fixed places come from the game's files; Deep Desert places are those of layout N." The Deep Desert places come from older extracts than the Hagga ones, and a few buried labs are placed to about 12 m; nothing here is live accuracy, and the places are not checked against the running game.
+
+## Hazard areas
+
+Quicksand, drumsand and radiation are areas in the game, and the Console's place list does not give them. The map draws them from `hazardAreas` in `KYNES_PLACES_FILE`, which `scripts/places-from-export.js` writes from your own export of the game's files. **Without that part of the file the map shows no areas** (and only the hazard dots it has). The repository carries no positions.
+
+**Making them.** Add your export's `world-assets.json` to the converter's command, and run it again after a game patch:
+
+```
+node scripts/places-from-export.js <export-folder> --world-assets <world-assets.json> --out <output-folder>
+```
+
+It reads the two assets `DA_WorldMap_AreasData_Survival_1` (Hagga Basin: quicksand, drumsand, radiation low and high) and `DA_WorldMap_AreasData_DeepDesert_1` (the Deep Desert: quicksand), and prints how many areas of each kind it wrote, never a position. An area type it does not know is not carried and is counted. A shape that is not as expected, or a box tilted out of the ground, refuses the whole input and nothing is written. Running the converter without the option writes a file without areas.
+
+**The shape in the file**, for each of `HaggaBasin`, `DeepDesert` and `PolarCap`: a list of `{ "kind": "quicksand" | "drumsand" | "radiation-low" | "radiation-high", "circles": [[x, y, radius]], "boxes": [[x, y, width, height, yaw]] }`, world centimetres; width and height are the whole sides, yaw is in degrees. At most 5,000 areas and 20,000 shapes on a map. Anything else refuses the whole places file (`map.places.refused`, reason `bad_hazard_areas`), and the last good copy stays.
+
+**On the page.** The areas of one kind are drawn as one union, with the outline of the union: quicksand striped red, drumsand red with a dotted edge, radiation yellow-green with a dashed edge (the high one stronger). They lie under the storms and every marker. Each follows its row under "Hazards", which counts areas; the search and "Highlight on hover" act on them as on a marker; pointing at one names it. **A kind that has areas on a map has no dots on that map.** Its places are still found by the search.
+
+The areas are sent in the answer of `/api/map/config` (`hazardAreas`), so a proxy that passes the map's routes needs nothing new. An answer that carries them is compressed and has an entity tag, and an unchanged one is not sent again. They are not sent where `KYNES_PUBLIC_TYPES` leaves out `hazard`.
+
+**Not checked against the game:** the Deep Desert's quicksand areas, and whether the one asset holds for every weekly layout. The same areas are drawn whatever the layout is.
 
 ## Spice fields of the live layout
 

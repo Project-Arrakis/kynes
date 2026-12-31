@@ -19,6 +19,7 @@ import { roamWords } from "./roam.js";
 import { plantsThinnedText } from "./resources.js";
 import { NOT_PER_SIETCH, feedNotes } from "./sietch.js";
 import { picturePath } from "./fiefs.js";
+import { areasOf } from "./hazards.js";
 
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -233,6 +234,8 @@ export function createPanels(app) {
   // #208: the dynamics Prescience leaves out: the ones the deployment switched off, and the ones whose row this visitor switched off
   const dynamicsOff = () => new Set([...switchedOff(s.config), ...hiddenByRows(view.off)]);
 
+  const rowMark = (row) => (row.swatch ? h("span", { class: `hz-swatch hz-${row.swatch}` }) : kindIcon(row.key)); // #460
+
   function kindRow(row, { emptyWords, color, live }) {
     const cb = h("input", { type: "checkbox", class: "tsw", checked: !row.switchedOff && !view.off.has(row.key), disabled: row.switchedOff === true, onchange: (e) => { if (e.target.checked) view.off.delete(row.key); else view.off.add(row.key); changed(); } });
     const empty = row.n === 0;
@@ -243,7 +246,7 @@ export function createPanels(app) {
     // a live row's tooltip is its description and then what the server reports now (the Ships row: landed, falling, waiting)
     const liveTip = live ? (row.title ? `${row.title}. ${liveWords.title}` : liveWords.title) : null;
     const label = h("label", { class: `sub${empty ? " empty" : ""}${row.switchedOff ? " disabled" : ""}`, title: row.tip ? `${row.tip} ${title}` : (liveTip ?? (row.title || title)) },
-      kindIcon(row.key),
+      rowMark(row),
       h("span", { class: "name" }, row.label),
       // a count of several parts (the Ships row: "2 landed · 1 falling · 1 waiting") wraps under itself rather than squeezing the name
       h("span", { class: `n${live && count.includes(" · ") ? " parts" : ""}`, title }, count),
@@ -276,15 +279,15 @@ export function createPanels(app) {
       return;
     }
     if ($("layers").style) $("layers").style.minHeight = "";
-    tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config), covered: s.covered });
+    tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config), covered: s.covered, areas: areasOf(s.config, mapKey()) });
     view.allKinds = allKinds(tree); // what the page link may name (filters.js encodeFilters)
     if (view.pendingOnly && s.loadedStaticOnce) {
       view.off = offFromOnly(view.pendingOnly, view.allKinds); view.pendingOnly = null;
       saveRemembered(storage, mapKey(), { off: view.off, opts: view.layers }, view.open);
-      tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config), covered: s.covered });
+      tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config), covered: s.covered, areas: areasOf(s.config, mapKey()) });
       app.filtersChanged();
     }
-    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.note, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, notes().live, notes().resources, notes().log]);
+    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.note, g.rows.map((r) => [r.key, r.n, r.v, r.sp, r.swatch])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, notes().live, notes().resources, notes().log]);
     if (!force && sig === treeSig) { refreshFcount(); return; }
     treeSig = sig;
     // the headers are rebuilt below and the old ones never get a pointerleave: drop any highlight left over from them
@@ -328,7 +331,7 @@ export function createPanels(app) {
       // a group of one kind is drawn flat: it wears that kind's picture when it has one, and the catch-all Other says which kind it is
       // (#207: the Polar Sink's Heat Sources read "Other" by a grey dot)
       const only = g.rows.length === 1 ? g.rows[0] : null;
-      const mark = only && hasIcon(only.key) ? kindIcon(only.key) : h("span", { class: "dot", style: null });
+      const mark = only && (only.swatch || hasIcon(only.key)) ? rowMark(only) : h("span", { class: "dot", style: null });
       const name = only && g.key === "other" ? only.label : g.label;
       const head = h("div", { class: "head" }, g.rows.length > 1 ? chev(g.key, g.label) : h("span", { class: "chev-none" }), mark, h("span", { class: "name", title: name }, name), h("span", { class: "n", title: shownTitle(g.v, g.n, g.emptyWords) + (g.sp ? `. ${spentText(g.n, g.sp)}` : "") + (thinned ? `. ${thinned}` : "") }, count), groupSwitch(keys, name));
       const dot = head.querySelector(".dot");

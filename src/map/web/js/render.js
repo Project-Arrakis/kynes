@@ -30,6 +30,7 @@ import { drawStormArrow } from "./stormArrow.js";
 import { stormDim, stormLook, stormZones } from "./stormZones.js";
 import { SPICE_RING, drawFoldStack } from "./overviewCues.js";
 import { hostShape, readTime } from "./hostShapes.js";
+import { AREA_TITLES, HAZARD_KINDS, areaRowKey, areaShown, areasOf, boxCorners, hazardAt, rowCounts, unionOutline } from "./hazards.js";
 // The fixed place of each resource kind among the others, for seating two kinds that share a cell.
 const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
 
@@ -60,6 +61,17 @@ export const SKINS = {
     wash: "rgba(10,125,82,.24)", stormA: "rgba(214,120,10,.35)", stormB: "rgba(214,120,10,0)", sand: "rgba(170,95,10,.8)", worm: "#9a4406", ripple: "rgba(154,68,6,",
     mapBack: "#bfd8cb", frame: "rgba(10,107,73,.8)", shadow: { color: "rgba(6,70,50,.3)", blur: 14, dy: 0 }, desk: null, sweep: "10,125,82", vignette: "rgba(6,70,50,.25)", scan: "rgba(6,70,50,.08)"
   }
+};
+
+// The hazard areas (#460), in the Console's colours: red for sand, yellow-green for radiation. `width` and `dash` are screen pixels at any zoom:
+// quicksand is striped with a solid edge, drumsand has a dotted edge, radiation a dashed one.
+const SAND = "rgb(226,58,42)";
+const RADIATION = { fill: "rgb(205,215,60)", edge: "rgb(225,235,80)", width: 2, cap: "butt", dash: [10, 6] };
+const HAZARD_STYLE = {
+  quicksand: { fill: SAND, fillAlpha: 0.1, edge: SAND, width: 2, cap: "round", dash: [], stripes: true },
+  drumsand: { fill: SAND, fillAlpha: 0.35, edge: SAND, width: 4.5, cap: "round", dash: [0, 9] },
+  "radiation-low": { ...RADIATION, fillAlpha: 0.28 },
+  "radiation-high": { ...RADIATION, fillAlpha: 0.38 }
 };
 
 const TAU = Math.PI * 2;
@@ -153,6 +165,83 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   function lit(item) { return hoverHas(item.kk, item.sz); }
   const spotlightOn = () => Boolean(view.hoverKind) || view.tokens.length > 0;
 
+  // ---- hazard areas (#460) --------------------------------------------------------
+  const areasNow = () => areasOf(store.s.config, store.s.mapDef?.key);
+  const areaPaths = new WeakMap(); // a list of areas -> kind -> { fill, edge }, in world units: worked out once, panning and zooming only move them
+  function pathsOf(areas) {
+    let built = areaPaths.get(areas);
+    if (built) return built;
+    built = new Map();
+    for (const kind of HAZARD_KINDS) {
+      const of = areas.filter((a) => a.kind === kind);
+      if (!of.length) continue;
+      const circles = of.flatMap((a) => a.circles);
+      const boxes = of.flatMap((a) => a.boxes);
+      const fill = new Path2D(); // every shape wound the same way: one fill of the whole path is their union
+      for (const [x, y, r] of circles) { fill.moveTo(x + r, y); fill.arc(x, y, r, 0, TAU); fill.closePath(); }
+      for (const box of boxes) {
+        const [first, ...rest] = boxCorners(box);
+        fill.moveTo(...first);
+        for (const corner of rest) fill.lineTo(...corner);
+        fill.closePath();
+      }
+      const edge = new Path2D();
+      for (const p of unionOutline(circles, boxes)) {
+        if (p.arc) { const [x, y, r, from, to] = p.arc; edge.moveTo(x + r * Math.cos(from), y + r * Math.sin(from)); edge.arc(x, y, r, from, to); }
+        else { const [x1, y1, x2, y2] = p.line; edge.moveTo(x1, y1); edge.lineTo(x2, y2); }
+      }
+      built.set(kind, { fill, edge });
+    }
+    areaPaths.set(areas, built);
+    return built;
+  }
+
+  // Quicksand's stripes: 2 px lines at 45 degrees, 8 px apart, fixed to the screen.
+  let stripePattern = null;
+  function stripes() {
+    if (stripePattern) return stripePattern;
+    const tile = 11; // 8 px between lines, measured across them
+    const c = document.createElement("canvas");
+    c.width = tile; c.height = tile;
+    const g = c.getContext("2d");
+    g.strokeStyle = SAND; g.lineWidth = 2;
+    for (const k of [0, tile, 2 * tile]) { g.beginPath(); g.moveTo(k + 1, -1); g.lineTo(k - tile - 1, tile + 1); g.stroke(); }
+    stripePattern = ctx.createPattern(c, "repeat");
+    return stripePattern;
+  }
+
+  function drawHazards(areas) {
+    const built = pathsOf(areas);
+    for (const [kind, path] of built) {
+      if (!areaShown(kind, view.off, view.tokens)) continue;
+      const style = HAZARD_STYLE[kind];
+      const strength = hoverHas(areaRowKey(kind)) ? 1 : 0.16;
+      ctx.save();
+      const k = cam.zoom * dpr; // the paths are in world units: the same place cam.toScreen gives
+      ctx.setTransform(k, 0, 0, k, (cam.ox - cam.cx * cam.zoom) * dpr, (cam.oy - cam.cy * cam.zoom) * dpr);
+      ctx.globalAlpha = strength * style.fillAlpha; ctx.fillStyle = style.fill; ctx.fill(path.fill);
+      if (style.stripes) {
+        ctx.save();
+        ctx.clip(path.fill);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.globalAlpha = strength * 0.75; ctx.fillStyle = stripes(); ctx.fillRect(0, 0, cam.w, cam.h);
+        ctx.restore();
+      }
+      ctx.globalAlpha = strength * 0.95; ctx.strokeStyle = style.edge; ctx.lineCap = style.cap;
+      ctx.lineWidth = style.width / cam.zoom; ctx.setLineDash(style.dash.map((d) => d / cam.zoom)); ctx.stroke(path.edge);
+      ctx.restore();
+    }
+  }
+
+  // The area under a screen point, named, or null.
+  function areaAt(sx, sy) {
+    const areas = areasNow();
+    if (!areas) return null;
+    const [x, y] = cam.toWorld(sx, sy);
+    const kind = hazardAt(areas, x, y, (k) => areaShown(k, view.off, view.tokens));
+    return kind ? { kind, title: AREA_TITLES[kind], detail: "Hazard area" } : null;
+  }
+
   function stormsNow(list) {
     return list.filter((d) => d.item.cat === "storm" || d.item.cat === "coriolis");
   }
@@ -197,6 +286,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
     if (skin === "thumper") { drawRadarRings(S, perf, reduced); drawVignette(S, perf, reduced, "under"); }
     if (def.grid && view.layers.grid) drawSectorGrid(S);
+    const areas = areasNow();
+    if (areas) drawHazards(areas); // #460: ground, so under the storms and every mark
 
     const objects = store.drawable(wall); // #346: the live objects are drawn as soon as the stream sends them; the places wait for their read
     const storms = stormsNow(objects);
@@ -475,7 +566,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   function shownLists() {
     const list = store.s.items;
     const sig = `${view.off.size}|${[...view.off].join(",")}|${view.tokens.join(" ")}|${store.s.coverSig}|${store.s.moves}`;
-    if (shownCache.list !== list || shownCache.sig !== sig) {
+    const areas = areasNow();
+    if (shownCache.list !== list || shownCache.sig !== sig || shownCache.areas !== areas) {
+      const asAreas = areas ? rowCounts(areas) : null; // #460: a kind drawn as areas has no dots
       const all = [];
       const budget = [];
       // the places that are not resources, switched on or not: their grid and rings are settled from all of them, so no switch moves another marker (#407)
@@ -483,13 +576,14 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       // What the cell width is settled from: what is shown, plus every resource that matches the search whether its switch is on or not, so the
       // groups of one resource are the same whichever other resources are switched on (the budget holds for the worst case, all of them on).
       for (const item of list) {
+        if (asAreas?.has(item.kk)) continue;
         const res = Boolean(item.kk && item.kk.startsWith("res-"));
         if (!res && itemShown(item, NO_OFF, view.tokens)) fixed.push(item);
         const twin = store.s.covered?.get(item.uid);
         if (twin && visible(twin)) continue; // the live field draws this place (#377)
         if (visible(item)) { all.push(item); if (res) budget.push(item); } else if (res && itemShown(item, NO_OFF, view.tokens)) budget.push(item);
       }
-      shownCache = { list, sig, all, budget, fixed };
+      shownCache = { list, sig, areas, all, budget, fixed };
     }
     return shownCache;
   }
@@ -1213,7 +1307,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   }
 
   return {
-    resize, draw, pick, stops, summary,
+    resize, draw, pick, areaAt, stops, summary,
     groupSteps: () => clusterCache.size(),
     cellWidth: () => drawnCell,
     // The width in pixels of the picture of the map shown (the zoom percent in the status bar is against it); 0 while there is none or it has not arrived.

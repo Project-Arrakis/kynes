@@ -360,7 +360,30 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
     if (note) log("map.picture_mismatch", { map: key, note: PICTURE_NOTES[note], drawn: file, console: fromConsole?.file ?? null });
   }
 
-  api.get("/config", (_req, res) => {
+  // #460: the hazard areas travel in this answer, so a proxy that lets the page's routes through needs nothing new. They are large and change only
+  // with the places file: an answer that carries them has a tag (an unchanged one is not sent again) and is compressed. Without them it is as before.
+  let packedConfig = null; // { tag, gz }: compressed once for each version
+  async function sendWithAreas(req, res, answer) {
+    const json = Buffer.from(JSON.stringify(answer));
+    const tag = createHash("sha1").update(json).digest("hex").slice(0, 16);
+    const wantGzip = acceptsGzip(req.headers["accept-encoding"]);
+    const etag = `"c-${tag}${wantGzip ? "-gz" : ""}"`;
+    res.setHeader("cache-control", "no-cache");
+    res.setHeader("vary", "Accept-Encoding");
+    res.setHeader("etag", etag);
+    if (etagMatches(req.headers["if-none-match"], etag)) return res.status(304).end();
+    let body = json;
+    if (wantGzip) {
+      if (packedConfig?.tag !== tag) packedConfig = { tag, gz: gzipAsync(json, { level: 6 }) };
+      body = await packedConfig.gz;
+      res.setHeader("content-encoding", "gzip");
+    }
+    res.setHeader("content-type", "application/json; charset=utf-8");
+    res.setHeader("content-length", body.length);
+    return res.end(body);
+  }
+
+  api.get("/config", (req, res) => {
     const files = assetFiles();
     const maps = MAP_KEYS.map((key) => {
       const fromConsole = picture(key);
@@ -370,7 +393,7 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
     });
     // icon key (lower-case name without extension) -> file name
     const icons = Object.fromEntries([...files].filter((f) => !/^(hagga-basin|deep-desert|polar-sink|overmap)/.test(f)).map((f) => [f.replace(/\.[^.]+$/, "").toLowerCase(), f]));
-    res.json({
+    const answer = {
       version: VERSION, // the build's own (#106): the page's version chip shows it
       maps: [...maps, ...Object.values(CHARTS).filter((c) => chartOffered(c, files)).map((c) => chartEntry(c, files))],
       icons,
@@ -388,7 +411,9 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
       // #213, additive: each map's running instances (sietches) in partition order: { key, partition, name, named, default }. The name is the
       // operator's label from the Console, or "<map> <n>" when it has none. Never a marker count. The list changes as instances come and go.
       instances: Object.fromEntries(MAP_KEYS.map((key) => [key, hub.instances ? hub.instances(key) : []]))
-    });
+    };
+    const hazardAreas = typeof store.hazardAreas === "function" ? store.hazardAreas() : null;
+    return hazardAreas ? sendWithAreas(req, res, { ...answer, hazardAreas }) : res.json(answer);
   });
 
   // The answer for a map can be a few megabytes (the live resource list), so it is written out once per change, not once

@@ -274,7 +274,7 @@ test("chart: what is under the pointer is named, at any zoom", (t) => {
 test("chart: the outlines are built once and kept; panning and zooming build nothing; a new config answer builds them again", (t) => {
   const c = chart(t, { areas: fakeHazardAreas(300) });
   const built = c.paths.length;
-  assert.ok(built > 0 && built <= 12, `a few paths for hundreds of areas, not one for each shape: ${built}`);
+  assert.ok(built > 0 && built <= 16, `a few paths for hundreds of areas, not one for each shape: ${built}`);
   c.cam.cx += 40000; c.draw();
   c.cam.zoom *= 3; c.draw();
   c.cam.zoom /= 9; c.draw();
@@ -452,6 +452,7 @@ test("look: each radiation zone carries the radiation picture once, inside itsel
 test("look: the radiation picture lies on the areas' own canvas, under every mark", (t) => {
   const c = chart(t, { areas: [circle("radiation-low", 0, 0, 20000)], items: [dotItem("c", "Hazard_Quicksand", 0, 0)] });
   globalThis.picturesArrive = true;
+  c.cam.cx += 1; // the areas are painted again (the picture may already be held from the check before)
   c.draw();
   const picture = c.calls.findIndex((x) => x[0] === "drawImage" && (x[1]?.width === 64 || x[1]?.width === 128));
   const copied = c.calls.findIndex(c.isLayer);

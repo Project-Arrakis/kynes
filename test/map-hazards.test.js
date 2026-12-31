@@ -771,6 +771,20 @@ test("converter: it refuses, writing nothing, where a map that had areas would e
   assert.match(said.join("\n"), /warning: the places.json replaced had hazard areas for HaggaBasin and DeepDesert/);
 });
 
+test("converter: a file it cannot read is taken to have areas, and is not replaced by one without them", (t) => {
+  const dir = tmp(t);
+  writeFileSync(join(dir, "places.json.in"), JSON.stringify({ HaggaBasin: [] }));
+  const args = ["--places", join(dir, "places.json.in"), "--out", join(dir, "out")];
+  const quiet = { out: () => {} };
+  run(args, quiet);
+  const file = join(dir, "out", "places.json");
+  writeFileSync(file, "{ cut off");
+  assert.throws(() => run(args, quiet), (e) => e instanceof ExportError && /cannot be read[\s\S]*--allow-areas-lost/.test(e.message));
+  assert.equal(readFileSync(file, "utf8"), "{ cut off");
+  run([...args, "--allow-areas-lost"], quiet);
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).HaggaBasin, []);
+});
+
 test("converter: a map that ends with no areas is said, also where there was no file before", (t) => {
   const dir = tmp(t);
   writeFileSync(join(dir, "places.json.in"), JSON.stringify({ HaggaBasin: [] }));

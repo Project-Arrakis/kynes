@@ -488,13 +488,18 @@ test("a box is rounded: its sides stay, its corners are cut away", () => {
 });
 
 test("a box is rounded: its outline is four sides and four quarter circles, turned with it", () => {
-  const { circles, boxes } = drawnShapes([], [[10, 20, 100, 60, 90]]);
+  const { circles, boxes } = drawnShapes([], [[1000, 2000, 10000, 6000, 90]]);
   const pieces = unionOutline(circles, boxes);
   const arcs = pieces.filter((p) => p.arc);
   const lines = pieces.filter((p) => p.line).map((p) => Math.round(Math.hypot(p.line[2] - p.line[0], p.line[3] - p.line[1])));
-  assert.deepEqual(arcs.map((p) => [p.arc[2], Math.round(((p.arc[4] - p.arc[3]) / Math.PI) * 180)]), [[24, 90], [24, 90], [24, 90], [24, 90]]);
-  assert.deepEqual(lines.sort((a, b) => a - b), [12, 12, 52, 52]);
-  assert.deepEqual(arcs.map((p) => p.deep), [60, 60, 60, 60], "a corner's ring goes as far as its box's");
+  assert.equal(arcs.length, 4);
+  for (const { arc: [, , radius, from, to], deep } of arcs) {
+    const sweep = ((to - from) * 180) / Math.PI;
+    // where a corner meets a side the two lie on one another, and the arc may run on by the outline's 1 cm allowance (under 2 degrees at this size)
+    assert.ok(radius === 2400 && sweep > 89.9 && sweep < 94, `${radius} ${sweep}`);
+    assert.equal(deep, 6000, "a corner's ring goes as far as its box's");
+  }
+  assert.deepEqual(lines.sort((a, b) => a - b), [1200, 1200, 5200, 5200]);
 });
 
 test("look: the drumsand ring follows a box round its corners", (t) => {

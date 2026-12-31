@@ -470,7 +470,7 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
   if (fiefs) {
     api.get("/fiefs", async (req, res) => {
       const list = await fiefs.current();
-      if (!list) return res.status(404).json({ error: "no sub-fiefs" });
+      if (!list) { noStore(res); return res.status(404).json({ error: "no sub-fiefs" }); } // no cache in between may keep the "none" for when there is one
       res.setHeader("cache-control", "private, no-cache");
       res.setHeader("etag", list.etag);
       if (etagMatches(req.headers["if-none-match"], list.etag)) return res.status(304).end();
@@ -479,7 +479,7 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
     });
     api.get("/fiefs/:name", async (req, res) => {
       const picture = await fiefs.picture(req.params.name);
-      if (!picture) return res.status(404).json({ error: "no such picture" });
+      if (!picture) { noStore(res); return res.status(404).json({ error: "no such picture" }); }
       const { bytes, etag } = picture;
       res.setHeader("cache-control", "private, no-cache"); // asked for again each time: a picture that was taken away is not shown from a browser's copy
       res.setHeader("etag", etag);

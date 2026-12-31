@@ -300,7 +300,9 @@ test("routes: a browser that holds a picture is told it is gone once the list no
   const etag = (await fetch(url)).headers.get("etag");
   writeFileSync(join(dir, "fiefs.json"), JSON.stringify(fakeFiefs({ fiefs: [] })));
   later();
-  assert.equal((await fetch(url, { headers: { "if-none-match": etag } })).status, 404);
+  const gone = await fetch(url, { headers: { "if-none-match": etag } });
+  assert.equal(gone.status, 404);
+  assert.match(gone.headers.get("cache-control"), /no-store/, "no cache in between keeps the 404 for when it is back");
 });
 
 test("routes: with the setting off there is no route and the page is the file as it ships", async (t) => {

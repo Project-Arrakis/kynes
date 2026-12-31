@@ -159,13 +159,28 @@ test("folder: links are not followed, for the list, a picture, or the pictures f
   const picture = join("pictures", FAKE_PICTURE_NAME);
   const a = tmp(t);
   symlinkSync(join(outside, "fiefs.json"), join(a, "fiefs.json"));
-  assert.equal(await reader(t, a).fiefs.current(), null, "the list");
+  const list = reader(t, a);
+  assert.equal(await list.fiefs.current(), null, "the list");
+  assert.equal(list.said[0][0], "map.fiefs_refused");
+  assert.equal(list.said[0][1].why, "link");
+  assert.match(list.said[0][1].fix, /not links/);
   const b = writeFakeFiefs(tmp(t));
   rmSync(join(b, picture)); symlinkSync(join(outside, picture), join(b, picture));
   assert.equal(await reader(t, b).fiefs.picture(FAKE_PICTURE_NAME), null, "a picture");
   const c = writeFakeFiefs(tmp(t));
   rmSync(join(c, "pictures"), { recursive: true }); symlinkSync(join(outside, "pictures"), join(c, "pictures"));
-  assert.equal(await reader(t, c).fiefs.picture(FAKE_PICTURE_NAME), null, "the folder of the pictures");
+  const pictures = reader(t, c);
+  for (let i = 0; i < 3; i++) { assert.equal(await pictures.fiefs.picture(FAKE_PICTURE_NAME), null, "the folder of the pictures"); await pictures.later(); }
+  const lines = pictures.said.filter(([e]) => e === "map.fiefs_picture_refused");
+  assert.equal(lines.length, 1, "said once for a list");
+  assert.equal(lines[0][1].why, "link");
+  assert.match(lines[0][1].fix, /not links/);
+  const inside = writeFakeFiefs(tmp(t));
+  renameSync(join(inside, picture), join(inside, "other.webp")); symlinkSync(join(inside, "other.webp"), join(inside, picture));
+  const own = reader(t, inside);
+  assert.equal(await own.fiefs.picture(FAKE_PICTURE_NAME), null, "a link that stays inside the folder");
+  assert.equal(own.said.at(-1)[1].why, "link");
+  assert.ok(![...list.said, ...pictures.said, ...own.said].some((line) => /\/|webp|json/.test(JSON.stringify(line).replaceAll("fiefs.json", ""))), "no path and no picture's name");
 });
 
 // A folder whose reads the test answers: `reads` holds what was asked, in order.
@@ -257,9 +272,30 @@ test("setting: off when unset; an absolute folder of its own; the message names 
 
 test("setting: a whole disk and the system's folders are refused, also behind a link or dots", { skip: process.platform === "win32" }, (t) => {
   for (const v of ["/", "//", "/etc", "/etc/", "/etc/kynes", "/proc/1", "/root", "/usr/share", "/srv/../etc", "/dev/shm"]) assert.throws(() => parseFiefsDir(v), /not a whole disk or a system folder/, v);
-  assert.throws(() => parseFiefsDir("/srv/fiefs", { realpath: () => "/etc/ssl" }), /system folder/);
   for (const v of ["/srv/fiefs", "/mnt/disk/fiefs/", "/var/lib/kynes/fiefs", "/etcetera/fiefs"]) assert.equal(parseFiefsDir(v), v.replace(/\/$/, ""), v);
-  assert.ok(tmp(t));
+  // Where a link leads is not looked up at start: on a drive that hangs that would hold the whole service up before it listens. The first read judges it.
+  for (const target of ["/etc", "/"]) {
+    const link = join(tmp(t), "fiefs");
+    symlinkSync(target, link);
+    assert.equal(parseFiefsDir(link), link, "judged by its name only");
+  }
+});
+
+test("folder: a folder that is a link to a system folder or a whole disk is refused at the first read, and the log says what to do", { skip: process.platform === "win32" }, async (t) => {
+  for (const target of ["/etc", "/"]) {
+    const link = join(tmp(t), "fiefs");
+    symlinkSync(target, link);
+    const { fiefs, said } = reader(t, link);
+    assert.equal(await fiefs.current(), null);
+    const [[event, fields]] = said;
+    assert.deepEqual([event, fields.why], ["map.fiefs_refused", "system-folder"]);
+    assert.match(fields.fix, /KYNES_FIEFS_DIR/);
+    assert.ok(!JSON.stringify(said).includes(link));
+  }
+  const real = writeFakeFiefs(tmp(t));
+  const link = join(tmp(t), "fiefs");
+  symlinkSync(real, link);
+  assert.ok(await reader(t, link).fiefs.current(), "a link to a folder of its own is fine");
 });
 
 // ---- the routes -----------------------------------------------------------------------------------------------------------------------

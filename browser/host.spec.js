@@ -288,7 +288,10 @@ test.describe("frame time", () => {
     test(`10,000 points in 32 layers add little to a frame: ${name}`, async ({ page }) => {
       const frame = await openHost(page);
       const partition = await copyShown(page);
-      if (labels) await frame.locator("#display label", { hasText: "Labels" }).locator("input").check();
+      if (labels) {
+        await frame.locator("#display-fold summary").click(); // the switch is in a fold that starts closed
+        await frame.locator("#display label", { hasText: "Labels" }).locator("input").check();
+      }
       for (let i = 0; i < clicks; i += 1) await frame.locator("#zoom-in").click();
       const before = await median(frame);
       await send(page, layers(partition, { paused: true, layers: field(at) }));

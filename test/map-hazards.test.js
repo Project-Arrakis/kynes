@@ -1260,7 +1260,8 @@ test("symbols: a drum sits in the centre of its circle, also where an area is se
   ]) assert.ok(off(circles) <= 0.02, `${off(circles)} of the radius for ${JSON.stringify(circles)}`);
   const long = middlesOf(held([box("drumsand", 5000, -3000, 80000, 18000, 25)])[0], 9000);
   assert.equal(long.length, 1);
-  near(Math.hypot(long[0][0] - 5000, long[0][1] + 3000), 0, 20000, "a long box keeps a point on its middle line");
+  const [dx, dy] = [long[0][0] - 5000, long[0][1] + 3000];
+  near(dy * Math.cos((25 * Math.PI) / 180) - dx * Math.sin((25 * Math.PI) / 180), 0, 1500, "a long box keeps a point on its middle line");
 });
 
 test("symbols: patches near one another are one cluster, and those along the map's edge are in none", () => {
@@ -1284,7 +1285,6 @@ test("symbols: one drum in the middle of every drumsand circle, inside it, growi
       assert.ok(DRUM_REACH * d.size <= px / 2 - 1, `${px} px: inside its circle, ${d.size}`);
     });
   }
-  assert.ok(at(24)[0].size >= 20, "readable at the fit view of a real map");
   near(at(24)[0].size, 24, 0.01, "24 px on a circle of 24 px");
   near(at(48)[0].size, 24 * 2 ** 0.75, 0.01, "and growing with the zoom");
   assert.equal(at(400)[0].size, 60, "no larger");

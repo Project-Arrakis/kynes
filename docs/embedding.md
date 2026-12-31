@@ -92,6 +92,8 @@ The page calls these, under the base path if one is set. They answer `GET` unles
 - `GET /api/map/owned` - the signed-in player's own bases and vehicles
 - `GET /api/map/stream` - the live stream (server-sent events)
 - `GET /api/map/live` - the live stream's current picture, for a page marked `data-live="poll"` behind a shared cache (see "The shared live picture" in docs/map.md). A proxy that forwards only listed routes must add it before it sets the mark
+- `GET /api/map/fiefs` - the operator's list of members' sub-fiefs, only when `KYNES_FIEFS_DIR` is set; the page asks for it only when `<html>` says `data-fiefs="1"` (see "Members' sub-fiefs" in docs/map.md)
+- `GET /api/map/fiefs/:name` - a picture that list names
 - `GET /assets/:name` - a map picture (a file of the assets folder)
 - `GET /healthz` - the health check, for a proxy or a monitor
 - `GET /extra.css` - your own style sheet, only when `KYNES_EXTRA_CSS_FILE` is set; otherwise there is no such route
@@ -108,6 +110,7 @@ The settings a site that embeds the map sets. All of them are environment variab
 - `KYNES_BASE_PATH` - serve and embed the map under a path prefix of a larger site
 - `KYNES_FRAME_SELF` - let pages of the same origin show the map in a frame
 - `KYNES_HOST_LAYERS` - let the page that shows the map in a frame add marker layers of its own (see Messages)
+- `KYNES_FIEFS_DIR` - show a list of members' sub-fiefs, with names and pictures, from a folder of yours
 - `KYNES_EXTRA_CSS_FILE` - one style sheet of your own, served at `/extra.css` and loaded after the map's style sheet
 - `KYNES_HOME_URL` - the address of the "back to home" link
 - `KYNES_PUBLIC_URL` - the public address of the site (for the Steam sign-in)

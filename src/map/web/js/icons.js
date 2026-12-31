@@ -76,7 +76,7 @@ export function isHostile(kk) {
 }
 
 // Places that are landmarks: drawn larger and last, never folded into a "+N" plate, named from a lower zoom.
-const LANDMARKS = new Set(["poi-cave", "poi-sietch", "poi-station", "poi-wreck"]);
+const LANDMARKS = new Set(["poi-cave", "poi-sietch", "poi-station", "poi-wreck", "fief-member"]);
 export const isLandmark = (kk) => LANDMARKS.has(kk);
 
 export const styleOf = (file) => (file.endsWith(".png") ? "glyph" : "badge");
@@ -90,10 +90,10 @@ export function iconFile(kk) {
   return null;
 }
 export const iconUrl = (file) => at(`${ICON_BASE}${file}`); // under a path prefix (KYNES_BASE_PATH) the prefix goes in front here, and only here
-export const hasIcon = (kk) => iconFile(kk) !== null;
+export const hasIcon = (kk) => iconFile(kk) !== null || Object.hasOwn(PLATES, kk);
 
 // The colour of a plain marker: the colour of the kind's group.
-const GROUP_OF_PREFIX = { spice: "spice", res: "resource", poi: "poi", obj: "objective", intel: "intel", enemy: "enemy", rep: "rep", trainer: "trainer", trade: "trade", hazard: "hazard", other: "other" };
+const GROUP_OF_PREFIX = { spice: "spice", res: "resource", poi: "poi", obj: "objective", intel: "intel", enemy: "enemy", rep: "rep", trainer: "trainer", trade: "trade", fief: "fief", hazard: "hazard", other: "other" };
 export function dotColor(kk) {
   const prefix = String(kk || "").split("-")[0];
   const group = GROUPS.find((g) => g.key === GROUP_OF_PREFIX[prefix]);
@@ -125,6 +125,31 @@ export const ICE_PAINT = Object.freeze({
 // The Polar Sink's Heat Source is a red flame, to read as heat (#413). Only the flame: the ring stays the ordinary one, so it does not read as a
 // danger. Thumper keeps its one colour.
 export const HEAT_INK = Object.freeze({ survey: "#b3261e", "survey-dark": "#ff6a50" });
+
+// A member's sub-fief (#449) is a claim plate: the game's own base glyph on a sloped dark plate that ends in a pointer, and the TIP of the pointer is the
+// place. It is drawn from these outlines (a square of 64), not from a picture file, in the colours of each look as they are: nothing re-colours it. The
+// glyph is traced from the game texture T_UI_IconMapMarkerBase_D (icons/MANIFEST.json, "traced"); the plate is this project's.
+export const PLATES = Object.freeze({
+  "fief-member": Object.freeze({
+    plate: "M17 6 H47 Q50 6 51 9 L62 45 Q63 50 58 50 H41 L32 60 L23 50 H6 Q1 50 2 45 L13 9 Q14 6 17 6 Z",
+    glyph: "M5 91 L19 37 H108 L123 91 H87 V65 H41 V91 Z", glyphAt: Object.freeze([9.22, 6.22, 0.3559]), glyphTop: 37, glyphFoot: 91,
+    fit: Object.freeze([3.52, 0.5, 0.89]), // x, y and scale that keep the widest outline inside the square
+    tip: 62.3 // the end of the pointer, its rim included, on the outline's own scale
+  })
+});
+// `rims`: the outlines behind the plate, the widest first, as [colour, width].
+export const PLATE_PAINT = Object.freeze({
+  survey: Object.freeze({ rims: [["#fff1cc", 11], ["#2c1f0e", 9]], fill: "#3a2a14", frame: "#e0902f", ink: ["#fff6da", "#ffd79a"] }),
+  "survey-dark": Object.freeze({ rims: [["#160d05", 9]], fill: "#2f2416", frame: "#eaa540", ink: ["#fff6da", "#ffe3a6"] }),
+  thumper: Object.freeze({ rims: [["#011a12", 9]], fill: "#04291d", frame: "#37ffa8", ink: ["#e9fff7", "#c9ffee"] }),
+  "thumper-light": Object.freeze({ rims: [["#f2fbf7", 11], ["#011a12", 9]], fill: "#04291d", frame: "#14a870", ink: ["#e9fff7", "#c9ffee"] })
+});
+// How far above its place the middle of a mark is drawn, as a share of its size: 0 for every mark but a plate, whose pointer ends on the place.
+export function markLift(kk) {
+  if (!Object.hasOwn(PLATES, kk)) return 0;
+  const { fit, tip } = PLATES[kk];
+  return (fit[1] + tip * fit[2]) / 64 - 0.5;
+}
 
 export function hexRgb(hex) {
   const n = Number.parseInt(String(hex).replace("#", ""), 16);
@@ -174,6 +199,7 @@ const SECOND_OF_PAIR = new Set(["obj-secretdoor", "poi-aql"]);
 // A danger is not told by its colour alone: it gets a thick ring (a glyph) or a ring round the badge, a shape cue that survives
 // colour blindness. In Thumper the Sietch, which shares its glyph with the Cave, gets a double thin ring.
 export function paintPlan(kk, skin, look = "desert") {
+  if (Object.hasOwn(PLATES, kk)) return { file: null, style: "plate", shape: PLATES[kk], ...PLATE_PAINT[Object.hasOwn(PLATE_PAINT, skin) ? skin : "survey"], recolour: false };
   const file = iconFile(kk);
   if (!file) return null;
   const P = PAINT[skin] || PAINT.survey;

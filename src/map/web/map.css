@@ -344,6 +344,13 @@ body.atlas-shut .strip { left: 0; }
 
 .tip { display: flex; align-items: center; gap: 8px; position: fixed; z-index: 9; pointer-events: none; padding: 5px 9px; border-radius: 6px; background: var(--card-2); border: 1px solid var(--accent); box-shadow: var(--shadow); font-size: 0.8125rem; max-width: 260px; }
 .tip b { display: block; }
+.tip.tip-fief { padding: 0; overflow: hidden; }
+.fief-pic { display: block; width: 258px; height: 145px; object-fit: cover; background: var(--chip); }
+.fief-words { display: flex; align-items: center; gap: 8px; padding: 7px 10px 8px; }
+.fief-words > div { min-width: 0; overflow-wrap: anywhere; }
+.fief-words b { font-size: 0.9375rem; line-height: 1.2; }
+.fief-words .muted { display: block; font-size: 0.75rem; }
+.dossier .dossier-pic { display: block; width: 100%; height: auto; max-height: 46vh; object-fit: contain; border-radius: 8px; background: var(--chip); }
 .toast { position: fixed; z-index: 9; left: 50%; bottom: calc(var(--dock-h) + var(--strip-h) + 24px); transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow); max-width: calc(100vw - 24px); text-align: center; }
 
 /* ---- help dialog ---- */

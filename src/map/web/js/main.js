@@ -5,7 +5,7 @@ import { createStore } from "./store.js";
 import { liveInterval } from "./live.js";
 import { createCamera } from "./camera.js";
 import { createRenderer } from "./render.js";
-import { createPanels, fmtDist, h } from "./panels.js";
+import { createPanels, fiefCard, fmtDist, h } from "./panels.js";
 import { SPENT_WORDS, tokensOf } from "./names.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { cursorText, sectorTally, sectorText, zoomPercent } from "./strip.js";
@@ -27,7 +27,7 @@ import { shapeNode } from "./hostShapes.js";
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
 setBase(document.documentElement.dataset.base); // the path prefix the server put on <html> (KYNES_BASE_PATH), before anything asks for an address
-const store = createStore({ liveMs: liveInterval(document.documentElement.dataset.live), isHidden: () => document.hidden }); // #384: a page behind a shared cache says data-live="poll"
+const store = createStore({ liveMs: liveInterval(document.documentElement.dataset.live), fiefs: document.documentElement.dataset.fiefs === "1", isHidden: () => document.hidden }); // #384: a page behind a shared cache says data-live="poll"
 document.addEventListener("visibilitychange", () => { if (!document.hidden) store.wake(); }); // a shared picture is not asked for while hidden
 const cam = createCamera();
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -345,6 +345,7 @@ function endPointer(e) {
       if (touch) app.toast(describeMark(hit, nearWords(hit.x, hit.y)).spoken);
       app.flyTo(hit.x, hit.y, null, { zoomBoost: Math.max(cam.zoom / cam.fitZoom * 2.2, 2.6) }); hideHint();
     } else if (hit) {
+      if (hit.item.cat === "fief") hideTip();
       // #445: a finger has no hover and the framing page's mark has no card here: say what was tapped
       if (touch && hit.host) app.toast(describeMark(hit, "").spoken);
       app.selectItem(hit.item);
@@ -367,7 +368,8 @@ canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); if (fingerDo
 
 // ---- hover, tooltip, status bar ---------------------------------------------------------------------
 const tip = $("tip");
-function hideTip() { tip.hidden = true; }
+function hideTip() { tip.hidden = true; tipOf = null; }
+let tipOf = null; // the sub-fief whose card is up: it is built once, not again at every move, so its picture does not blink
 // Where a group of places is, in words: its grid square when the map has one, else a point of the compass.
 function nearWords(wx, wy) {
   const def = store.s.mapDef;
@@ -398,16 +400,20 @@ function hover(x, y, e) {
   const uid = hit?.item?.uid || null;
   if (uid !== view.hoverUid) { view.hoverUid = uid; dirty = true; }
   canvas.classList.toggle("pick", Boolean(hit));
-  if (hit && e.pointerType !== "touch") {
+  const carded = hit?.item?.cat === "fief" && hit.item.uid === view.selectedUid; // #449: its details card is open and says the same, with the picture
+  if (hit && !carded && e.pointerType !== "touch") {
     // The card wears the same picture as the marker and the filter row.
     const d = describeMark(hit, hit.cluster ? nearWords(hit.x, hit.y) : "");
     const picture = hit.host ? shapeNode(hit.layer || hit.item.layer) : icons().node(markIconKind(hit), 20);
     if (hit.cluster) tip.replaceChildren(picture, h("div", {}, h("b", {}, d.title), `${d.detail} · click to zoom in`));
+    else if (hit.item.cat === "fief") { if (tipOf !== hit.item) tip.replaceChildren(fiefCard(hit.item, icons().node(hit.item.kk, 28))); } // #449
     else tip.replaceChildren(picture, h("div", {}, h("b", {}, d.title), d.detail, ...(hit.item.spent ? [h("br"), SPENT_WORDS] : [])));
+    tipOf = hit.item || null;
+    tip.classList.toggle("tip-fief", hit.item?.cat === "fief");
     say(d.spoken);
     tip.hidden = false;
     tip.style.left = `${Math.min(window.innerWidth - 270, e.clientX + 14)}px`;
-    tip.style.top = `${Math.min(window.innerHeight - 60, e.clientY + 14)}px`;
+    tip.style.top = `${Math.max(8, Math.min(window.innerHeight - Math.max(60, tip.offsetHeight + 8), e.clientY + 14))}px`;
   } else hideTip();
 }
 
@@ -767,12 +773,14 @@ async function boot() {
   store.setWantsNodes((about, map) => (map && map !== store.s.mapKey
     ? nodesWanted({ about, mapKey: map, off: startOff(kept, map) }) // the read-ahead of another map: by that map's own filters (#351)
     : nodesWanted({ about, mapKey: store.s.mapKey, off: view.off, only: view.pendingOnly, needed: Boolean(view.tokens.length || view.selectedUid || pendingSel) })));
+  store.startFiefs(); // #449
   store.on("nodes", () => { paintLoading(); panels.refreshResults(); if (!store.s.nodesLoading) panels.refreshDossier(); }); // "Within 1 km" counts them
   store.on("ready", () => { paintLoading(); panels.refreshAll(); dirty = true; prefetchSoon(); });
   // the copy shown changed under a map-type view (#344): what was picked or followed belongs to the other one
   store.on("moved", () => { view.selectedUid = null; view.followUid = null; panels.showDossier(null); paintLoading(); panels.refreshAll(); dirty = true; });
   store.on("static", () => {
     paintLoading(); panels.refreshResults(); panels.refreshLayers(); dirty = true;
+    if (view.selectedUid?.startsWith("m:")) { const mine = store.s.byUid.get(view.selectedUid); if (mine) panels.refreshFief(mine); else app.select(null); } // #449: a sub-fief that is gone takes its card with it
     if (view.selectedUid?.startsWith("l:")) view.selectedRow = store.rowOf(view.selectedUid) ?? view.selectedRow; // a row's uid changes when its field goes from idle to active
     const now = view.selectedUid && store.shownUid(view.selectedRow || view.selectedUid); // the picked field started or stopped showing live: the card follows (#377)
     if (now && now !== view.selectedUid) app.select(view.selectedRow || view.selectedUid);

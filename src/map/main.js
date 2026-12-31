@@ -2,7 +2,7 @@
 // Runs as its own process, so a crash or a flood on the public page cannot reach anything else, and it
 // holds no token other than the Console keys.
 
-import { loadMapConfig, MapConfigError, signInAddressWarning, hostLayersWarning } from "./config.js";
+import { loadMapConfig, MapConfigError, signInAddressWarning, hostLayersWarning, fiefsWarning } from "./config.js";
 import { createConsoleClient } from "./consoleClient.js";
 import { createFeedSource } from "./feedSource.js";
 import { createLayoutSource } from "./layoutSource.js";
@@ -14,6 +14,8 @@ import { createLoopDelay } from "./loopDelay.js";
 import { createInstanceNames } from "./instances.js";
 import { createStaticStore, createPlacesLoader } from "./staticStore.js";
 import { createSpiceFieldsLoader } from "./spiceFields.js";
+import { createFiefs } from "./fiefs.js";
+import { MAP_KEYS } from "./catalog.js";
 import { createMapApp } from "./server.js";
 import { createAuth } from "./auth.js";
 import { createOwnedSource } from "./ownedSource.js";
@@ -36,6 +38,7 @@ if (config.deprecatedSettings.length) logWarn("map.deprecated_settings", { note:
 if (config.shadowedSettings.length) logWarn("map.shadowed_settings", { note: "both names are set; the KYNES_* value is used and the MENTAT_MAP_* one is ignored", names: config.shadowedSettings });
 { const note = signInAddressWarning(config); if (note) logWarn("map.signin_no_client_ip_header", { note }); }
 { const note = hostLayersWarning(config); if (note) logWarn("map.host_layers_on", { note }); }
+{ const note = fiefsWarning(config); if (note) logWarn("map.fiefs_on", { note }); }
 if (config.defaultInstanceIgnored) logInfo("map.default_instance_ignored", { note: "an entry of KYNES_DEFAULT_INSTANCE is not <map>-<partition id> (one per map); it is left out" });
 if (config.ddLayoutIgnored) logInfo("map.dd_layout_ignored", { note: "KYNES_DD_LAYOUT is not a whole number from 0 to 11; it is ignored and the Console's layout is used" });
 
@@ -68,7 +71,8 @@ const auth = config.signIn ? createAuth({ publicUrl: config.signIn.publicUrl, se
 const owned = config.signIn
   ? createOwnedSource({ client: createConsoleClient({ baseUrl: config.consoleUrl, apiKey: config.signIn.ownedKey, fetchImpl: consoleFetch }) })
   : null;
-const app = createMapApp({ config, hub, store, auth, owned, layout: () => layoutSource.current(), picture: (key) => pictureSource.current(key) });
+const fiefs = config.fiefsDir ? createFiefs(config.fiefsDir, { mapKeys: MAP_KEYS, log }) : null; // the members' sub-fiefs (#449)
+const app = createMapApp({ config, fiefs, hub, store, auth, owned, layout: () => layoutSource.current(), picture: (key) => pictureSource.current(key) });
 
 const server = app.listen(config.port, config.host, () => {
   logInfo("map.listening", { host: config.host, port: config.port, kinds: config.publicKinds, feed: Boolean(config.feed), signIn: Boolean(config.signIn), assets: Boolean(config.assetsDir) });

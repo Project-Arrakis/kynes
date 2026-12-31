@@ -10,12 +10,14 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **A page that frames the map can add marker layers of its own, off by default (#445).** With the new setting `KYNES_HOST_LAYERS=1` a page of the same origin that shows the map in a frame can send layers of players, vehicles, bases and storage. They are drawn only on the copy of the map they name, go 30 seconds after the host read them, and have switches at the top of the filters. Nothing the host sends reaches the map service, the page link or browser storage. The service refuses to start with it unless `KYNES_FRAME_SELF=1` is set, and together with the player sign-in. It is meant for an install behind the login of the framing site. "Layers of the page around the map" in `docs/map.md`.
 - **The framing page's marks can be picked and searched, and the page can ask for a point (#445).** With `KYNES_HOST_LAYERS=1` a mark of the framing page can be hovered, clicked, tapped or reached from the keyboard, and the page is told which one was picked; the search finds marks by name and note; the page can move the map to one of its marks, and can ask for one point (the next click or tap), for example for a move it then confirms and carries out itself; while it waits for that point, nothing else is picked. The map stays read-only. With the switch on, a framed page's Map list also offers listed sietches that are stopped, marked "(not running)". Without the switch nothing changes.
+- **Members' sub-fiefs on the map, off by default (#449).** With the new setting `KYNES_FIEFS_DIR` the map shows an operator's own list of members' sub-fiefs. Point at a marker, or tap it, for the name, the member and a picture; the search finds both names. They have their own row in the filters and are drawn only on the map and sietch the list names. The service reads the folder and never fetches or writes anything. Everybody who can open the map sees the list, so ask the members first. Install and upgrade: nothing to do; unset, nothing changes.
 
 #### For contributors
 
 - **Embedding contract:** `docs/embedding.md` gains the setting `KYNES_HOST_LAYERS` and a new part, Messages, with `ready`, `view`, `refused` and `layers`. Nothing listed before was changed or removed (#445).
 - **Embedding contract:** Messages gains `select`, `point` and `pick` from the map, `pick` and `focus` to it, and the refusal reason `on`. An `id` is counted in characters (#448). Nothing listed before was changed or removed (#445).
 - The frame-time browser check measures the time the page spends drawing a frame, not the gap between two frames, which failed at random (#456).
+- **Embedding contract:** `docs/embedding.md` gains the setting `KYNES_FIEFS_DIR` and the routes `/api/map/fiefs` and `/api/map/fiefs/:name`. Nothing listed before was changed or removed (#449).
 
 ### Fixed
 

@@ -63,15 +63,18 @@ export const SKINS = {
   }
 };
 
-// The hazard areas (#460), in the Console's colours: red for sand, yellow-green for radiation. `width` and `dash` are screen pixels at any zoom:
-// quicksand is striped with a solid edge, drumsand has a dotted edge, radiation a dashed one.
+// The hazard areas (#460), as the game's own map draws them: drumsand red with a grid of dots, a ring of larger ones inside the rim and a thin
+// outline; quicksand red and striped, with no outline; radiation a soft haze with no line round it (Kynes adds its own radiation picture, once on
+// each zone). Sizes are screen pixels at any zoom.
 const SAND = "rgb(226,58,42)";
-const RADIATION = { fill: "rgb(205,215,60)", edge: "rgb(225,235,80)", width: 2, cap: "butt", dash: [10, 6] };
+const SAND_DOT = "rgb(255,196,184)"; // the dots and the drumsand's outline
+const DRUMSAND = { grid: { gap: 10, r: 1.3 }, ring: { inset: 6, size: 4.4, gap: 9 }, edge: 1.25 };
+const HAZE = { colour: "rgb(214,228,78)", steps: [1, 0.93, 0.86, 0.79, 0.72, 0.65] }; // the zone at its own size, then drawn in: a fade without a blur
 const HAZARD_STYLE = {
-  quicksand: { fill: SAND, fillAlpha: 0.1, edge: SAND, width: 2, cap: "round", dash: [], stripes: true },
-  drumsand: { fill: SAND, fillAlpha: 0.35, edge: SAND, width: 4.5, cap: "round", dash: [0, 9] },
-  "radiation-low": { ...RADIATION, fillAlpha: 0.28 },
-  "radiation-high": { ...RADIATION, fillAlpha: 0.38 }
+  quicksand: { fill: SAND, fillAlpha: 0.2, stripes: true },
+  drumsand: { fill: SAND, fillAlpha: 0.34, dots: true },
+  "radiation-low": { haze: 0.3 }, // what the steps add up to at the heart of the zone
+  "radiation-high": { haze: 0.42 }
 };
 
 const TAU = Math.PI * 2;
@@ -167,7 +170,35 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   // ---- hazard areas (#460) --------------------------------------------------------
   const areasNow = () => areasOf(store.s.config, store.s.mapDef?.key);
-  const areaPaths = new WeakMap(); // a list of areas -> kind -> { fill, edge }, in world units: worked out once, panning and zooming only move them
+  const areaPaths = new WeakMap(); // a list of areas -> kind -> what it is painted from, in world units: worked out once, panning and zooming only move it
+
+  // The union of the shapes of a kind, each drawn in to `f` of its size: every shape wound the same way, so one fill of the whole path is their union.
+  function unionPath(circles, boxes, f = 1) {
+    const path = new Path2D();
+    for (const [x, y, r] of circles) { path.moveTo(x + r * f, y); path.arc(x, y, r * f, 0, TAU); path.closePath(); }
+    for (const [x, y, w, h, yaw] of boxes) {
+      const [first, ...rest] = boxCorners([x, y, w * f, h * f, yaw]);
+      path.moveTo(...first);
+      for (const corner of rest) path.lineTo(...corner);
+      path.closePath();
+    }
+    return path;
+  }
+
+  // Where the picture of a radiation zone may go: the middles of its shapes, the largest first, then points well inside them.
+  function anchors({ circles, boxes }) {
+    const shapes = [
+      ...circles.map(([x, y, r]) => ({ x, y, size: Math.PI * r * r, rx: r * 0.55, ry: r * 0.55, yaw: 0 })),
+      ...boxes.map(([x, y, w, h, yaw]) => ({ x, y, size: w * h, rx: w * 0.3, ry: h * 0.3, yaw }))
+    ].sort((a, b) => b.size - a.size);
+    const aside = shapes.slice(0, 4).flatMap(({ x, y, rx, ry, yaw }) => {
+      const a = (yaw * Math.PI) / 180;
+      const [cos, sin] = [Math.cos(a), Math.sin(a)];
+      return [[x + rx * cos, y + rx * sin], [x - rx * cos, y - rx * sin], [x - ry * sin, y + ry * cos], [x + ry * sin, y - ry * cos]];
+    });
+    return [...shapes.map(({ x, y }) => [x, y]), ...aside];
+  }
+
   function pathsOf(areas) {
     let built = areaPaths.get(areas);
     if (built) return built;
@@ -177,59 +208,128 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (!of.length) continue;
       const circles = of.flatMap((a) => a.circles);
       const boxes = of.flatMap((a) => a.boxes);
-      const fill = new Path2D(); // every shape wound the same way: one fill of the whole path is their union
-      for (const [x, y, r] of circles) { fill.moveTo(x + r, y); fill.arc(x, y, r, 0, TAU); fill.closePath(); }
-      for (const box of boxes) {
-        const [first, ...rest] = boxCorners(box);
-        fill.moveTo(...first);
-        for (const corner of rest) fill.lineTo(...corner);
-        fill.closePath();
+      const style = HAZARD_STYLE[kind];
+      if (style.haze) {
+        built.set(kind, { haze: HAZE.steps.map((f) => unionPath(circles, boxes, f)), zones: of.map(anchors) });
+        continue;
       }
-      const outline = unionOutline(circles, boxes); // null: too many shapes over one another to work out; the fill is drawn without it
-      const edge = outline && new Path2D();
-      for (const p of outline || []) {
-        if (p.arc) { const [x, y, r, from, to] = p.arc; edge.moveTo(x + r * Math.cos(from), y + r * Math.sin(from)); edge.arc(x, y, r, from, to); }
-        else { const [x1, y1, x2, y2] = p.line; edge.moveTo(x1, y1); edge.lineTo(x2, y2); }
+      const path = { fill: unionPath(circles, boxes) };
+      if (style.dots) {
+        path.outline = unionOutline(circles, boxes); // null: too many shapes over one another to work out; drawn without outline and ring
+        path.edge = path.outline && new Path2D();
+        for (const p of path.outline || []) {
+          if (p.arc) { const [x, y, r, from, to] = p.arc; path.edge.moveTo(x + r * Math.cos(from), y + r * Math.sin(from)); path.edge.arc(x, y, r, from, to); }
+          else { const [x1, y1, x2, y2] = p.line; path.edge.moveTo(x1, y1); path.edge.lineTo(x2, y2); }
+        }
       }
-      built.set(kind, { fill, edge });
+      built.set(kind, path);
     }
     areaPaths.set(areas, built);
     return built;
   }
 
   // The areas are painted on a picture of their own, of the chart's size, and every frame copies it. They are painted again only when the view, the
-  // size, the list, a switch, the search or the highlight changes: a still map costs one copy.
-  let layer = null; // { canvas, ctx, areas, key }
+  // size, the list, a switch, the search or the highlight changes, or the radiation picture arrives: a still map costs one copy.
+  let layer = null; // { canvas, ctx, areas, key, pic }
 
-  // Quicksand's stripes: 2 px lines at 45 degrees, 8 px apart, fixed to the screen.
-  let stripePattern = null;
-  function stripes(g) {
-    if (stripePattern) return stripePattern;
-    const tile = 11; // 8 px between lines, measured across them
-    const c = document.createElement("canvas");
-    c.width = tile; c.height = tile;
-    const t = c.getContext("2d");
-    t.strokeStyle = SAND; t.lineWidth = 2;
+  // The patterns: quicksand's stripes (5 px at 45 degrees, 12 px apart) and drumsand's grid of dots. Their size is the screen's, at any zoom, and
+  // they are fixed to the ground, so that they move with it.
+  const patterns = new Map();
+  function patternOf(g, name, tile, draw) {
+    if (!patterns.has(name)) {
+      const c = document.createElement("canvas");
+      c.width = tile; c.height = tile;
+      draw(c.getContext("2d"), tile);
+      patterns.set(name, g.createPattern(c, "repeat"));
+    }
+    return patterns.get(name);
+  }
+  const stripes = (g) => patternOf(g, "stripes", 17, (t, tile) => {
+    t.strokeStyle = SAND; t.lineWidth = 5;
     for (const k of [0, tile, 2 * tile]) { t.beginPath(); t.moveTo(k + 1, -1); t.lineTo(k - tile - 1, tile + 1); t.stroke(); }
-    stripePattern = g.createPattern(c, "repeat");
-    return stripePattern;
+  });
+  const dots = (g) => patternOf(g, "dots", DRUMSAND.grid.gap, (t, tile) => {
+    t.fillStyle = SAND_DOT;
+    t.beginPath(); t.arc(tile / 2, tile / 2, DRUMSAND.grid.r, 0, TAU); t.fill();
+  });
+
+  // One fill with a pattern, taken back to screen pixels (a clip of hundreds of shapes costs much more without a graphics card).
+  function fillPattern(g, pattern, path, alpha) {
+    pattern?.setTransform?.({ a: 1 / cam.zoom, d: 1 / cam.zoom });
+    g.globalAlpha = alpha; g.fillStyle = pattern; g.fill(path);
+  }
+
+  // The ring of dots inside the drumsand's rim: the outline's own pieces, each drawn in by a few pixels and stroked as dots. A shape too small on
+  // screen to hold the ring, or out of view, is passed over.
+  function ringDots(g, outline) {
+    const { inset, size, gap } = DRUMSAND.ring;
+    const step = inset / cam.zoom;
+    const [left, top] = cam.toWorld(0, 0);
+    const [right, bottom] = cam.toWorld(cam.w, cam.h);
+    g.beginPath();
+    for (const p of outline) {
+      if (p.arc) {
+        const [x, y, r, from, to] = p.arc;
+        if (r * cam.zoom <= 2 * inset || x + r < left || x - r > right || y + r < top || y - r > bottom) continue;
+        g.moveTo(x + (r - step) * Math.cos(from), y + (r - step) * Math.sin(from));
+        g.arc(x, y, r - step, from, to);
+      } else {
+        const [x1, y1, x2, y2] = p.line;
+        if (p.deep * cam.zoom <= 2 * inset || Math.max(x1, x2) < left || Math.min(x1, x2) > right || Math.max(y1, y2) < top || Math.min(y1, y2) > bottom) continue;
+        const length = Math.hypot(x2 - x1, y2 - y1);
+        const [ix, iy] = [(-(y2 - y1) / length) * step, ((x2 - x1) / length) * step]; // inwards
+        g.moveTo(x1 + ix, y1 + iy);
+        g.lineTo(x2 + ix, y2 + iy);
+      }
+    }
+    g.lineCap = "round"; g.lineWidth = size / cam.zoom; g.setLineDash([0, gap / cam.zoom]); g.stroke();
   }
 
   function paintArea(g, style, path, strength) {
     g.save();
     const k = cam.zoom * dpr; // the paths are in world units: the same place cam.toScreen gives
     g.setTransform(k, 0, 0, k, (cam.ox - cam.cx * cam.zoom) * dpr, (cam.oy - cam.cy * cam.zoom) * dpr);
-    g.globalAlpha = strength * style.fillAlpha; g.fillStyle = style.fill; g.fill(path.fill);
-    if (style.stripes) { // one fill with the pattern, taken back to screen pixels (a clip of hundreds of shapes costs much more without a graphics card)
-      const pattern = stripes(g);
-      pattern?.setTransform?.({ a: 1 / cam.zoom, d: 1 / cam.zoom, e: cam.cx - cam.ox / cam.zoom, f: cam.cy - cam.oy / cam.zoom });
-      g.globalAlpha = strength * 0.75; g.fillStyle = pattern; g.fill(path.fill);
-    }
-    if (path.edge) {
-      g.globalAlpha = strength * 0.95; g.strokeStyle = style.edge; g.lineCap = style.cap;
-      g.lineWidth = style.width / cam.zoom; g.setLineDash(style.dash.map((d) => d / cam.zoom)); g.stroke(path.edge);
+    if (path.haze) {
+      g.globalAlpha = strength * (1 - (1 - style.haze) ** (1 / path.haze.length)); g.fillStyle = HAZE.colour;
+      for (const step of path.haze) g.fill(step);
+    } else {
+      g.globalAlpha = strength * style.fillAlpha; g.fillStyle = style.fill; g.fill(path.fill);
+      if (style.stripes) fillPattern(g, stripes(g), path.fill, strength * 0.5);
+      if (style.dots) fillPattern(g, dots(g), path.fill, strength * 0.7);
+      if (path.edge) {
+        g.globalAlpha = strength * 0.85; g.strokeStyle = SAND_DOT;
+        g.lineCap = "butt"; g.lineWidth = DRUMSAND.edge / cam.zoom; g.setLineDash([]); g.stroke(path.edge);
+        g.globalAlpha = strength * 0.9;
+        ringDots(g, path.outline);
+      }
     }
     g.restore();
+  }
+
+  // The radiation picture, once on each radiation zone, on a point inside it: the high zones first, a low zone's clear of them. It is part of the
+  // areas' canvas, so every mark lies over it. Its size is a marker's, which does not grow without bound.
+  function paintPictures(g, areas, shown, pic, size) {
+    const taken = [];
+    const high = shown.some(([kind]) => kind === "radiation-high") ? areas.filter((a) => a.kind === "radiation-high") : [];
+    for (const [kind, path, strength] of [...shown].reverse()) {
+      for (const zone of path.zones || []) {
+        const free = ([x, y]) => {
+          if (kind === "radiation-low" && hazardAt(high, x, y, () => true)) return false;
+          const [sx, sy] = cam.toScreen(x, y);
+          return taken.every(([tx, ty]) => Math.hypot(sx - tx, sy - ty) >= size);
+        };
+        const spot = zone.find(free);
+        if (!spot) continue;
+        const [sx, sy] = cam.toScreen(...spot);
+        taken.push([sx, sy]);
+        if (sx < -size || sy < -size || sx > cam.w + size || sy > cam.h + size) continue;
+        g.save();
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.globalAlpha = strength;
+        g.drawImage(pic, sx - size / 2, sy - size / 2, size, size);
+        g.restore();
+      }
+    }
   }
 
   function drawHazards(areas) {
@@ -237,15 +337,20 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       .filter(([kind]) => areaShown(kind, view.off, view.tokens))
       .map(([kind, path]) => [kind, path, hoverHas(areaRowKey(kind)) ? 1 : 0.16]);
     if (!shown.length) return;
+    const radiation = shown.find(([, path]) => path.zones);
+    const size = markerSize(cam.zoom / cam.fitZoom);
+    const pic = radiation ? paint.bitmap(areaRowKey(radiation[0]), paintOf(), sideFor(size)) : null; // null until it has arrived
     const key = [canvas.width, canvas.height, dpr, cam.cx, cam.cy, cam.zoom, cam.ox, cam.oy, ...shown.map(([kind, , strength]) => `${kind} ${strength}`)].join("|");
     if (!layer) { const c = document.createElement("canvas"); layer = { canvas: c, ctx: c.getContext("2d") }; }
-    if (layer.areas !== areas || layer.key !== key) {
+    if (layer.areas !== areas || layer.key !== key || layer.pic !== pic) {
       if (layer.canvas.width !== canvas.width || layer.canvas.height !== canvas.height) { layer.canvas.width = canvas.width; layer.canvas.height = canvas.height; }
       layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
       layer.ctx.clearRect(0, 0, canvas.width, canvas.height);
       for (const [kind, path, strength] of shown) paintArea(layer.ctx, HAZARD_STYLE[kind], path, strength);
+      if (pic) paintPictures(layer.ctx, areas, shown, pic, size);
       layer.areas = areas;
       layer.key = key;
+      layer.pic = pic;
     }
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);

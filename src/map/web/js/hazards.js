@@ -239,7 +239,8 @@ function neighbours(shapes) {
 
 const once = (list) => [...new Map(list.map((s) => [s.join(), s])).values()];
 
-// The edge of the union of circles and boxes, as pieces: { arc: [x, y, radius, from, to] } (radians, from < to) or { line: [x1, y1, x2, y2] }.
+// The edge of the union of circles and boxes, as pieces: { arc: [x, y, radius, from, to] } (radians, from < to) or { line: [x1, y1, x2, y2], deep }
+// (`deep`: how far the box reaches behind that side).
 // Each shape's own boundary, without the parts that another shape covers. Null when the shapes are too many over one another (neighbours).
 export function unionOutline(circles, boxes) {
   const shapes = [
@@ -273,7 +274,7 @@ export function unionOutline(circles, boxes) {
       const ox = x1 + (dy / length) * EPS; // the same side, just outside
       const oy = y1 - (dx / length) * EPS;
       const covered = near[i].flatMap((o) => (o.circle ? lineInCircle(ox, oy, dx, dy, o.circle) : lineInBox(ox, oy, dx, dy, o.box)));
-      for (const [from, to] of uncovered(covered, 1)) pieces.push({ line: [x1 + dx * from, y1 + dy * from, x1 + dx * to, y1 + dy * to] });
+      for (const [from, to] of uncovered(covered, 1)) pieces.push({ line: [x1 + dx * from, y1 + dy * from, x1 + dx * to, y1 + dy * to], deep: shape.box[side % 2 === 0 ? 3 : 2] });
     }
   });
   return pieces;

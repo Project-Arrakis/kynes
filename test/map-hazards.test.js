@@ -404,7 +404,7 @@ test("look: the ring is inside a box too, and is left off a zone too small on sc
   assert.ok(at.length >= 2, "the long sides are drawn 6 px inside the box");
   const tiny = chart(t, { areas: [circle("drumsand", 0, 0, 800), box("drumsand", 9000, 0, 900, 900, 0)] });
   assert.equal(ringArcs(tiny, 800).length, 0);
-  assert.equal(tiny.calls.filter((x) => x[0] === "lineTo" && x.style.lineCap === "round").length, 0);
+  assert.equal(tiny.calls.filter((x) => (x[0] === "moveTo" || x[0] === "lineTo") && x[1] > 5000).length, 0, "the small box has none");
 });
 
 test("union outline: a side of a box says how deep the box is behind it", () => {

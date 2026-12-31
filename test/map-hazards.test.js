@@ -2,7 +2,7 @@
 // scripts/places-from-export.js writes them from the game's export, and reach the page in the config answer. Every shape here is invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -822,6 +822,40 @@ test("converter: a map that ends with no areas is said, also where there was no 
   assert.match(said.join("\n"), /warning: no hazard areas for HaggaBasin/);
 });
 
+test("converter: the new file is given the old one's owner, and where that is refused it says so", (t) => {
+  const dir = tmp(t);
+  writeFileSync(join(dir, "places.json.in"), JSON.stringify({ HaggaBasin: [] }));
+  const args = ["--places", join(dir, "places.json.in"), "--out", join(dir, "out")];
+  const file = join(dir, "out", "places.json");
+  const said = [];
+  const given = [];
+  const out = (s) => said.push(s);
+  const chown = (path, uid, gid) => given.push([path.endsWith(".tmp"), uid, gid]);
+  run(args, { out, chown });
+  assert.deepEqual(given, [], "a new file has no owner to keep");
+  const { uid, gid } = statSync(file);
+  run(args, { out, chown });
+  assert.deepEqual(given, [[true, uid, gid]], "before it takes the old one's place");
+  assert.doesNotMatch(said.join("\n"), /owner/);
+  given.length = 0;
+  run(args, { out, chown: (path, u, g) => { chown(path, u, g); if (u !== -1) throw Object.assign(new Error("no"), { code: "EPERM" }); } });
+  assert.deepEqual(given, [[true, uid, gid], [true, -1, gid]], "the group is kept where the owner cannot be");
+  assert.match(said.join("\n"), /warning: places.json could not be given the owner/);
+});
+
+test("converter: a places.json it cannot look at is not replaced", { skip: process.platform === "win32" && "links need a right Windows does not give by default" }, (t) => {
+  const dir = tmp(t);
+  writeFileSync(join(dir, "places.json.in"), JSON.stringify({ HaggaBasin: [] }));
+  writeFileSync(join(dir, "world-assets.json"), JSON.stringify(worldAssets([exportArea(2, { spheres: [[1, 1, 100]] })])));
+  const args = ["--places", join(dir, "places.json.in"), "--world-assets", join(dir, "world-assets.json"), "--out", join(dir, "out")];
+  run(args, { out: () => {} });
+  const file = join(dir, "out", "places.json");
+  rmSync(file);
+  symlinkSync(file, file); // a link to itself: looking at it fails with something other than "not there"
+  assert.throws(() => run(args, { out: () => {} }), (e) => e instanceof ExportError && /could not be written \(ELOOP\)/.test(e.message));
+  assert.deepEqual(readdirSync(join(dir, "out")), ["places.json"]);
+});
+
 test("converter: a write that fails leaves the file that was there whole, and nothing beside it", (t) => {
   const dir = tmp(t);
   writeFileSync(join(dir, "places.json.in"), JSON.stringify({ HaggaBasin: [] }));
@@ -1045,6 +1079,7 @@ test("work: building the haze walks the edges a few times, and not at all while 
   c.draw();
   assert.equal(hazes(c).length, 1);
   assert.ok(reads <= 40 * numbers, `shown: ${reads} reads of ${numbers} numbers`);
+  assert.ok(reads > numbers, `the counted rings are the ones that were read: ${reads} reads of ${numbers} numbers`);
 });
 
 test("work: an answer with the same areas builds and paints nothing again; other areas do", (t) => {

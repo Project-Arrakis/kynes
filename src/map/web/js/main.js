@@ -577,7 +577,7 @@ function updateZoomPercent() {
 function frame(perf) {
   requestAnimationFrame(frame);
   if (document.hidden || !renderer) return;
-  view.host?.sync(); // #445
+  view.host?.tick(); // #445: before the check for reduced motion below, so layers that ran out ask for this very frame
   const moving = cam.step(perf);
   if (view.followUid) {
     const o = [...store.s.live.values()].find((l) => l.uid === view.followUid);
@@ -681,6 +681,7 @@ function initHost(cfg) {
   $("show-all").addEventListener("click", () => view.host.setAll(true));
   $("hide-all").addEventListener("click", () => view.host.setAll(false));
   setInterval(() => view.host.tick(), 1000);
+  document.addEventListener("visibilitychange", () => view.host.tick()); // a hidden tab draws nothing and its timers are held back
 }
 
 // ---- boot -------------------------------------------------------------------------------------------------------------

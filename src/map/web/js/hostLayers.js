@@ -79,11 +79,12 @@ export function connectHost({ win, on, maps, shown, onChange, now = Date.now }) 
   const post = (msg) => host.postMessage({ kynes: PROTOCOL, ...msg }, origin);
 
   let set = null; // the last accepted message
-  let until = null; // [from, to) on this clock while the set may be drawn; null when it is paused
+  let until = null; // [from, to) on this clock while the set may be drawn; null while it is paused and nothing was refused since
   let lapsed = null; // { map, partition } of a set that ran out, to say so
   let told = null; // the last view the host was told
   let version = 0;
   const off = new Set(); // ids of the layers switched off here
+  let allOff = false; // Hide all was pressed: a layer that arrives is off too, until Show all or until one row is switched on
   let cached = { sig: "" };
 
   const view = () => { const v = shown(); return { map: v.map ?? null, partition: isPartition(v.partition) ? v.partition : null }; };
@@ -113,9 +114,16 @@ export function connectHost({ win, on, maps, shown, onChange, now = Date.now }) 
     if (e.source !== host || e.origin !== origin || !isObject(e.data) || e.data.kynes !== PROTOCOL) return;
     if (e.data.type !== "layers") { post({ type: "refused", reason: "type" }); return; }
     const t = now();
+    // An empty list only takes away, so it always counts, whatever the rest of the message says: a host that lost its session must be able to clear.
+    if (Array.isArray(e.data.layers) && e.data.layers.length === 0) { set = null; until = null; lapsed = null; version += 1; onChange(); return; }
     const read = readLayers(e.data, { maps: maps(), now: t });
-    if (!read.set) { post({ type: "refused", reason: read.reason }); return; }
+    if (!read.set) {
+      if (set && !until) until = [t, t + FRESH_MS]; // paused layers have no limit of their own: the host tried to replace them, so they do not stay for good
+      post({ type: "refused", reason: read.reason });
+      return;
+    }
     set = read.set;
+    if (allOff) for (const l of set.layers) off.add(l.id);
     const from = Math.min(set.readAt, t); // a read time a little ahead of this clock does not add time
     until = set.paused ? null : [from, from + FRESH_MS];
     lapsed = null; version += 1;
@@ -125,7 +133,7 @@ export function connectHost({ win, on, maps, shown, onChange, now = Date.now }) 
 
   return {
     sync,
-    // for the timer: layers go when they run out, also while nothing is drawn
+    // for the frame loop, the timer and a tab that is shown again: layers go when they run out, also while nothing is drawn
     tick() { expire(); sync(); },
     // What the chart may draw now: { sig, items, paused, readAt }, or null. Asked at every frame, so nothing out of date is ever drawn.
     drawable() {
@@ -135,13 +143,14 @@ export function connectHost({ win, on, maps, shown, onChange, now = Date.now }) 
       if (cached.sig !== sig) cached = { sig, items: set.items.filter((p) => !off.has(p.layer.id)), paused: set.paused, readAt: set.readAt };
       return cached;
     },
-    // What the filter list shows: { layers, readAt, paused, lapsed }, or null when there is nothing to say about the copy shown.
+    // What the filter list shows: { layers, readAt, paused, lapsed }, or null when there is nothing to say about the copy shown. The read time is
+    // there only while paused, when it is shown: otherwise every message would look like a change and the rows would be made again.
     rows() {
       expire();
-      if (isShown(set) && set.layers.length) return { layers: set.layers.map((l) => ({ ...l, on: !off.has(l.id) })), readAt: set.readAt, paused: set.paused, lapsed: false };
+      if (isShown(set) && set.layers.length) return { layers: set.layers.map((l) => ({ ...l, on: !off.has(l.id) })), readAt: set.paused ? set.readAt : null, paused: set.paused, lapsed: false };
       return isShown(lapsed) ? { layers: [], readAt: null, paused: false, lapsed: true } : null;
     },
-    setLayer(id, show) { if (show) off.delete(id); else off.add(id); onChange(); },
-    setAll(show) { off.clear(); if (!show) for (const l of set?.layers || []) off.add(l.id); onChange(); }
+    setLayer(id, show) { if (show) { off.delete(id); allOff = false; } else off.add(id); onChange(); },
+    setAll(show) { allOff = !show; if (show) off.clear(); else for (const l of set?.layers || []) off.add(l.id); onChange(); }
   };
 }

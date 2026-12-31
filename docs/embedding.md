@@ -133,10 +133,10 @@ From the host to the map:
 The rules of `layers`:
 
 - *Copy.* The layers are drawn only while the map shows that map and that `partition`, a positive whole number. With null nothing is drawn.
-- *Time.* `readAt` is when the host read the data, in milliseconds since 1970, not when it sent the message. The layers go 30 seconds after it. With `paused: true` (the host's auto refresh is off) they stay and the map shows the read time. A time more than 5 seconds ahead of the visitor's clock is refused.
-- *Clearing.* Send `layers: []` at once when a read fails, on a 401 or 403 and at sign-out. A refused message changes nothing: what was drawn stays until its own time is up.
+- *Time.* `readAt` is the host page's own clock (`Date.now()`) at the moment its read of the data completes, not when it sends the message and not a time from a server: the map compares it with the same clock of the same browser. The layers go 30 seconds after it. With `paused: true` (the host's auto refresh is off) they stay and the map shows the read time. A time more than 5 seconds ahead is refused.
+- *Clearing.* Send `layers: []` at once when a read fails, on a 401 or 403 and at sign-out. An empty list always clears, whatever `map`, `partition`, `readAt` and `paused` say, and is never refused. After a refused message what was drawn stays until its own time is up; layers sent with `paused: true` have no time of their own, so they go 30 seconds after the first `layers` message that is refused.
 - *Limits.* At most 32 layers and 10,000 points in all; send only the copy shown. An `id` is a text of 1 to 64 characters, once among the layers, and once among the points of a layer. Labels, groups and names are cut at 64 characters, and control and direction characters are removed. A layer needs a label. `note` may be left out.
-- *Values.* `x` and `y` are finite numbers inside the map's bounds. `color` is `#` and six hex digits. `icon` is `player`, `vehicle`, `base` or `storage`, never an address.
+- *Values.* `x` and `y` are finite numbers inside the map's bounds. The bounds are those that `GET /api/map/config` gives for the map (`maps[].bounds`: `minX`, `maxX`, `minY`, `maxY`, edges included): leave out the points outside them before you send, because one of them refuses the whole message. `color` is `#` and six hex digits. `icon` is `player`, `vehicle`, `base` or `storage`, never an address.
 - *Other fields* are not read. Send only the listed ones.
 
 While the host is there the page writes no link and hides Copy link, and nothing the host sent reaches the map's service, the link or browser storage.
@@ -153,4 +153,4 @@ Do not depend on these. They may change in any release.
 - `The controls and cells at the bottom of the map, except the ids above` - the classes of the zoom buttons and of the cells of the status bar have no listed name yet; only the ids above and `.sg-cur` are listed
 - `The classes that the page's scripts set` - states such as an open sheet, a hovered marker or a hidden panel
 - `The scripts and the style sheet's own file names under /js` - only the page itself loads them
-- `The answers of the routes` - their fields are not listed (see the note under Routes)
+- `The answers of the routes` - their fields are not listed (see the note under Routes), except the bounds of a map that Messages names

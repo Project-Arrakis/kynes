@@ -356,6 +356,24 @@ test("Hide all holds for layers that come back after a lapse and for ids not in 
   assert.deepEqual(ids(), ["l1", "newer"]);
 });
 
+test("rows: the same layers read again are the same rows, so the list is not made again; only paused carries the read time (review L1)", () => {
+  const f = framed();
+  f.send(message());
+  const before = JSON.stringify(f.host.rows());
+  f.world.now += 5000;
+  f.send(message({ readAt: f.world.now }));
+  assert.equal(JSON.stringify(f.host.rows()), before);
+  f.send(message({ readAt: f.world.now, paused: true }));
+  assert.equal(f.host.rows().readAt, f.world.now);
+});
+
+test("the page looks for layers that ran out in every frame, before it may skip drawing, and when the tab is shown or hidden (review L2)", () => {
+  const main = read("src/map/web/js/main.js");
+  const loop = main.slice(main.indexOf("function frame(perf) {"));
+  assert.ok(loop.indexOf("view.host?.tick()") > 0 && loop.indexOf("view.host?.tick()") < loop.indexOf("if (view.reduced && !dirty"));
+  assert.match(main, /addEventListener\("visibilitychange", \(\) => view\.host\.tick\(\)\)/);
+});
+
 test("a new message replaces all layers; a layer switched off stays off by its id; Show all and Hide all reach them", () => {
   const f = framed();
   f.send(message({ layers: [layer(), layer({ id: "l2", points: [] }), layer({ id: "l3" })] }));
@@ -497,6 +515,16 @@ test("chart: 10,000 points in 32 layers stay within a bounded number of marks at
     if (z <= 1) assert.ok(marks.every((n) => n > 0), `z${z}: every layer is there`);
   }
   assert.ok(marksOf(chart(f.host, { z: 5 }).frame(), color(0)) > 0);
+});
+
+test("chart: close up, 10,000 points in one spot are grouped again, and up to 2,500 are drawn one by one (review L5)", () => {
+  const f = framed();
+  const spot = (n) => inLayer({ color: "#ff0001", points: many(n, (i) => point({ id: `p${i}`, x: (i % 100) - 50, y: Math.floor(i / 100) - 50 })) });
+  f.send(spot(MAX_POINTS));
+  const crowded = marksOf(chart(f.host, { z: 8 }).frame(), "#ff0001");
+  assert.ok(crowded > 0 && crowded <= MAX_MARKERS, `${crowded} marks`);
+  f.send(spot(2500));
+  assert.equal(marksOf(chart(f.host, { z: 8 }).frame(), "#ff0001"), 2500);
 });
 
 test("chart: the host's marks are not picked or stepped to yet, so they are never described as places", () => {

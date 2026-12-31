@@ -169,26 +169,56 @@ test("with the switch on but no frame the page is as ever: no listener, and it w
   await expect.poll(() => page.url()).toContain("&z=");
 });
 
+test("another map: a new view is sent and the host's marks and rows are gone, until the first map is back", async ({ page }) => {
+  const frame = await openHost(page);
+  const partition = await copyShown(page);
+  await send(page, layers(partition, { paused: true })); // paused, so running out cannot be what takes them away
+  await isDrawn(frame);
+  const pick = async (map) => { await frame.locator("#map-btn").click(); await frame.locator(`#map-list [data-map="${map}"]`).click(); };
+  const last = async () => (await got(page, "view")).at(-1).data;
+  await pick("DeepDesert");
+  await expect.poll(async () => { const v = await last(); return v.map === "DeepDesert" && v.partition > 0 && v.partition !== partition; }).toBe(true);
+  await expect(frame.locator("#map-loading")).toBeHidden({ timeout: 15_000 });
+  await isNotDrawn(frame);
+  await expect(frame.getByText("Host players")).toHaveCount(0);
+  await pick("HaggaBasin");
+  await expect.poll(last).toEqual({ kynes: 1, type: "view", map: "HaggaBasin", partition });
+  await isDrawn(frame);
+});
+
+// What these guard: a change in the order of the cost, such as every point drawn or grouped anew in each frame. The bound is two frames of a 60 Hz
+// screen on the CI machine, which draws without a graphics card; it says nothing about the frame rate on a visitor's machine.
 test.describe("frame time", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } }); // then every frame is drawn, not only a changed one
+  const BOUND_MS = 34;
+  const COUNT = 9984; // 32 layers of 312
+  const median = (frame) => frame.evaluate(() => new Promise((ok) => {
+    const gaps = []; let last = 0;
+    const step = (t) => { if (last) gaps.push(t - last); last = t; if (gaps.length < 40) requestAnimationFrame(step); else ok(gaps.sort((a, b) => a - b)[20]); };
+    requestAnimationFrame(step);
+  }));
+  const field = (at) => Array.from({ length: 32 }, (_, i) => ({
+    id: `l${i}`, group: "Host group", label: `Layer ${i}`, color: COLOR, icon: ["player", "vehicle", "base", "storage"][i % 4],
+    points: Array.from({ length: 312 }, (_, j) => ({ id: `p${j}`, ...at(i * 312 + j), name: `P ${j}` }))
+  }));
+  const across = (n) => ({ x: -440000 + (n * 7919) % 780000, y: -440000 + (n * 104729) % 780000 });
+  const near = (n) => ({ x: CENTRE.x - 15000 + (n * 7919) % 30000, y: CENTRE.y - 15000 + (n * 104729) % 30000 });
 
-  test("10,000 points in 32 layers add little to a frame", async ({ page }) => {
-    const frame = await openHost(page);
-    const partition = await copyShown(page);
-    const median = () => frame.evaluate(() => new Promise((ok) => {
-      const gaps = []; let last = 0;
-      const step = (t) => { if (last) gaps.push(t - last); last = t; if (gaps.length < 40) requestAnimationFrame(step); else ok(gaps.sort((a, b) => a - b)[20]); };
-      requestAnimationFrame(step);
-    }));
-    const before = await median();
-    const spread = Array.from({ length: 32 }, (_, i) => ({
-      id: `l${i}`, group: "Host group", label: `Layer ${i}`, color: COLOR, icon: ["player", "vehicle", "base", "storage"][i % 4],
-      points: Array.from({ length: 312 }, (_, j) => ({ id: `p${j}`, x: -440000 + ((i * 312 + j) * 7919) % 780000, y: -440000 + ((i * 312 + j) * 104729) % 780000, name: `P ${j}` }))
-    }));
-    await send(page, layers(partition, { paused: true, layers: spread }));
-    await isDrawn(frame);
-    const after = await median();
-    console.log(`frame time: median ${before.toFixed(1)} ms without, ${after.toFixed(1)} ms with 9,984 points`);
-    expect(after - before).toBeLessThan(60);
-  });
+  for (const [name, clicks, at] of [
+    ["the whole map, points everywhere", 0, across],
+    ["close up, all points in view (grouped again)", 6, near],
+    ["close up, 2,400 points in view (drawn one by one)", 6, (n) => (n % 312 < 75 ? near(n) : { x: -440000 + (n % 312) * 100, y: -440000 })]
+  ]) {
+    test(`10,000 points in 32 layers add little to a frame: ${name}`, async ({ page }) => {
+      const frame = await openHost(page);
+      const partition = await copyShown(page);
+      for (let i = 0; i < clicks; i += 1) await frame.locator("#zoom-in").click();
+      const before = await median(frame);
+      await send(page, layers(partition, { paused: true, layers: field(at) }));
+      await isDrawn(frame);
+      const after = await median(frame);
+      console.log(`frame time, ${name}: median ${before.toFixed(1)} ms without, ${after.toFixed(1)} ms with ${COUNT} points`);
+      expect(after - before).toBeLessThan(BOUND_MS);
+    });
+  }
 });

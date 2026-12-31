@@ -222,8 +222,11 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     if (skin === "survey") drawVignette(S, perf, reduced, "over");
     drawPlates(S, chips);
     const notice = chartNotice({ hasPicture: Boolean(def.image), points: store.s.items.length + store.s.live.size, loaded: store.s.loadedStaticOnce || store.s.noStatic });
-    if (notice) drawNotice(S, x0, x1, y0, notice);
-    if (host?.paused && host.items.length) drawNotice(S, x0, x1, y0, `This site's layers were read at ${readTime(host.readAt)}`, notice ? 1 : 0);
+    const noticeTop = Math.max(y0, cam.inset.t) + 10;
+    if (notice) drawNotice(S, (x0 + x1) / 2, noticeTop, notice);
+    // In the middle of the free area, not of the chart: it must be in sight wherever the view is (#445), below the chart's own notice if that is there too.
+    const hostTop = cam.inset.t + 10;
+    if (host?.paused && host.items.length) drawNotice(S, cam.ox, notice && noticeTop < hostTop + 32 ? noticeTop + 32 : hostTop, `This site's layers were read at ${readTime(host.readAt)}`, cam.fw - 8);
   }
 
   // Ruled lines across the whole table, anchored on the chart centre.
@@ -251,15 +254,14 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     ctx.restore();
   }
 
-  // The notice goes on last, above the markers, at the top of the chart.
-  function drawNotice(S, x0, x1, y0, text, row = 0) {
+  // The notice goes on last, above the markers. A text wider than `most` is squeezed into it.
+  function drawNotice(S, cx, top, text, most = Infinity) {
     ctx.save();
     ctx.font = `700 13px ${S.font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    const tw = ctx.measureText(text).width + 20;
-    const cx = (x0 + x1) / 2; const top = Math.max(y0, cam.inset.t) + 10 + row * 32;
+    const tw = Math.min(most, ctx.measureText(text).width + 20);
     ctx.fillStyle = S.chipBg; ctx.globalAlpha = 0.96; ctx.fillRect(cx - tw / 2, top, tw, 26);
     ctx.globalAlpha = 1; ctx.strokeStyle = S.chipEdge; ctx.lineWidth = 1; ctx.strokeRect(cx - tw / 2 + 0.5, top + 0.5, tw - 1, 25);
-    ctx.fillStyle = S.chipInk; ctx.fillText(text, cx, top + 13.5);
+    ctx.fillStyle = S.chipInk; ctx.fillText(text, cx, top + 13.5, tw - 10);
     ctx.restore();
   }
 

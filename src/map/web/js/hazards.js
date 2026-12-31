@@ -1,6 +1,6 @@
 // hazards.js -- the quicksand, drumsand and radiation areas (#460). Pure: the server reads the places file through it, and the page reads the config
 // answer through it and works out what to draw. An area is { kind, circles: [[x, y, radius]], boxes: [[x, y, width, height, yaw]] } in world units;
-// width and height are the whole sides, yaw is in degrees, and +y is down the screen.
+// width and height are the whole sides, yaw is in degrees, and +y is down the screen. A box is drawn with its corners rounded (CORNER).
 
 import { classifyStatic } from "./names.js";
 
@@ -112,15 +112,40 @@ export function boxCorners([x, y, w, h, yaw]) {
   });
 }
 
+// The game shows no sharp rectangle: a box's corners are rounded by this part of its shorter side (compared with the game's own map).
+export const CORNER = 0.4;
+
+// What is drawn for these shapes, as circles and sharp boxes: a rounded box is two boxes across one another and a circle in each corner. A corner's
+// circle carries, fourth, the shorter side of its box.
+export function drawnShapes(circles, boxes) {
+  const corners = [];
+  const across = [];
+  for (const [x, y, w, h, yaw] of boxes) {
+    const short = Math.min(w, h);
+    const r = CORNER * short;
+    const [cos, sin] = turn(yaw);
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const lx = u * (w / 2 - r);
+      const ly = v * (h / 2 - r);
+      corners.push([x + lx * cos - ly * sin, y + lx * sin + ly * cos, r, short]);
+    }
+    across.push([x, y, w, h - 2 * r, yaw], [x, y, w - 2 * r, h, yaw]);
+  }
+  return { circles: [...circles, ...corners], boxes: across };
+}
+
 // A point in a box's own frame.
 function local([x, y, , , yaw], px, py) {
   const [cos, sin] = turn(yaw);
   return [(px - x) * cos + (py - y) * sin, -(px - x) * sin + (py - y) * cos];
 }
 const inCircle = ([x, y, r], px, py) => (px - x) ** 2 + (py - y) ** 2 <= r * r;
-function inBox(box, px, py) {
+// A point in a box as it is drawn, with its corners rounded.
+function inRounded(box, px, py) {
   const [lx, ly] = local(box, px, py);
-  return Math.abs(lx) <= box[2] / 2 && Math.abs(ly) <= box[3] / 2;
+  const r = CORNER * Math.min(box[2], box[3]);
+  const [qx, qy] = [Math.abs(lx) - (box[2] / 2 - r), Math.abs(ly) - (box[3] / 2 - r)];
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) <= r;
 }
 
 // The kind drawn on top at a world point, among those `shown(kind)` allows, or null.
@@ -128,7 +153,7 @@ export function hazardAt(areas, x, y, shown) {
   for (let i = HAZARD_KINDS.length - 1; i >= 0; i -= 1) {
     const kind = HAZARD_KINDS[i];
     if (!shown(kind)) continue;
-    for (const a of areas) if (a.kind === kind && (a.circles.some((c) => inCircle(c, x, y)) || a.boxes.some((b) => inBox(b, x, y)))) return kind;
+    for (const a of areas) if (a.kind === kind && (a.circles.some((c) => inCircle(c, x, y)) || a.boxes.some((b) => inRounded(b, x, y)))) return kind;
   }
   return null;
 }
@@ -240,7 +265,7 @@ function neighbours(shapes) {
 const once = (list) => [...new Map(list.map((s) => [s.join(), s])).values()];
 
 // The edge of the union of circles and boxes, as pieces: { arc: [x, y, radius, from, to] } (radians, from < to) or { line: [x1, y1, x2, y2], deep }
-// (`deep`: how far the box reaches behind that side).
+// (`deep`: how far the box reaches behind that side; a corner's arc has its box's shorter side).
 // Each shape's own boundary, without the parts that another shape covers. Null when the shapes are too many over one another (neighbours).
 export function unionOutline(circles, boxes) {
   const shapes = [
@@ -257,12 +282,12 @@ export function unionOutline(circles, boxes) {
   const pieces = [];
   shapes.forEach((shape, i) => {
     if (shape.circle) {
-      const [x, y, r] = shape.circle;
+      const [x, y, r, deep] = shape.circle;
       const covered = near[i].flatMap((o) => (o.circle ? arcInCircle(x, y, r + EPS, o.circle) : arcInBox(x, y, r + EPS, o.box)));
       const free = uncovered(covered, TAU);
       // an arc through angle 0 is one piece, so its dashes run on
       if (free.length > 1 && free[0][0] === 0 && free.at(-1)[1] === TAU) free.at(-1)[1] = TAU + free.shift()[1];
-      for (const [from, to] of free) pieces.push({ arc: [x, y, r, from, to] });
+      for (const [from, to] of free) if ((to - from) * r > 2 * EPS) pieces.push({ arc: [x, y, r, from, to], ...(deep ? { deep } : {}) });
       return;
     }
     for (let side = 0; side < 4; side += 1) {
@@ -274,7 +299,7 @@ export function unionOutline(circles, boxes) {
       const ox = x1 + (dy / length) * EPS; // the same side, just outside
       const oy = y1 - (dx / length) * EPS;
       const covered = near[i].flatMap((o) => (o.circle ? lineInCircle(ox, oy, dx, dy, o.circle) : lineInBox(ox, oy, dx, dy, o.box)));
-      for (const [from, to] of uncovered(covered, 1)) pieces.push({ line: [x1 + dx * from, y1 + dy * from, x1 + dx * to, y1 + dy * to], deep: shape.box[side % 2 === 0 ? 3 : 2] });
+      for (const [from, to] of uncovered(covered, 1)) if ((to - from) * length > 2 * EPS) pieces.push({ line: [x1 + dx * from, y1 + dy * from, x1 + dx * to, y1 + dy * to], deep: shape.box[side % 2 === 0 ? 3 : 2] });
     }
   });
   return pieces;

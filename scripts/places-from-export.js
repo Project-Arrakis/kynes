@@ -156,7 +156,8 @@ export function readUltraLoot(sidecar) {
 }
 
 // The game's hazard areas (#460): one data asset for each map, a list of areas of one type each, made of spheres and turned boxes. A property's name
-// ends in a generated id, so it is matched by its start. A box's size is its whole width and height, and its yaw is taken as it is.
+// ends in a generated id, so it is matched by its start. A box's size in the export is half of each side (Unreal's box extent), so the
+// file gets twice that: the whole width and height. Its yaw is taken as it is.
 const AREA_ASSETS = [["DA_WorldMap_AreasData_Survival_1", "HaggaBasin"], ["DA_WorldMap_AreasData_DeepDesert_1", "DeepDesert"]];
 const AREA_TYPES = { NewEnumerator0: "drumsand", NewEnumerator1: "radiation-low", NewEnumerator2: "quicksand", NewEnumerator3: "radiation-high" };
 
@@ -183,7 +184,7 @@ function convertArea(area, where) {
   const circles = spheres.map((c, i) => [whole(c?.X), whole(c?.Y), whole(radii[i])]);
   const rects = boxes.map((c, i) => {
     if (Math.abs(num(turns[i]?.Pitch)) > 0.5 || Math.abs(num(turns[i]?.Roll)) > 0.5) throw new ExportError(`${where}: a box is tilted, which the map cannot draw`);
-    return [whole(c?.X), whole(c?.Y), whole(sizes[i]?.X), whole(sizes[i]?.Y), Math.round(num(turns[i]?.Yaw) * 100) / 100];
+    return [whole(c?.X), whole(c?.Y), whole(2 * num(sizes[i]?.X)), whole(2 * num(sizes[i]?.Y)), Math.round(num(turns[i]?.Yaw) * 100) / 100];
   });
   const once = (list) => [...new Map(list.map((s) => [s.join(), s])).values()]; // the game repeats a shape here and there
   return { kind: AREA_TYPES[type], circles: once(circles), boxes: once(rects) };

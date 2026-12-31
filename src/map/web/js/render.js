@@ -30,7 +30,7 @@ import { drawStormArrow } from "./stormArrow.js";
 import { stormDim, stormLook, stormZones } from "./stormZones.js";
 import { SPICE_RING, drawFoldStack } from "./overviewCues.js";
 import { hostShape, readTime } from "./hostShapes.js";
-import { AREA_TITLES, HAZARD_KINDS, areaRowKey, areaShown, areasOf, boxCorners, hazardAt, rowCounts, unionOutline } from "./hazards.js";
+import { AREA_TITLES, HAZARD_KINDS, areaRowKey, areaShown, areasOf, boxCorners, drawnShapes, hazardAt, rowCounts, unionOutline } from "./hazards.js";
 // The fixed place of each resource kind among the others, for seating two kinds that share a cell.
 const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
 
@@ -175,9 +175,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // The union of the shapes of a kind, each drawn in to `f` of its size: every shape wound the same way, so one fill of the whole path is their union.
   function unionPath(circles, boxes, f = 1) {
     const path = new Path2D();
-    for (const [x, y, r] of circles) { path.moveTo(x + r * f, y); path.arc(x, y, r * f, 0, TAU); path.closePath(); }
-    for (const [x, y, w, h, yaw] of boxes) {
-      const [first, ...rest] = boxCorners([x, y, w * f, h * f, yaw]);
+    const drawn = drawnShapes(circles.map(([x, y, r]) => [x, y, r * f]), boxes.map(([x, y, w, h, yaw]) => [x, y, w * f, h * f, yaw]));
+    for (const [x, y, r] of drawn.circles) { path.moveTo(x + r, y); path.arc(x, y, r, 0, TAU); path.closePath(); }
+    for (const box of drawn.boxes) {
+      const [first, ...rest] = boxCorners(box);
       path.moveTo(...first);
       for (const corner of rest) path.lineTo(...corner);
       path.closePath();
@@ -219,7 +220,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       }
       const path = { fill: unionPath(circles, boxes), half: usual(of) };
       if (style.dots) {
-        path.outline = unionOutline(circles, boxes); // null: too many shapes over one another to work out; drawn without outline and ring
+        const drawn = drawnShapes(circles, boxes);
+        path.outline = unionOutline(drawn.circles, drawn.boxes); // null: too many shapes over one another to work out; drawn without outline and ring
         path.edge = path.outline && new Path2D();
         for (const p of path.outline || []) {
           if (p.arc) { const [x, y, r, from, to] = p.arc; path.edge.moveTo(x + r * Math.cos(from), y + r * Math.sin(from)); path.edge.arc(x, y, r, from, to); }
@@ -274,9 +276,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     for (const p of outline) {
       if (p.arc) {
         const [x, y, r, from, to] = p.arc;
-        if (r * cam.zoom <= 2 * inset || x + r < left || x - r > right || y + r < top || y - r > bottom) continue;
-        g.moveTo(x + (r - step) * Math.cos(from), y + (r - step) * Math.sin(from));
-        g.arc(x, y, r - step, from, to);
+        if ((p.deep ?? r) * cam.zoom <= 2 * inset || x + r < left || x - r > right || y + r < top || y - r > bottom) continue;
+        const ring = Math.max(0, r - step);
+        g.moveTo(x + ring * Math.cos(from), y + ring * Math.sin(from));
+        g.arc(x, y, ring, from, to);
       } else {
         const [x1, y1, x2, y2] = p.line;
         if (p.deep * cam.zoom <= 2 * inset || Math.max(x1, x2) < left || Math.min(x1, x2) > right || Math.max(y1, y2) < top || Math.min(y1, y2) > bottom) continue;

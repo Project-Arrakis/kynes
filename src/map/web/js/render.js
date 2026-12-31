@@ -375,15 +375,16 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     g.restore();
   }
 
-  // A drum in the middle of every drumsand circle. Where those of one area would lie over one another it has one, on its deepest point.
+  // A drum in the middle of every drumsand circle. Where two of one area would lie over one another, the one in the deeper circle stays.
   function paintDrums(g, sand, bitmap, strength, frame, taken) {
     const base = drumSize(2 * sand.half * cam.zoom);
     for (const middles of sand.middles) {
-      let drums = middles.map(([x, y, depth]) => {
+      const drums = [];
+      for (const [x, y, depth] of [...middles].sort((a, b) => b[2] - a[2])) {
         const size = depth < 0.75 * sand.half ? Math.min(base, drumSize(2 * depth * cam.zoom)) : base; // a smaller circle than usual has a smaller drum
-        return { x, y, size, at: cam.toScreen(x, y) };
-      });
-      if (drums.some((p, i) => drums.slice(i + 1).some((q) => Math.hypot(p.at[0] - q.at[0], p.at[1] - q.at[1]) < DRUM.reach * (p.size + q.size)))) drums = drums.slice(0, 1);
+        const at = cam.toScreen(x, y);
+        if (drums.every((d) => Math.hypot(d.at[0] - at[0], d.at[1] - at[1]) >= DRUM.reach * (d.size + size))) drums.push({ x, y, size, at });
+      }
       for (const { x, y, size, at: [sx, sy] } of drums) {
         const r = DRUM.reach * size;
         if (size < DRUM.least || !within(frame, x, y, r) || !clear(taken, sx, sy, r)) continue;

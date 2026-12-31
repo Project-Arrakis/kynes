@@ -32,7 +32,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### For contributors
 
-- **Embedding contract:** the answer of `/api/map/config` may carry `hazardAreas`; when it does it is compressed, has an entity tag and is sent with `cache-control: no-cache`. No route and no setting is new (#460).
+- **Embedding contract:** the answer of `/api/map/config` may carry `hazardAreas`; when it does it is compressed for a client that accepts gzip, has an entity tag and is sent with `cache-control: no-cache`. No route and no setting is new (#460).
 
 ## [0.7.9] - 2026-12-30
 

@@ -14,7 +14,9 @@ import { createMapApp, renderIndex } from "../src/map/server.js";
 import { fiefItem, fiefsBelong, FIEF_KIND, MAX_AXIS, MAX_FIEFS, picturePath, readFiefs } from "../src/map/web/js/fiefs.js";
 import { describeMark } from "../src/map/web/js/describe.js";
 import { buildTree, linkedPlace, rankResults } from "../src/map/web/js/filters.js";
-import { dotColor, FIEF_INK, hexRgb, iconFile, isHostile, isLandmark, PAINT, paintPlan } from "../src/map/web/js/icons.js";
+import { createCamera } from "../src/map/web/js/camera.js";
+import { createRenderer } from "../src/map/web/js/render.js";
+import { dotColor, hasIcon, hexRgb, iconFile, isHostile, isLandmark, markLift, PAINT, paintPlan, PLATES } from "../src/map/web/js/icons.js";
 import { countWords, tokensOf } from "../src/map/web/js/names.js";
 import { createStore } from "../src/map/web/js/store.js";
 import { FAKE_PICTURE, FAKE_PICTURE_NAME, fakeFiefs, writeFakeFiefs } from "../scripts/fake-fiefs.js";
@@ -451,19 +453,70 @@ test("page: a row of its own, found by either name, described with its member; t
   assert.equal(picturePath({}), null);
 });
 
-test("icon: the game's sub-fief glyph, teal in the colour looks and readable on its disc, never a danger", () => {
-  assert.equal(iconFile(FIEF_KIND), "subfief.png");
+test("icon: a claim plate in every look, in its own colours, readable, never a danger; its source is on record", () => {
+  assert.equal(hasIcon(FIEF_KIND), true);
+  assert.equal(iconFile(FIEF_KIND), null, "drawn, not a file");
   assert.equal(isLandmark(FIEF_KIND), true);
   assert.equal(isHostile(FIEF_KIND), false);
-  assert.equal(dotColor(FIEF_KIND), "#3fb8c4");
+  assert.equal(dotColor(FIEF_KIND), "#eaa540");
   const lum = (hex) => hexRgb(hex).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
-  for (const [skin, ink] of Object.entries(FIEF_INK)) {
+  const contrast = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+  const frames = new Set();
+  for (const skin of Object.keys(PAINT)) {
     const plan = paintPlan(FIEF_KIND, skin);
-    assert.deepEqual([plan.hi, plan.ring], [ink, ink]);
-    const [hi, lo] = [lum(ink), lum(plan.backing)].sort((x, y) => y - x);
-    assert.ok((hi + 0.05) / (lo + 0.05) >= 4.5, skin);
+    assert.equal(plan.style, "plate");
+    assert.equal(plan.recolour, false, "nothing re-colours it");
+    for (const ink of plan.ink) assert.ok(contrast(ink, plan.fill) >= 7, `${skin}: the glyph on the plate`);
+    assert.ok(contrast(plan.frame, plan.fill) >= 4.5, `${skin}: the frame on the plate`);
+    frames.add(plan.frame);
   }
-  assert.equal(paintPlan(FIEF_KIND, "thumper").hi, PAINT.thumper.ink, "Thumper keeps its one colour");
+  assert.equal(frames.size, 4, "each look has its own");
+  assert.equal(JSON.parse(read("src/map/web/icons/MANIFEST.json")).traced.find((t) => t.kind === FIEF_KIND).texture, "T_UI_IconMapMarkerBase_D");
+  assert.match(read("NOTICE"), /T_UI_IconMapMarkerBase_D/);
+});
+
+test("marker: the TIP of the pointer is on the place, at every zoom; it is picked where it is seen; pointed at and selected it stays on the place", (t) => {
+  const before = { document: globalThis.document, Path2D: globalThis.Path2D };
+  t.after(() => Object.assign(globalThis, before));
+  const calls = [];
+  const props = {};
+  const ctx = new Proxy({}, {
+    get: (_, name) => (name in props ? props[name] : name === "measureText" ? (x) => ({ width: String(x).length * 7 }) : /^create/.test(String(name)) ? () => ({ addColorStop() {} }) : (...args) => { calls.push([String(name), ...args]); }),
+    set: (_, name, value) => { props[name] = value; return true; }
+  });
+  const makeCanvas = () => ({ width: 0, height: 0, style: {}, dataset: {}, getContext: () => ctx, setAttribute() {}, classList: { add() {}, toggle() {} } });
+  globalThis.document = { createElement: makeCanvas, querySelectorAll: () => [] };
+  globalThis.Path2D = class { constructor(d) { this.d = d; } };
+  const bounds = { minX: -400000, maxX: 400000, minY: -400000, maxY: 400000 };
+  const item = fiefItem(one({ x: 1000, y: -2000 }));
+  const cam = createCamera();
+  cam.setBounds(bounds);
+  const store = {
+    s: { config: {}, mapDef: { key: "HaggaBasin", label: "Hagga Basin", bounds, grid: false, image: null }, items: [item], byUid: new Map([[item.uid, item]]), live: new Map(), loadedStaticOnce: true, noStatic: false, followTrails: new Map() },
+    drawable: () => [], serverNow: () => 0
+  };
+  const view = { skin: "survey", reduced: true, layers: { counts: true, labels: false, grid: false, picture: false, trails: false, rings: false }, off: new Set(), tokens: [], hoverKind: null, hoverUid: null, selectedUid: null, mine: [], origin: null, focus: null };
+  const renderer = createRenderer({ canvas: makeCanvas(), cam, store, view, onNeedFrame() {} });
+  renderer.resize(1200, 900, 1, { l: 0, t: 0, r: 0, b: 0 });
+  const { fit, tip } = PLATES[FIEF_KIND];
+  const share = (fit[1] + tip * fit[2]) / 64; // where the tip is in the square, from the top
+  assert.ok(share > 0.8 && share < 1);
+  const sizes = [];
+  for (const [zoom, state] of [[2, {}], [6, {}], [20, {}], [6, { hoverUid: item.uid }], [6, { selectedUid: item.uid }]]) {
+    cam.zoom = cam.fitZoom * zoom; cam.fitted = false; [cam.cx, cam.cy] = [0, 0];
+    Object.assign(view, { hoverUid: null, selectedUid: null }, state);
+    calls.length = 0;
+    renderer.draw(0, 0);
+    const [x, y] = cam.toScreen(item.x, item.y);
+    const draws = calls.filter((c) => c[0] === "drawImage" && c.length === 6 && c[4] === c[5]);
+    assert.equal(draws.length, 1, `zoom ${zoom}`);
+    const [, , left, top, size] = draws[0];
+    assert.ok(Math.abs(left + size / 2 - x) < 0.01 && Math.abs(top + size * share - y) < 0.01, `zoom ${zoom}: the tip is at ${top + size * share}, the place at ${y}`);
+    assert.equal(renderer.pick(x, top + size / 2, 0)?.item, item, "the plate itself is under the pointer");
+    sizes.push(size);
+  }
+  assert.ok(sizes[3] > sizes[1] && sizes[4] > sizes[1], "a little larger while pointed at or selected");
+  assert.equal(markLift("poi-cave"), 0, "every other mark stays centred on its place");
 });
 
 test("the page shows their words as text only", () => {

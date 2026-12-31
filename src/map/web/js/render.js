@@ -10,7 +10,7 @@
 
 import { CATEGORIES } from "./names.js";
 import { at } from "./base.js";
-import { PAINT, badgeText, dotPaint, isHostile, isLandmark } from "./icons.js";
+import { PAINT, PLATE_PAINT, badgeText, dotPaint, isHostile, isLandmark, markLift } from "./icons.js";
 import { icons } from "./iconPaint.js";
 import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, LARGE_CAVE_PLUS, bigCave, createClusterCache, fanOffset, fieldPx, groupMark, groupPx, levelIndexFor, nudgeOffset } from "./cluster.js";
 import { CANONICAL } from "./kinds.js";
@@ -506,6 +506,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // The size of a marker: the same picture and size for every kind, a little larger as the view closes in. A landmark is larger.
   const markerSize = (z) => Math.round(20 + Math.min(10, 2.5 * Math.log2(Math.max(1, z))));
   const LANDMARK_PLUS = 6;
+  const PLATE_PLUS = 4; // a plate leaves room in its square for its rims, so it is drawn a little larger to look as large as the others
   const isSpice = (kk) => kk.startsWith("spice-");
   // The picture of a mark, in px: a spice field by its size class; a group by its count (a lone place is the base size, a landmark larger).
   const markPx = (g, size, z) => (g.fold ? size : isSpice(g.kk) ? fieldPx(g.sub, z) : groupPx((isLandmark(g.kk) ? size + LANDMARK_PLUS : size) + (g.big ? LARGE_CAVE_PLUS : 0), g.shown ?? g.n, z));
@@ -673,16 +674,20 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       ctx.globalAlpha = alpha;
       const landmark = isLandmark(item.kk);
       const spice = item.group === "spice";
-      const msize = spice ? fieldPx(item.sub, z) : (landmark ? size + LANDMARK_PLUS : size) + (bigCave(item) ? LARGE_CAVE_PLUS : 0); // a cave is a landmark (+6); a large cave is 8 more
+      const msize = spice ? fieldPx(item.sub, z) : (landmark ? size + LANDMARK_PLUS : size) + (bigCave(item) ? LARGE_CAVE_PLUS : 0) + (markLift(item.kk) ? PLATE_PLUS + (view.hoverUid === item.uid || view.selectedUid === item.uid ? 4 : 0) : 0); // a cave is a landmark (+6); a large cave is 8 more
+      const lift = level.dots ? 0 : markLift(item.kk) * msize; // a plate stands on its place: the pointer's tip is at (sx, sy), the rest above it
+      const placeY = sy;
+      sy -= lift;
+      if (lift && view.hoverUid === item.uid) glow(sx, sy, msize);
       const r = drawMark(item.kk, sx, sy, msize, level.dots);
       if (on && spotlight && !manyHalos) halo(sx, sy, Math.max(r, 7) * 2.4, CATEGORIES[item.cat].color, perf, reduced);
       ctx.globalAlpha = 1;
       if (item.group === "resource") addPlate("1", 1, sx, sy, level.dots ? 8 : msize, false, alpha);
-      drawn.push({ item, sx, sy, r: Math.max(r, 12) });
+      drawn.push({ item, sx, sy, r: Math.max(r, 12), lift });
       const bigLabel = CATEGORIES[item.cat].landmark;
       // With Labels on, a lone place is named from a modest zoom up (the label spots keep names clear of one another and of the plates); a resource node is not named (its count says it)
       const wantLabel = (view.layers.labels || chartMap) && labelOk && (chartMap || ((landmark && z >= 1.2) || (bigLabel && z >= 1.6) || (item.group !== "resource" && z >= 2.2)) || (spotlight && on && z >= 1.2) || view.hoverUid === item.uid || view.selectedUid === item.uid);
-      if (wantLabel) label(labelFor(item), sx, sy + r + 3, S, labelBoxes);
+      if (wantLabel) label(labelFor(item), sx, (lift ? placeY : sy + r) + 3, S, labelBoxes);
     };
 
     if (!cell) {
@@ -731,7 +736,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         for (const g of bucket) g.px = markPx(g, size, z); // once per mark, not per comparison
         bucket.sort((a, b) => b.px - a.px);
         for (const g of bucket) {
-          const { sx, sy } = g;
+          const { sx } = g;
+          let { sy } = g;
           const first = g.items[0];
           if (g.fold) {
             const on = hoverHas(g.topKk);
@@ -752,6 +758,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
           ctx.globalAlpha = alpha;
           // a group is drawn larger the more places it holds, at every zoom
           const msize = g.px;
+          if (!level.dots) sy -= markLift(g.kk) * msize;
           const r = drawMark(g.kk, sx, sy, msize, level.dots);
           if (on && view.hoverKind && entry.markers <= 400) halo(sx, sy, Math.max(r, 7) * 2.4, CATEGORIES[first.cat].color, perf, reduced);
           ctx.globalAlpha = 1;
@@ -785,6 +792,14 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     ctx.strokeStyle = color; ctx.globalAlpha = 0.5 + 0.35 * pulse; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(sx, sy, r * (0.62 + 0.12 * pulse), 0, TAU); ctx.stroke();
     ctx.restore();
+  }
+
+  // The light behind a plate the pointer is on.
+  function glow(sx, sy, size) {
+    const colour = PLATE_PAINT[paintOf()].frame;
+    const g = ctx.createRadialGradient(sx, sy, size * 0.2, sx, sy, size);
+    g.addColorStop(0, `${colour}b0`); g.addColorStop(1, `${colour}00`);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, size, 0, TAU); ctx.fill();
   }
 
   function label(text, sx, sy, S, boxes) {
@@ -1056,11 +1071,13 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     if (view.selectedUid !== lastSelected) { lastSelected = view.selectedUid; selectedSince = perf; }
     view.selectedWorld = sel ? { x: sel.x, y: sel.y } : null;
     if (!sel) return;
-    const [sx, sy] = cam.toScreen(sel.x, sel.y);
+    const [sx, placeY] = cam.toScreen(sel.x, sel.y);
+    const lift = drawn.find((d) => d.item === sel.item)?.lift || 0;
+    const sy = placeY - lift; // round the plate, not round its tip
     const pulse = reduced ? 0.4 : (Math.sin(perf / 260) + 1) / 2;
     ctx.save();
     ctx.strokeStyle = S.accent; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(sx, sy, 20 + pulse * 4, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.arc(sx, sy, (lift ? 24 : 20) + pulse * 4, 0, TAU); ctx.stroke();
     ctx.globalAlpha = 0.6; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(sx, sy, 30 + pulse * 8, 0, TAU); ctx.stroke();
     // corner brackets: a target being surveyed
@@ -1070,7 +1087,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     }
     if (view.origin && !store.s.mapDef?.chart) {
       const [ox, oy] = cam.toScreen(view.origin.x, view.origin.y);
-      ctx.setLineDash([6, 6]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(sx, sy); ctx.stroke();
+      ctx.setLineDash([6, 6]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(sx, placeY); ctx.stroke();
     }
     ctx.restore();
     view.selectedItem = sel.item;

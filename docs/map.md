@@ -134,7 +134,7 @@ With `KYNES_HOST_LAYERS=1` a page of the same origin that shows the map in a fra
 
 ## Members' sub-fiefs
 
-An operator who keeps a list of members' sub-fiefs can show it on the map: a marker with the name, the member's name and a picture (#449). Off by default. The service reads a folder and nothing else: it fetches nothing and writes nothing.
+An operator who keeps a list of members' sub-fiefs can show it on the map: a marker with the name, the member's name and a picture (#449). Off by default. The service reads a folder and nothing else: it fetches nothing and writes nothing. The marker is a plate with a pointer, and the tip of the pointer is the place.
 
 **Everybody who can open the map sees the list.** Names, positions and pictures of people's bases are shown to every visitor. Get the members' agreement first, and take an entry out when a member asks. The service says so once at start (`map.fiefs_on`).
 

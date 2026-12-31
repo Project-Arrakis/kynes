@@ -34,4 +34,6 @@ and storms). They are Funcom art from Dune: Awakening, not covered by this
 project's licence, and are removed on request (open an issue). The two marked
 "project-drawn" in MANIFEST.json (Core Fragments, Poor ice) are this project's
 own, not Funcom art. MANIFEST.json there lists every file with its source and
-SHA-256. Game content belongs to its owner.
+SHA-256. The mark of a member's sub-fief is drawn by the page: its glyph is the outline
+of the game's base marker (T_UI_IconMapMarkerBase_D, "traced" in MANIFEST.json), Funcom's
+likewise. Game content belongs to its owner.

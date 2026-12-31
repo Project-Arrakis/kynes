@@ -10,7 +10,7 @@ import { bubbleAbout, bloomTimeLeft } from "./bubbling.js";
 import { icons } from "./iconPaint.js";
 import { DEFAULT_OFF, LIVE_LAYERS, SPICE_SIZES } from "./kinds.js";
 import { shareOf } from "./shipLook.js";
-import { iconFile } from "./icons.js";
+import { hasIcon } from "./icons.js";
 import { allKinds, buildTree, carryIntoOnly, copySetToMaps, dropAbsentLive, hideAll, liveCountText, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
@@ -317,7 +317,7 @@ export function createPanels(app) {
       // a group of one kind is drawn flat: it wears that kind's picture when it has one, and the catch-all Other says which kind it is
       // (#207: the Polar Sink's Heat Sources read "Other" by a grey dot)
       const only = g.rows.length === 1 ? g.rows[0] : null;
-      const mark = only && iconFile(only.key) ? kindIcon(only.key) : h("span", { class: "dot", style: null });
+      const mark = only && hasIcon(only.key) ? kindIcon(only.key) : h("span", { class: "dot", style: null });
       const name = only && g.key === "other" ? only.label : g.label;
       const head = h("div", { class: "head" }, g.rows.length > 1 ? chev(g.key, g.label) : h("span", { class: "chev-none" }), mark, h("span", { class: "name", title: name }, name), h("span", { class: "n", title: shownTitle(g.v, g.n, g.emptyWords) + (g.sp ? `. ${spentText(g.n, g.sp)}` : "") + (thinned ? `. ${thinned}` : "") }, count), groupSwitch(keys, name));
       const dot = head.querySelector(".dot");

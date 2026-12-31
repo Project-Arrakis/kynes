@@ -25,8 +25,9 @@ test("narrowest phones: the pill's unit word is not drawn and a screen reader st
 });
 
 test("the version is still findable: the Help dialog names it", () => {
-  assert.match(read("src/map/web/index.html"), /<p class="muted fine" id="help-ver" hidden><\/p>/);
-  assert.match(read("src/map/web/js/main.js"), /\$\("help-ver"\)/);
+  assert.match(read("src/map/web/index.html"), /<p class="muted fine" id="help-ver" hidden><button type="button" class="link" aria-haspopup="dialog"><\/button><\/p>/); // #465: it opens the release notes
+  assert.match(read("src/map/web/js/main.js"), /setupNotes\(/);
+  assert.match(read("src/map/web/js/notes.js"), /el\("help-ver"\)/);
 });
 
 test("the layout check looks at the pill with a long count", () => {

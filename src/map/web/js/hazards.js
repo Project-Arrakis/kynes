@@ -252,3 +252,25 @@ export function hazeAlpha(areas, [minX, minY, maxX, maxY], width, height, fades)
   }
   return alpha;
 }
+
+// The radiation haze in each look: its colour, and how strong it is at the heart of a low zone and of a high one. It is a light tint: in the high zone
+// the ground keeps at least 70% of its contrast (light spots against dark), so a darker ground takes a darker colour and less of it.
+export const HAZE_LOOKS = Object.freeze({
+  survey: Object.freeze({ colour: [180, 225, 0], low: 0.06, high: 0.15 }),
+  "survey-dark": Object.freeze({ colour: [112, 140, 0], low: 0.04, high: 0.1 }),
+  "thumper-light": Object.freeze({ colour: [186, 235, 0], low: 0.1, high: 0.25 }),
+  thumper: Object.freeze({ colour: [68, 95, 0], low: 0.04, high: 0.1 })
+});
+
+// The haze of low and high zones together, as one strength for each point, 0 to 255. `low` and `high` are their fades (hazeAlpha; either may be
+// null) and the peaks their strengths, 0 to 1. Where both lie, the stronger shows and never the two added: the high zone's own fade carries the step
+// up from the low one, so no edge shows.
+export function hazeBlend(low, high, lowPeak, highPeak) {
+  const out = new Uint8ClampedArray((low || high).length);
+  for (let i = 0; i < out.length; i += 1) {
+    const under = low ? (lowPeak * low[i]) / 255 : 0;
+    const rise = high ? (Math.max(0, highPeak - under) * high[i]) / 255 : 0;
+    out[i] = Math.round(255 * (under + rise));
+  }
+  return out;
+}

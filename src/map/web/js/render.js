@@ -30,7 +30,7 @@ import { drawStormArrow } from "./stormArrow.js";
 import { stormDim, stormLook, stormZones } from "./stormZones.js";
 import { SPICE_RING, drawFoldStack } from "./overviewCues.js";
 import { hostShape, readTime } from "./hostShapes.js";
-import { AREA_TITLES, HAZARD_KINDS, anchorsOf, areaBox, areaRowKey, areaShown, areasOf, hazardAt, hazeAlpha, ringBox, rowCounts } from "./hazards.js";
+import { AREA_TITLES, HAZARD_KINDS, anchorsOf, areaBox, areaRowKey, areaShown, areasOf, hazardAt, hazeAlpha, hazeBlend, HAZE_LOOKS, ringBox, rowCounts } from "./hazards.js";
 // The fixed place of each resource kind among the others, for seating two kinds that share a cell.
 const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
 
@@ -71,12 +71,12 @@ const SAND_DOT = "rgb(255,196,184)"; // the dots and the drumsand's outline
 const DRUMSAND = { grid: { gap: 10, r: 1.3 }, ring: { inset: 6, size: 4.4, gap: 9 }, edge: 1.25 };
 // A picture of the fade, made once: its longer side (smaller where there are many zones, so that they never take long to make), and how far in, of
 // the zone's depth, the haze is full.
-const HAZE = { colour: [214, 228, 78], side: 192, least: 32, pixels: 150_000, fade: 0.45 };
+const HAZE = { side: 192, least: 32, pixels: 150_000, fade: 0.45 };
 const HAZARD_STYLE = {
   quicksand: { fill: SAND, fillAlpha: 0.2, stripes: true },
   drumsand: { fill: SAND, fillAlpha: 0.34, dots: true },
-  "radiation-low": { haze: 0.3 }, // at the heart of the zone
-  "radiation-high": { haze: 0.42 }
+  "radiation-low": { haze: true }, // strengths and colours: HAZE_LOOKS
+  "radiation-high": { haze: true }
 };
 
 const TAU = Math.PI * 2;
@@ -208,20 +208,45 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     return out;
   }
 
-  // The haze of a group as a small picture in world units. Stretched with smoothing it fades evenly at any zoom, and costs a frame one copy.
-  function hazePicture({ areas, box }, zones, side) {
+  // The fades of a group's low and high zones over its rectangle of the world: worked out once. The picture made of them is kept until a switch, the
+  // highlight or the look changes their strengths.
+  function hazeGroup({ areas, box }, zones, side) {
     const [minX, minY, maxX, maxY] = box;
     const scale = side / Math.max(maxX - minX, maxY - minY);
     const width = Math.max(2, Math.round((maxX - minX) * scale));
     const height = Math.max(2, Math.round((maxY - minY) * scale));
-    const alpha = hazeAlpha(areas, box, width, height, areas.map((a) => Math.max(1, zones.get(a).half * HAZE.fade)));
+    const fade = (kind) => {
+      const of = areas.filter((a) => a.kind === kind);
+      return of.length ? hazeAlpha(of, box, width, height, of.map((a) => Math.max(1, zones.get(a).half * HAZE.fade))) : null;
+    };
     const picture = document.createElement("canvas");
     picture.width = width; picture.height = height;
-    const g = picture.getContext("2d");
-    const image = g.createImageData(width, height);
-    alpha.forEach((v, i) => image.data.set([...HAZE.colour, v], i * 4));
-    g.putImageData(image, 0, 0);
-    return { picture, x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+    return { picture, made: null, low: fade("radiation-low"), high: fade("radiation-high"), x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+  }
+
+  // The haze of both kinds: one copy of one small picture for each group, which smoothing stretches without steps at any zoom. `low` and `high` are
+  // how brightly each kind's row is shown now (0 where it is off).
+  function paintHaze(g, groups, low, high) {
+    const name = paintOf();
+    const look = HAZE_LOOKS[name] || HAZE_LOOKS.survey;
+    const [lowPeak, highPeak] = [low * look.low, high * look.high];
+    const made = `${name} ${lowPeak} ${highPeak}`;
+    g.save();
+    const k = cam.zoom * dpr;
+    g.setTransform(k, 0, 0, k, (cam.ox - cam.cx * cam.zoom) * dpr, (cam.oy - cam.cy * cam.zoom) * dpr);
+    g.globalAlpha = 1; // the strength is in the picture
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+    for (const group of groups) {
+      if (group.made !== made) {
+        const pg = group.picture.getContext("2d");
+        const image = pg.createImageData(group.picture.width, group.picture.height);
+        hazeBlend(group.low, group.high, lowPeak, highPeak).forEach((v, i) => image.data.set([...look.colour, v], i * 4));
+        pg.putImageData(image, 0, 0);
+        group.made = made;
+      }
+      g.drawImage(group.picture, group.x, group.y, group.w, group.h);
+    }
+    g.restore();
   }
 
   // Where a zone's picture may go. A zone that crosses the frame has its points looked for inside it; its depth stays its own.
@@ -237,17 +262,16 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     let built = areaPaths.get(areas);
     if (built) return built;
     built = new Map();
+    const radiation = areas.filter((a) => HAZARD_STYLE[a.kind].haze);
+    const zones = new Map(radiation.map((a) => [a, zoneOf(a, frame)]));
+    const side = Math.max(HAZE.least, Math.min(HAZE.side, Math.round(Math.sqrt(HAZE.pixels / (radiation.length || 1)))));
+    const haze = groups(radiation).map((group) => hazeGroup(group, zones, side)); // low and high together
     for (const kind of HAZARD_KINDS) {
       const of = areas.filter((a) => a.kind === kind);
       if (!of.length) continue;
       const style = HAZARD_STYLE[kind];
-      if (style.haze) {
-        const zones = new Map(of.map((a) => [a, zoneOf(a, frame)]));
-        const side = Math.max(HAZE.least, Math.min(HAZE.side, Math.round(Math.sqrt(HAZE.pixels / of.length))));
-        built.set(kind, { haze: groups(of).map((group) => hazePicture(group, zones, side)), zones: [...zones.values()], half: usual(of) });
-        continue;
-      }
-      built.set(kind, { fill: ringPath(of), rings: style.dots ? of.flatMap((a) => a.rings) : null, half: usual(of) });
+      if (style.haze) built.set(kind, { haze, zones: of.map((a) => zones.get(a)), half: usual(of) });
+      else built.set(kind, { fill: ringPath(of), rings: style.dots ? of.flatMap((a) => a.rings) : null, half: usual(of) });
     }
     areaPaths.set(areas, built);
     return built;
@@ -330,20 +354,14 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     g.save();
     const k = cam.zoom * dpr; // the paths are in world units: the same place cam.toScreen gives
     g.setTransform(k, 0, 0, k, (cam.ox - cam.cx * cam.zoom) * dpr, (cam.oy - cam.cy * cam.zoom) * dpr);
-    if (path.haze) {
-      g.globalAlpha = strength * style.haze;
-      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
-      for (const { picture, x, y, w, h } of path.haze) g.drawImage(picture, x, y, w, h);
-    } else {
-      g.globalAlpha = strength * style.fillAlpha; g.fillStyle = style.fill; g.fill(path.fill);
-      if (style.stripes) fillPattern(g, stripes(g), path.fill, strength * 0.5);
-      if (style.dots) {
-        if (2 * path.half * cam.zoom >= 2 * DRUMSAND.grid.gap) fillPattern(g, dots(g), path.fill, strength * 0.7);
-        g.globalAlpha = strength * 0.85; g.strokeStyle = SAND_DOT;
-        g.lineCap = "butt"; g.lineJoin = "round"; g.lineWidth = DRUMSAND.edge / cam.zoom; g.setLineDash([]); g.stroke(path.fill);
-        g.globalAlpha = strength * 0.9;
-        ringDots(g, path.rings);
-      }
+    g.globalAlpha = strength * style.fillAlpha; g.fillStyle = style.fill; g.fill(path.fill);
+    if (style.stripes) fillPattern(g, stripes(g), path.fill, strength * 0.5);
+    if (style.dots) {
+      if (2 * path.half * cam.zoom >= 2 * DRUMSAND.grid.gap) fillPattern(g, dots(g), path.fill, strength * 0.7);
+      g.globalAlpha = strength * 0.85; g.strokeStyle = SAND_DOT;
+      g.lineCap = "butt"; g.lineJoin = "round"; g.lineWidth = DRUMSAND.edge / cam.zoom; g.setLineDash([]); g.stroke(path.fill);
+      g.globalAlpha = strength * 0.9;
+      ringDots(g, path.rings);
     }
     g.restore();
   }
@@ -386,7 +404,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const radiation = shown.find(([, path]) => path.zones);
     const size = markerSize(cam.zoom / cam.fitZoom);
     const pic = radiation ? paint.bitmap(areaRowKey(radiation[0]), paintOf(), sideFor(size)) : null; // null until it has arrived
-    const key = [canvas.width, canvas.height, dpr, cam.cx, cam.cy, cam.zoom, cam.ox, cam.oy, frame.minX, frame.maxX, frame.minY, frame.maxY, ...shown.map(([kind, , strength]) => `${kind} ${strength}`)].join("|");
+    const key = [canvas.width, canvas.height, dpr, paintOf(), cam.cx, cam.cy, cam.zoom, cam.ox, cam.oy, frame.minX, frame.maxX, frame.minY, frame.maxY, ...shown.map(([kind, , strength]) => `${kind} ${strength}`)].join("|");
     if (!layer) { const c = document.createElement("canvas"); layer = { canvas: c, ctx: c.getContext("2d") }; }
     if (layer.areas !== areas || layer.key !== key || layer.pic !== pic) {
       if (layer.canvas.width !== canvas.width || layer.canvas.height !== canvas.height) { layer.canvas.width = canvas.width; layer.canvas.height = canvas.height; }
@@ -399,7 +417,12 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       layer.ctx.beginPath();
       layer.ctx.rect(frame.minX, frame.minY, frame.maxX - frame.minX, frame.maxY - frame.minY);
       layer.ctx.clip();
-      for (const [kind, path, strength] of shown) paintArea(layer.ctx, HAZARD_STYLE[kind], path, strength);
+      // the radiation under the sand: its two kinds are one haze
+      if (radiation) {
+        const of = (kind) => shown.find(([k]) => k === kind)?.[2] || 0;
+        paintHaze(layer.ctx, radiation[1].haze, of("radiation-low"), of("radiation-high"));
+      }
+      for (const [kind, path, strength] of shown) if (!path.haze) paintArea(layer.ctx, HAZARD_STYLE[kind], path, strength);
       if (pic) paintPictures(layer.ctx, areas, shown, pic, size, frame);
       layer.ctx.restore();
       layer.areas = areas;

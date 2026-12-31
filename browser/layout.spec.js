@@ -92,27 +92,18 @@ function showAlert() {
 }
 
 // Can the Alerts strip be pressed: is it on top at its own middle and at both ends? The strip is there only while a spice
-// field is about to erupt, and the fake feed's fields move on during a run, so it is shown and measured in ONE step: no
-// update of the page's data can come in between (#439).
+// field is about to erupt, and the fake feed's fields move on during a run, so it is shown (showAlert) and measured in ONE
+// step: no update of the page's data can come in between (#439).
 function alertReach() {
-  const box = document.getElementById("alerts");
   const b = document.getElementById("alert-go");
-  if (!box || !b) return "it is not in the page";
-  const was = box.hidden;
-  const text = document.getElementById("alert-text");
-  box.hidden = false;
-  if (!text.textContent) text.textContent = "Spice field in H4 erupting now";
+  if (!b) return "it is not in the page";
   const r = b.getBoundingClientRect();
-  let problem = "";
-  if (r.width < 1 || r.height < 1) problem = "it takes no room";
-  else {
-    for (const x of [r.left + 4, r.left + r.width / 2, r.right - 4]) {
-      const hit = document.elementFromPoint(x, r.top + r.height / 2);
-      if (!hit || !b.contains(hit)) { problem = `${hit ? hit.id || hit.className || hit.tagName : "nothing"} takes the press`; break; }
-    }
+  if (r.width < 1 || r.height < 1) return "it takes no room";
+  for (const x of [r.left + 4, r.left + r.width / 2, r.right - 4]) {
+    const hit = document.elementFromPoint(x, r.top + r.height / 2);
+    if (!hit || !b.contains(hit)) return `${hit ? hit.id || hit.className || hit.tagName : "nothing"} takes the press`;
   }
-  box.hidden = was;
-  return problem;
+  return "";
 }
 
 // The top bar (#126): its items sit in one row inside the bar, overlap nothing, and none is squeezed or wraps.
@@ -309,7 +300,7 @@ async function findings(page, { w, h, state, acts, inset }) {
     if (!rects.hint) bad.push("the first-run card is not shown in the state hint-shown");
     else {
       await toastGone(page);
-      const problem = await page.evaluate(alertReach);
+      const problem = await page.evaluate(`(${showAlert})(); (${alertReach})()`);
       if (problem) bad.push(`the Alerts strip cannot be pressed while the first-run card is shown: ${problem}`);
     }
   }

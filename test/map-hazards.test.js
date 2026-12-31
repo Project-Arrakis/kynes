@@ -2,13 +2,13 @@
 // scripts/places-from-export.js writes them from the game's export, and reach the page in the config answer. Every shape here is invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { request } from "node:http";
 
-import { anchorsOf, areaRowKey, areaShown, areasOf, dotShownBeside, hazardAt, hazeAlpha, hazeBlend, HAZE_LOOKS, MAX_AREAS, MAX_POINTS, MAX_RINGS, readAreaMap, rowCounts } from "../src/map/web/js/hazards.js";
+import { anchorsOf, middlesOf, patchClusters, areaRowKey, areaShown, areasOf, dotShownBeside, hazardAt, hazeAlpha, hazeBlend, HAZE_LOOKS, MAX_AREAS, MAX_POINTS, MAX_RINGS, readAreaMap, rowCounts } from "../src/map/web/js/hazards.js";
 import { createPlacesLoader, createStaticStore, parsePlacesFile } from "../src/map/staticStore.js";
 import { createMapApp } from "../src/map/server.js";
 import { buildTree } from "../src/map/web/js/filters.js";
@@ -278,7 +278,7 @@ const restored = new WeakSet(); // the tests whose end already puts the real glo
 function chart(t, { areas = null, items = [], off = new Set(), tokens = [], hoverKind = null, skin = "survey" } = {}) {
   globalThis.picturesArrive = false; // no picture has arrived: a mark is drawn as its dot; a test sets it to have them
   const before = { document: globalThis.document, Path2D: globalThis.Path2D, Image: globalThis.Image };
-  globalThis.Image = class { set src(_) {} get complete() { return globalThis.picturesArrive; } get naturalWidth() { return globalThis.picturesArrive ? 64 : 0; } get naturalHeight() { return this.naturalWidth; } };
+  globalThis.Image = class { set src(url) { this.url = url; } get complete() { return globalThis.picturesArrive; } get naturalWidth() { return globalThis.picturesArrive ? 64 : 0; } get naturalHeight() { return this.naturalWidth; } };
   if (!restored.has(t)) { // the first call's are the real ones: a later call would hold the fakes
     restored.add(t);
     t.after(() => Object.assign(globalThis, before));
@@ -292,7 +292,16 @@ function chart(t, { areas = null, items = [], off = new Set(), tokens = [], hove
     get: (_, name) => (name in props ? props[name] : name === "measureText" ? (x) => ({ width: String(x).length * 7 }) : name === "createImageData" ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : name === "getImageData" ? (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : /^create/.test(String(name)) ? () => ({ addColorStop() {} }) : (...args) => { const call = Object.assign([String(name), ...args, props.globalAlpha], { style: { ...props } }); calls.push(call); if (name === "putImageData") made.push(call); }),
     set: (_, name, value) => { props[name] = value; return true; }
   });
-  const makeCanvas = () => ({ width: 0, height: 0, style: {}, dataset: {}, getContext: () => ctx, setAttribute() {}, classList: { add() {}, toggle() {} } });
+  // every canvas notes the picture files drawn onto it, so that a symbol's bitmap can be told from another
+  const makeCanvas = () => {
+    const el = { width: 0, height: 0, style: {}, dataset: {}, holds: [], setAttribute() {}, classList: { add() {}, toggle() {} } };
+    const own = new Proxy({}, {
+      get: (_, name) => (name === "drawImage" ? (...args) => { if (args[0]?.url) el.holds.push(args[0].url); return ctx.drawImage(...args); } : ctx[name]),
+      set: (_, name, value) => { ctx[name] = value; return true; }
+    });
+    el.getContext = () => own;
+    return el;
+  };
   globalThis.document = { createElement: makeCanvas, querySelectorAll: () => [] };
   const bounds = { minX: -400000, maxX: 400000, minY: -400000, maxY: 400000 };
   const cam = createCamera();
@@ -504,24 +513,24 @@ test("look: circles a hair apart in size are drawn alike at every zoom, and the 
     assert.ok(strengths.size <= 1, `${px} px: ${[...strengths]}`);
     return drawn.length ? drawn[0].x.style.globalAlpha : 0;
   };
-  for (const px of [23.95, 24.05, 24.1, 25.9]) assert.equal(strengthAt(px), 0, `${px} px: none yet`);
+  for (const px of [23.95, 24.1, 30, 43.9]) assert.equal(strengthAt(px), 0, `${px} px: none yet`);
   let last = 0;
-  for (let px = 26; px <= 36; px += 0.5) {
+  for (let px = 44; px <= 54; px += 0.5) {
     const now = strengthAt(px);
     assert.ok(now >= last && now - last <= 0.15, `${px} px: ${last} to ${now}`);
     last = now;
   }
-  assert.ok(strengthAt(30) > 0.2 && strengthAt(30) < 0.7, "part way");
-  near(strengthAt(34), 0.9, 1e-9, "in full");
+  assert.ok(strengthAt(48) > 0.2 && strengthAt(48) < 0.7, "part way");
+  near(strengthAt(52), 0.9, 1e-9, "in full");
   near(strengthAt(200), 0.9, 1e-9, "and no stronger");
 });
 
-test("look: a zone far smaller than the usual has no ring where its dots would run together", (t) => {
+test("look: a zone far smaller than the usual has no ring: its dots would run into its drum", (t) => {
   const small = circle("drumsand", 40000, 0, 2000); // 0.4 of the usual width
   const c = chart(t, { areas: [circle("drumsand", -30000, 0, 5000), circle("drumsand", 0, 0, 5000), small] });
   const count = (px) => { c.cam.zoom = px / 10000; c.draw(); return rings(c).length; };
-  assert.equal(count(40), 2, "16 px across: 6 px in from each side leaves less than a dot between them");
-  assert.equal(count(42), 3, "16.8 px across holds them");
+  assert.equal(count(120), 2, "48 px across, under what a full drum and its ring need");
+  assert.equal(count(140), 3, "56 px across holds both");
 });
 
 test("look: radiation is one smooth picture of haze, with no steps and no line round it", (t) => {
@@ -548,7 +557,7 @@ test("work: a moving frame paints each kind once, whatever the number of areas",
   assert.ok(c.calls.filter(c.isHaze).length <= 100, "a haze for each radiation zone or group of zones");
 });
 
-const isPicture = (x) => x[0] === "drawImage" && (x[1]?.width === 64 || x[1]?.width === 128) && x[4] <= 40;
+const isPicture = (x) => x[0] === "drawImage" && (x[1]?.width === 64 || x[1]?.width === 128) && x[4] <= 40 && !x[1].holds?.length;
 const pictures = (c) => c.calls.filter(isPicture);
 const middle = (x) => [x[2] + x[4] / 2, x[3] + x[5] / 2];
 
@@ -889,6 +898,40 @@ test("converter: a places.json it cannot look at is not replaced", { skip: proce
   assert.deepEqual(readdirSync(join(dir, "out")), ["places.json"]);
 });
 
+test("converter: a kind that would disappear from a map is refused like a whole map, and allowed by the same flag", (t) => {
+  const dir = tmp(t);
+  writeFileSync(join(dir, "places.json.in"), JSON.stringify({ HaggaBasin: [] }));
+  const sand = exportArea(2, { spheres: [[1, 1, 100]] });
+  const assets = (name, areas) => { writeFileSync(join(dir, name), JSON.stringify(worldAssets(areas))); return ["--world-assets", join(dir, name)]; };
+  const args = ["--places", join(dir, "places.json.in"), "--out", join(dir, "out")];
+  const said = [];
+  const say = { out: (s) => said.push(s) };
+  run([...args, ...assets("both.json", [sand, exportArea(0, { spheres: [[50000, 1, 100]] })])], say);
+  const file = join(dir, "out", "places.json");
+  const before = readFileSync(file, "utf8");
+  const refused = (why) => (e) => e instanceof ExportError && /areas for drumsand on HaggaBasin and the new one would have none/.test(e.message) && why.test(e.message) && /--allow-areas-lost/.test(e.message);
+  assert.throws(() => run([...args, ...assets("renamed.json", [sand, exportArea(9, { spheres: [[50000, 1, 100]] })])], say), refused(/type this script does not know/));
+  assert.throws(() => run([...args, ...assets("gone.json", [sand])], say), refused(/none of that kind/));
+  assert.equal(readFileSync(file, "utf8"), before);
+  said.length = 0;
+  run([...args, ...assets("gone.json", [sand]), "--allow-areas-lost"], say);
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).hazardAreas.HaggaBasin.map((a) => a.kind), ["quicksand"]);
+  assert.match(said.join("\n"), /warning: the places.json replaced had hazard areas for drumsand on HaggaBasin/);
+});
+
+test("converter: a places.json that is a link to a file that is not there is refused, not replaced", { skip: process.platform === "win32" && "links need a right Windows does not give by default" }, (t) => {
+  const dir = tmp(t);
+  writeFileSync(join(dir, "places.json.in"), JSON.stringify({ HaggaBasin: [] }));
+  const args = ["--places", join(dir, "places.json.in"), "--out", join(dir, "out")];
+  run(args, { out: () => {} });
+  const file = join(dir, "out", "places.json");
+  rmSync(file);
+  symlinkSync(join(dir, "elsewhere.json"), file);
+  assert.throws(() => run(args, { out: () => {} }), (e) => e instanceof ExportError && /is a link to a file that is not there/.test(e.message));
+  assert.ok(lstatSync(file).isSymbolicLink(), "still the link");
+  assert.deepEqual(readdirSync(join(dir, "out")), ["places.json"]);
+});
+
 test("converter: a write that fails leaves the file that was there whole, and nothing beside it", (t) => {
   const dir = tmp(t);
   writeFileSync(join(dir, "places.json.in"), JSON.stringify({ HaggaBasin: [] }));
@@ -1166,4 +1209,123 @@ test("page: the config is kept by the browser and checked each time, so another 
   const fetchImpl = async (url, o) => { asked.push(o.cache); return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ maps: [] }) }; };
   await createStore({ fetchImpl, EventSourceImpl: class {} }).loadConfig();
   assert.deepEqual(asked, ["no-cache"]);
+});
+
+// ---- the symbols on the sand (our own drawings) ---------------------------------------------------------------------------------------
+// Drumsand has a drum in the middle of every circle; quicksand a spiral once for each cluster of patches, and none on the band along the map's
+// edge. The radiation picture, the drums and the spirals never lie over one another.
+const joined = (kind, ...circles) => ({ kind, rings: outlineOf(circles, []).map(toSteps) });
+// where each symbol of a file was drawn on the areas' picture: its middle on screen, and its size
+const symbols = (c, file) => c.calls.filter((x) => x[0] === "drawImage" && x[1]?.holds?.some((u) => u.endsWith(file))).map((x) => ({ at: middle(x), size: x[4] }));
+const drums = (c) => symbols(c, "sand_drum.png");
+const spirals = (c) => symbols(c, "sand_spiral.png");
+const DRUM_REACH = 0.386; // how far the drum and its waves reach from the middle, of the picture's size
+function withPictures(t, options) {
+  const c = chart(t, options);
+  globalThis.picturesArrive = true;
+  c.zoomTo = (zoom) => { c.cam.zoom = zoom; c.draw(); };
+  c.draw();
+  return c;
+}
+
+test("symbols: the middles of the circles an area is made of are told from its outline", () => {
+  const of = (a) => middlesOf(held([a])[0], 9000);
+  const one = of(circle("drumsand", 3000, -2000, 9000));
+  assert.equal(one.length, 1);
+  near(Math.hypot(one[0][0] - 3000, one[0][1] + 2000), 0, 1500, "at its middle");
+  const two = of(joined("drumsand", [0, 0, 8000], [14400, 0, 8000])).sort((a, b) => a[0] - b[0]);
+  assert.equal(two.length, 2, "two circles joined: one each");
+  near(two[0][0], 0, 2500, "the first");
+  near(two[1][0], 14400, 2500, "the second");
+  assert.equal(of(circle("drumsand", 0, 0, 27000)).length, 1, "a large circle is one circle");
+  assert.equal(of(box("drumsand", 0, 0, 80000, 18000, 25)).length, 1, "a long box has no neck");
+});
+
+test("symbols: patches near one another are one cluster, and those along the map's edge are in none", () => {
+  const frame = { minX: -400000, maxX: 400000, minY: -400000, maxY: 400000 };
+  const list = held([circle("quicksand", 0, 0, 8000), circle("quicksand", 20000, 0, 12000), circle("quicksand", 200000, 100000, 8000),
+    circle("quicksand", 398000, 0, 8000), circle("quicksand", 372000, 150000, 8000), circle("drumsand", 0, 100000, 8000)]);
+  const clusters = patchClusters(list, frame);
+  assert.deepEqual(clusters.map((c) => c.length).sort(), [1, 2]);
+  assert.equal(clusters.find((c) => c.length === 2)[0], list[1], "the largest patch first");
+});
+
+test("symbols: one drum in the middle of every drumsand circle, inside it, growing to a most", (t) => {
+  const c = withPictures(t, { areas: [-60000, 0, 60000].map((x) => circle("drumsand", x, 0, 9000)) });
+  const at = (px) => { c.zoomTo(px / 18000); return drums(c); };
+  for (const px of [18, 24, 48, 100]) {
+    const found = at(px);
+    assert.equal(found.length, 3, `${px} px`);
+    found.sort((a, b) => a.at[0] - b.at[0]).forEach((d, i) => {
+      const [sx, sy] = c.at([-60000, 0, 60000][i], 0);
+      near(Math.hypot(d.at[0] - sx, d.at[1] - sy), 0, Math.max(1.5, px / 12), `${px} px: in the middle`);
+      assert.ok(DRUM_REACH * d.size <= px / 2 - 1, `${px} px: inside its circle, ${d.size}`);
+    });
+  }
+  assert.ok(at(24)[0].size >= 20, "readable at the fit view of a real map");
+  assert.ok(at(48)[0].size > at(24)[0].size);
+  assert.equal(at(400)[0].size, 44, "no larger");
+  assert.equal(at(12).length, 0, "too small to read: none");
+});
+
+test("symbols: circles joined into one area have a drum each where there is room, else one for the area", (t) => {
+  const c = withPictures(t, { areas: [joined("drumsand", [-7200, 0, 8000], [7200, 0, 8000])] });
+  c.zoomTo(60 / 18000);
+  assert.equal(drums(c).length, 2);
+  c.zoomTo(19 / 18000);
+  assert.equal(drums(c).length, 1);
+});
+
+test("symbols: the drum and the ring of dots never touch", (t) => {
+  const c = withPictures(t, { areas: [circle("drumsand", 0, 0, 9000)] });
+  for (let px = 30; px <= 420; px += 3) {
+    c.zoomTo(px / 18000);
+    const [drum] = drums(c);
+    for (const ring of rings(c)) {
+      for (const [x, y] of ring.points) {
+        const [sx, sy] = c.at(x, y);
+        assert.ok(Math.hypot(sx - drum.at[0], sy - drum.at[1]) - 2.2 >= DRUM_REACH * drum.size, `${px} px`);
+      }
+    }
+  }
+});
+
+test("symbols: quicksand has one spiral for each cluster, on a patch, and none on the border band", (t) => {
+  const patches = [circle("quicksand", 0, 0, 12000), circle("quicksand", 28000, 0, 9000), circle("quicksand", -200000, 100000, 12000),
+    circle("quicksand", 398000, 0, 12000), circle("quicksand", 0, 392000, 12000)];
+  const c = withPictures(t, { areas: patches });
+  c.zoomTo(0.0012);
+  const found = spirals(c);
+  assert.equal(found.length, 2);
+  const world = found.map((s) => c.cam.toWorld(...s.at));
+  for (const [x, y] of world) assert.equal(hazardAt(held(patches), x, y, () => true), "quicksand", "on a patch");
+  assert.equal(world.filter(([x]) => x < -150000).length, 1);
+});
+
+test("symbols: no two lie over one another or over a radiation picture, at any zoom", (t) => {
+  const areas = [
+    ...Array.from({ length: 25 }, (_, i) => circle("drumsand", (i % 5) * 19000 - 40000, Math.floor(i / 5) * 19000 - 40000, 9000)),
+    ...Array.from({ length: 16 }, (_, i) => circle("quicksand", (i % 4) * 60000 - 90000, Math.floor(i / 4) * 60000 - 90000, 9000)),
+    circle("radiation-low", 0, 0, 90000), circle("radiation-high", 40000, 40000, 30000)
+  ];
+  const c = withPictures(t, { areas });
+  for (let zoom = 0.0006; zoom <= 0.03; zoom *= 1.25) {
+    c.zoomTo(zoom);
+    const all = [...drums(c).map((d) => ({ ...d, r: DRUM_REACH * d.size })), ...spirals(c).map((d) => ({ ...d, r: d.size / 2 })), ...pictures(c).map((x) => ({ at: middle(x), r: x[4] / 2 }))];
+    all.forEach((a, i) => all.slice(i + 1).forEach((b) => assert.ok(Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) >= a.r + b.r - 0.01, `zoom ${zoom.toFixed(4)}`)));
+  }
+});
+
+test("symbols: they go with their rows, and a still frame paints none again", (t) => {
+  const c = withPictures(t, { areas: [circle("drumsand", 0, 0, 9000), circle("quicksand", 40000, 0, 12000)] });
+  c.zoomTo(0.0015);
+  assert.deepEqual([drums(c).length, spirals(c).length], [1, 1]);
+  c.draw();
+  assert.deepEqual([drums(c).length, spirals(c).length], [0, 0], "still: the areas' picture is only copied");
+  c.view.off.add(areaRowKey("drumsand"));
+  c.draw();
+  assert.deepEqual([drums(c).length, spirals(c).length], [0, 1]);
+  c.view.off.add(areaRowKey("quicksand"));
+  c.draw();
+  assert.deepEqual([drums(c).length, spirals(c).length], [0, 0]);
 });

@@ -6,7 +6,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { classifyLive, classifyStatic } from "../src/map/web/js/names.js";
 import { CANONICAL, GROUPS, LIVE_LAYERS, MATERIALS } from "../src/map/web/js/kinds.js";
 import {
-  ICON_BASE, ICON_BY_KIND, PAINT, PLAIN_KINDS, badgeText, dotColor, dotPaint, hasIcon, hexRgb, iconFile, iconUrl, isHostile, isLandmark, paintPlan, remap, styleOf, tintPixels
+  AREA_SYMBOLS, ICON_BASE, ICON_BY_KIND, PAINT, PLAIN_KINDS, badgeText, dotColor, dotPaint, hasIcon, hexRgb, iconFile, iconUrl, isHostile, isLandmark, paintPlan, remap, styleOf, tintPixels
 } from "../src/map/web/js/icons.js";
 import { CELL_CAP, CLUSTER_STEPS, FIELD_PX, LEVELS, MAX_MARKERS, buildClusters, cellWorld, countMarkers, countBudget, createClusterCache, fanOffset, fieldPx, fieldScale, groupKey, groupMaxPx, groupPx, groupScale, layoutCells, levelFor, levelIndexFor } from "../src/map/web/js/cluster.js";
 import { describeMark, markIconKind, nextStopIndex, stepText, summaryText } from "../src/map/web/js/describe.js";
@@ -135,8 +135,8 @@ test("icons: every file the registry names exists and is in the manifest; the fo
   const listed = MANIFEST.files.map((f) => f.file);
   assert.equal(new Set(listed).size, listed.length, "a file is listed twice");
   assert.deepEqual([...listed].sort(), onDisk(), "a file in src/map/web/icons/ is missing from MANIFEST.json, or the manifest lists a file that is not there");
-  for (const [kk, file] of Object.entries(ICON_BY_KIND)) assert.ok(listed.includes(file), `${kk} -> ${file} is not in the manifest`);
-  const used = new Set(Object.values(ICON_BY_KIND));
+  for (const [kk, file] of Object.entries({ ...ICON_BY_KIND, ...AREA_SYMBOLS })) assert.ok(listed.includes(file), `${kk} -> ${file} is not in the manifest`);
+  const used = new Set([...Object.values(ICON_BY_KIND), ...Object.values(AREA_SYMBOLS)]);
   for (const file of listed) assert.ok(used.has(file), `${file} is shipped but no kind uses it`);
   assert.ok(ICON_BASE.startsWith("/") && iconUrl("cave.webp") === "/icons/cave.webp");
 });
@@ -1346,28 +1346,34 @@ test("budget: the cache lays the resources out at their cell and everything else
 });
 
 // ---- the hazard areas' pictures (#460) ---------------------------------------------------------------------------------------------------
-test("hazard icons: the game's three pictures wear the colour their area is drawn in, in all four looks: red sand, yellow-green radiation", () => {
+test("hazard icons: where there are areas, drumsand and quicksand show their symbols on a plate, in all four looks; radiation the game's picture in its colour", () => {
+  assert.deepEqual(AREA_SYMBOLS, { "hazard-hazardquicksand": "sand_spiral.png", "hazard-hazarddrumsand": "sand_drum.png" });
+  for (const file of Object.values(AREA_SYMBOLS)) {
+    const bytes = readFileSync(new URL(file, ICON_DIR));
+    assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [128, 128], `${file}: sharp on a dense screen`);
+    assert.equal(MANIFEST.files.find((f) => f.file === file).source, "project-drawn", `${file} is our own drawing`);
+  }
   for (const skin of Object.keys(PAINT)) {
-    const [quick, drum, radiation] = ["hazard-hazardquicksand", "hazard-hazarddrumsand", "hazard-hazardradiation"].map((kk) => paintPlan(kk, skin, "desert", true).tint);
-    assert.equal(quick.color, drum.color, skin);
-    const [r, g, b] = hexRgb(quick.color);
-    assert.ok(r > 1.6 * g && r > 1.6 * b, `${skin}: ${quick.color} reads as red`);
+    for (const [kk, file] of Object.entries(AREA_SYMBOLS)) {
+      const plan = paintPlan(kk, skin, "desert", true);
+      assert.deepEqual([plan.style, plan.file, plan.tint], ["symbol", file, undefined], `${skin} ${kk}`);
+      assert.ok(plan.plate && plan.rim && plan.halo, `${skin} ${kk}: a plate for the list, a soft edge for the drum on the map`);
+      // the drawing's own main colour reads on the plate
+      assert.ok(contrast(kk.endsWith("drumsand") ? "#f4cd6e" : "#ec6e46", plan.plate) >= 3, `${skin} ${kk}: ${plan.plate}`);
+    }
+    const radiation = paintPlan("hazard-hazardradiation", skin, "desert", true).tint;
     const [R, G, B] = hexRgb(radiation.color);
     assert.ok(G > 1.6 * B && R > 0.7 * G && R < 1.1 * G, `${skin}: ${radiation.color} reads as yellow-green`);
-    for (const t of [quick, radiation]) assert.ok(contrast(t.color, PAINT[skin].backing) >= 3, `${skin}: ${t.color} is ${contrast(t.color, PAINT[skin].backing).toFixed(2)}:1`);
+    assert.ok(contrast(radiation.color, PAINT[skin].backing) >= 3, `${skin}: ${radiation.color}`);
   }
   assert.equal(paintPlan("hazard-hazardfire", "survey", "desert", true).tint, undefined, "a hazard with no area keeps its ink");
-  assert.equal(paintPlan("hazard-hazardquicksand", "survey").tint, undefined, "a map without areas: the picture is as before");
+  for (const kk of Object.keys(AREA_SYMBOLS)) assert.notEqual(paintPlan(kk, "survey").style, "symbol", "a map without areas: the picture is as before");
 });
 
-test("hazard icons: tinting keeps the shape: hatching is made full, the dots of drumsand stand out of its fill, a black outline goes", () => {
+test("hazard icons: tinting keeps the shape of the radiation sign, and its black outline goes", () => {
   const px = (...p) => new Uint8ClampedArray(p.flat());
-  const art = (kk) => paintPlan(kk, "survey", "desert", true).tint;
-  const tinted = (kk, data) => [...tintPixels(data, [200, 10, 10], art(kk))];
-  assert.deepEqual(tinted("hazard-hazardquicksand", px([120, 120, 120, 128], [0, 0, 0, 0])), [200, 10, 10, 255, 200, 10, 10, 0]);
-  const [, , , fill, , , , dot] = tinted("hazard-hazarddrumsand", px([112, 112, 112, 128], [112, 112, 112, 192]));
-  assert.ok(fill > 0 && fill <= 40 && dot === 255, `fill ${fill}, dot ${dot}`);
-  const [, , , outline, , , , blade] = tinted("hazard-hazardradiation", px([0, 0, 0, 128], [255, 255, 255, 255]));
+  const art = paintPlan("hazard-hazardradiation", "survey", "desert", true).tint;
+  const [, , , outline, , , , blade] = [...tintPixels(px([0, 0, 0, 128], [255, 255, 255, 255]), [200, 10, 10], art)];
   assert.deepEqual([outline, blade], [0, 255]);
 });
 

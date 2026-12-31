@@ -2,18 +2,7 @@
 // The switches live in hostLayers.js, in memory only. Every text is set as text, never as markup.
 
 import { h } from "./panels.js";
-import { hostShape, readTime } from "./hostShapes.js";
-
-const ROW_PX = 20;
-const INK = "#1d1610";
-
-function shapeNode(layer) {
-  const ratio = Math.min(3, Math.max(1, globalThis.devicePixelRatio || 1));
-  const el = h("canvas", { class: "ico", "aria-hidden": "true" });
-  el.width = Math.round(ROW_PX * ratio); el.height = el.width;
-  hostShape(el.getContext("2d"), layer.icon, el.width / 2, el.width / 2, el.width, layer.color, INK);
-  return el;
-}
+import { readTime, shapeNode } from "./hostShapes.js";
 
 // `list` is the map's own list of filters: the box goes right before it, and is made here, so a page without the switch has no trace of it.
 export function createHostPanel({ host, list }) {

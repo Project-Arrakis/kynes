@@ -27,7 +27,7 @@ test("the page lists its six parts, each with items, in plain bullets", () => {
   assert.ok(!items.routes.includes("GET /api/map/chronicle"), "the Chronicle route is gone");
   assert.ok(!/time controls|time bar|replay|live button/i.test(doc), "the page no longer describes a time bar");
   assert.ok(items.settings.includes("KYNES_BASE_PATH") && items.settings.includes("KYNES_FRAME_SELF"));
-  assert.deepEqual(items.messages, ["ready", "view", "refused", "layers"]);
+  assert.deepEqual(items.messages, ["ready", "view", "select", "point", "pick", "refused", "layers", "pick", "focus"]);
   assert.ok(items.internal.length >= 1, "what is NOT part of the contract is named too");
 });
 

@@ -11,6 +11,9 @@ export function instancesOf(cfg, type) {
   return Array.isArray(list) ? list.filter((i) => i && Number.isInteger(i.partition) && typeof i.name === "string") : [];
 }
 
+// #445: a listed copy that is stopped (`stopped`, only with host layers on) is offered only to a page that is framed for them.
+export const offered = (list, framed) => (Array.isArray(list) ? list : []).filter((i) => framed || !i?.stopped);
+
 // The map key a link carries: a type ("HaggaBasin") or an instance ("HaggaBasin-37"), as { type, partition } (partition null for a type), or null.
 export function splitMapKey(raw) {
   if (typeof raw !== "string") return null;

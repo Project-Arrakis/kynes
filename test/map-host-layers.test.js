@@ -775,7 +775,7 @@ test("chart: a search draws only the host marks whose name or note has the words
 test("chart: the selected mark is ringed at its own place, named, out of its group, and kept while a search hides the rest", () => {
   const f = framed();
   f.send(message({ layers: [layer({ color: "#ff0001", points: many(5, (i) => point({ id: `p${i}`, x: 100 + i, y: 100, name: `Name ${i}` })) })] }));
-  const c = chart(f.host);
+  const c = chart(f.host, { counts: true });
   c.frame();
   f.host.select(f.host.drawable().items[2]);
   const calls = c.frame();

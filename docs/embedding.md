@@ -124,18 +124,32 @@ From the map to the host:
 
 - `ready` - the page can take layers
 - `view` - `{ map, partition }`: the map (its key, such as `PolarCap`) and the copy shown, sent again whenever either changes. `partition` is null while the copy is not known, and on a chart
-- `refused` - `{ reason }`: a message was dropped whole. The reason is one fixed word: `type`, `map`, `partition`, `readAt`, `paused`, `layers`, `too-many-layers`, `too-many-points`, `id`, `repeated-id`, `label`, `color`, `icon`, `point` or `outside`
+- `select` - `{ layer, id }`: the visitor picked one of the host's marks: by a click or tap, from the search, or with the keyboard. Sent each time, also for the mark already picked
+- `point` - `{ map, partition, x, y }`: the one point the host asked for with `pick`; `x` and `y` are whole numbers inside the map's bounds. `pick` with `on: false` follows it
+- `pick` - `{ on: false }`: pick mode ended in the map: a point was sent, the visitor pressed Escape, the map or copy changed, or the request was refused
+- `refused` - `{ reason }`: a message was dropped whole. The reason is one fixed word: `type`, `on`, `map`, `partition`, `readAt`, `paused`, `layers`, `too-many-layers`, `too-many-points`, `id`, `repeated-id`, `label`, `color`, `icon`, `point` or `outside`
 
 From the host to the map:
 
 - `layers` - `{ map, partition, readAt, paused, layers }`: replaces all of the host's layers. Each layer is `{ id, group, label, color, icon, points }` and each point `{ id, x, y, name, note }`
+- `pick` - `{ on }`: with true the next click or tap on the map gives a `point` instead of picking anything; with false the host ends that, and nothing is sent back
+- `focus` - `{ layer, id }`: the map moves to that mark and rings it, switching its row on if it is off. No `select` is sent back
+
+The rules of `pick`, `focus` and `select`:
+
+- *One point.* A drag or a pinch moves the map as usual and gives no point. A click outside the map gives none either and the mode goes on. The map says on screen that it is picking. On a chart (the Overmap) `pick` is refused (`map`), and while the copy is not known it is refused (`partition`); `pick` with `on: false` follows the refusal.
+- *Escape.* The map hears Escape only while the keyboard is in the map's frame. A host that wants Escape to cancel from its own page sends `pick` with `on: false`.
+- *Which mark.* `focus` takes a mark of the layers now drawn, on the map and copy shown: anything else is refused (`id`). Send `layers` first.
+- *Picked.* The picked mark stays ringed until the visitor clicks an empty place, presses Escape or picks something of the map, the map or copy changes, or the mark leaves the layers. No message says that it was let go.
+- *Moving something.* The map only reports the point. What is moved, the confirmation and the permission are the host's.
+- *No keyboard picking.* A point is taken from a mouse, pen or finger only.
 
 The rules of `layers`:
 
 - *Copy.* The layers are drawn only while the map shows that map and that `partition`, a positive whole number. With null nothing is drawn.
 - *Time.* `readAt` is the host page's own clock (`Date.now()`) at the moment its read of the data completes, not when it sends the message and not a time from a server: the map compares it with the same clock of the same browser. The layers go 30 seconds after it. With `paused: true` (the host's auto refresh is off) they stay and the map shows the read time. A time more than 5 seconds ahead is refused.
 - *Clearing.* Send `layers: []` at once when a read fails, on a 401 or 403 and at sign-out. An empty list always clears, whatever `map`, `partition`, `readAt` and `paused` say, and is never refused. After a refused message what was drawn stays until its own time is up; layers sent with `paused: true` have no time of their own, so they go 30 seconds after the first `layers` message that is refused.
-- *Limits.* At most 32 layers and 10,000 points in all; send only the copy shown. An `id` is a text of 1 to 64 characters, once among the layers, and once among the points of a layer. Labels, groups and names are cut at 64 characters, and control and direction characters are removed. A layer needs a label. `note` may be left out.
+- *Limits.* At most 32 layers and 10,000 points in all; send only the copy shown. An `id` is a text of 1 to 64 characters, once among the layers, and once among the points of a layer; keep a layer's and a point's `id` the same from one message to the next, because a switched-off row and the picked mark are known by them. Labels, groups, names and notes are cut at 64 characters, and control and direction characters are removed. A layer needs a label. `note` may be left out. The search looks in a mark's name and note.
 - *Values.* `x` and `y` are finite numbers inside the map's bounds. The bounds are those that `GET /api/map/config` gives for the map (`maps[].bounds`: `minX`, `maxX`, `minY`, `maxY`, edges included): leave out the points outside them before you send, because one of them refuses the whole message. `color` is `#` and six hex digits. `icon` is `player`, `vehicle`, `base` or `storage`, never an address.
 - *Other fields* are not read. Send only the listed ones.
 

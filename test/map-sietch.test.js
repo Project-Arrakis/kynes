@@ -15,6 +15,7 @@ import { DEFAULT_PUBLIC_KINDS } from "../src/map/config.js";
 import { startFakeConsole } from "../scripts/map-fake-console.js";
 import * as sietchPage from "../src/map/web/js/sietch.js";
 import * as hubModule from "../src/map/realtimeHub.js";
+import { createStore } from "../src/map/web/js/store.js";
 // namespace imports: a missing export fails its own test, not the whole file
 const { resolveStart, linkMapKey, sietchLabel, apiMapKey } = sietchPage;
 const afterStop = (...a) => sietchPage.afterStop(...a);
@@ -203,7 +204,7 @@ test("sietch hub: listStopped offers the stopped listed copies too, marked stopp
   const hub = hubOf({ listStopped: true, names: listedRows(withStopped) });
   hub.ingest(twoHagga());
   const list = hub.instances("HaggaBasin");
-  assert.deepEqual(list.map((i) => [i.partition, i.name, i.running, i.stopped]), [[1, "Hagga Basin 1", undefined, undefined], [5, "Old", false, true], [37, "Hagga Basin 37", undefined, undefined]]);
+  assert.deepEqual(list.map((i) => [i.partition, i.name, i.running, i.stopped]), [[1, "Hagga Basin 1", undefined, undefined], [5, "Old", false, true], [37, "Hagga Basin 3", undefined, undefined]]);
   assert.equal(list.find((i) => i.default).partition, 1, "a stopped copy is never the default over a running one");
   assert.deepEqual(hub.instances("DeepDesert"), []);
 });
@@ -221,6 +222,16 @@ test("sietch page: a stopped copy is offered only while the page is framed for h
   assert.deepEqual(sietchPage.offered(list, false).map((i) => i.partition), [1, 37]);
   assert.deepEqual(sietchPage.offered(list, true).map((i) => i.partition), [1, 5, 37]);
   assert.deepEqual(sietchPage.offered(undefined, false), []);
+});
+
+test("sietch page: the store drops stopped copies from what it reads unless the page is framed and host layers are on", async () => {
+  const listed = [{ key: "HaggaBasin-1", partition: 1, name: "A" }, { key: "HaggaBasin-5", partition: 5, name: "B", running: false, stopped: true }];
+  for (const [hostLayers, framed, want] of [[true, true, [1, 5]], [true, false, [1]], [undefined, true, [1]]]) {
+    const config = { maps: [{ key: "HaggaBasin" }], instances: { HaggaBasin: listed }, ...(hostLayers ? { hostLayers } : {}) };
+    const store = createStore({ fetchImpl: async () => ({ ok: true, status: 200, json: async () => structuredClone(config), headers: { get: () => null } }), framed: () => framed });
+    await store.loadConfig();
+    assert.deepEqual(store.s.config.instances.HaggaBasin.map((i) => i.partition), want, `${hostLayers} ${framed}`);
+  }
 });
 
 // ---- the Console's partitions route ---------------------------------------------------------

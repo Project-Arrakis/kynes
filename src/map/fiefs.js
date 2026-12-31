@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { join, sep } from "node:path";
+import { isSystemFolder } from "./config.js";
 import { PICTURE_NAME, readFiefs } from "./web/js/fiefs.js";
 
 export const MAX_LIST_BYTES = 1024 * 1024;
@@ -22,10 +23,12 @@ async function readInside(root, path, max) {
   const fail = (why) => Object.assign(new Error(why), { why });
   let file;
   try {
-    if (!(await realpath(path)).startsWith((await realpath(root)) + sep)) throw fail("outside");
+    const home = await realpath(root);
+    if (isSystemFolder(home)) throw fail("system-folder"); // the folder may be a link; its name was judged at start (config.js)
+    if (!(await realpath(path)).startsWith(home + sep)) throw fail("link");
     file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
   } catch (error) {
-    throw fail(error.why || (error.code === "ENOENT" ? "missing" : "unreadable"));
+    throw fail(error.why || ({ ENOENT: "missing", ELOOP: "link" }[error.code] ?? "unreadable"));
   }
   try {
     const info = await file.stat();
@@ -40,6 +43,13 @@ async function readInside(root, path, max) {
     throw error.why ? error : fail("unreadable");
   } finally { await file.close().catch(() => {}); }
 }
+
+// What the operator can do about it, for the words that do not say it themselves. Never a path.
+const FIX = {
+  link: "fiefs.json, pictures and every picture must be real files and folders inside KYNES_FIEFS_DIR, not links",
+  "system-folder": "KYNES_FIEFS_DIR leads to a whole disk or a system folder: give it a folder of its own"
+};
+const reason = (why) => ({ why, ...(FIX[why] && { fix: FIX[why] }) });
 
 export const isWebp = (b) => b.length > 12 && b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP";
 
@@ -72,12 +82,13 @@ export function createFiefs(dir, { mapKeys, now = Date.now, log = () => {}, read
   let kept = new Map(); // picture name -> { bytes, etag }, of the list in use; null for one that is not usable, until the next look
   let asked = new Map(); // picture name -> the read under way: many viewers wait for one
   let keptBytes = 0;
-  const forget = () => { kept = new Map(); asked = new Map(); keptBytes = 0; };
+  let saidPicture = false; // a linked picture is said once for a list
+  const forget = () => { saidPicture = false; kept = new Map(); asked = new Map(); keptBytes = 0; };
   function say(why) {
     if (why === said) return;
     said = why;
     // the word and the number only: no name, no position, no path
-    if (why) log("map.fiefs_refused", { why, kept: good ? good.count : 0 });
+    if (why) log("map.fiefs_refused", { ...reason(why), kept: good ? good.count : 0 });
     else log("map.fiefs_read", { fiefs: good.count });
   }
   let checking = null;
@@ -112,6 +123,7 @@ export function createFiefs(dir, { mapKeys, now = Date.now, log = () => {}, read
       if (isWebp(bytes)) entry = { bytes, etag: `"${createHash("sha256").update(bytes).digest("hex").slice(0, 32)}"` };
     } catch (error) {
       if (error.why === "slow" || error.why === "changing") return null; // says nothing about the picture: asked again next time
+      if (FIX[error.why] && !saidPicture) { saidPicture = true; log("map.fiefs_picture_refused", reason(error.why)); }
     }
     if (good !== list) return good?.pictures.has(name) ? entry : null; // another list came meanwhile
     if (!entry) kept.set(name, null); // not read again until the next look

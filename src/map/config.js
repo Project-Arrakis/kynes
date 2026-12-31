@@ -321,15 +321,14 @@ export function hostLayersWarning(config) {
 // disk and the system's own folders are refused, so a slip of the pen never points the map at them. A folder that is not there (a drive that is not mounted)
 // does not stop the map: it then shows no sub-fiefs. The message never repeats the path.
 const SYSTEM_DIRS = /^\/(?:bin|boot|dev|etc|lib|lib32|lib64|libx32|proc|root|run|sbin|sys|usr)(?:\/|$)/;
-export function parseFiefsDir(value, { realpath = realpathSync } = {}) {
+// Where a link leads is judged by the first read (fiefs.js), not here: a look at a drive that hangs would hold the whole service up before it listens.
+export const isSystemFolder = (path) => path === parse(path).root || SYSTEM_DIRS.test(path);
+export function parseFiefsDir(value) {
   const text = String(value ?? "").trim();
   if (text === "") return "";
-  const bad = (path) => path === parse(path).root || SYSTEM_DIRS.test(path);
   if (text.includes("\u0000") || !isAbsolute(text)) throw new MapConfigError("KYNES_FIEFS_DIR must be an absolute path to a folder.");
   const path = normalize(text).replace(/(?<=[^\\/:])[\\/]+$/, "");
-  let real = path;
-  try { real = realpath(path); } catch { /* not there now: judged by its name */ }
-  if (bad(path) || bad(real)) throw new MapConfigError("KYNES_FIEFS_DIR must be a folder of its own, not a whole disk or a system folder.");
+  if (isSystemFolder(path)) throw new MapConfigError("KYNES_FIEFS_DIR must be a folder of its own, not a whole disk or a system folder.");
   return path;
 }
 

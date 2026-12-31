@@ -487,7 +487,8 @@ test("look: radiation is one smooth picture of haze, with no steps and no line r
   const c = chart(t, { areas: [circle("radiation-low", 0, 0, 10000)] });
   assert.equal(areaFills(c).length, 0, "no stepped fills");
   assert.equal(strokesOf(c).length, 0);
-  const made = c.made.filter((x) => x[0] === "putImageData");
+  const fades = () => c.made.filter((x) => x[1].data.length === 192 * 192 * 4); // not the paper's grain, which is made the same way
+  const made = fades();
   assert.equal(made.length, 1);
   const data = made[0][1].data;
   assert.ok(data.some((v, i) => i % 4 === 3 && v === 255) && data[3] === 0, "clear outside, full inside");
@@ -496,7 +497,7 @@ test("look: radiation is one smooth picture of haze, with no steps and no line r
   assert.ok(Math.abs(hazes()[0].at(-1) - 0.3) < 0.01, "seen through");
   c.cam.cx += 500; c.draw();
   assert.equal(hazes().length, 1);
-  assert.equal(c.made.filter((x) => x[0] === "putImageData").length, 1, "made once, then only placed");
+  assert.equal(fades().length, 1, "made once, then only placed");
 });
 
 test("work: a moving frame paints each kind once, whatever the number of areas", (t) => {

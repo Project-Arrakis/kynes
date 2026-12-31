@@ -964,10 +964,11 @@ test("look: the haze follows the switches, the highlight and the look", (t) => {
 
 test("work: a kind that is not shown is not built", (t) => {
   const c = chart(t, { areas: [circle("drumsand", 0, 0, 5100), circle("quicksand", 20000, 0, 5100)], tokens: tokensOf("cave") });
-  assert.equal(c.paths.length, 0);
+  const areaPathsMade = () => c.paths.filter((p) => p.ops.length).length; // the icons' own paths are made from a string
+  assert.equal(areaPathsMade(), 0);
   c.view.tokens = tokensOf("quicksand");
   c.draw();
-  assert.equal(c.paths.length, 1, "the quicksand alone");
+  assert.equal(areaPathsMade(), 1, "the quicksand alone");
 });
 
 // Counted, not timed: how often the edges' coordinates are read. Walking them a few times is a handful of reads each; measuring every point of the

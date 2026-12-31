@@ -28,6 +28,10 @@ test("the page lists its six parts, each with items, in plain bullets", () => {
   assert.ok(!/time controls|time bar|replay|live button/i.test(doc), "the page no longer describes a time bar");
   assert.ok(items.settings.includes("KYNES_BASE_PATH") && items.settings.includes("KYNES_FRAME_SELF"));
   assert.deepEqual(items.messages, ["ready", "view", "select", "point", "pick", "refused", "layers", "pick", "focus"]);
+  // each direction by its own list: `pick` goes both ways, and one list for both would not notice it under the wrong heading
+  const listed = (from, to) => [...doc.slice(doc.indexOf(from), doc.indexOf(to)).matchAll(/^- `([a-z]+)`/gm)].map((m) => m[1]);
+  assert.deepEqual(listed("From the map to the host:", "From the host to the map:"), ["ready", "view", "select", "point", "pick", "refused"]);
+  assert.deepEqual(listed("From the host to the map:", "The rules of `pick`"), ["layers", "pick", "focus"]);
   assert.ok(items.internal.length >= 1, "what is NOT part of the contract is named too");
 });
 

@@ -424,6 +424,9 @@ test.describe("while the view is on its way", () => {
 // What these guard: a change in the order of the cost, such as every point drawn or grouped anew in each frame. Measured is the time the page spends
 // in a frame, with the drawing flushed so that it is counted, not the gap between two frames: the gap comes in steps of a whole screen frame, which
 // left no room under its bound (#456). It says nothing about the frame rate on a visitor's machine.
+// Each case has its own bound on what the points add, about two and a half times the most that CI's machines (no graphics card, speeds that differ
+// by two to one) have measured: whole map 6 ms, grouped 9 ms, one by one 39 ms, with names 66 ms. Every point drawn or named one by one where it
+// should be grouped, or 10,000 grouped anew where the cache should hold, lands above these.
 const timeFrames = (page) => page.addInitScript(() => {
   const next = window.requestAnimationFrame.bind(window);
   window.frameCost = new Map(); // time spent, by frame
@@ -439,7 +442,6 @@ const timeFrames = (page) => page.addInitScript(() => {
 test.describe("frame time", () => {
   test.describe.configure({ timeout: 90_000 }); // a slow frame then fails the bound below, with its time logged, rather than the clock
   test.use({ contextOptions: { reducedMotion: "no-preference" } }); // then every frame is drawn, not only a changed one
-  const BOUND_MS = 1000; // to be set from CI's own numbers
   const COUNT = 9984; // 32 layers of 312
   const median = (frame) => frame.evaluate(() => new Promise((ok) => {
     window.frameCost.clear();
@@ -459,11 +461,11 @@ test.describe("frame time", () => {
   const near = (n) => ({ x: CENTRE.x - 15000 + (n * 7919) % 30000, y: CENTRE.y - 15000 + (n * 104729) % 30000 });
 
   const some = (n) => (n % 312 < 75 ? near(n) : { x: -440000 + (n % 312) * 100, y: -440000 });
-  for (const [name, clicks, at, labels] of [
-    ["the whole map, points everywhere", 0, across],
-    ["close up, all points in view (grouped again)", 6, near],
-    ["close up, 2,400 points in view (drawn one by one)", 6, some],
-    ["close up, 2,400 points in view, Labels on", 6, some, true]
+  for (const [name, bound, clicks, at, labels] of [
+    ["the whole map, points everywhere", 30, 0, across],
+    ["close up, all points in view (grouped again)", 30, 6, near],
+    ["close up, 2,400 points in view (drawn one by one)", 100, 6, some],
+    ["close up, 2,400 points in view, Labels on", 170, 6, some, true]
   ]) {
     test(`10,000 points in 32 layers add little to a frame: ${name}`, async ({ page }) => {
       await timeFrames(page);
@@ -479,8 +481,8 @@ test.describe("frame time", () => {
       await isDrawn(frame);
       const after = await median(frame);
       console.log(`frame time, ${name}: median ${before.toFixed(1)} ms without, ${after.toFixed(1)} ms with ${COUNT} points`);
-      expect(after, "the frames measured are the ones that draw the points").toBeGreaterThan(before);
-      expect(after - before).toBeLessThan(BOUND_MS);
+      expect(before, "the drawing itself is what is timed").toBeGreaterThan(1);
+      expect(after - before).toBeLessThan(bound);
     });
   }
 });

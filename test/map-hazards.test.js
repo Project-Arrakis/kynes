@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { request } from "node:http";
 
-import { anchorsOf, areaRowKey, areaShown, areasOf, dotShownBeside, hazardAt, hazeAlpha, MAX_AREAS, MAX_POINTS, MAX_RINGS, readAreaMap, rowCounts } from "../src/map/web/js/hazards.js";
+import { anchorsOf, areaRowKey, areaShown, areasOf, dotShownBeside, hazardAt, hazeAlpha, hazeBlend, HAZE_LOOKS, MAX_AREAS, MAX_POINTS, MAX_RINGS, readAreaMap, rowCounts } from "../src/map/web/js/hazards.js";
 import { createPlacesLoader, createStaticStore, parsePlacesFile } from "../src/map/staticStore.js";
 import { createMapApp } from "../src/map/server.js";
 import { buildTree } from "../src/map/web/js/filters.js";
@@ -494,12 +494,11 @@ test("look: radiation is one smooth picture of haze, with no steps and no line r
   const made = fades();
   assert.equal(made.length, 1);
   const data = made[0][1].data;
-  assert.ok(data.some((v, i) => i % 4 === 3 && v === 255) && data[3] === 0, "clear outside, full inside");
-  const hazes = () => c.calls.filter(c.isHaze);
-  assert.equal(hazes().length, 1);
-  assert.ok(Math.abs(hazes()[0].at(-1) - 0.3) < 0.01, "seen through");
+  assert.ok(data.some((v, i) => i % 4 === 3 && v === Math.round(255 * HAZE_LOOKS.survey.low)) && data[3] === 0, "clear outside, full strength inside");
+  const copies = () => c.calls.filter(c.isHaze);
+  assert.equal(copies().length, 1);
   c.cam.cx += 500; c.draw();
-  assert.equal(hazes().length, 1);
+  assert.equal(copies().length, 1);
   assert.equal(fades().length, 1, "made once, then only placed");
 });
 
@@ -847,4 +846,73 @@ test("frame: an area wholly outside it is neither counted nor listed", () => {
   assert.deepEqual(inside.map((a) => a.kind), ["quicksand", "drumsand"]);
   assert.equal(areasOf(config, "HaggaBasin", { ...frame }), inside, "the same list again, so what is built from it is kept");
   assert.equal(areasOf({ hazardAreas: areaMap([circle("quicksand", 450000, 0, 500)]) }, "HaggaBasin", frame), null);
+});
+
+// ---- the haze of two zones ------------------------------------------------------------------------------------------------------------
+
+const looksOf = ["survey", "survey-dark", "thumper-light", "thumper"];
+
+test("haze looks: light enough to read the ground through, and high told from low, in each of the four looks", () => {
+  assert.deepEqual(Object.keys(HAZE_LOOKS).sort(), [...looksOf].sort());
+  // The ground under the game's high zones, as each look draws it: the luminance of its darker and lighter tenth.
+  const ground = { survey: [57, 112], "survey-dark": [21, 41], "thumper-light": [174, 191], thumper: [15, 26] };
+  for (const paint of looksOf) {
+    const { colour: [r, g, b], low, high } = HAZE_LOOKS[paint];
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    const [dark, light] = ground[paint];
+    const seen = (v) => (1 - high) * v + high * lum;
+    const kept = (seen(light) - seen(dark)) / (seen(light) + seen(dark)) / ((light - dark) / (light + dark));
+    assert.ok(kept >= 0.7, `${paint}: the ground keeps ${kept.toFixed(2)} of its contrast`);
+    assert.ok(high >= 2 * low && low >= 0.04, `${paint}: ${low} and ${high}`);
+  }
+});
+
+test("haze: where low and high lie over one another the stronger shows, never the sum, and the step up is soft", () => {
+  const low = new Uint8ClampedArray([0, 128, 255, 255, 255, 255, 255, 0]);
+  const high = new Uint8ClampedArray([0, 0, 0, 64, 128, 192, 255, 255]);
+  const mixed = [...hazeBlend(low, high, 0.1, 0.3)];
+  assert.deepEqual([mixed[0], mixed[2], mixed[6], mixed[7]], [0, 26, 77, 77], "nothing, low alone, both at their heart, high alone");
+  assert.equal(mixed[1], 13);
+  for (let i = 3; i <= 6; i += 1) assert.ok(mixed[i] > mixed[i - 1] && mixed[i] <= 77, `${mixed}`);
+  assert.deepEqual([...hazeBlend(low, high, 0.1, 0.02)].slice(2, 7), [26, 26, 26, 26, 26], "a high zone dimmed below the low one takes nothing from it");
+  assert.deepEqual([...hazeBlend(null, high, 0.1, 0.3)].slice(6), [77, 77]);
+  assert.deepEqual([...hazeBlend(low, null, 0.1, 0.3)].slice(1, 3), [13, 26]);
+});
+
+// The pictures of the haze made so far (the paper's grain is made the same way, at another size), and the strength at a world point of the last one.
+const hazes = (c) => c.made.filter((x) => x[1].data.length === 192 * 192 * 4);
+const strengthAt = (c, x, y, reach) => {
+  const { data } = hazes(c).at(-1)[1];
+  const [i, j] = [x, y].map((v) => Math.floor(((v + reach) / (2 * reach)) * 192));
+  return data[(j * 192 + i) * 4 + 3];
+};
+const overlapping = [circle("radiation-low", 0, 0, 20000), circle("radiation-high", 0, 0, 8000)];
+
+test("look: a low and a high zone over one another are one picture, the high one's strength at its heart", (t) => {
+  const c = chart(t, { areas: overlapping });
+  assert.equal(hazes(c).length, 1);
+  assert.equal(c.calls.filter(c.isHaze).length, 1, "one copy a frame for the two");
+  assert.equal(c.calls.filter(c.isHaze)[0].at(-1), 1, "the strength is in the picture");
+  const { low, high } = HAZE_LOOKS.survey;
+  assert.equal(strengthAt(c, 0, 0, 20000), Math.round(255 * high));
+  assert.equal(strengthAt(c, -10000, 0, 20000), Math.round(255 * low));
+  const all = hazes(c)[0][1].data.filter((_, i) => i % 4 === 3);
+  assert.equal(Math.max(...all), Math.round(255 * high), "never the two added");
+});
+
+test("look: the haze follows the switches, the highlight and the look", (t) => {
+  const c = chart(t, { areas: overlapping });
+  const { low, high } = HAZE_LOOKS.survey;
+  c.view.off.add(areaRowKey("radiation-low"));
+  c.draw();
+  assert.deepEqual([strengthAt(c, 0, 0, 20000), strengthAt(c, -10000, 0, 20000)], [Math.round(255 * high), 0]);
+  c.view.off.clear();
+  c.view.hoverKind = areaRowKey("radiation-low");
+  c.draw();
+  assert.equal(strengthAt(c, 0, 0, 20000), Math.round(255 * low), "the dimmed high one is under the low one");
+  c.view.hoverKind = null;
+  c.view.paint = "thumper";
+  c.draw();
+  assert.equal(strengthAt(c, 0, 0, 20000), Math.round(255 * HAZE_LOOKS.thumper.high), "painted again for the other look");
+  assert.deepEqual([...hazes(c).at(-1)[1].data.slice(0, 3)], HAZE_LOOKS.thumper.colour);
 });

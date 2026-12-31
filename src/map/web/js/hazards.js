@@ -285,16 +285,28 @@ export function anchorsOf(a, frame = null, without = []) {
   return { spots, half };
 }
 
-// The middles of the circles an area is made of, told from its outline: its deepest points, each at least `r` (a usual circle's radius) from the ones
-// before it and parted from each by a neck, where the area is narrower than at the point itself. As [x, y, depth], the deepest first.
-export function middlesOf(a, r, frame = null) {
-  let [minX, minY, maxX, maxY] = areaBox(a);
-  if (frame) [minX, minY, maxX, maxY] = [Math.max(minX, frame.minX), Math.max(minY, frame.minY), Math.min(maxX, frame.maxX), Math.min(maxY, frame.maxY)];
-  if (!(maxX > minX && maxY > minY && r > 0)) return [];
+// Twice the area a ring goes round, its sign the way it goes: an outer edge one way, a hole's the other.
+const turning = (ring) => { let sum = 0; for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) sum += ring[j] * ring[i + 1] - ring[i] * ring[j + 1]; return sum; };
+
+// The rings of an area, part by part: each outer edge with the holes in it.
+function partsOf(rings) {
+  if (rings.length < 2) return [rings];
+  const turns = rings.map(turning);
+  const way = Math.sign(turns.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a))); // the largest ring is an outer edge
+  const holes = rings.filter((_, i) => Math.sign(turns[i]) !== way).map((ring) => ({ ring, box: ringBox(ring) }));
+  return rings.filter((_, i) => Math.sign(turns[i]) === way).map((outer) => {
+    const [x0, y0, x1, y1] = ringBox(outer);
+    return [outer, ...holes.filter(({ box: [a, b, c, d] }) => a >= x0 && b >= y0 && c <= x1 && d <= y1).map((h) => h.ring)];
+  });
+}
+
+// The deepest points of some rings, each at least `r` from the ones before it and parted from each by a neck, where the area is narrower than at the
+// point itself. As [x, y, depth], the deepest first.
+function deepestOf(rings, [minX, minY, maxX, maxY], r) {
   const cells = (extent) => Math.max(8, Math.min(48, Math.ceil(extent / (r / 6))));
   const [wide, high] = [cells(maxX - minX), cells(maxY - minY)];
   const [cellW, cellH] = [(maxX - minX) / wide, (maxY - minY) / high];
-  const deep = depths(a.rings, [minX, minY, maxX, maxY], wide, high);
+  const deep = depths(rings, [minX, minY, maxX, maxY], wide, high);
   // how deep it is at a point: the deepest of the four cells round it, so that a line between two points sees no neck the grid made
   const at = (x, y) => {
     const [i, j] = [Math.floor((x - minX) / cellW - 0.5), Math.floor((y - minY) / cellH - 0.5)];
@@ -319,6 +331,50 @@ export function middlesOf(a, r, frame = null) {
   return out.map(([x, y, d]) => {
     const round = inside.filter(([u, v, e]) => e >= 0.97 * d && Math.hypot(u - x, v - y) <= r / 2);
     return [round.reduce((sum, c) => sum + c[0], 0) / round.length, round.reduce((sum, c) => sum + c[1], 0) / round.length, d];
+  });
+}
+
+// The centre of the circle that fits some points best (least squares), where they lie on one to within 4% of its radius; else null.
+function fittedCentre(points) {
+  if (points.length < 8) return null;
+  const n = [0, 0, 0, 0, 0, 0, 0, 0, 0]; // the sums of uu, uv, vv, u, v, 1, uw, vw and w, where w = uu + vv
+  for (const [u, v] of points) { const w = u * u + v * v; [u * u, u * v, v * v, u, v, 1, u * w, v * w, w].forEach((term, k) => { n[k] += term; }); }
+  const [uu, uv, vv, u, v, one, uw, vw, w] = n;
+  const det = (a, b, c, d, e, f, g, h, i) => a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+  const whole = det(uu, uv, u, uv, vv, v, u, v, one);
+  if (!whole) return null;
+  const cu = det(uw, uv, u, vw, vv, v, w, v, one) / whole / 2;
+  const cv = det(uu, uw, u, uv, vw, v, u, w, one) / whole / 2;
+  const radius = Math.sqrt(det(uu, uv, uw, uv, vv, vw, u, v, w) / whole + cu * cu + cv * cv);
+  const off = Math.sqrt(points.reduce((sum, [a, b]) => sum + (Math.hypot(a - cu, b - cv) - radius) ** 2, 0) / points.length);
+  return off <= 0.04 * radius ? [cu, cv] : null;
+}
+
+// A point moved to the centre of its circle: of the edge on the side away from the other points (all of it where there is no other). It stays as it
+// is where that edge is no circle's, or the centre is far from it or outside the box.
+function centred([x, y, depth], others, rings, [minX, minY, maxX, maxY]) {
+  const points = [];
+  for (const ring of rings) {
+    for (let i = 0; i < ring.length; i += 2) {
+      const [u, v] = [ring[i] - x, ring[i + 1] - y];
+      if (others.every(([p, q]) => u * (x - p) + v * (y - q) >= 0)) points.push([u, v]);
+    }
+  }
+  const to = fittedCentre(points);
+  if (!to || Math.hypot(...to) > depth / 2 || x + to[0] < minX || x + to[0] > maxX || y + to[1] < minY || y + to[1] > maxY) return [x, y, depth];
+  return [x + to[0], y + to[1], depth];
+}
+
+// The middles of the circles an area is made of, told from its outline: in each of its separate parts the deepest points (`r` is a usual circle's
+// radius), each moved to the centre of its circle. As [x, y, depth].
+export function middlesOf(a, r, frame = null) {
+  return partsOf(a.rings).flatMap((rings) => {
+    let [minX, minY, maxX, maxY] = areaBox({ rings });
+    if (frame) [minX, minY, maxX, maxY] = [Math.max(minX, frame.minX), Math.max(minY, frame.minY), Math.min(maxX, frame.maxX), Math.min(maxY, frame.maxY)];
+    if (!(maxX > minX && maxY > minY && r > 0)) return [];
+    const box = [minX, minY, maxX, maxY];
+    const found = deepestOf(rings, box, r);
+    return found.map((m) => centred(m, found.filter((o) => o !== m), rings, box));
   });
 }
 

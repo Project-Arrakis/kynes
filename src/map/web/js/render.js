@@ -30,7 +30,7 @@ import { drawStormArrow } from "./stormArrow.js";
 import { stormDim, stormLook, stormZones } from "./stormZones.js";
 import { SPICE_RING, drawFoldStack } from "./overviewCues.js";
 import { hostShape, readTime } from "./hostShapes.js";
-import { AREA_TITLES, HAZARD_KINDS, anchorsOf, areaBox, areaRowKey, areaShown, areasOf, hazardAt, hazeAlpha, hazeBlend, HAZE_LOOKS, middlesOf, patchClusters, ringBox, rowCounts } from "./hazards.js";
+import { AREA_TITLES, HAZARD_KINDS, anchorsOf, areaBox, areaRowKey, areaShown, areasOf, hazardAt, hazeAlpha, hazeBlend, HAZE_LOOKS, middlesOf, patchClusters, rowCounts } from "./hazards.js";
 // The fixed place of each resource kind among the others, for seating two kinds that share a cell.
 const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
 
@@ -63,24 +63,25 @@ export const SKINS = {
   }
 };
 
-// The hazard areas (#460), as the game's own map draws them: drumsand red with a grid of dots, a ring of larger ones inside the rim and a thin
-// outline; quicksand red and striped, with no outline; radiation a soft haze with no line round it (Kynes adds its own radiation picture, once on
+// The hazard areas (#460): drumsand red with a thin outline (the game's own map dots it too; the dots cluttered the close view and are left out),
+// its red lighter close up so that the ground shows; quicksand red and striped, with no outline; radiation a soft haze with no line round it (Kynes adds its own radiation picture, once on
 // each zone). Sizes are screen pixels at any zoom.
 const SAND = "rgb(226,58,42)";
-const SAND_DOT = "rgb(255,196,184)"; // the dots and the drumsand's outline
-// The ring of dots is decided for the kind by its usual width on screen, so that zones that look alike are drawn alike: none up to `from` px, in
-// full from `full`, fading in between.
-const DRUMSAND = { grid: { gap: 10, r: 1.3 }, ring: { inset: 6, size: 4.4, gap: 9, from: 44, full: 52 }, edge: 1.25 };
+const SAND_EDGE = "rgb(255,196,184)"; // the drumsand's outline
+const EDGE_PX = 1.25;
+// Drumsand's red eases from its own strength, where the usual circle is up to `from` px across on screen, to `alpha` from `full` px on. It is
+// decided for the kind, so that circles that look alike are filled alike.
+const LIGHTER = { alpha: 0.2, from: 24, full: 56 };
 // The drum on a drumsand circle: sizes are of its picture's side, in screen px; it and its waves reach `reach` of that from its middle.
-const DRUM = { reach: 0.386, least: 14, most: 44 };
-// on a circle `px` across on screen: as large as fits inside, growing gently with the zoom (24 px on a circle of 24 px)
-const drumSize = (px) => Math.min(DRUM.most, (px / 2 - 1.5) / DRUM.reach, 24 * Math.sqrt(Math.max(0, px) / 24));
+const DRUM = { reach: 0.386, least: 14, most: 60 };
+// on a circle `px` across on screen: as large as fits inside, growing with the zoom (24 px on a circle of 24 px)
+const drumSize = (px) => Math.min(DRUM.most, (px / 2 - 1.5) / DRUM.reach, 24 * (Math.max(0, px) / 24) ** 0.75);
 // A picture of the fade, made once: its longer side (smaller where there are many zones, so that they never take long to make), and how far in, of
 // the zone's depth, the haze is full.
 const HAZE = { side: 192, least: 32, pixels: 150_000, fade: 0.45 };
 const HAZARD_STYLE = {
   quicksand: { fill: SAND, fillAlpha: 0.2, stripes: true },
-  drumsand: { fill: SAND, fillAlpha: 0.34, dots: true },
+  drumsand: { fill: SAND, fillAlpha: 0.34, lighter: LIGHTER, outline: true },
   "radiation-low": { haze: true }, // strengths and colours: HAZE_LOOKS
   "radiation-high": { haze: true }
 };
@@ -306,7 +307,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       }
       made = { haze: built.haze, zones: of.map((a) => zoneOf(areas, frame, a)) };
     } else {
-      made = { fill: ringPath(of), rings: style.dots ? of.flatMap((a) => a.rings) : null, half: usual(of) };
+      made = { fill: ringPath(of), half: usual(of) };
       // where the symbols go: the middles of drumsand's circles; for quicksand each cluster's patches, the points inside one found when it is tried
       if (kind === "drumsand") made.middles = of.map((a) => middlesOf(a, made.half, frame));
       else made.clusters = patchClusters(of, frame).map((patches) => patches.map((area) => {
@@ -322,26 +323,20 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // size, the list, a switch, the search or the highlight changes, or a picture that goes on them arrives: a still map costs one copy.
   let layer = null; // { canvas, ctx, areas, key, pictures }
 
-  // The patterns: quicksand's stripes (5 px at 45 degrees, 12 px apart) and drumsand's grid of dots. Their size is the screen's, at any zoom, and
-  // they are fixed to the ground, so that they move with it.
-  const patterns = new Map();
-  function patternOf(g, name, tile, draw) {
-    if (!patterns.has(name)) {
+  // Quicksand's stripes (5 px at 45 degrees, 12 px apart): their size is the screen's, at any zoom, and they are fixed to the ground, so that they
+  // move with it.
+  let striped = null;
+  function stripes(g) {
+    if (!striped) {
       const c = document.createElement("canvas");
-      c.width = tile; c.height = tile;
-      draw(c.getContext("2d"), tile);
-      patterns.set(name, g.createPattern(c, "repeat"));
+      c.width = 17; c.height = 17;
+      const t = c.getContext("2d");
+      t.strokeStyle = SAND; t.lineWidth = 5;
+      for (const k of [0, 17, 34]) { t.beginPath(); t.moveTo(k + 1, -1); t.lineTo(k - 18, 18); t.stroke(); }
+      striped = g.createPattern(c, "repeat");
     }
-    return patterns.get(name);
+    return striped;
   }
-  const stripes = (g) => patternOf(g, "stripes", 17, (t, tile) => {
-    t.strokeStyle = SAND; t.lineWidth = 5;
-    for (const k of [0, tile, 2 * tile]) { t.beginPath(); t.moveTo(k + 1, -1); t.lineTo(k - tile - 1, tile + 1); t.stroke(); }
-  });
-  const dots = (g) => patternOf(g, "dots", DRUMSAND.grid.gap, (t, tile) => {
-    t.fillStyle = SAND_DOT;
-    t.beginPath(); t.arc(tile / 2, tile / 2, DRUMSAND.grid.r, 0, TAU); t.fill();
-  });
 
   // One fill with a pattern, taken back to screen pixels (a clip of hundreds of shapes costs much more without a graphics card).
   function fillPattern(g, pattern, path, alpha) {
@@ -349,61 +344,20 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     g.globalAlpha = alpha; g.fillStyle = pattern; g.fill(path);
   }
 
-  // A ring moved `step` into its area (which lies on the same side of an outer edge and of a hole's), and how long it then is.
-  function insetRing(ring, step) {
-    const n = ring.length / 2;
-    const normal = (i) => { // of the side that ends at point i
-      const a = 2 * ((i + n - 1) % n);
-      const b = 2 * (i % n);
-      const [dx, dy] = [ring[b] - ring[a], ring[b + 1] - ring[a + 1]];
-      const length = Math.hypot(dx, dy) || 1;
-      return [-dy / length, dx / length];
-    };
-    const points = [];
-    for (let i = 0; i < n; i += 1) {
-      const [ax, ay] = normal(i);
-      const [bx, by] = normal(i + 1);
-      const k = 1 + ax * bx + ay * by;
-      const [mx, my] = k > 0.5 ? [(ax + bx) / k, (ay + by) / k] : [bx, by]; // a very sharp turn takes the next side's own way in
-      points.push([ring[2 * i] + mx * step, ring[2 * i + 1] + my * step]);
-    }
-    const length = points.reduce((sum, [x, y], i) => sum + Math.hypot(points[(i + 1) % n][0] - x, points[(i + 1) % n][1] - y), 0);
-    return { points, length };
-  }
-
-  // The ring of dots inside the drumsand's rim: each edge drawn in by a few pixels and stroked as dots, a whole number of them so that none bunch
-  // where it closes. A ring too narrow to hold them outside the usual drum (a zone far smaller than usual), or out of view, is passed over.
-  function ringDots(g, rings, drum) {
-    const { inset, size, gap } = DRUMSAND.ring;
-    const [left, top] = cam.toWorld(0, 0);
-    const [right, bottom] = cam.toWorld(cam.w, cam.h);
-    g.lineCap = "round"; g.lineWidth = size / cam.zoom;
-    for (const ring of rings) {
-      const [minX, minY, maxX, maxY] = ringBox(ring);
-      if (Math.min(maxX - minX, maxY - minY) * cam.zoom <= 2 * (DRUM.reach * drum + inset + size / 2 + 1) || maxX < left || minX > right || maxY < top || minY > bottom) continue;
-      const { points: [first, ...rest], length } = insetRing(ring, inset / cam.zoom);
-      g.beginPath();
-      g.moveTo(...first);
-      for (const point of rest) g.lineTo(...point);
-      g.closePath();
-      g.setLineDash([0, length / Math.max(1, Math.round((length * cam.zoom) / gap))]);
-      g.stroke();
-    }
-  }
-
   function paintArea(g, style, path, strength) {
     g.save();
     const k = cam.zoom * dpr; // the paths are in world units: the same place cam.toScreen gives
     g.setTransform(k, 0, 0, k, (cam.ox - cam.cx * cam.zoom) * dpr, (cam.oy - cam.cy * cam.zoom) * dpr);
-    g.globalAlpha = strength * style.fillAlpha; g.fillStyle = style.fill; g.fill(path.fill);
+    let alpha = style.fillAlpha;
+    if (style.lighter) {
+      const { alpha: to, from, full } = style.lighter;
+      alpha += (to - alpha) * Math.max(0, Math.min(1, (2 * path.half * cam.zoom - from) / (full - from)));
+    }
+    g.globalAlpha = strength * alpha; g.fillStyle = style.fill; g.fill(path.fill);
     if (style.stripes) fillPattern(g, stripes(g), path.fill, strength * 0.5);
-    if (style.dots) {
-      if (2 * path.half * cam.zoom >= 2 * DRUMSAND.grid.gap) fillPattern(g, dots(g), path.fill, strength * 0.7);
-      g.globalAlpha = strength * 0.85; g.strokeStyle = SAND_DOT;
-      g.lineCap = "butt"; g.lineJoin = "round"; g.lineWidth = DRUMSAND.edge / cam.zoom; g.setLineDash([]); g.stroke(path.fill);
-      const { from, full } = DRUMSAND.ring;
-      const shown = Math.min(1, (2 * path.half * cam.zoom - from) / (full - from));
-      if (shown > 0) { g.globalAlpha = strength * 0.9 * shown; ringDots(g, path.rings, drumSize(2 * path.half * cam.zoom)); }
+    if (style.outline) {
+      g.globalAlpha = strength * 0.85; g.strokeStyle = SAND_EDGE;
+      g.lineJoin = "round"; g.lineWidth = EDGE_PX / cam.zoom; g.setLineDash([]); g.stroke(path.fill);
     }
     g.restore();
   }

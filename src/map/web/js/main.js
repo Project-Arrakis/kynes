@@ -274,6 +274,10 @@ const pointers = new Map();
 let drag = null;
 let pinch = null;
 let press = null;
+let fingerDown = false; // the last press was a finger's
+// #445: where and when a point was just given: the rest of a double click there picks nothing and zooms nothing.
+let spent = null;
+const spentAt = (x, y) => spent !== null && performance.now() - spent.t < 600 && Math.hypot(x - spent.x, y - spent.y) < 24;
 
 // A fingertip is about 44 px across; a marker is 20 to 36 px. A touch counts as on a marker 8 px further out than a pointer does.
 const TOUCH_SLACK = 13;
@@ -285,9 +289,13 @@ canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture(e.pointerId);
   const [x, y] = localXY(e);
   pointers.set(e.pointerId, { x, y });
+  fingerDown = e.pointerType === "touch";
+  // #445: a press while picking stops a move of the view, so the point is what was under the pointer
+  const picking = Boolean(view.host?.picking());
+  if (picking) { cam.anim = null; view.followUid = null; }
   if (pointers.size === 1) {
     drag = { x, y, sx: x, sy: y, moved: false };
-    if (e.pointerType === "touch") press = setTimeout(() => { if (drag && !drag.moved) { const [wx, wy] = cam.toWorld(x, y); app.setOrigin({ x: wx, y: wy }); drag = null; } }, 600);
+    if (e.pointerType === "touch" && !picking) press = setTimeout(() => { if (drag && !drag.moved) { const [wx, wy] = cam.toWorld(x, y); app.setOrigin({ x: wx, y: wy }); drag = null; } }, 600);
   } else if (pointers.size === 2) {
     clearTimeout(press); drag = null;
     const [a, b] = [...pointers.values()];
@@ -326,8 +334,10 @@ function endPointer(e) {
   canvas.classList.remove("dragging");
   if (wasClick && view.host?.picking()) { // #445: the click the framing page asked for, before anything is selected
     const [wx, wy] = cam.toWorld(x, y);
-    if (!(e.button > 0) && view.host.point(wx, wy) === "outside") app.toast("That is outside the map. Click or tap on the map, or press Esc to cancel.");
-  } else if (wasClick) {
+    const gave = e.button > 0 ? null : view.host.point(wx, wy);
+    if (gave === "sent") spent = { x, y, t: performance.now() };
+    if (gave === "outside") app.toast("That is outside the map. Click or tap on the map, or press Esc to cancel.");
+  } else if (wasClick && !spentAt(x, y)) {
     const touch = e.pointerType === "touch";
     const hit = renderer.pick(x, y, touch ? TOUCH_SLACK : 5);
     if (hit?.cluster) {
@@ -352,8 +362,8 @@ canvas.addEventListener("wheel", (e) => {
   cam.zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)), x, y);
   view.followUid = null; dirty = true; scheduleHash();
 }, { passive: false });
-canvas.addEventListener("dblclick", (e) => { const [x, y] = localXY(e); cam.zoomAt(2, x, y); dirty = true; scheduleHash(); });
-canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); const [x, y] = localXY(e); const [wx, wy] = cam.toWorld(x, y); app.setOrigin({ x: wx, y: wy }); });
+canvas.addEventListener("dblclick", (e) => { const [x, y] = localXY(e); if (spentAt(x, y)) return; cam.zoomAt(2, x, y); dirty = true; scheduleHash(); });
+canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); if (fingerDown && view.host?.picking()) return; const [x, y] = localXY(e); const [wx, wy] = cam.toWorld(x, y); app.setOrigin({ x: wx, y: wy }); });
 
 // ---- hover, tooltip, status bar ---------------------------------------------------------------------
 const tip = $("tip");
@@ -712,7 +722,7 @@ function initHost(cfg) {
     onFocus: (mark) => {
       app.select(null);
       view.host.select(mark, { tell: false }); // the framing page named it: it is not told its own choice
-      cam.flyTo(mark.x, mark.y, cam.zoom, { reduced: view.reduced });
+      cam.flyTo(mark.x, mark.y, cam.restZoom(), { reduced: view.reduced });
       if (PHONE.matches) closeSheets();
       dirty = true;
     }

@@ -137,12 +137,12 @@ From the host to the map:
 
 The rules of `pick`, `focus` and `select`:
 
-- *One point.* A drag or a pinch moves the map as usual and gives no point. A click outside the map gives none either and the mode goes on. The map says on screen that it is picking. On a chart (the Overmap) `pick` is refused (`map`), and while the copy is not known it is refused (`partition`); `pick` with `on: false` follows the refusal.
-- *Escape.* The map hears Escape only while the keyboard is in the map's frame. While picking, the first Escape ends pick mode and does nothing else: a search or a picked mark stays until the next one. A host that wants Escape to cancel from its own page sends `pick` with `on: false`.
+- *One point.* A drag or a pinch moves the map as usual and gives no point. A click outside the map gives none either and the mode goes on. A press stops a move of the view, a long press sets no origin, and the second half of a double click does nothing. The map says on screen that it is picking. On a chart (the Overmap) `pick` is refused (`map`), and while the copy is not known it is refused (`partition`); `pick` with `on: false` follows the refusal.
+- *Escape.* The map hears Escape only while the keyboard is in the map's frame. While picking, the first Escape ends pick mode and does nothing else, also while stepping through the markers: a search or a picked mark stays until the next one. A host that wants Escape to cancel from its own page sends `pick` with `on: false`.
 - *Which mark.* `focus` takes a mark of the layers now drawn, on the map and copy shown: anything else is refused (`id`). Send `layers` first.
-- *Picked.* The picked mark stays ringed until the visitor clicks an empty place, presses Escape or picks something of the map, the map or copy changes, or the mark leaves the layers. No message says that it was let go.
+- *Picked.* The picked mark stays ringed until the visitor clicks an empty place, presses Escape or picks something of the map, the map or copy changes, or the mark leaves the layers. No message says that it was let go. A mark that moves to another layer (a player who goes offline, if the host keeps those apart) is another mark: it loses its ring, and the host sends `focus` to ring it again.
 - *Moving something.* The map only reports the point. What is moved, the confirmation and the permission are the host's.
-- *While picking.* `pick` with `on: true` again keeps picking, now for the map and copy shown, and nothing is sent back. `focus` and `layers` do not end pick mode.
+- *While picking.* `pick` with `on: true` again keeps picking, now for the map and copy shown, and nothing is sent back. `focus` and `layers` do not end pick mode. Nothing is picked while picking: a search result only takes the view there, Enter on a stepped mark of the host does nothing, no `select` is sent, and the ringed mark stays. So a `point` is always for what was picked before `pick`, or last given to `focus`.
 - *No keyboard picking.* A point is taken from a mouse, pen or finger only.
 
 The rules of `layers`:

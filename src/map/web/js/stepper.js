@@ -60,7 +60,7 @@ export function createStepper({ renderer, view, cam, app, say, where, markDirty,
         if (!hit) return;
         if (hit.cluster) app.flyTo(hit.x, hit.y, null, { zoomBoost: Math.max(cam.zoom / cam.fitZoom * 2.2, 2.6) });
         else app.selectItem(hit.item);
-      } else if (e.key === "Escape" && at) {
+      } else if (e.key === "Escape" && at && !view.host?.picking()) { // while the framing page waits for a point (#445) Escape ends that first
         e.preventDefault();
         e.stopPropagation(); // leaving the markers, not also dropping the selection
         clear();

@@ -209,10 +209,12 @@ export function connectHost({ win, on, maps, shown, onChange, onPick = () => {},
     // Ring a mark and, unless told not to, say so to the host; null lets the selection go. Answers with the mark as the host last sent it, or
     // null when it is not there any more.
     select(mark, { tell = true } = {}) {
-      if (!mark) { if (selected !== null) { selected = null; onChange(); } return null; }
+      // While the host waits for a point, what is picked stays: it is who or what the point is for, and another `select` would change that.
+      if (!mark) { if (!picking && selected !== null) { selected = null; onChange(); } return null; }
       expire();
       const now = isShown(set) ? find(mark.layer.id, mark.id) : null;
       if (!now) return null;
+      if (picking) return now; // the view may still be taken there
       selected = now.uid;
       if (tell) post({ type: "select", layer: now.layer.id, id: now.id });
       onChange();

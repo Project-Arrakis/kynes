@@ -716,31 +716,49 @@ test("converter: each of the game's areas is written as its own outline, by the 
   const [minX, minY, maxX, maxY] = extent(rad.rings);
   near(minX, 35000, 150, "left"); near(maxX, 65000, 150, "right"); near(minY, -8000, 150, "low"); near(maxY, 12000, 150, "high");
   assert.deepEqual(counts.HaggaBasin, { drumsand: 1, "radiation-low": 1, quicksand: 2, "radiation-high": 1 });
-  assert.deepEqual(unknown, { HaggaBasin: 1, DeepDesert: 0 });
-  assert.deepEqual(repeated, { HaggaBasin: 1, DeepDesert: 0 });
+  assert.deepEqual(unknown, { HaggaBasin: 1 });
+  assert.deepEqual(repeated, { HaggaBasin: 1 });
   assert.equal(points.HaggaBasin, areas.HaggaBasin.reduce((n, a) => n + a.rings.reduce((m, r) => m + r.length / 2, 0), 0));
-  assert.deepEqual(Object.keys(convertAreas(worldAssets(null, [exportArea(2, { spheres: [[1, 1, 100]] })])).areas), ["DeepDesert"]);
 });
 
-test("converter: a map drawn closer keeps its edges finer, about a pixel at its closest zoom", () => {
-  const one = [exportArea(2, { spheres: [[0, 0, 6000]] })];
-  const { areas } = convertAreas(worldAssets(one, one));
-  const worst = (key) => Math.max(...areasOf({ hazardAreas: areas }, key)[0].rings.flatMap((ring) => pairs(ring).map(([x, y], i, all) => { const [u, v] = all[(i + 1) % all.length]; return 7000 - Math.hypot((x + u) / 2, (y + v) / 2); })));
-  assert.ok(worst("HaggaBasin") <= 45, `${worst("HaggaBasin")}`);
-  assert.ok(worst("DeepDesert") <= 150);
-  assert.ok(areas.HaggaBasin[0].rings[0].length > areas.DeepDesert[0].rings[0].length);
+test("converter: Hagga Basin's edges are kept fine, about a pixel at its closest zoom", () => {
+  const { areas } = convertAreas(worldAssets([exportArea(2, { spheres: [[0, 0, 6000]] })]));
+  const worst = Math.max(...areasOf({ hazardAreas: areas }, "HaggaBasin")[0].rings.flatMap((ring) => pairs(ring).map(([x, y], i, all) => { const [u, v] = all[(i + 1) % all.length]; return 7000 - Math.hypot((x + u) / 2, (y + v) / 2); })));
+  assert.ok(worst <= 45, `${worst}`);
 });
 
-test("converter: an areas asset that is not there is named, not passed over in silence", (t) => {
-  const both = worldAssets([exportArea(2, { spheres: [[1, 1, 100]] })], [exportArea(2, { spheres: [[1, 1, 100]] })]);
-  assert.deepEqual(convertAreas(both).missing, []);
-  assert.deepEqual(convertAreas(worldAssets([exportArea(2, { spheres: [[1, 1, 100]] })])).missing, ["DA_WorldMap_AreasData_DeepDesert_1"]);
+const LEFT_OUT = /the Deep Desert list marks the boundaries between its 3x3 sector blocks, not quicksand on the surface/;
+
+test("converter: the Deep Desert's list is left out, one line says why, and that is no loss", (t) => {
+  const sand = [exportArea(2, { spheres: [[1, 1, 100]] })];
+  const made = convertAreas(worldAssets(sand, sand));
+  assert.deepEqual(Object.keys(made.areas), ["HaggaBasin"]);
+  assert.deepEqual(made.leftOut, ["DeepDesert"]);
+  assert.deepEqual(convertAreas(worldAssets(sand)).leftOut, []);
   const dir = tmp(t);
   writeFileSync(join(dir, "places.json.in"), JSON.stringify({ HaggaBasin: [] }));
-  writeFileSync(join(dir, "world-assets.json"), JSON.stringify(worldAssets(null, [exportArea(2, { spheres: [[1, 1, 100]] })])));
+  writeFileSync(join(dir, "world-assets.json"), JSON.stringify(worldAssets(sand, sand)));
+  const args = ["--places", join(dir, "places.json.in"), "--out", join(dir, "out")];
+  const withAreas = [...args, "--world-assets", join(dir, "world-assets.json")];
   const said = [];
-  run(["--places", join(dir, "places.json.in"), "--out", join(dir, "out"), "--world-assets", join(dir, "world-assets.json")], { out: (s) => said.push(s) });
-  assert.match(said.join("\n"), /no hazard areas for HaggaBasin: the world assets file has no DA_WorldMap_AreasData_Survival_1/);
+  const say = { out: (s) => said.push(s) };
+  run(withAreas, say);
+  assert.equal(said.filter((line) => LEFT_OUT.test(line)).length, 1);
+  // a file made before, with areas for the Deep Desert: they go without being counted as a loss
+  const file = join(dir, "out", "places.json");
+  const older = { HaggaBasin: [], hazardAreas: { HaggaBasin: [circle("quicksand", 0, 0, 100)], DeepDesert: [circle("quicksand", 0, 0, 100)] } };
+  writeFileSync(file, JSON.stringify(older));
+  said.length = 0;
+  run(withAreas, say);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(file, "utf8")).hazardAreas), ["HaggaBasin"]);
+  assert.doesNotMatch(said.join("\n"), /had hazard areas/);
+  writeFileSync(file, JSON.stringify({ ...older, hazardAreas: { DeepDesert: older.hazardAreas.DeepDesert } }));
+  run(args, say);
+  assert.equal("hazardAreas" in JSON.parse(readFileSync(file, "utf8")), false, "nothing but the Deep Desert's: written without the world assets too");
+});
+
+test("converter: an areas asset that is not there is named, not passed over in silence", () => {
+  assert.throws(() => convertAreas(worldAssets(null, [exportArea(2, { spheres: [[1, 1, 100]] })])), /no DA_WorldMap_AreasData_Survival_1/);
 });
 
 // A map that has areas in the file being replaced is never left with none by accident: a game patch that renames a type or an asset would do it.
@@ -753,22 +771,27 @@ test("converter: it refuses, writing nothing, where a map that had areas would e
   const assets = (name, value) => { writeFileSync(join(dir, name), JSON.stringify(value)); return ["--world-assets", join(dir, name)]; };
   const said = [];
   const say = { out: (s) => said.push(s) };
-  run([...args, ...assets("good.json", worldAssets(sand, sand))], say);
-  const before = readFileSync(join(dir, "out", "places.json"), "utf8");
+  run([...args, ...assets("good.json", worldAssets(sand))], say);
+  const file = join(dir, "out", "places.json");
+  const before = readFileSync(file, "utf8");
   const cases = {
-    "no --world-assets": [[], /HaggaBasin and DeepDesert[\s\S]*no --world-assets/],
-    "type names the script does not know": [assets("types.json", worldAssets(other, other)), /HaggaBasin and DeepDesert[\s\S]*type this script does not know/],
-    "empty lists": [assets("empty.json", worldAssets([], [])), /HaggaBasin and DeepDesert[\s\S]*empty/],
-    "one map's asset missing": [assets("one.json", worldAssets(sand)), /areas for DeepDesert[\s\S]*no DA_WorldMap_AreasData_DeepDesert_1/]
+    "no --world-assets": [[], /areas for HaggaBasin and the new one[\s\S]*no --world-assets/],
+    "type names the script does not know": [assets("types.json", worldAssets(other)), /areas for HaggaBasin and the new one[\s\S]*type this script does not know/],
+    "empty lists": [assets("empty.json", worldAssets([])), /areas for HaggaBasin and the new one[\s\S]*empty/]
   };
   for (const [name, [more, message]] of Object.entries(cases)) {
     assert.throws(() => run([...args, ...more], say), (e) => e instanceof ExportError && message.test(e.message) && /--allow-areas-lost/.test(e.message), name);
-    assert.equal(readFileSync(join(dir, "out", "places.json"), "utf8"), before, `${name}: the file is as it was`);
+    assert.equal(readFileSync(file, "utf8"), before, `${name}: the file is as it was`);
   }
+  // one map of two loses its areas, in an invented file
+  const two = JSON.stringify({ HaggaBasin: [], hazardAreas: { HaggaBasin: [circle("quicksand", 0, 0, 100)], PolarCap: [circle("quicksand", 0, 0, 100)] } });
+  writeFileSync(file, two);
+  assert.throws(() => run([...args, "--world-assets", join(dir, "good.json")], say), (e) => e instanceof ExportError && /areas for PolarCap and the new one/.test(e.message));
+  assert.equal(readFileSync(file, "utf8"), two);
   said.length = 0;
   run([...args, "--allow-areas-lost"], say);
-  assert.equal("hazardAreas" in JSON.parse(readFileSync(join(dir, "out", "places.json"), "utf8")), false, "allowed by name");
-  assert.match(said.join("\n"), /warning: the places.json replaced had hazard areas for HaggaBasin and DeepDesert/);
+  assert.equal("hazardAreas" in JSON.parse(readFileSync(file, "utf8")), false, "allowed by name");
+  assert.match(said.join("\n"), /warning: the places.json replaced had hazard areas for HaggaBasin and PolarCap/);
 });
 
 test("converter: a file it cannot read is taken to have areas, and is not replaced by one without them", (t) => {

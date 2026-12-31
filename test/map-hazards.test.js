@@ -64,7 +64,8 @@ test("areas: each thing that is wrong refuses all of them, with a fixed word", (
   assert.equal(one({ kind: "quicksand", rings: Array(3) }), "bad_shape", "holes in the list");
   assert.equal(one({ kind: "quicksand", rings: Array.from({ length: MAX_RINGS + 1 }, () => good) }), "too_many_rings");
   assert.equal(one({ kind: "quicksand", rings: [new Array(2 * MAX_POINTS + 2).fill(0)] }), "too_many_points");
-  assert.equal(reasonOf(areaMap(Array.from({ length: 3 }, () => ({ kind: "quicksand", rings: [new Array(MAX_POINTS).fill(0)] })))), "too_many_points", "counted over the map");
+  const long = Array.from({ length: MAX_POINTS }, (_, i) => (i === 2 || i === 5 ? 1 : 0)); // MAX_POINTS / 2 points, with a width and a height
+  assert.equal(reasonOf(areaMap(Array.from({ length: 3 }, () => ({ kind: "quicksand", rings: [long] })))), "too_many_points", "counted over the map");
   assert.equal(reasonOf({ HaggaBasin: [circle("quicksand", 0, 0, 100)], DeepDesert: [circle("lava", 0, 0, 100)] }), "bad_kind", "one bad area refuses every map's");
 });
 

@@ -102,12 +102,23 @@ for (const skin of ["survey", "thumper"]) {
   });
 }
 
-// As in host.spec.js: the time the page spends in a frame, with the drawing flushed so that it is counted.
+// As in host.spec.js: the time the page spends in a frame, with the drawing flushed so that it is counted. Also counted, frame by frame: the fills
+// and strokes of ready paths on a picture that is not on the page, which is how the areas are painted.
 const timeFrames = (page) => page.addInitScript(() => {
   const next = window.requestAnimationFrame.bind(window);
   window.frameCost = new Map();
+  window.framePaints = new Map();
+  let frame = 0;
+  for (const name of ["fill", "stroke"]) {
+    const real = CanvasRenderingContext2D.prototype[name];
+    CanvasRenderingContext2D.prototype[name] = function (...args) {
+      if (window.timing && args[0] instanceof Path2D && !this.canvas.isConnected && this.canvas.width >= 400) window.framePaints.set(frame, (window.framePaints.get(frame) || 0) + 1);
+      return real.apply(this, args);
+    };
+  }
   window.requestAnimationFrame = (callback) => next((t) => {
     const from = performance.now();
+    frame = t;
     callback(t);
     if (!window.timing) return;
     document.getElementById("table")?.getContext("2d").getImageData(0, 0, 1, 1);
@@ -120,11 +131,12 @@ test.describe("frame time with 600 areas", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } }); // then every frame is drawn
   const median = (page) => page.evaluate(() => new Promise((ok) => {
     window.frameCost.clear();
+    window.framePaints.clear();
     window.timing = true;
     const wait = () => {
       if (window.frameCost.size < 41) { setTimeout(wait, 50); return; }
       window.timing = false;
-      ok([...window.frameCost.values()].slice(1, 41).sort((a, b) => a - b)[20]);
+      ok({ ms: [...window.frameCost.values()].slice(1, 41).sort((a, b) => a - b)[20], paints: Math.max(0, ...window.framePaints.values()) });
     };
     wait();
   }));
@@ -146,8 +158,10 @@ test.describe("frame time with 600 areas", () => {
     return cost;
   };
 
-  // CI's machines have no graphics card. A still frame copies the areas' own picture; a moving one paints them again. The bounds guard the order of
-  // the cost (areas painted in every still frame, the areas painted again in every frame while panning); the numbers themselves are in the log.
+  // CI's machines have no graphics card. A still frame copies the areas' own picture; a moving one paints them again. The work of a frame is counted,
+  // which is the same on every machine: none in a still frame, and in a moving one one paint of each look, so that a paint done twice fails. The
+  // times are in the log, with a ceiling only for the order of cost: how much the areas add against the ground differs between CI's machines by more
+  // than a factor of two (0.4 to 1.0 of the ground's own frame).
   for (const [name, z] of [["the whole map", 1], ["close up", 10], ["the largest zoom", 30]]) {
     test(`they add little to a frame: ${name}`, async ({ page }) => {
       await timeFrames(page);
@@ -163,13 +177,16 @@ test.describe("frame time with 600 areas", () => {
           moving[state].push(await panned(page));
         }
       }
-      const [before, after, movingBefore, movingAfter] = [still.without, still.with, moving.without, moving.with].map((m) => Math.min(...m));
+      const [before, after, movingBefore, movingAfter] = [still.without, still.with, moving.without, moving.with].map((m) => Math.min(...m.map((run) => run.ms)));
+      const [stillPaints, movingPaints] = [still, moving].map((of) => Math.max(...of.with.map((run) => run.paints)) - Math.max(...of.without.map((run) => run.paints)));
       console.log(`frame time, ${name}: still ${before.toFixed(1)} ms without, ${after.toFixed(1)} ms with 600 hazard areas; moving ${movingBefore.toFixed(1)} ms without, ${movingAfter.toFixed(1)} ms with`);
       expect(before, "the drawing itself is what is timed").toBeGreaterThan(1);
       expect.soft(after - before, "a still frame").toBeLessThan(20);
-      // A moving frame paints the areas again. Against the same machine's own frame of the ground they add about a half (CI, 600 areas: 0.4 to
-      // 0.6 of it), so a paint that had doubled in cost would break this bound, and a slower machine alone does not.
-      expect.soft(movingAfter - movingBefore, "a moving frame").toBeLessThan(0.85 * movingBefore);
+      expect.soft(movingAfter - movingBefore, "a moving frame").toBeLessThan(2.5 * movingBefore);
+      expect.soft(stillPaints, "a still frame paints no area").toBe(0);
+      // quicksand: its colour and its stripes; drumsand: its colour, its dots where they can be seen, and its outline
+      expect.soft(movingPaints, "a moving frame paints the areas").toBeGreaterThanOrEqual(4);
+      expect.soft(movingPaints, "and paints them once").toBeLessThanOrEqual(5);
     });
   }
 });

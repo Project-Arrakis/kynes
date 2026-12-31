@@ -374,9 +374,12 @@ test("chart: a frame in which nothing moved copies the areas and paints none; wh
     assert.equal(painted(), true, name);
     assert.equal(painted(), false, `${name}, then still`);
   }
+  const copies = () => c.calls.filter((x) => x[0] === "drawImage" && typeof x[1]?.getContext === "function" && x[1].width === 2000).length; // the chart is 1000 wide at ratio 2
+  c.draw();
+  assert.equal(copies(), 1, "shown: copied");
   c.view.off.add(areaRowKey("drumsand"));
   c.draw();
-  assert.equal(c.filled().length + c.calls.filter((x) => x[0] === "drawImage" && typeof x[1]?.getContext === "function" && x[1].width === 2000).length, 0, "nothing shown: nothing copied");
+  assert.equal(c.filled().length + copies(), 0, "nothing shown: nothing copied");
 });
 
 test("search: each hazard is found by its own name, and the sand and radiation words separate them", () => {

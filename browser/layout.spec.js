@@ -91,12 +91,19 @@ function showAlert() {
   return true;
 }
 
-function armPress() {
+// Can the Alerts strip be pressed: is it on top at its own middle and at both ends? The strip is there only while a spice
+// field is about to erupt, and the fake feed's fields move on during a run, so it is shown (showAlert) and measured in ONE
+// step: no update of the page's data can come in between (#439).
+function alertReach() {
   const b = document.getElementById("alert-go");
-  if (!b) return false;
-  window.__pressed = 0;
-  b.addEventListener("click", () => { window.__pressed += 1; });
-  return true;
+  if (!b) return "it is not in the page";
+  const r = b.getBoundingClientRect();
+  if (r.width < 1 || r.height < 1) return "it takes no room";
+  for (const x of [r.left + 4, r.left + r.width / 2, r.right - 4]) {
+    const hit = document.elementFromPoint(x, r.top + r.height / 2);
+    if (!hit || !b.contains(hit)) return `${hit ? hit.id || hit.className || hit.tagName : "nothing"} takes the press`;
+  }
+  return "";
 }
 
 // The top bar (#126): its items sit in one row inside the bar, overlap nothing, and none is squeezed or wraps.
@@ -291,15 +298,10 @@ async function findings(page, { w, h, state, acts, inset }) {
   }
   if (acts.includes("hint")) {
     if (!rects.hint) bad.push("the first-run card is not shown in the state hint-shown");
-    else if (await page.evaluate(armPress)) {
+    else {
       await toastGone(page);
-      try {
-        await page.click("#alert-go", { timeout: 5000 }); // the script's 2 s timed out once with four workers busy
-        if ((await page.evaluate(() => window.__pressed || 0)) !== 1) bad.push("a press on the Alerts strip did not reach it while the first-run card is shown");
-      } catch (error) {
-        const lines = String(error.message).split("\n");
-        bad.push(`the Alerts strip cannot be pressed while the first-run card is shown: ${(lines.find((l) => l.includes("intercepts pointer events")) || lines.slice(0, 12).join(" | ")).trim()}`);
-      }
+      const problem = await page.evaluate(`(${showAlert})(); (${alertReach})()`);
+      if (problem) bad.push(`the Alerts strip cannot be pressed while the first-run card is shown: ${problem}`);
     }
   }
   if (inset) {

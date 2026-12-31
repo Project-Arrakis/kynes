@@ -155,7 +155,7 @@ function isServable(path, root) {
   }
 }
 
-export function createMapApp({ config, hub, store, fiefs = null, auth = null, owned = null, layout = () => config.ddLayout ?? null, picture = () => null, now = Date.now, log = (event, fields) => logWarn(event, fields), dataCacheSlots }) {
+export function createMapApp({ config, hub, store, fiefs = null, auth = null, owned = null, layout = () => config.ddLayout ?? null, picture = () => null, now = Date.now, log = (event, fields) => logWarn(event, fields), dataCacheSlots, compress = (bytes) => gzipAsync(bytes, { level: 6 }) }) {
   const secHeaders = securityHeaders(Boolean(config.frameSelf)); // the policy for this service: frame-ancestors 'self' only with KYNES_FRAME_SELF=1 (#119)
   // Everything is registered on `app`, a router. Without a path prefix (KYNES_BASE_PATH) it is mounted at the root, exactly as before. With one it is
   // mounted at the prefix and only there: the router sees paths without the prefix, so no route, limit or check below knows the prefix exists, and a
@@ -374,7 +374,7 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
     if (etagMatches(req.headers["if-none-match"], etag)) return res.status(304).end();
     let body = json;
     if (wantGzip) {
-      if (packedConfig?.tag !== tag) packedConfig = { tag, gz: gzipAsync(json, { level: 6 }) };
+      if (packedConfig?.tag !== tag) packedConfig = { tag, gz: compress(json).catch((error) => { packedConfig = null; throw error; }) }; // a failure is not kept
       body = await packedConfig.gz;
       res.setHeader("content-encoding", "gzip");
     }

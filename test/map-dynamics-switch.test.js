@@ -208,7 +208,7 @@ test("store: the switches follow the config the page loaded, not a stale one (a 
 test("wiring: the panel hands Prescience and the tree both kinds of switch (the deployment's and the visitor's row)", () => {
   const panels = read("src/map/web/js/panels.js");
   assert.match(panels, /prescienceRows\(\{[^}]*off: dynamicsOff\(\)/);
-  assert.match(panels, /buildTree\(\{ items: s\.items, pending: pendingKinds\(\), live: \[\.\.\.s\.live\.values\(\)\], off: view\.off, mapKey: mapKey\(\), switchedOff: switchedOff\(s\.config\), covered: s\.covered, areas: areasOf\(s\.config, mapKey\(\)\) \}\)/);
+  assert.match(panels, /buildTree\(\{ items: s\.items, pending: pendingKinds\(\), live: \[\.\.\.s\.live\.values\(\)\], off: view\.off, mapKey: mapKey\(\), switchedOff: switchedOff\(s\.config\), areas: areasOf\(s\.config, mapKey\(\)\), covered: s\.covered \}\)/);
   assert.match(panels, /const dynamicsOff = \(\) => new Set\(\[\.\.\.switchedOff\(s\.config\), \.\.\.hiddenByRows\(view\.off\)\]\)/);
 });
 

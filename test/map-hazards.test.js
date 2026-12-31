@@ -491,6 +491,39 @@ test("look: the ring keeps to the area's side of a hole, and is left off a zone 
   assert.equal(rings(chart(t, { areas: [circle("drumsand", 0, 0, 800)] })).length, 0);
 });
 
+// Decided for the kind, by its usual width on screen: at the fit view of a real map, circles a hair either side of a per-ring limit differed.
+test("look: circles a hair apart in size are drawn alike at every zoom, and the ring comes in gradually", (t) => {
+  const c = chart(t, { areas: [circle("drumsand", -30000, 0, 4980), circle("drumsand", 0, 0, 5000), circle("drumsand", 30000, 0, 5020)] });
+  // the strength of the ring dots when the middle circle is `px` across: one value for all three circles, or 0 where none has them
+  const strengthAt = (px) => {
+    c.cam.zoom = px / 10000;
+    c.draw();
+    const drawn = rings(c);
+    assert.ok(drawn.length === 0 || drawn.length === 3, `${px} px: ${drawn.length} of 3 circles have a ring`);
+    const strengths = new Set(drawn.map((r) => r.x.style.globalAlpha));
+    assert.ok(strengths.size <= 1, `${px} px: ${[...strengths]}`);
+    return drawn.length ? drawn[0].x.style.globalAlpha : 0;
+  };
+  for (const px of [23.95, 24.05, 24.1, 25.9]) assert.equal(strengthAt(px), 0, `${px} px: none yet`);
+  let last = 0;
+  for (let px = 26; px <= 36; px += 0.5) {
+    const now = strengthAt(px);
+    assert.ok(now >= last && now - last <= 0.15, `${px} px: ${last} to ${now}`);
+    last = now;
+  }
+  assert.ok(strengthAt(30) > 0.2 && strengthAt(30) < 0.7, "part way");
+  near(strengthAt(34), 0.9, 1e-9, "in full");
+  near(strengthAt(200), 0.9, 1e-9, "and no stronger");
+});
+
+test("look: a zone far smaller than the usual has no ring where its dots would run together", (t) => {
+  const small = circle("drumsand", 40000, 0, 2000); // 0.4 of the usual width
+  const c = chart(t, { areas: [circle("drumsand", -30000, 0, 5000), circle("drumsand", 0, 0, 5000), small] });
+  const count = (px) => { c.cam.zoom = px / 10000; c.draw(); return rings(c).length; };
+  assert.equal(count(40), 2, "16 px across: 6 px in from each side leaves less than a dot between them");
+  assert.equal(count(42), 3, "16.8 px across holds them");
+});
+
 test("look: radiation is one smooth picture of haze, with no steps and no line round it", (t) => {
   const c = chart(t, { areas: [circle("radiation-low", 0, 0, 10000)] });
   assert.equal(areaFills(c).length, 0, "no stepped fills");

@@ -23,7 +23,7 @@ jobs:
       - run: npm test
 
   # Real-browser checks of the page (#415), in Playwright's own container so fonts and the browser never drift under
-  # the screenshots. The tag must be the @playwright/test version of package.json (test/browser-job.test.js).
+  # the screenshots. The tag must be the @playwright/test version of browser/package.json (test/browser-job.test.js).
   browser:
     name: browser
     runs-on: ubuntu-24.04

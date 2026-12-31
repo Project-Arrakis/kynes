@@ -172,7 +172,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   // ---- hazard areas (#460) --------------------------------------------------------
   const areasNow = () => areasOf(store.s.config, store.s.mapDef?.key, store.s.mapDef?.bounds); // those the map's frame shows some of
-  const areaPaths = new WeakMap(); // a list of areas -> kind -> what it is painted from, in world units: worked out once, panning and zooming only move it
+  const areaPaths = new WeakMap(); // a list of areas -> what it is painted from: each part worked out once, panning and zooming only move it
 
   // The rings of some areas as one path. Outer edges and holes go round opposite ways, so a fill of the whole path is the union of the areas.
   function ringPath(areas) {
@@ -208,25 +208,28 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     return out;
   }
 
-  // The fades of a group's low and high zones over its rectangle of the world: worked out once. The picture made of them is kept until a switch, the
-  // highlight or the look changes their strengths.
-  function hazeGroup({ areas, box }, zones, side) {
+  // What is kept for a group of radiation zones: its rectangle, the small picture, and the fades of its low and high zones, each worked out when first
+  // shown. The picture is made again only when a switch, the highlight or the look changes the strengths.
+  function hazeGroup({ areas, box }, side) {
     const [minX, minY, maxX, maxY] = box;
     const scale = side / Math.max(maxX - minX, maxY - minY);
-    const width = Math.max(2, Math.round((maxX - minX) * scale));
-    const height = Math.max(2, Math.round((maxY - minY) * scale));
-    const fade = (kind) => {
-      const of = areas.filter((a) => a.kind === kind);
-      return of.length ? hazeAlpha(of, box, width, height, of.map((a) => Math.max(1, zones.get(a).half * HAZE.fade))) : null;
-    };
     const picture = document.createElement("canvas");
-    picture.width = width; picture.height = height;
-    return { picture, made: null, low: fade("radiation-low"), high: fade("radiation-high"), x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+    picture.width = Math.max(2, Math.round((maxX - minX) * scale));
+    picture.height = Math.max(2, Math.round((maxY - minY) * scale));
+    return { areas, box, picture, made: null, fades: new Map(), x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+  }
+
+  function fadeOf(group, kind, zone) {
+    if (!group.fades.has(kind)) {
+      const of = group.areas.filter((a) => a.kind === kind);
+      group.fades.set(kind, of.length ? hazeAlpha(of, group.box, group.picture.width, group.picture.height, of.map((a) => Math.max(1, zone(a).half * HAZE.fade))) : null);
+    }
+    return group.fades.get(kind);
   }
 
   // The haze of both kinds: one copy of one small picture for each group, which smoothing stretches without steps at any zoom. `low` and `high` are
   // how brightly each kind's row is shown now (0 where it is off).
-  function paintHaze(g, groups, low, high) {
+  function paintHaze(g, groups, low, high, zone) {
     const name = paintOf();
     const look = HAZE_LOOKS[name] || HAZE_LOOKS.survey;
     const [lowPeak, highPeak] = [low * look.low, high * look.high];
@@ -237,10 +240,12 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     g.globalAlpha = 1; // the strength is in the picture
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
     for (const group of groups) {
+      const fades = [low ? fadeOf(group, "radiation-low", zone) : null, high ? fadeOf(group, "radiation-high", zone) : null];
+      if (!fades[0] && !fades[1]) continue; // none of its zones is shown
       if (group.made !== made) {
         const pg = group.picture.getContext("2d");
         const image = pg.createImageData(group.picture.width, group.picture.height);
-        hazeBlend(group.low, group.high, lowPeak, highPeak).forEach((v, i) => image.data.set([...look.colour, v], i * 4));
+        hazeBlend(...fades, lowPeak, highPeak).forEach((v, i) => image.data.set([...look.colour, v], i * 4));
         pg.putImageData(image, 0, 0);
         group.made = made;
       }
@@ -249,32 +254,52 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     g.restore();
   }
 
-  // Where a zone's picture may go. A zone that crosses the frame has its points looked for inside it; its depth stays its own.
-  function zoneOf(a, frame) {
-    const zone = anchorsOf(a);
+  const builtOf = (areas) => {
+    let built = areaPaths.get(areas);
+    if (!built) areaPaths.set(areas, (built = { present: new Set(areas.map((a) => a.kind)), kinds: new Map(), zones: new Map(), haze: null }));
+    return built;
+  };
+
+  // A radiation zone: how deep it is, and where its picture may go. That is inside the frame, and for a low zone clear of the high ones wherever
+  // any of it is.
+  function zoneOf(areas, frame, a) {
+    const { zones } = builtOf(areas);
+    let zone = zones.get(a);
+    if (zone) return zone;
+    const own = anchorsOf(a);
     const [minX, minY, maxX, maxY] = areaBox(a);
-    if (minX >= frame.minX && maxX <= frame.maxX && minY >= frame.minY && maxY <= frame.maxY) return zone;
-    return { half: zone.half, spots: anchorsOf(a, frame).spots };
+    const over = a.kind === "radiation-low" ? areas.filter((o) => {
+      if (o.kind !== "radiation-high") return false;
+      const [x0, y0, x1, y1] = areaBox(o);
+      return x0 < maxX && x1 > minX && y0 < maxY && y1 > minY;
+    }) : [];
+    let { spots } = own;
+    if (over.length || minX < frame.minX || maxX > frame.maxX || minY < frame.minY || maxY > frame.maxY) {
+      ({ spots } = anchorsOf(a, frame, over));
+      if (!spots.length && over.length) ({ spots } = anchorsOf(a, frame)); // wholly under a high zone
+    }
+    zones.set(a, (zone = { half: own.half, spots }));
+    return zone;
   }
 
-  // `areas` is one map's list within its frame: another frame gives another list (areasOf).
-  function pathsOf(areas, frame) {
-    let built = areaPaths.get(areas);
-    if (built) return built;
-    built = new Map();
-    const radiation = areas.filter((a) => HAZARD_STYLE[a.kind].haze);
-    const zones = new Map(radiation.map((a) => [a, zoneOf(a, frame)]));
-    const side = Math.max(HAZE.least, Math.min(HAZE.side, Math.round(Math.sqrt(HAZE.pixels / (radiation.length || 1)))));
-    const haze = groups(radiation).map((group) => hazeGroup(group, zones, side)); // low and high together
-    for (const kind of HAZARD_KINDS) {
-      const of = areas.filter((a) => a.kind === kind);
-      if (!of.length) continue;
-      const style = HAZARD_STYLE[kind];
-      if (style.haze) built.set(kind, { haze, zones: of.map((a) => zones.get(a)), half: usual(of) });
-      else built.set(kind, { fill: ringPath(of), rings: style.dots ? of.flatMap((a) => a.rings) : null, half: usual(of) });
-    }
-    areaPaths.set(areas, built);
-    return built;
+  // What a kind is painted from, in world units: worked out when the kind is first shown, and kept. `areas` is one map's list within its frame:
+  // another frame gives another list (areasOf).
+  function kindOf(areas, frame, kind) {
+    const built = builtOf(areas);
+    let made = built.kinds.get(kind);
+    if (made) return made;
+    const of = areas.filter((a) => a.kind === kind);
+    const style = HAZARD_STYLE[kind];
+    if (style.haze) {
+      if (!built.haze) { // the two radiation kinds are one haze
+        const radiation = areas.filter((a) => HAZARD_STYLE[a.kind].haze);
+        const side = Math.max(HAZE.least, Math.min(HAZE.side, Math.round(Math.sqrt(HAZE.pixels / radiation.length))));
+        built.haze = groups(radiation).map((group) => hazeGroup(group, side));
+      }
+      made = { haze: built.haze, zones: of.map((a) => zoneOf(areas, frame, a)) };
+    } else made = { fill: ringPath(of), rings: style.dots ? of.flatMap((a) => a.rings) : null, half: usual(of) };
+    built.kinds.set(kind, made);
+    return made;
   }
 
   // The areas are painted on a picture of their own, of the chart's size, and every frame copies it. They are painted again only when the view, the
@@ -368,16 +393,14 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   // The radiation picture, once on each radiation zone, on a point inside it: the high zones first, a low zone's clear of them. It is part of the
   // areas' canvas, so every mark lies over it. Its size is a marker's, which does not grow without bound.
-  function paintPictures(g, areas, shown, pic, size, frame) {
+  function paintPictures(g, shown, pic, size, frame) {
     const taken = [];
     const reach = size / 2 / cam.zoom; // the picture lies wholly inside the frame
-    const high = shown.some(([kind]) => kind === "radiation-high") ? areas.filter((a) => a.kind === "radiation-high") : [];
-    for (const [kind, path, strength] of [...shown].reverse()) {
+    for (const [, path, strength] of [...shown].reverse()) { // the high zones first
       for (const zone of path.zones || []) {
         if (2 * zone.half * cam.zoom < size) continue; // smaller on screen than the picture: it would only cover the zone
         const free = ([x, y]) => {
           if (x - reach < frame.minX || x + reach > frame.maxX || y - reach < frame.minY || y + reach > frame.maxY) return false;
-          if (kind === "radiation-low" && hazardAt(high, x, y, () => true)) return false;
           const [sx, sy] = cam.toScreen(x, y);
           return taken.every(([tx, ty]) => Math.hypot(sx - tx, sy - ty) >= size);
         };
@@ -397,9 +420,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   function drawHazards(areas) {
     const frame = store.s.mapDef.bounds;
-    const shown = [...pathsOf(areas, frame)]
-      .filter(([kind]) => areaShown(kind, view.off, view.tokens))
-      .map(([kind, path]) => [kind, path, hoverHas(areaRowKey(kind)) ? 1 : 0.16]);
+    const { present } = builtOf(areas);
+    const shown = HAZARD_KINDS.filter((kind) => present.has(kind) && areaShown(kind, view.off, view.tokens))
+      .map((kind) => [kind, kindOf(areas, frame, kind), hoverHas(areaRowKey(kind)) ? 1 : 0.16]);
     if (!shown.length) return;
     const radiation = shown.find(([, path]) => path.zones);
     const size = markerSize(cam.zoom / cam.fitZoom);
@@ -420,10 +443,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       // the radiation under the sand: its two kinds are one haze
       if (radiation) {
         const of = (kind) => shown.find(([k]) => k === kind)?.[2] || 0;
-        paintHaze(layer.ctx, radiation[1].haze, of("radiation-low"), of("radiation-high"));
+        paintHaze(layer.ctx, radiation[1].haze, of("radiation-low"), of("radiation-high"), (a) => zoneOf(areas, frame, a));
       }
       for (const [kind, path, strength] of shown) if (!path.haze) paintArea(layer.ctx, HAZARD_STYLE[kind], path, strength);
-      if (pic) paintPictures(layer.ctx, areas, shown, pic, size, frame);
+      if (pic) paintPictures(layer.ctx, shown, pic, size, frame);
       layer.ctx.restore();
       layer.areas = areas;
       layer.key = key;

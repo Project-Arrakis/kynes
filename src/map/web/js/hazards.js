@@ -28,12 +28,16 @@ function isRing(ring) {
   return true;
 }
 
-// { areas: { <map>: [area] } } rebuilt from the listed fields only, or { reason }: one thing that is wrong refuses all of it.
-export function readAreaMap(raw) {
+// { areas: { <map>: [area] } } rebuilt from the listed fields only, or { reason }: one thing that is wrong refuses all of it. `skipUnknown` is for the
+// page, which may be older than the server: a map or a kind it does not know is passed over and the rest is taken.
+export function readAreaMap(raw, { skipUnknown = false } = {}) {
   if (!isObject(raw)) return { reason: "not_an_object" };
   const areas = {};
   for (const [key, list] of Object.entries(raw)) {
-    if (!AREA_MAPS.includes(key)) return { reason: "unknown_map" };
+    if (!AREA_MAPS.includes(key)) {
+      if (skipUnknown) continue;
+      return { reason: "unknown_map" };
+    }
     if (!Array.isArray(list)) return { reason: "not_a_list" };
     if (list.length > MAX_AREAS) return { reason: "too_many_areas" };
     let rings = 0;
@@ -41,6 +45,7 @@ export function readAreaMap(raw) {
     const out = [];
     for (const a of list) {
       if (!isObject(a)) return { reason: "bad_area" };
+      if (skipUnknown && typeof a.kind === "string" && !HAZARD_KINDS.includes(a.kind)) continue;
       // circles and boxes: a file made before the outlines were. It must be made again with the converter.
       if (Object.hasOwn(a, "circles") || Object.hasOwn(a, "boxes")) return { reason: "old_form" };
       if (!Array.isArray(a.rings)) return { reason: "bad_area" };
@@ -73,6 +78,16 @@ const read = new WeakMap(); // config answer -> its areas as points (or null)
 
 const framed = new WeakMap(); // a map's areas -> { key, inside }
 
+// The areas last read of each map. The config is read again while a page stays open: an answer with the same areas gives the same list, so that
+// what was built from them is kept.
+const last = new Map(); // map -> { text, list }
+function listOf(key, written) {
+  const text = JSON.stringify(written);
+  let kept = last.get(key);
+  if (kept?.text !== text) last.set(key, (kept = { text, list: written.map((a) => ({ kind: a.kind, rings: a.rings.map(pointsOf) })) }));
+  return kept.list;
+}
+
 // Those of a map's areas that the frame (the chart's picture, { minX, maxX, minY, maxY }) shows some of: the game's map stops at its edge, so what
 // lies wholly outside is not drawn, pointed at or counted. The same list and frame give the same list.
 function within(list, frame) {
@@ -88,14 +103,14 @@ function within(list, frame) {
   return kept.inside;
 }
 
-// The areas of one map in a config answer, within its frame where one is given, or null. The same answer gives the same list, so what is built from a
+// The areas of one map in a config answer, within its frame where one is given, or null. The same areas give the same list, so what is built from a
 // list is kept with it.
 export function areasOf(config, mapKey, frame = null) {
   if (!config?.hazardAreas) return null;
   let areas = read.get(config);
   if (areas === undefined) {
-    const { areas: written } = readAreaMap(config.hazardAreas);
-    areas = written ? Object.fromEntries(Object.entries(written).map(([key, list]) => [key, list.map((a) => ({ kind: a.kind, rings: a.rings.map(pointsOf) }))])) : null;
+    const { areas: written } = readAreaMap(config.hazardAreas, { skipUnknown: true });
+    areas = written ? Object.fromEntries(Object.entries(written).map(([key, list]) => [key, listOf(key, list)])) : null;
     read.set(config, areas);
   }
   const list = areas && Object.hasOwn(areas, mapKey) && areas[mapKey].length ? areas[mapKey] : null;
@@ -179,18 +194,59 @@ function winding(rings, px, py) {
   return turns;
 }
 
-// How far a point is from the nearest edge of the rings.
-function edgeDistance(rings, px, py) {
-  let best = Infinity;
-  for (const ring of rings) {
-    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
-      const [ax, ay] = [ring[j], ring[j + 1]];
-      const [dx, dy] = [ring[i] - ax, ring[i + 1] - ay];
-      const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
-      best = Math.min(best, (px - ax - t * dx) ** 2 + (py - ay - t * dy) ** 2);
+// How far inside the rings (and outside those of `without`, where given) each point of a `width` x `height` grid over a rectangle of the world lies:
+// 0 for a point that is not inside. The edges are walked once, row by row, and the distances are carried across the grid in two sweeps, so the cost
+// grows with the edges and with the grid, never with the one times the other.
+function depths(rings, [minX, minY, maxX, maxY], width, height, without = null) {
+  const cellW = (maxX - minX) / width;
+  const cellH = (maxY - minY) / height;
+  const across = width + 2;
+  const d = new Float64Array(across * (height + 2)); // the grid, with one point of outside all round
+  const set = (list, value) => {
+    const rows = Array.from({ length: height }, () => []); // where the edges cross each row, and which way
+    for (const ring of list) {
+      let [ax, ay] = [ring[ring.length - 2], ring[ring.length - 1]];
+      for (let i = 0; i < ring.length; i += 2) {
+        const [bx, by] = [ring[i], ring[i + 1]];
+        const [low, high] = ay < by ? [ay, by] : [by, ay];
+        for (let j = Math.max(0, Math.ceil((low - minY) / cellH - 0.5)); j < height; j += 1) {
+          const y = minY + (j + 0.5) * cellH;
+          if (y >= high) break;
+          if (y >= low) rows[j].push([ax + ((y - ay) * (bx - ax)) / (by - ay), by > ay ? 1 : -1]);
+        }
+        [ax, ay] = [bx, by];
+      }
+    }
+    rows.forEach((row, j) => {
+      row.sort((p, q) => p[0] - q[0]);
+      let turns = 0; // a nonzero fill: inside while the edges crossed do not cancel
+      for (let n = 0; n < row.length - 1; n += 1) {
+        turns += row[n][1];
+        if (!turns) continue;
+        const from = Math.max(0, Math.ceil((row[n][0] - minX) / cellW - 0.5));
+        const to = Math.min(width, Math.ceil((row[n + 1][0] - minX) / cellW - 0.5));
+        for (let i = from; i < to; i += 1) d[(j + 1) * across + i + 1] = value;
+      }
+    });
+  };
+  set(rings, Infinity);
+  if (without) set(without, 0);
+  // each point inside takes the shortest way out through a neighbour: within a few percent of the straight line, which a soft fade cannot show
+  const slant = Math.hypot(cellW, cellH);
+  for (const way of [1, -1]) {
+    for (let k = way > 0 ? 0 : d.length - 1; k >= 0 && k < d.length; k += way) {
+      if (d[k]) d[k] = Math.min(d[k], d[k - way] + cellW, d[k - way * across] + cellH, d[k - way * (across + 1)] + slant, d[k - way * (across - 1)] + slant);
     }
   }
-  return Math.sqrt(best);
+  const half = Math.min(cellW, cellH) / 2; // from the edge, not from the middle of the nearest point outside
+  const out = new Float64Array(width * height);
+  for (let j = 0; j < height; j += 1) {
+    for (let i = 0; i < width; i += 1) {
+      const deep = d[(j + 1) * across + i + 1];
+      if (deep) out[j * width + i] = deep - half;
+    }
+  }
+  return out;
 }
 
 // The kind drawn on top at a world point, among those `shown(kind)` allows, or null. Areas of one kind are one union, as they are filled.
@@ -207,21 +263,16 @@ export function hazardAt(areas, x, y, shown) {
 
 const SPOTS = 24; // the points tried on each side of an area's box
 
-// Where something may be put on an area: points well inside it (and inside the frame, where one is given), the deepest first, apart from one
-// another. `half` is the depth of the deepest.
-export function anchorsOf(a, frame = null) {
+// Where something may be put on an area: points well inside it (inside the frame, where one is given, and outside the areas of `without`), the
+// deepest first, apart from one another. `half` is the depth of the deepest.
+export function anchorsOf(a, frame = null, without = []) {
   let [minX, minY, maxX, maxY] = areaBox(a);
   if (frame) [minX, minY, maxX, maxY] = [Math.max(minX, frame.minX), Math.max(minY, frame.minY), Math.min(maxX, frame.maxX), Math.min(maxY, frame.maxY)];
+  if (!(maxX > minX && maxY > minY)) return { spots: [], half: 0 };
   const inside = [];
-  for (let j = 0; j < SPOTS; j += 1) {
-    for (let i = 0; i < SPOTS; i += 1) {
-      const x = minX + ((i + 0.5) / SPOTS) * (maxX - minX);
-      const y = minY + ((j + 0.5) / SPOTS) * (maxY - minY);
-      if (winding(a.rings, x, y) === 0) continue;
-      const edge = edgeDistance(a.rings, x, y);
-      inside.push([x, y, frame ? Math.min(edge, x - frame.minX, frame.maxX - x, y - frame.minY, frame.maxY - y) : edge]);
-    }
-  }
+  depths(a.rings, [minX, minY, maxX, maxY], SPOTS, SPOTS, without.length ? without.flatMap((o) => o.rings) : null).forEach((deep, k) => {
+    if (deep) inside.push([minX + (((k % SPOTS) + 0.5) / SPOTS) * (maxX - minX), minY + ((Math.floor(k / SPOTS) + 0.5) / SPOTS) * (maxY - minY), deep]);
+  });
   inside.sort((p, q) => q[2] - p[2]);
   const half = inside.length ? inside[0][2] : 0;
   const spots = [];
@@ -234,22 +285,15 @@ export function anchorsOf(a, frame = null) {
 
 // The radiation haze of some areas over a rectangle of the world, as `width` x `height` strengths 0 to 255: nothing outside, full from `fades[i]`
 // inside area i, and a smooth curve between, with no steps that would show as rings.
-export function hazeAlpha(areas, [minX, minY, maxX, maxY], width, height, fades) {
+export function hazeAlpha(areas, box, width, height, fades) {
   const alpha = new Uint8ClampedArray(width * height);
-  const spans = areas.map(areaBox);
-  for (let j = 0; j < height; j += 1) {
-    const y = minY + ((j + 0.5) / height) * (maxY - minY);
-    for (let i = 0; i < width; i += 1) {
-      const x = minX + ((i + 0.5) / width) * (maxX - minX);
-      let best = 0;
-      areas.forEach((a, n) => {
-        const [x0, y0, x1, y1] = spans[n];
-        if (best >= 1 || x < x0 || x > x1 || y < y0 || y > y1 || winding(a.rings, x, y) === 0) return;
-        best = Math.max(best, Math.min(1, edgeDistance(a.rings, x, y) / fades[n]));
-      });
-      alpha[j * width + i] = 255 * best * best * (3 - 2 * best); // flat at both ends
-    }
-  }
+  areas.forEach((a, n) => {
+    depths(a.rings, box, width, height).forEach((deep, k) => {
+      const t = Math.min(1, deep / fades[n]);
+      const v = 255 * t * t * (3 - 2 * t); // flat at both ends
+      if (v > alpha[k]) alpha[k] = v;
+    });
+  });
   return alpha;
 }
 

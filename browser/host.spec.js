@@ -186,6 +186,68 @@ test("another map: a new view is sent and the host's marks and rows are gone, un
   await isDrawn(frame);
 });
 
+// Where the host's mark is drawn: the middle of the pixels of its colour, in the canvas's CSS pixels.
+const markAt = (frame) => frame.evaluate(() => {
+  const c = document.getElementById("table");
+  const { data } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+  let n = 0, x = 0, y = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i] === 255 && data[i + 1] === 0 && data[i + 2] === 255) { n += 1; x += (i / 4) % c.width; y += Math.floor(i / 4 / c.width); }
+  const box = c.getBoundingClientRect();
+  return { x: (x / n) * (box.width / c.width), y: (y / n) * (box.height / c.height) };
+});
+const say = (page, msg) => page.evaluate((m) => document.getElementById("map").contentWindow.postMessage({ kynes: 1, ...m }, location.origin), msg);
+const data = async (page, type) => (await got(page, type)).map((m) => m.data);
+const selected = { kynes: 1, type: "select", layer: "host-layer-id", id: "host-point-id" };
+
+test("focus moves to a mark; a click on it, the search and the keyboard each select it for the host", async ({ page }) => {
+  const frame = await openHost(page);
+  const partition = await copyShown(page);
+  await send(page, layers(partition, { paused: true }));
+  await isDrawn(frame);
+  await say(page, { type: "focus", layer: "host-layer-id", id: "host-point-id" });
+  await page.waitForTimeout(400);
+  expect(await data(page, "select")).toEqual([]);
+  await frame.locator("#table").click({ position: await markAt(frame) });
+  await expect.poll(() => data(page, "select")).toEqual([selected]);
+
+  await frame.locator("#q").fill("host point");
+  await frame.locator("#results button", { hasText: "Host point name" }).click();
+  await expect.poll(async () => (await data(page, "select")).length).toBe(2);
+
+  // the search leaves only the matches on the chart, so the first step is the host's mark
+  await frame.locator("#table").focus();
+  await frame.locator("#table").press("Enter");
+  await frame.locator("#table").press("Enter");
+  await expect.poll(async () => (await data(page, "select")).length).toBe(3);
+  expect((await data(page, "select")).at(-1)).toEqual(selected);
+  expect(await data(page, "refused")).toEqual([]);
+});
+
+test("pick: one click gives the point and ends the mode; Escape ends it without one", async ({ page }) => {
+  const frame = await openHost(page);
+  const partition = await copyShown(page);
+  const table = frame.locator("#table");
+  await say(page, { type: "pick", on: true });
+  await expect(table).toHaveClass(/picking/);
+  const box = await table.boundingBox();
+  await table.click({ position: { x: box.width / 2, y: box.height / 2 } });
+  await expect.poll(() => data(page, "pick")).toEqual([{ kynes: 1, type: "pick", on: false }]);
+  const [point] = await data(page, "point");
+  expect(point).toMatchObject({ map: "HaggaBasin", partition });
+  expect(Number.isInteger(point.x) && Number.isInteger(point.y)).toBe(true);
+  await expect(table).not.toHaveClass(/picking/);
+
+  await say(page, { type: "pick", on: true });
+  await expect(table).toHaveClass(/picking/);
+  await page.keyboard.press("Escape"); // the click before left the keyboard in the frame
+  await expect.poll(async () => (await data(page, "pick")).length).toBe(2);
+  await expect(table).not.toHaveClass(/picking/);
+  await table.click({ position: { x: box.width / 2, y: box.height / 2 } });
+  await page.waitForTimeout(300);
+  expect(await data(page, "point")).toHaveLength(1);
+  expect(await data(page, "refused")).toEqual([]);
+});
+
 // What these guard: a change in the order of the cost, such as every point drawn or grouped anew in each frame. The bound is two frames of a 60 Hz
 // screen on the CI machine, which draws without a graphics card; it says nothing about the frame rate on a visitor's machine.
 test.describe("frame time", () => {
@@ -204,14 +266,17 @@ test.describe("frame time", () => {
   const across = (n) => ({ x: -440000 + (n * 7919) % 780000, y: -440000 + (n * 104729) % 780000 });
   const near = (n) => ({ x: CENTRE.x - 15000 + (n * 7919) % 30000, y: CENTRE.y - 15000 + (n * 104729) % 30000 });
 
-  for (const [name, clicks, at] of [
+  const some = (n) => (n % 312 < 75 ? near(n) : { x: -440000 + (n % 312) * 100, y: -440000 });
+  for (const [name, clicks, at, labels] of [
     ["the whole map, points everywhere", 0, across],
     ["close up, all points in view (grouped again)", 6, near],
-    ["close up, 2,400 points in view (drawn one by one)", 6, (n) => (n % 312 < 75 ? near(n) : { x: -440000 + (n % 312) * 100, y: -440000 })]
+    ["close up, 2,400 points in view (drawn one by one)", 6, some],
+    ["close up, 2,400 points in view, Labels on", 6, some, true]
   ]) {
     test(`10,000 points in 32 layers add little to a frame: ${name}`, async ({ page }) => {
       const frame = await openHost(page);
       const partition = await copyShown(page);
+      if (labels) await frame.locator("#display label", { hasText: "Labels" }).locator("input").check();
       for (let i = 0; i < clicks; i += 1) await frame.locator("#zoom-in").click();
       const before = await median(frame);
       await send(page, layers(partition, { paused: true, layers: field(at) }));

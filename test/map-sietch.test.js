@@ -195,6 +195,34 @@ test("sietch hub: the list of sietches carries the Console's sietch names, numbe
   assert.equal(stopped.knows("HaggaBasin", 6), false);
 });
 
+// #445: with host layers on, a stopped sietch is offered too (its saved bases and vehicles are still the host's to show)
+const listedRows = (rows) => ({ rows: (type) => (type === "HaggaBasin" ? rows : []), listed: () => true });
+const withStopped = [{ partition: 1, name: null, alive: true }, { partition: 5, name: "Old", alive: false }, { partition: 37, name: null, alive: true }];
+
+test("sietch hub: listStopped offers the stopped listed copies too, marked stopped and not running; the running ones read as before", () => {
+  const hub = hubOf({ listStopped: true, names: listedRows(withStopped) });
+  hub.ingest(twoHagga());
+  const list = hub.instances("HaggaBasin");
+  assert.deepEqual(list.map((i) => [i.partition, i.name, i.running, i.stopped]), [[1, "Hagga Basin 1", undefined, undefined], [5, "Old", false, true], [37, "Hagga Basin 37", undefined, undefined]]);
+  assert.equal(list.find((i) => i.default).partition, 1, "a stopped copy is never the default over a running one");
+  assert.deepEqual(hub.instances("DeepDesert"), []);
+});
+
+test("sietch hub: listStopped keeps every running copy when the list is longer than the cap", () => {
+  const rows = Array.from({ length: 14 }, (_, n) => ({ partition: n + 1, name: null, alive: n >= 6 }));
+  const hub = hubOf({ listStopped: true, names: listedRows(rows) });
+  const list = hub.instances("HaggaBasin");
+  assert.equal(list.length, 8);
+  assert.deepEqual(list.filter((i) => !i.stopped).map((i) => i.partition), [7, 8, 9, 10, 11, 12, 13, 14]);
+});
+
+test("sietch page: a stopped copy is offered only while the page is framed for host layers", () => {
+  const list = [{ partition: 1 }, { partition: 5, running: false, stopped: true }, { partition: 37, running: false }];
+  assert.deepEqual(sietchPage.offered(list, false).map((i) => i.partition), [1, 37]);
+  assert.deepEqual(sietchPage.offered(list, true).map((i) => i.partition), [1, 5, 37]);
+  assert.deepEqual(sietchPage.offered(undefined, false), []);
+});
+
 // ---- the Console's partitions route ---------------------------------------------------------
 test("sietch names: the Console's partition list is read field by field; a placeholder name is no name; a failure keeps the last list", async () => {
   let answer = { rows: [

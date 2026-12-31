@@ -95,12 +95,12 @@ const { createPanels } = await import("../src/map/web/js/panels.js");
 
 const BOUNDS = { minX: -1270000, maxX: 1168400, minY: -1270000, maxY: 1168400 };
 const MAPS = [{ key: "HaggaBasin", label: "Hagga Basin" }, { key: "DeepDesert", label: "The Deep Desert" }, { key: "PolarCap", label: "Polar Sink" }];
-function mount({ mapKey = "HaggaBasin", items = [], live = [], maps = MAPS } = {}) {
+function mount({ mapKey = "HaggaBasin", items = [], live = [], maps = MAPS, host = null, picked = [] } = {}) {
   fakePage();
   const s = { config: { maps }, items, live: new Map(live.map((o) => [o.uid || o.id, o])), mapKey, mapDef: { key: mapKey, label: mapKey, bounds: BOUNDS }, status: { connected: true, objects: live.length }, nextCycleAt: null, resourcesOmitted: 0, loadedStaticOnce: true, feedLive: true };
-  const view = { off: new Set(), open: new Set(["live", "creatures", "weather", "ships", "spice"]), layers: {}, tokens: [], hoverKind: null, pendingOnly: null };
+  const view = { host, off: new Set(), open: new Set(["live", "creatures", "weather", "ships", "spice"]), layers: {}, tokens: [], hoverKind: null, pendingOnly: null };
   const store = { s, livePos: (o) => [o.x, o.y], serverNow: () => 1_000_000 };
-  const app = { store, view, cam: { cx: 0, cy: 0 }, filtersChanged() {}, invalidate() {}, selectItem() {}, flyTo() {}, select() {} };
+  const app = { store, view, cam: { cx: 0, cy: 0 }, filtersChanged() {}, invalidate() {}, selectItem: (item, opts) => picked.push([item, opts]), flyTo() {}, select() {} };
   const panels = createPanels(app);
   panels.refreshLayers(true);
   panels.refreshPrescience();
@@ -372,4 +372,26 @@ test("a short link hides the live kinds it does not list before the places are i
   for (const key of ["live-worm", "live-ship", "spice-large", "spice-medium", "spice-small"]) assert.ok(view.off.has(key), key);
   assert.ok(!view.off.has("live-storm"));
   assert.ok(!view.pendingBase || view.pendingBase.has("live-worm"), "and that is not counted as the visitor's own switching");
+});
+
+// #445: the search finds the host's marks too, by name and note, with the map's own matches
+const hostMark = (title, x, on = true) => ({ item: { kk: "host-0", host: true, uid: `h:${title}`, title, name: title, kind: "Players", layer: { color: "#12ab9f", icon: "player" } }, x, y: 0, on });
+
+test("search: the host's marks are listed with the map's matches, nearest first, and picking one selects it", () => {
+  const picked = [];
+  const asked = [];
+  const host = { matches: (tokens) => { asked.push(tokens); return [hostMark("Spice Harry", 90), hostMark("Spice <b>Sal</b>", 5, false)]; } };
+  const { panels, view, $ } = mount({ items: [place("poi", "Cave", 1)], host, picked });
+  view.tokens = ["spice"];
+  panels.refreshResults();
+  assert.deepEqual(asked, [["spice"]]);
+  const rows = $("results").querySelectorAll("button");
+  assert.equal(rows.length, 2);
+  assert.match(rows[0].textContent, /Spice Harry/);
+  assert.match(rows[0].textContent, /Players/);
+  assert.match(rows[1].textContent, /Spice <b>Sal<\/b> \(off\)/, "a row that is off comes last and says so; a name is text");
+  for (const f of rows[0].listeners.click) f({});
+  assert.equal(picked.length, 1);
+  assert.equal(picked[0][0].title, "Spice Harry");
+  assert.equal(picked[0][1].fly, true);
 });

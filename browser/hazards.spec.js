@@ -38,6 +38,48 @@ test("the Hazards rows count the areas, which stand for their dots", async ({ pa
   await expect(group.locator(".head .n")).toHaveText("600"); // neither the file's drumsand dot nor the Console's hazard dots are counted
 });
 
+// How much of the middle of a picture is red, and how much yellow-green (the rim of the disc, which every danger has, is left out).
+const inks = (icon) => icon.evaluate((c) => {
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+  const out = { red: 0, yellowGreen: 0 };
+  for (let y = 0; y < c.height; y += 1) {
+    for (let x = 0; x < c.width; x += 1) {
+      if (Math.hypot(x + 0.5 - c.width / 2, y + 0.5 - c.height / 2) > c.width * 0.37) continue;
+      const [r, g, b] = d.slice((y * c.width + x) * 4, (y * c.width + x) * 4 + 3);
+      if (r > 1.6 * g && r > 1.6 * b) out.red += 1;
+      else if (g > 1.6 * b && r > 0.7 * g && r < 1.15 * g) out.yellowGreen += 1;
+    }
+  }
+  return out;
+});
+const ink = async (icon) => { const { red, yellowGreen } = await inks(icon); return red > 4 && red > yellowGreen ? "red" : yellowGreen > 4 && yellowGreen > red ? "yellow-green" : "none"; };
+const HAZARD_ROWS = [["hazard-hazardquicksand", "red"], ["hazard-hazarddrumsand", "red"], ["hazard-hazardradiation", "yellow-green"]];
+
+for (const [theme, mode] of [["survey", "light"], ["survey", "dark"], ["thumper", "light"], ["thumper", "dark"]]) {
+  test(`each hazard row has the game's own picture in the colour of its area, ${theme} ${mode}`, async ({ page }, info) => {
+    await open(page);
+    await page.evaluate(([t, m]) => { document.getElementById(`skin-${t}`).click(); document.querySelector(`[data-mode="${m}"]`).click(); }, [theme, mode]);
+    const group = page.locator("#layers .grp", { has: page.getByRole("checkbox", { name: "Hazards", exact: true }) });
+    await group.getByRole("button", { name: "Expand Hazards" }).click();
+    for (const [kind, colour] of HAZARD_ROWS) {
+      const icon = group.locator(`label.sub canvas.ico[data-icon="${kind}"]`);
+      await expect(icon).toHaveCount(1);
+      await expect(icon).toBeVisible();
+      await expect.poll(() => ink(icon), { message: kind }).toBe(colour);
+    }
+    await info.attach(`hazard-rows-${theme}-${mode}`, { body: await group.screenshot(), contentType: "image/png" });
+  });
+}
+
+test("the card of an area wears the picture of its row", async ({ page }) => {
+  await open(page, ONLY);
+  const at = await screenOf(page, SPOT);
+  await page.mouse.move(at.x, at.y);
+  const icon = page.locator('#tip canvas.ico[data-icon="hazard-hazarddrumsand"]');
+  await expect(icon).toBeVisible();
+  await expect.poll(() => ink(icon)).toBe("red");
+});
+
 test("the area under the pointer is named; with its kind switched off it is not", async ({ page }) => {
   await open(page, ONLY);
   const at = await screenOf(page, SPOT);

@@ -6,7 +6,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { classifyLive, classifyStatic } from "../src/map/web/js/names.js";
 import { CANONICAL, GROUPS, LIVE_LAYERS, MATERIALS } from "../src/map/web/js/kinds.js";
 import {
-  ICON_BASE, ICON_BY_KIND, PAINT, PLAIN_KINDS, badgeText, dotColor, dotPaint, hasIcon, hexRgb, iconFile, iconUrl, isHostile, isLandmark, paintPlan, remap, styleOf
+  ICON_BASE, ICON_BY_KIND, PAINT, PLAIN_KINDS, badgeText, dotColor, dotPaint, hasIcon, hexRgb, iconFile, iconUrl, isHostile, isLandmark, paintPlan, remap, styleOf, tintPixels
 } from "../src/map/web/js/icons.js";
 import { CELL_CAP, CLUSTER_STEPS, FIELD_PX, LEVELS, MAX_MARKERS, buildClusters, cellWorld, countMarkers, countBudget, createClusterCache, fanOffset, fieldPx, fieldScale, groupKey, groupMaxPx, groupPx, groupScale, layoutCells, levelFor, levelIndexFor } from "../src/map/web/js/cluster.js";
 import { describeMark, markIconKind, nextStopIndex, stepText, summaryText } from "../src/map/web/js/describe.js";
@@ -1343,4 +1343,36 @@ test("budget: the cache lays the resources out at their cell and everything else
   assert.equal(two.marks.filter((m) => m.kk.startsWith("hazard-")).length, 2, "the hazards are split on the narrow fixed cell");
   assert.equal(two.markers, two.marks.length);
   assert.equal(cache.get(items, "s", 65536, 65536), one, "a fixed cell equal to the cell is the same single step");
+});
+
+// ---- the hazard areas' pictures (#460) ---------------------------------------------------------------------------------------------------
+test("hazard icons: the game's three pictures wear the colour their area is drawn in, in all four looks: red sand, yellow-green radiation", () => {
+  for (const skin of Object.keys(PAINT)) {
+    const [quick, drum, radiation] = ["hazard-hazardquicksand", "hazard-hazarddrumsand", "hazard-hazardradiation"].map((kk) => paintPlan(kk, skin).tint);
+    assert.equal(quick.color, drum.color, skin);
+    const [r, g, b] = hexRgb(quick.color);
+    assert.ok(r > 1.6 * g && r > 1.6 * b, `${skin}: ${quick.color} reads as red`);
+    const [R, G, B] = hexRgb(radiation.color);
+    assert.ok(G > 1.6 * B && R > 0.7 * G && R < 1.1 * G, `${skin}: ${radiation.color} reads as yellow-green`);
+    for (const t of [quick, radiation]) assert.ok(contrast(t.color, PAINT[skin].backing) >= 3, `${skin}: ${t.color} is ${contrast(t.color, PAINT[skin].backing).toFixed(2)}:1`);
+  }
+  assert.equal(paintPlan("hazard-hazardfire", "survey").tint, undefined, "a hazard with no area keeps its ink");
+  assert.equal(paintPlan("intel-intel", "survey").tint, undefined);
+});
+
+test("hazard icons: tinting keeps the shape: hatching is made full, the dots of drumsand stand out of its fill, a black outline goes", () => {
+  const px = (...p) => new Uint8ClampedArray(p.flat());
+  const art = (kk) => paintPlan(kk, "survey").tint;
+  const tinted = (kk, data) => [...tintPixels(data, [200, 10, 10], art(kk))];
+  assert.deepEqual(tinted("hazard-hazardquicksand", px([120, 120, 120, 128], [0, 0, 0, 0])), [200, 10, 10, 255, 200, 10, 10, 0]);
+  const [, , , fill, , , , dot] = tinted("hazard-hazarddrumsand", px([112, 112, 112, 128], [112, 112, 112, 192]));
+  assert.ok(fill >= 60 && fill <= 130 && dot === 255, `fill ${fill}, dot ${dot}`);
+  const [, , , outline, , , , blade] = tinted("hazard-hazardradiation", px([0, 0, 0, 128], [255, 255, 255, 255]));
+  assert.deepEqual([outline, blade], [0, 255]);
+});
+
+test("hazard icons: the rows and the card show the game's picture, not a square of the page's own", () => {
+  const read = (f) => readFileSync(new URL(`../src/map/web/${f}`, import.meta.url), "utf8");
+  for (const f of ["js/panels.js", "js/main.js", "js/filters.js", "map.css"]) assert.equal(/hz-swatch|areaSwatch|\.swatch/.test(read(f)), false, f);
+  assert.match(read("js/main.js"), /icons\(\)\.node\(areaRowKey\(area\.kind\), 20\)/);
 });

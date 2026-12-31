@@ -4,9 +4,10 @@
 //   node scripts/places-from-export.js <export-folder> --out <output-folder>
 //   node scripts/places-from-export.js --places <places.json> [--layouts <layouts.json>] [--sizes <cave-sizes.json>] [--ultra-loot <ids.json>] --out <output-folder>
 //
-// `--world-assets <world-assets.json>` is optional (#460): the export's world assets. The quicksand, drumsand and radiation areas of Hagga Basin and the
-// Deep Desert are read from it and written into places.json as `hazardAreas`. Run it again after a game patch. Where the places.json already in the
-// output folder has areas for a map and the new one would have none, it writes nothing and says why; `--allow-areas-lost` writes it all the same.
+// `--world-assets <world-assets.json>` is optional (#460): the export's world assets. The quicksand, drumsand and radiation areas of Hagga Basin are read
+// from it and written into places.json as `hazardAreas`. None are written for the Deep Desert: the Deep Desert list marks the boundaries between its 3x3
+// sector blocks, not quicksand on the surface. Run it again after a game patch. Where the places.json already in the output folder has areas for a map
+// and the new one would have none, it writes nothing and says why; `--allow-areas-lost` writes it all the same.
 //
 // `--sizes` is optional: { "sizes": { "<place id>": "small" | "medium" | "large" } }, the size class the game gives a cave's exploration marker, matched
 // to the place by the operator. It sets `caveSize` on the Cave rows it names (only those) and changes nothing else; a size that is not one of the three words refuses the file.
@@ -162,7 +163,11 @@ export function readUltraLoot(sidecar) {
 // ends in a generated id, so it is matched by its start. A box's size is its whole width and height; its yaw is taken as it is. Each area is written
 // as the outline the game's own map draws for it (hazard-outline.js), not as its shapes.
 // The last number: how far a simplified edge may lie from the worked-out one, in world units; about a pixel at that map's closest zoom.
-const AREA_ASSETS = [["DA_WorldMap_AreasData_Survival_1", "HaggaBasin", 30], ["DA_WorldMap_AreasData_DeepDesert_1", "DeepDesert", 100]];
+// The maps whose areas are written: the asset each is read from, and how far its simplified edge may lie from the sampled one. A map is added here.
+const AREA_ASSETS = [["DA_WorldMap_AreasData_Survival_1", "HaggaBasin", 30]];
+// Lists the export has and this script leaves out on purpose, with the reason it prints. The Deep Desert list marks the boundaries between its 3x3
+// sector blocks, not quicksand on the surface.
+const LEFT_OUT = [["DA_WorldMap_AreasData_DeepDesert_1", "DeepDesert", "the Deep Desert list marks the boundaries between its 3x3 sector blocks, not quicksand on the surface"]];
 const AREA_TYPES = { NewEnumerator0: "drumsand", NewEnumerator1: "radiation-low", NewEnumerator2: "quicksand", NewEnumerator3: "radiation-high" };
 
 function convertArea(area, where) {
@@ -206,7 +211,7 @@ function outlined({ kind, circles, boxes }, tolerance, where) {
 }
 
 // The export's world assets -> { areas: { <map>: [area] }, counts: { <map>: { <kind>: n } }, points: { <map>: n }, repeated: { <map>: n },
-// unknown: { <map>: n } }.
+// unknown: { <map>: n }, missing: [asset], leftOut: [map] }.
 export function convertAreas(worldAssets) {
   if (!isObject(worldAssets) || !Array.isArray(worldAssets.assets)) throw new ExportError("the world assets file must be an object with an \"assets\" list");
   const areas = {};
@@ -239,10 +244,11 @@ export function convertAreas(worldAssets) {
       points[key] += area.rings.reduce((n, ring) => n + ring.length / 2, 0);
     });
   }
-  if (!Object.keys(areas).length) throw new ExportError(`the world assets file holds no areas: neither ${AREA_ASSETS.map(([id]) => id).join(" nor ")}`);
+  if (!Object.keys(areas).length) throw new ExportError(`the world assets file holds no areas: no ${AREA_ASSETS.map(([id]) => id).join(", no ")}`);
   const checked = readAreaMap(areas);
   if (!checked.areas) throw new ExportError(`the areas are not ones the map takes (${checked.reason})`);
-  return { areas: checked.areas, counts, points, repeated, unknown, missing };
+  const leftOut = LEFT_OUT.filter(([id]) => worldAssets.assets.some((a) => isObject(a) && a.id === id)).map(([, key]) => key);
+  return { areas: checked.areas, counts, points, repeated, unknown, missing, leftOut };
 }
 
 // The places file for the service, and what went into it. `sizes` is the optional cave sizes sidecar (see readSizes): the export format itself does not change.
@@ -299,7 +305,7 @@ export function convertExport({ places, layouts, sizes, ultraLoot, worldAssets }
   if (ultraMap) for (const [k, ids] of ultraMap) if (!perLayout[k]) ultraReport.unknownId += ids.size;
   const made = worldAssets === undefined ? null : convertAreas(worldAssets);
   if (made) result.hazardAreas = made.areas;
-  return { result, counts, skipped, sizeReport, ultraReport, areaReport: made ? { counts: made.counts, points: made.points, repeated: made.repeated, unknown: made.unknown, missing: made.missing } : null };
+  return { result, counts, skipped, sizeReport, ultraReport, areaReport: made ? { counts: made.counts, points: made.points, repeated: made.repeated, unknown: made.unknown, missing: made.missing, leftOut: made.leftOut } : null };
 }
 
 function bySubtype(rows) {
@@ -389,7 +395,8 @@ export function run(argv, { out = (s) => process.stdout.write(`${s}\n`), writeFi
   if (inside(REPO, outDir)) throw new ExportError("the output folder is inside this repository; the data file must never be committed");
   const { result, counts, skipped, sizeReport, ultraReport, areaReport } = convertExport({ places: readJson(placesFile), layouts: layoutsFile ? readJson(layoutsFile) : undefined, sizes: args.sizes ? readJson(args.sizes) : undefined, ultraLoot: args["ultra-loot"] ? readJson(args["ultra-loot"]) : undefined, worldAssets: args["world-assets"] ? readJson(args["world-assets"]) : undefined });
   const target = join(outDir, "places.json");
-  const had = mapsWithAreas(target); // of a file that cannot be read, every map the script writes areas for is taken to have some
+  // Of a file that cannot be read, every map the script writes areas for is taken to have some. A map left out on purpose is no loss.
+  const had = mapsWithAreas(target)?.filter((key) => !LEFT_OUT.some(([, map]) => map === key)) ?? null;
   const lost = (had ?? AREA_ASSETS.map(([, key]) => key)).filter((key) => !result.hazardAreas?.[key]?.length);
   if (lost.length && !args["allow-areas-lost"]) {
     const why = lost.map((key) => `${key}: ${whyNone(key, areaReport)}`).join("; ");
@@ -409,6 +416,7 @@ export function run(argv, { out = (s) => process.stdout.write(`${s}\n`), writeFi
     if (areaReport.unknown[key]) out(`  not carried (an area type this script does not know): ${areaReport.unknown[key]}`);
   }
   for (const id of areaReport?.missing || []) out(`no hazard areas for ${AREA_ASSETS.find(([asset]) => asset === id)[1]}: the world assets file has no ${id}`);
+  for (const key of areaReport?.leftOut || []) out(`hazard areas, ${key}: left out; ${LEFT_OUT.find(([, map]) => map === key)[2]}`);
   if (ultraReport) out(`ultra rare loot: ${ultraReport.applied} caves marked; ${ultraReport.unknownId} ids match no place; ${ultraReport.notCave} name a place that is not a cave (not carried)`);
   for (const key of MAP_KEYS) {
     if (!(key in counts)) continue;

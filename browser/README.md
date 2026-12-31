@@ -9,6 +9,7 @@ The `browser` job of CI opens the page in Chromium, served against the fake Cons
 | `screens.spec.js` | A screenshot of each look at 390, 1024 and 1440 px, with a fixed clock, reduced motion and a frozen world |
 | `fiefs.spec.js` | Members' sub-fiefs from an invented folder (`KYNES_FIEFS_DIR`): hover card, details card, search, switch, and an entry that is taken away |
 | `hazards.spec.js` | Hazard areas from an invented places file: the rows and their counts, the name under the pointer, the switch, the pixels in both themes, and the time a frame takes with 600 areas |
+| `notes.spec.js` | The release notes panel behind the version chip and Help: keyboard and pointer in each look, the unread dot, text only, a page's own addresses, storage that cannot be used |
 | `host.spec.js` | The map in a frame with `KYNES_HOST_LAYERS=1`: a page around it adds layers; what is drawn, refused and never kept, picking and selecting, where a picked point lands, how the view moves, and the time a frame takes with 10,000 points |
 | `axe.spec.js` | axe on the DOM panels in each look, on a desktop and a phone (the map canvas is hidden, so contrast is read against the page behind it) |
 

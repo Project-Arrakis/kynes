@@ -11,13 +11,14 @@ const SIZES = [["desktop", 1440, 900], ["phone", 390, 844]];
 const click = (page, selector) => page.evaluate((s) => document.querySelector(s).click(), selector);
 
 // What each state must show before axe looks, so that a button which stops working is not read as a clean page.
-const SHOWS = { "look panel": ".look", "map list": "#map-list", help: "#help[open]", "atlas sheet": "#atlas", "prescience sheet": "#prescience" };
+const SHOWS = { "look panel": ".look", "map list": "#map-list", help: "#help[open]", "release notes": "#notes[open]", "atlas sheet": "#atlas", "prescience sheet": "#prescience" };
 
 const STATES = {
   page: async () => {},
   "look panel": async (page) => click(page, "#look-btn"),
   "map list": async (page) => click(page, "#map-btn"),
   help: async (page) => click(page, "#help-btn"),
+  "release notes": async (page) => { await click(page, "#help-ver button"); await expect(page.locator("#notes-text")).not.toBeEmpty(); },
   "search and dossier": async (page, phone) => {
     if (phone) await click(page, "[data-sheet=atlas]");
     await page.fill("#q", "Sietch");

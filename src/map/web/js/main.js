@@ -18,7 +18,7 @@ import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown, linkedPlace, nod
 import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
 import { afterStop, afterRefused, defaultPartition, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, mapChoices, resolveStart, shownWords } from "./sietch.js";
-import { versionChip } from "./versionChip.js";
+import { setupNotes } from "./notes.js";
 import { createMapPicker } from "./mapPicker.js";
 import { connectHost } from "./hostLayers.js";
 import { createHostPanel } from "./hostPanel.js";
@@ -450,6 +450,7 @@ canvas.addEventListener("keydown", stepper.keydown);
 
 // ---- keyboard ---------------------------------------------------------------------------------------
 document.addEventListener("keydown", (e) => {
+  if ($("notes")?.open) return; // #465: the release notes are read over the map; the browser closes them, and the map's keys wait
   const typing = e.target instanceof HTMLElement && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA");
   if (e.key === "Escape") {
     if (picker?.isOpen()) { picker.close(); picker.button.focus(); return; }
@@ -527,7 +528,7 @@ const HINT_KEY = "arrakisSurvey.hint";
 function hideHint() { $("hint").hidden = true; }
 function maybeHint() {
   if (lsGet(HINT_KEY)) return;
-  setTimeout(() => { if (hintMayShow({ helpOpen: $("help").open, bodyClasses: document.body.classList })) { $("hint").hidden = false; lsSet(HINT_KEY, "1"); } }, 1800);
+  setTimeout(() => { if (hintMayShow({ helpOpen: $("help").open || Boolean($("notes")?.open), bodyClasses: document.body.classList })) { $("hint").hidden = false; lsSet(HINT_KEY, "1"); } }, 1800);
 }
 $("hint-ok").addEventListener("click", hideHint);
 $("hint-help").addEventListener("click", openHelp);
@@ -766,7 +767,9 @@ async function boot() {
     $("status").textContent = "The table could not be lit. Try again shortly."; return;
   }
   const cfg = store.s.config;
-  { const chip = versionChip(cfg.version); const ver = $("ver"); if (chip) { ver.textContent = chip.text; ver.title = chip.title; ver.hidden = false; const help = $("help-ver"); if (help) { help.textContent = chip.title; help.hidden = false; } } } // the running version (#106), in Help too: the narrowest phones have no chip
+  // the running version (#106) and its release notes (#465), from the chip and from Help: the narrowest phones have no chip
+  setupNotes({ version: cfg.version, el: $, page: location.href, own: at("/api/map/notes"), get: lsGet, set: lsSet, fetch: (address, options) => fetch(address, options),
+    beforeOpen: () => { hideHint(); if ($("help").open) $("help").close(); } });
   if (cfg.homeUrl) { const home = $("home"); home.href = cfg.homeUrl; home.hidden = false; }
   renderer = createRenderer({ canvas, cam, store, view, onNeedFrame: () => { dirty = true; } });
   panels = createPanels(app);

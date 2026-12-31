@@ -16,6 +16,7 @@ import { DEFAULT_STATIC_RATE } from "./config.js";
 import { logWarn } from "../logger.js";
 import { REFUSAL_REASONS } from "./auth.js";
 import { VERSION } from "./version.js";
+import { NOTES_DIR, releaseNotes } from "./notes.js";
 
 const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), "web");
 const ASSET_NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}\.(png|webp|jpg|jpeg|svg)$/;
@@ -155,7 +156,7 @@ function isServable(path, root) {
   }
 }
 
-export function createMapApp({ config, hub, store, fiefs = null, auth = null, owned = null, layout = () => config.ddLayout ?? null, picture = () => null, now = Date.now, log = (event, fields) => logWarn(event, fields), dataCacheSlots, compress = (bytes) => gzipAsync(bytes, { level: 6 }) }) {
+export function createMapApp({ config, hub, store, fiefs = null, auth = null, owned = null, layout = () => config.ddLayout ?? null, picture = () => null, now = Date.now, log = (event, fields) => logWarn(event, fields), dataCacheSlots, compress = (bytes) => gzipAsync(bytes, { level: 6 }), notesDir = NOTES_DIR }) {
   const secHeaders = securityHeaders(Boolean(config.frameSelf)); // the policy for this service: frame-ancestors 'self' only with KYNES_FRAME_SELF=1 (#119)
   // Everything is registered on `app`, a router. Without a path prefix (KYNES_BASE_PATH) it is mounted at the root, exactly as before. With one it is
   // mounted at the prefix and only there: the router sees paths without the prefix, so no route, limit or check below knows the prefix exists, and a
@@ -546,6 +547,9 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
     res.json({ span: hub.historySpan(key), ...(Number.isInteger(of) ? { instance: of } : {}), frames: hub.history(key, since).slice(-720) });
   });
 
+  // #465: the running version's short notes for the page's release notes panel, as plain text. Read once: they change with the build, as the version does.
+  const notes = releaseNotes(VERSION, notesDir);
+  api.get("/notes", (_req, res) => res.status(notes ? 200 : 404).type("text/plain").send(notes || "No notes"));
   // `nodesDropped`: resource nodes the per-map filter removed (counts and game kinds only), so a wrong allow-list row is visible.
   // `resources`: per map, where the resource list comes from and why (live, stale, incomplete, not ready, route off, failed, none), with counts and ages only (issue 112).
   api.get("/status", (_req, res) => res.json({ ...hub.status(), version: VERSION, nodesDropped: typeof store.dropped === "function" ? store.dropped() : {}, resources: typeof store.resourceStates === "function" ? store.resourceStates() : {} }));

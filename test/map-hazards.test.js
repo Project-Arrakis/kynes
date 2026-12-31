@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { request } from "node:http";
 
-import { areaRowKey, areaShown, areasOf, dotShownBeside, boxCorners, hazardAt, MAX_AREAS, MAX_SHAPES, readAreaMap, rowCounts, unionOutline } from "../src/map/web/js/hazards.js";
+import { areaRowKey, areaShown, areasOf, dotShownBeside, boxCorners, drawnShapes, hazardAt, MAX_AREAS, MAX_SHAPES, readAreaMap, rowCounts, unionOutline } from "../src/map/web/js/hazards.js";
 import { createPlacesLoader, createStaticStore, parsePlacesFile } from "../src/map/staticStore.js";
 import { createMapApp } from "../src/map/server.js";
 import { buildTree } from "../src/map/web/js/filters.js";
@@ -266,7 +266,7 @@ test("chart: the switch, the search and Highlight on hover act on the areas", (t
 test("chart: what is under the pointer is named, at any zoom", (t) => {
   const c = chart(t, { areas: [circle("radiation-high", 0, 0, 9000), box("quicksand", 3000, 0, 4000, 4000, 45)] });
   assert.deepEqual(c.renderer.areaAt(...c.at(0, 0)), { kind: "radiation-high", title: "High radiation", detail: "Hazard area" });
-  assert.equal(c.renderer.areaAt(...c.at(3000, 2500)).title, "Quicksand");
+  assert.equal(c.renderer.areaAt(...c.at(3000, 2000)).title, "Quicksand");
   assert.equal(c.renderer.areaAt(...c.at(-30000, 0)), null);
   assert.equal(chart(t, {}).renderer.areaAt(600, 450), null);
 });
@@ -477,6 +477,33 @@ test("look: a zone only a few pixels across is filled once, with no grid and no 
   assert.ok(pictures(c).length >= 1, "and the picture");
 });
 
+// The game shows no sharp rectangle: a box is drawn, and pointed at, with its corners rounded to 40% of its shorter side.
+test("a box is rounded: its sides stay, its corners are cut away", () => {
+  const list = [box("quicksand", 0, 0, 100, 60)];
+  const at = (x, y) => hazardAt(list, x, y, () => true);
+  assert.equal(at(49.9, 0), "quicksand", "the middle of an end");
+  assert.equal(at(0, 29.9), "quicksand", "the middle of a long side");
+  assert.equal(at(40, 20), "quicksand", "inside the corner's curve");
+  for (const [x, y] of [[49, 29], [-49, 29], [49, -29], [-49, -29], [43, 23]]) assert.equal(at(x, y), null, `the corner at ${x}, ${y}`);
+});
+
+test("a box is rounded: its outline is four sides and four quarter circles, turned with it", () => {
+  const { circles, boxes } = drawnShapes([], [[10, 20, 100, 60, 90]]);
+  const pieces = unionOutline(circles, boxes);
+  const arcs = pieces.filter((p) => p.arc);
+  const lines = pieces.filter((p) => p.line).map((p) => Math.round(Math.hypot(p.line[2] - p.line[0], p.line[3] - p.line[1])));
+  assert.deepEqual(arcs.map((p) => [p.arc[2], Math.round(((p.arc[4] - p.arc[3]) / Math.PI) * 180)]), [[24, 90], [24, 90], [24, 90], [24, 90]]);
+  assert.deepEqual(lines.sort((a, b) => a - b), [12, 12, 52, 52]);
+  assert.deepEqual(arcs.map((p) => p.deep), [60, 60, 60, 60], "a corner's ring goes as far as its box's");
+});
+
+test("look: the drumsand ring follows a box round its corners", (t) => {
+  const c = chart(t, { areas: [box("drumsand", 0, 0, 20000, 10000)] });
+  assert.equal(ringArcs(c, 4000).length, 4);
+  const drawn = c.paths.flatMap((p) => p.ops).filter((o) => o[0] === "arc");
+  assert.ok(drawn.some((o) => o[3] === 4000), "the fill and the outline are rounded too");
+});
+
 // ---- places.json -------------------------------------------------------------------------------------------------------------------
 
 test("places file: the areas are read with the places; a bad part refuses the areas only, and the last good ones stay", () => {
@@ -600,7 +627,7 @@ const worldAssets = (hagga, deep) => ({ assets: [
   ...(deep ? [{ id: "DA_WorldMap_AreasData_DeepDesert_1", properties: { Areas: deep } }] : [])
 ] });
 
-test("converter: the game's areas become the page's shapes; sizes are the whole side, yaw as it is, repeats once", () => {
+test("converter: the game's areas become the page's shapes; a box's size in the export is half of each side, yaw as it is, repeats once", () => {
   const { areas, counts, unknown } = convertAreas(worldAssets(
     [
       exportArea(0, { spheres: [[10.4, -20.6, 30.2], [10.4, -20.6, 30.2]] }),
@@ -614,7 +641,7 @@ test("converter: the game's areas become the page's shapes; sizes are the whole 
   ));
   assert.deepEqual(areas.HaggaBasin, [
     { kind: "drumsand", circles: [[10, -21, 30]], boxes: [] },
-    { kind: "radiation-low", circles: [], boxes: [[1, 2, 30, 40, -12.35]] },
+    { kind: "radiation-low", circles: [], boxes: [[1, 2, 61, 80, -12.35]] },
     circle("quicksand", 0, 0, 5),
     circle("radiation-high", 0, 0, 5)
   ]);

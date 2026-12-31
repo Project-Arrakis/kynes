@@ -437,25 +437,11 @@ test("chart: the areas lie under the marks, in every paint", (t) => {
 });
 
 // ---- the game's own look ------------------------------------------------------------------------------------------------------------
-// The operator compared with the game's map: drumsand has a grid of dots, a ring of larger ones inside the rim and a thin outline; quicksand
+// Compared with the game's map: drumsand is red with a thin outline (the game's dots are left out: they cluttered the close view); quicksand
 // is striped and has no outline; radiation is a soft haze with no line round it, and Kynes adds its own radiation picture once on each zone.
 
 const areaFills = (c) => c.filled().filter((x) => x[1].ops.length);
 const strokesOf = (c) => c.calls.filter((x) => x[0] === "stroke" && x[1] instanceof globalThis.Path2D && x[1].ops.length > 0);
-// The ring of dots: each run of it, with the gap it was dashed with and the points it went through.
-function rings(c) {
-  const out = [];
-  let points = [];
-  let dash = [];
-  for (const x of c.calls) {
-    if (x[0] === "beginPath") points = [];
-    else if (x[0] === "moveTo" || x[0] === "lineTo") points.push([x[1], x[2]]);
-    else if (x[0] === "setLineDash") dash = x[1];
-    else if (x[0] === "stroke" && x.style.lineCap === "round" && Math.abs(x.style.lineWidth * c.cam.zoom - 4.4) < 0.01) out.push({ points, gap: dash[1], x });
-  }
-  return out;
-}
-
 test("look: quicksand is filled and striped, with no line round it", (t) => {
   const c = chart(t, { areas: [circle("quicksand", 0, 0, 5000), box("quicksand", 4000, 0, 6000, 3000, 20)] });
   const fills = areaFills(c);
@@ -467,70 +453,39 @@ test("look: quicksand is filled and striped, with no line round it", (t) => {
   assert.equal(fills[0][1].ops.filter((o) => o[0] === "closePath").length, 2);
 });
 
-test("look: drumsand has a grid of dots all over, a thin solid outline and a ring of dots inside the rim", (t) => {
-  const c = chart(t, { areas: [circle("drumsand", 0, 0, 5000)] });
-  const fills = areaFills(c);
-  assert.equal(fills.length, 2, "the sand, then the grid of dots over it");
-  assert.equal(typeof fills[1].style.fillStyle, "object", "a pattern");
-  const [outline, ...more] = strokesOf(c);
-  assert.equal(more.length, 0);
-  assert.equal(outline[1], fills[0][1], "the outline is the edge of what is filled");
-  assert.ok(Math.abs(outline.style.lineWidth * c.cam.zoom - 1.25) < 0.01, "thin at any zoom");
-  const [ring, ...others] = rings(c);
-  assert.equal(others.length, 0);
-  assert.equal(ring.points.length, 64);
-  for (const [x, y] of ring.points) near(Math.hypot(x, y), 5000 - 6 / c.cam.zoom, 30, "6 px inside the rim");
+test("look: drumsand is one flat red with a thin outline, and has no dots at any zoom", (t) => {
+  const c = chart(t, { areas: [circle("drumsand", 0, 0, 5000), box("drumsand", 30000, 0, 20000, 10000, 30)] });
+  for (const px of [8, 24, 48, 60, 200, 900]) {
+    c.cam.zoom = px / 10000; c.cam.cx = px; c.draw();
+    const fills = areaFills(c);
+    assert.equal(fills.length, 1, `${px} px: the sand alone`);
+    assert.equal(typeof fills[0].style.fillStyle, "string", `${px} px: no pattern`);
+    const [outline, ...more] = strokesOf(c);
+    assert.equal(more.length, 0);
+    assert.equal(outline[1], fills[0][1], "the outline is the edge of what is filled");
+    near(outline.style.lineWidth * c.cam.zoom, 1.25, 0.01, "thin at any zoom");
+    assert.equal(c.calls.filter((x) => x[0] === "setLineDash" && x[1].length).length, 0, `${px} px: nothing is dashed into dots`);
+  }
 });
 
-test("look: the ring's dots are spaced evenly all the way round, with no two bunched where it closes", (t) => {
-  const c = chart(t, { areas: [box("drumsand", 0, 0, 20000, 10000, 30)] });
-  const [ring] = rings(c);
-  const length = ring.points.reduce((sum, [x, y], i) => { const [u, v] = ring.points[(i + 1) % ring.points.length]; return sum + Math.hypot(u - x, v - y); }, 0);
-  const count = length / ring.gap;
-  near(count, Math.round(count), 1e-6, "a whole number of gaps");
-  near(ring.gap * c.cam.zoom, 9, 0.5, "about 9 px");
-});
-
-test("look: the ring keeps to the area's side of a hole, and is left off a zone too small on screen to hold it", (t) => {
-  const c = chart(t, { areas: [area("drumsand", discPoints(0, 0, 9000), reversed(discPoints(0, 0, 4000)))] });
-  const inset = 6 / c.cam.zoom;
-  const radii = rings(c).map((r) => Math.hypot(...r.points[0])).sort((a, b) => a - b);
-  near(radii[0], 4000 + inset, 30, "outwards from the hole");
-  near(radii[1], 9000 - inset, 30, "inwards from the rim");
-  assert.equal(rings(chart(t, { areas: [circle("drumsand", 0, 0, 800)] })).length, 0);
-});
-
-// Decided for the kind, by its usual width on screen: at the fit view of a real map, circles a hair either side of a per-ring limit differed.
-test("look: circles a hair apart in size are drawn alike at every zoom, and the ring comes in gradually", (t) => {
+// Decided for the kind, by its usual width on screen, so that circles that look alike are filled alike.
+test("look: drumsand's red gets lighter as you come closer, from the fit view's strength to 0.20", (t) => {
   const c = chart(t, { areas: [circle("drumsand", -30000, 0, 4980), circle("drumsand", 0, 0, 5000), circle("drumsand", 30000, 0, 5020)] });
-  // the strength of the ring dots when the middle circle is `px` across: one value for all three circles, or 0 where none has them
-  const strengthAt = (px) => {
-    c.cam.zoom = px / 10000;
-    c.draw();
-    const drawn = rings(c);
-    assert.ok(drawn.length === 0 || drawn.length === 3, `${px} px: ${drawn.length} of 3 circles have a ring`);
-    const strengths = new Set(drawn.map((r) => r.x.style.globalAlpha));
-    assert.ok(strengths.size <= 1, `${px} px: ${[...strengths]}`);
-    return drawn.length ? drawn[0].x.style.globalAlpha : 0;
+  const alphaAt = (px) => {
+    c.cam.zoom = px / 10000; c.cam.cx = px; c.draw();
+    const fills = areaFills(c);
+    assert.equal(fills.length, 1, "one path for all of them, so one strength");
+    return fills[0].style.globalAlpha;
   };
-  for (const px of [23.95, 24.1, 30, 43.9]) assert.equal(strengthAt(px), 0, `${px} px: none yet`);
-  let last = 0;
-  for (let px = 44; px <= 54; px += 0.5) {
-    const now = strengthAt(px);
-    assert.ok(now >= last && now - last <= 0.15, `${px} px: ${last} to ${now}`);
+  for (const px of [6, 15, 23.9, 24]) near(alphaAt(px), 0.34, 1e-9, `${px} px: as at the fit view`);
+  let last = 0.34;
+  for (let px = 25; px <= 56; px += 1) {
+    const now = alphaAt(px);
+    assert.ok(now < last && last - now <= 0.01, `${px} px: ${last} to ${now}`);
     last = now;
   }
-  assert.ok(strengthAt(48) > 0.2 && strengthAt(48) < 0.7, "part way");
-  near(strengthAt(52), 0.9, 1e-9, "in full");
-  near(strengthAt(200), 0.9, 1e-9, "and no stronger");
-});
-
-test("look: a zone far smaller than the usual has no ring: its dots would run into its drum", (t) => {
-  const small = circle("drumsand", 40000, 0, 2000); // 0.4 of the usual width
-  const c = chart(t, { areas: [circle("drumsand", -30000, 0, 5000), circle("drumsand", 0, 0, 5000), small] });
-  const count = (px) => { c.cam.zoom = px / 10000; c.draw(); return rings(c).length; };
-  assert.equal(count(120), 2, "48 px across, under what a full drum and its ring need");
-  assert.equal(count(140), 3, "56 px across holds both");
+  near(alphaAt(40), 0.27, 0.01, "half way");
+  for (const px of [56, 57, 300]) near(alphaAt(px), 0.2, 1e-9, `${px} px`);
 });
 
 test("look: radiation is one smooth picture of haze, with no steps and no line round it", (t) => {
@@ -552,7 +507,7 @@ test("look: radiation is one smooth picture of haze, with no steps and no line r
 test("work: a moving frame paints each kind once, whatever the number of areas", (t) => {
   const c = chart(t, { areas: fakeHazardAreas(300) });
   c.cam.cx += 100; c.draw();
-  assert.equal(areaFills(c).length, 4, "quicksand and drumsand: a colour and a pattern each");
+  assert.equal(areaFills(c).length, 3, "quicksand's colour and stripes, drumsand's colour");
   assert.equal(strokesOf(c).length, 1, "drumsand's outline");
   assert.ok(c.calls.filter(c.isHaze).length <= 100, "a haze for each radiation zone or group of zones");
 });
@@ -592,19 +547,18 @@ test("look: the radiation picture lies on the areas' own canvas, under every mar
   assert.ok(picture >= 0 && picture < copied, "painted before the areas are copied onto the chart");
 });
 
-// Seen from far off a zone is a few pixels: the grid and the picture would not be seen.
-test("look: a zone only a few pixels across has no grid of dots and no picture", (t) => {
+// Seen from far off a zone is a few pixels: the picture would only cover it.
+test("look: a zone only a few pixels across has no picture", (t) => {
   const c = chart(t, { areas: [circle("radiation-low", 0, 0, 900), circle("drumsand", 0, 20000, 500)] });
   globalThis.picturesArrive = true;
   c.cam.cx += 1; // painted again
   c.draw();
-  assert.equal(areaFills(c).length, 1, "the sand alone");
+  assert.equal(areaFills(c).length, 1, "the drumsand's colour");
   assert.equal(pictures(c).length, 0);
   c.cam.zoom *= 10;
   c.cam.cx = 0; c.cam.cy = 0;
   c.draw();
-  assert.equal(areaFills(c).length, 2, "closer, the grid is there");
-  assert.ok(pictures(c).length >= 1, "and the picture");
+  assert.ok(pictures(c).length >= 1, "closer, the picture is there");
 });
 
 // ---- places.json -------------------------------------------------------------------------------------------------------------------
@@ -1292,6 +1246,23 @@ test("symbols: the middles of the circles an area is made of are told from its o
   assert.equal(of(box("drumsand", 0, 0, 80000, 18000, 25)).length, 1, "a long box has no neck");
 });
 
+test("symbols: a drum sits in the centre of its circle, also where an area is several circles, apart or joined", () => {
+  const off = (kindCircles) => {
+    const found = middlesOf(held([joined("drumsand", ...kindCircles)])[0], 9000);
+    assert.equal(found.length, kindCircles.length, `${found.length} for ${kindCircles.length} circles`);
+    return Math.max(...kindCircles.map(([x, y, r]) => Math.min(...found.map(([u, v]) => Math.hypot(u - x, v - y))) / r));
+  };
+  for (const circles of [
+    [[0, 0, 8000], [40000, 3000, 8000], [17000, 31000, 8000]], // three apart
+    [[0, 0, 7000], [30000, 11000, 10000]], // two apart, of two sizes
+    [[0, 0, 8000], [14400, 0, 8000]], // two joined
+    [[0, 0, 8000], [9000, 11000, 8000]] // two joined, on a slant
+  ]) assert.ok(off(circles) <= 0.02, `${off(circles)} of the radius for ${JSON.stringify(circles)}`);
+  const long = middlesOf(held([box("drumsand", 5000, -3000, 80000, 18000, 25)])[0], 9000);
+  assert.equal(long.length, 1);
+  near(Math.hypot(long[0][0] - 5000, long[0][1] + 3000), 0, 20000, "a long box keeps a point on its middle line");
+});
+
 test("symbols: patches near one another are one cluster, and those along the map's edge are in none", () => {
   const frame = { minX: -400000, maxX: 400000, minY: -400000, maxY: 400000 };
   const list = held([circle("quicksand", 0, 0, 8000), circle("quicksand", 20000, 0, 12000), circle("quicksand", 200000, 100000, 8000),
@@ -1314,8 +1285,9 @@ test("symbols: one drum in the middle of every drumsand circle, inside it, growi
     });
   }
   assert.ok(at(24)[0].size >= 20, "readable at the fit view of a real map");
-  assert.ok(at(48)[0].size > at(24)[0].size);
-  assert.equal(at(400)[0].size, 44, "no larger");
+  near(at(24)[0].size, 24, 0.01, "24 px on a circle of 24 px");
+  near(at(48)[0].size, 24 * 2 ** 0.75, 0.01, "and growing with the zoom");
+  assert.equal(at(400)[0].size, 60, "no larger");
   assert.equal(at(12).length, 0, "too small to read: none");
 });
 
@@ -1325,20 +1297,6 @@ test("symbols: circles joined into one area have a drum each where there is room
   assert.equal(drums(c).length, 2);
   c.zoomTo(18 / 18000);
   assert.equal(drums(c).length, 1);
-});
-
-test("symbols: the drum and the ring of dots never touch", (t) => {
-  const c = withPictures(t, { areas: [circle("drumsand", 0, 0, 9000)] });
-  for (let px = 30; px <= 420; px += 3) {
-    c.zoomTo(px / 18000);
-    const [drum] = drums(c);
-    for (const ring of rings(c)) {
-      for (const [x, y] of ring.points) {
-        const [sx, sy] = c.at(x, y);
-        assert.ok(Math.hypot(sx - drum.at[0], sy - drum.at[1]) - 2.2 >= DRUM_REACH * drum.size, `${px} px`);
-      }
-    }
-  }
 });
 
 test("symbols: quicksand has one spiral for each cluster, on a patch, and none on the border band", (t) => {

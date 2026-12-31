@@ -187,9 +187,8 @@ test.describe("frame time with 600 areas", () => {
       expect.soft(movingAfter - movingBefore, "a moving frame").toBeLessThan(2.5 * movingBefore);
       expect.soft(without, "with the areas off nothing of theirs is painted").toBe(0);
       expect.soft(stillPaints, "a still frame paints no area").toBe(0);
-      // quicksand: its colour and its stripes; drumsand: its colour, its dots where they can be seen, and its outline
-      expect.soft(movingPaints, "a moving frame paints the areas").toBeGreaterThanOrEqual(4);
-      expect.soft(movingPaints, "and paints them once").toBeLessThanOrEqual(5);
+      // quicksand: its colour and its stripes; drumsand: its colour and its outline
+      expect.soft(movingPaints, "a moving frame paints the areas, and once").toBe(4);
     });
   }
 });

@@ -6,6 +6,14 @@
     "project-drawn": "a glyph and diamond frame drawn by this project, for a kind the game has no picture for",
     "framed-game-texture": "a diamond frame drawn by this project round the game's own map-marker glyph (the texture named in the texture field), so that a plant or water mark has the same shape as the ore marks beside it; the frame colours are this project's own. The Overmap's four category diamonds (chart*.webp) are composed by this project differently: they are the game's overland diamond T_UI_IconMapFullDiamondBG_D, tinted by this project in colours matched by eye to the game's own map, with the category glyph named in the texture field"
   },
+  "traced": [
+    {
+      "kind": "fief-member",
+      "drawn": "PLATES in js/icons.js",
+      "texture": "T_UI_IconMapMarkerBase_D",
+      "what": "the outline of the game's base glyph, traced by this project, on a plate and pointer drawn by this project; no picture file is shipped"
+    }
+  ],
   "files": [
     {
       "file": "atreidesfortress.webp",

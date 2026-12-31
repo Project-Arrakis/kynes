@@ -8,6 +8,7 @@ import { at } from "./base.js";
 import { apiMapKey, defaultPartition, instancesOf } from "./sietch.js";
 import { dynamicOfCat, switchedOff } from "./dynamics.js";
 import { createLivePoller } from "./live.js";
+import { fiefItem, fiefsBelong, readFiefs } from "./fiefs.js";
 
 const HISTORY_KINDS = new Set(["worm", "storm", "coriolis", "breach"]);
 const FRAME_MS = 5000;
@@ -45,8 +46,11 @@ export const STORM_MOTION = Object.freeze({
   REACH: 2.5, MIN_REACH_MS: 5_000, MAX_REACH_MS: 30_000 // carried at most this many gaps (within these bounds) past the last position, then held
 });
 
+const FIEFS_MS = 300_000; // how often the members' sub-fiefs are asked for again (#449)
+
+// `fiefs`: whether this service has a list of members' sub-fiefs (#449).
 // `liveMs`: null to hold the live stream, or how often (ms) to ask for the shared live picture instead (#384, live.js).
-export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl = globalThis.EventSource, now = () => Date.now(), liveMs = null, isHidden = () => false, timers = undefined } = {}) {
+export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl = globalThis.EventSource, now = () => Date.now(), liveMs = null, fiefs = false, isHidden = () => false, timers = undefined } = {}) {
   const handlers = new Map();
   const on = (name, fn) => { (handlers.get(name) || handlers.set(name, new Set()).get(name)).add(fn); return () => handlers.get(name).delete(fn); };
   const emit = (name, arg) => { for (const fn of handlers.get(name) || []) fn(arg); };
@@ -68,7 +72,8 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     ready: false, snapSeen: false, quietOnce: false, // whether the map may be shown (#328); whether the live stream has said anything; no eruptions for what changed while a map was closed
     // #346: the places are read without the ore, scrap and plant nodes; `nodes` is what the server says of them (null: the rows are complete),
     // `nodeItems` the ones read, `nodesLoading` whether some are on their way and none are on the screen
-    ...noNodes()
+    ...noNodes(),
+    fiefs: null, fiefItems: [], fiefsAwaited: fiefs // #449: the list as read, the ones of the map and sietch shown, and whether the first read is still out
   };
   const cache = new Map(); // map or sietch key -> the places last read for it: { at, etag, items, byUid, ... }
   let readyTimer = null;
@@ -119,9 +124,54 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   const rowOf = (uid) => { for (const [row, live] of s.covered) if (live.uid === uid) return row; return null; };
   const shownUid = (uid) => s.covered.get(uid)?.uid ?? (s.byUid.has(uid) ? uid : null);
 
+  // #449: the members' sub-fiefs of the map and sietch on the screen. The list names its sietch; until the page knows the name of the one shown, none is drawn.
+  let fiefPlaces = [];
+  function fiefsHere() {
+    if (!s.fiefs) return [];
+    const partition = s.instance ?? s.shown ?? s.placesOf ?? defaultPartition(s.config, s.mapKey);
+    const copies = Array.isArray(s.instances) ? s.instances : instancesOf(s.config, s.mapKey);
+    return fiefsBelong(s.fiefs, s.mapKey, copies.find((i) => i.partition === partition)?.name ?? null) ? fiefPlaces : [];
+  }
+  // The list, the sietch shown or its name changed: the places are put together again when that changes what is drawn.
+  function fitFiefs() {
+    if (!s.mapKey || !(s.loadedStaticOnce || s.noStatic) || fiefsHere() === s.fiefItems || (!fiefsHere().length && !s.fiefItems.length)) return;
+    compose();
+    emit("static", s);
+  }
+  let fiefsTag = null;
+  let fiefsTries = 3; // a link to a sub-fief waits for this many failed reads, no longer
+  async function loadFiefs() {
+    let answered = true;
+    try {
+      const r = await getJson(at("/api/map/fiefs"), fiefsTag ? { "if-none-match": fiefsTag } : undefined);
+      if (r.notModified) return;
+      const { list } = readFiefs(r.body, (s.config?.maps || []).map((m) => m.key));
+      if (!list) return; // not understood: what is shown stays
+      fiefsTag = r.etag;
+      s.fiefs = list;
+      fiefPlaces = list.fiefs.map(fiefItem);
+    } catch (e) {
+      if (e?.status !== 404) { answered = false; return; } // the network, or a busy service: what is shown stays
+      fiefsTag = null; s.fiefs = null; fiefPlaces = []; // there is no list any more
+    } finally {
+      fiefsTries = answered ? 0 : fiefsTries - 1;
+      const first = s.fiefsAwaited && fiefsTries <= 0;
+      if (first) s.fiefsAwaited = false;
+      fitFiefs();
+      if (first && s.loadedStaticOnce) emit("static", s); // a link that waited for them is settled now
+    }
+  }
+  function startFiefs() {
+    if (!fiefs) return;
+    const soon = async (wait) => { await loadFiefs(); if (s.fiefsAwaited) setTimeout(() => void soon(wait * 3), wait)?.unref?.(); };
+    void soon(5000);
+    setInterval(() => { if (!isHidden()) void loadFiefs(); }, FIEFS_MS)?.unref?.();
+  }
+
   // the places and, when they are in, the nodes: one list for the chart, the filters and the search
   function compose() {
-    s.items = s.nodeItems.length ? s.baseItems.concat(s.nodeItems) : s.baseItems;
+    s.fiefItems = fiefsHere();
+    s.items = s.nodeItems.length || s.fiefItems.length ? s.baseItems.concat(s.nodeItems, s.fiefItems) : s.baseItems;
     s.byUid = new Map(s.items.map((i) => [i.uid, i]));
     cover();
   }
@@ -280,6 +330,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     } catch (e) {
       if (gen !== s.gen || cg !== copyGen) return;
       s.noStatic = true;
+      if (!s.loadedStaticOnce) compose(); // the members' sub-fiefs do not wait for the Console (#449)
       emit("static", s);
       checkReady();
       // #217: the server refuses (400) a named copy that is not running; the sietch list this page read may be a few minutes old. Said once per opening.
@@ -343,7 +394,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     early = null;
     cache.delete(apiMapKey(s.mapKey, null));
     s.followTrails.clear();
-    Object.assign(s, noNodes(), { items: [], byUid: new Map(), live: new Map(), frames: [], historyOf: null, etag: null, loadedStaticOnce: false, placesOf: null, resources: null, resourcesHere: null, resourcesOmitted: 0 });
+    Object.assign(s, noNodes(), { items: [], fiefItems: [], byUid: new Map(), live: new Map(), frames: [], historyOf: null, etag: null, loadedStaticOnce: false, placesOf: null, resources: null, resourcesHere: null, resourcesOmitted: 0 });
     emit("moved", s);
     emit("static", s);
     emit("history", s);
@@ -384,6 +435,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
         if (gen !== s.gen) return; // #348: the page opened another view from that announcement: the rest of this snapshot belongs to the old one
       }
     }
+    fitFiefs(); // the sietch shown, or its name, may only now be known (#449)
     s.stormSpawn = Number.isFinite(p.stormSpawn) ? p.stormSpawn : null; // when the game last asked for a sandstorm here (the server's ms), or null
     const sn = serverNow();
     const hidden = switchedOff(s.config); // #208: a dynamic the deployment has switched off is never kept: nothing can draw, count, list or search it
@@ -571,7 +623,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     s.es = null;
     s.gapMs = undefined;
     clearInterval(s.poll); clearInterval(s.framer);
-    Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, feedTagged: false, logQuiet: false, mapDef: def, items: [], byUid: new Map(), live: new Map(), frames: [], historyOf: null, etag: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, feedStale: false, stormSpawn: null, noStatic: false, resources: null, resourcesOmitted: 0, ready: false, snapSeen: false, quietOnce: false, placesOf: null }, noNodes());
+    Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, feedTagged: false, logQuiet: false, mapDef: def, items: [], fiefItems: [], byUid: new Map(), live: new Map(), frames: [], historyOf: null, etag: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, feedStale: false, stormSpawn: null, noStatic: false, resources: null, resourcesOmitted: 0, ready: false, snapSeen: false, quietOnce: false, placesOf: null }, noNodes());
     clearTimeout(readyTimer);
     const chart = Boolean(def.chart); // #326: fixed places only: no stream, history, trails or nodes
     if (chart) { s.status = { connected: false, reason: "chart", objects: 0 }; s.snapSeen = true; }
@@ -647,5 +699,5 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
 
   const wake = () => s.es?.wake?.(); // the page is looked at again
 
-  return { wake, s, on, serverNow, breachAge, loadConfig, openMap, prefetch, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen), ensureNodes, setWantsNodes, rowOf, shownUid };
+  return { wake, s, on, serverNow, breachAge, startFiefs, loadFiefs, loadConfig, openMap, prefetch, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen), ensureNodes, setWantsNodes, rowOf, shownUid };
 }

@@ -126,7 +126,7 @@ export function nodesWanted({ about, mapKey, off, only = null, needed = false })
 // nodes are not in) and given up when everything is in, so it does not keep the nodes wanted for the rest of the visit.
 export function linkedPlace(sel, s) {
   const item = sel ? s.byUid.get(sel) || null : null;
-  const whole = s.loadedStaticOnce && (!s.nodes || s.nodesTag === s.nodes.tag);
+  const whole = !(s.fiefsAwaited && String(sel).startsWith("m:")) && s.loadedStaticOnce && (!s.nodes || s.nodesTag === s.nodes.tag);
   return { item, sel: !sel || item || whole ? null : sel };
 }
 

@@ -14,6 +14,7 @@ import { createIconPainter } from "../src/map/web/js/iconPaint.js";
 import { POI, RESOURCE_SUBS } from "../scripts/map-fake-console.js";
 import { SUBTYPES as PLACE_SUBTYPES } from "../scripts/places-from-export.js";
 import { OPT_DEFAULTS, decodeFilters, defaultState, encodeFilters } from "../src/map/web/js/filters.js";
+import { fiefItem } from "../src/map/web/js/fiefs.js";
 import { SKINS, createRenderer } from "../src/map/web/js/render.js";
 import { createCamera } from "../src/map/web/js/camera.js";
 
@@ -55,7 +56,7 @@ const FEED_ROWS = [...Object.entries(POI).flatMap(([type, subs]) => subs.map((s)
 // What the places file can carry: every subtype the converter of the game-data export lets through (scripts/places-from-export.js), as the page sees it.
 const PLACE_ROWS = [...Object.entries(PLACE_SUBTYPES).map(([sub, spec]) => [spec.type, spec.to || sub]), ["poi", "BuriedEcolab"]];
 const EMITTED = new Set([...KNOWN_ROWS.map(([t, s]) => stat(t, s).kk), ...FEED_ROWS.map(([t, s]) => stat(t, s).kk), ...PLACE_ROWS.map(([t, s]) => stat(t, s).kk), ...CANON, ...LIVE_ROWS,
-  ...["worm", "breach", "storm", "coriolis", "field", "ship"].map((k) => classifyLive({ i: "x:1", k, c: "large", x: 0, y: 0, z: 0 }).kk)]);
+  ...["worm", "breach", "storm", "coriolis", "field", "ship"].map((k) => classifyLive({ i: "x:1", k, c: "large", x: 0, y: 0, z: 0 }).kk), fiefItem({ id: "1", name: "x", x: 0, y: 0 }).kk]);
 
 test("icons: every kind of the filter panel and every kind the row mapper can emit has an icon, or is plain on purpose", () => {
   for (const kk of CANON) assert.ok(hasIcon(kk) || Object.hasOwn(PLAIN_KINDS, kk), `${kk} is a canonical row and has no icon and is not plain on purpose`);

@@ -76,9 +76,31 @@ export function createIconPainter({ doc = document } = {}) {
     g.beginPath(); g.arc(side / 2, side / 2, radius, 0, Math.PI * 2); g.stroke();
   }
 
+  // A plate is drawn from its outlines, in its own colours (#449): no picture to wait for, none to re-colour.
+  function plate(plan, side) {
+    const { shape, rims, fill, frame, ink } = plan;
+    const c = doc.createElement("canvas");
+    c.width = side; c.height = side;
+    const g = c.getContext("2d");
+    const body = new Path2D(shape.plate);
+    const [x, y, k] = shape.fit;
+    g.scale(side / SIDE, side / SIDE); g.translate(x, y); g.scale(k, k);
+    g.lineJoin = "round";
+    for (const [colour, width] of rims) { g.strokeStyle = colour; g.lineWidth = width; g.stroke(body); }
+    g.fillStyle = fill; g.fill(body);
+    g.strokeStyle = frame; g.lineWidth = 4.6; g.stroke(body);
+    const [gx, gy, gk] = shape.glyphAt;
+    g.translate(gx, gy); g.scale(gk, gk);
+    const shade = g.createLinearGradient(0, shape.glyphTop, 0, shape.glyphFoot);
+    shade.addColorStop(0, ink[0]); shade.addColorStop(1, ink[1]);
+    g.fillStyle = shade; g.fill(new Path2D(shape.glyph));
+    return c;
+  }
+
   function paint(kk, forSkin, side) {
     const plan = paintPlan(kk, forSkin, look);
     if (!plan) return null;
+    if (plan.style === "plate") return plate(plan, side);
     const img = image(plan.file);
     if (!img) return null;
     const u = side / SIDE; // everything below is laid out for 64 and scaled

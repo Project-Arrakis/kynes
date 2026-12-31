@@ -21,6 +21,7 @@ export const GROUPS = Object.freeze([
   { key: "rep", label: "Representatives", color: "#a8d65a" },
   { key: "trainer", label: "Trainers", color: "#8fd4c1" },
   { key: "trade", label: "Trade & travel", color: "#d4a373" },
+  { key: "fief", label: "Member sub-fiefs", color: "#eaa540" }, // the operator's own list (#449, fiefs.js); no row without one
   { key: "hazard", label: "Hazards", color: "#d44444" },
   { key: "other", label: "Other", color: "#9aa4b2" }
 ]);

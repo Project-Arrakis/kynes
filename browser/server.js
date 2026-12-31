@@ -1,6 +1,6 @@
 // The page under test: the fake Console and the map service in one process.
 //
-//   node browser/server.js --port 8080 [--clock 2026-01-15T12:00:05Z] [--two-sietches] [--host-layers]
+//   node browser/server.js --port 8080 [--clock 2026-01-15T12:00:05Z] [--two-sietches] [--host-layers] [--fiefs]
 //
 // --clock starts the process's clock at that moment and freezes the invented world (nothing moves, no field
 // changes phase), so two runs draw the same picture. Without it the fake world runs as usual.
@@ -9,6 +9,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { breachSnap, feedSnap, roamEvents, startFakeConsole, stormSpawnEvents } from "../scripts/map-fake-console.js";
+import { writeFakeFiefs } from "../scripts/fake-fiefs.js";
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
 const port = arg("port", "8080");
@@ -48,6 +49,7 @@ Object.assign(process.env, {
   KYNES_CLIENT_IP_HEADER: "x-test-visitor",
   KYNES_CLIENT_IP_HEADER_OVERWRITTEN: "1",
   ...(process.argv.includes("--host-layers") ? { KYNES_FRAME_SELF: "1", KYNES_HOST_LAYERS: "1" } : {}), // a page may frame the map and add layers
+  ...(process.argv.includes("--fiefs") ? { KYNES_FIEFS_DIR: writeFakeFiefs(mkdtempSync(join(tmpdir(), "kynes-fiefs-"))) } : {}), // an invented list of members' sub-fiefs (#449)
   KYNES_MAX_VIEWERS: "500",
   KYNES_MAX_VIEWERS_PER_IP: "100"
 });

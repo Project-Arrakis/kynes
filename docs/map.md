@@ -60,6 +60,7 @@ The service reaches the Console over a private network. Plain `http` to the Cons
 | `KYNES_EXTRA_CSS_FILE` | none | one local style sheet (a file of at most 64 KiB, UTF-8 text) that an embedding site wants on the page (#137). It is read once at start and served from the page's own address at `/extra.css` (under the base path if one is set), and the page links it right after `map.css`; the content security policy stays `style-src 'self'`. Unset: the page is byte for byte what it was and `/extra.css` does not exist. A file that is missing, too large or not text stops the service at start with a message that does not repeat the path |
 | `KYNES_FRAME_SELF` | `0` | `1`: pages of the same origin may show the map in a frame. Anything other than 1/0 (yes/no, true/false) stops the service at start |
 | `KYNES_HOST_LAYERS` | `0` | `1`: the page that shows the map in a frame may add marker layers of its own (see "Layers of the page around the map" below). The service refuses to start with it unless `KYNES_FRAME_SELF=1` is set, and refuses it together with the player sign-in |
+| `KYNES_FIEFS_DIR` | none | a folder with your list of members' sub-fiefs and their pictures (see "Members' sub-fiefs" below): an absolute path, on any drive the service can read. A whole disk or anything under a system folder (`/bin`, `/boot`, `/dev`, `/etc`, `/lib*`, `/proc`, `/root`, `/run`, `/sbin`, `/sys`, `/usr`) stops the service at start (a link that leads to one is refused at the first read), so mount a drive under `/mnt`, `/media` or `/srv`. A folder that is not there shows no sub-fiefs |
 | `KYNES_FEED_URL` / `KYNES_FEED_TOKEN_FILE` | none | optional second source, see below |
 | `KYNES_FEED_KINDS` | `field,ship,worm,storm-spawn,roam` | which feed kinds are accepted |
 | `KYNES_FEED_SPLIT` | `0` | `1`: ask the feed for its stream split by sietch (`/feed/v1/stream?split=partition`), so its objects carry the instance tag `pt` and each sietch shows its own worms, storms, fields and ships. Off by default, and a release that has this changes nothing until you turn it on. **Order:** switch the feed's own partition switches on first, this one last. If this is on and the feed was not switched on, the feed answers with its plain stream (no `pt`), which works as with this off: on a map with two or more sietches its objects are shown on none (see "Objects without a copy"). **The resource lists are split too (#273, part 2):** with this on, the list of ore, scrap and plants for a sietch is asked for with `pt=<n>` (see "Resource nodes") and each sietch shows its own; where that list cannot be had, the map's single list answers as it does with this off |
@@ -130,6 +131,30 @@ With `KYNES_HOST_LAYERS=1` a page of the same origin that shows the map in a fra
 - **On the map.** A disc with a dot is a player, a diamond a vehicle, a house a base and a crate storage, in the layer's colour. Marks of one layer that lie close together are one larger mark, as fixed places are. The rows are at the top of the filters, under the host's group names; Show all and Hide all switch them too, and Hide all also holds for layers that arrive later.
 - **Nothing is kept.** The layers and their switches are in the page's memory only: not in the filter state, the saved filters, the page link, browser storage or any request. While such a host is there the page writes no link and has no Copy link button.
 - **Not there yet.** Selecting, hovering and searching the host's marks, reaching them from the keyboard, picking a point for the host and moving to one of its marks. A search therefore leaves the host's marks as they are.
+
+## Members' sub-fiefs
+
+An operator who keeps a list of members' sub-fiefs can show it on the map: a marker with the name, the member's name and a picture (#449). Off by default. The service reads a folder and nothing else: it fetches nothing and writes nothing. The marker is a plate with a pointer, and the tip of the pointer is the place.
+
+**Everybody who can open the map sees the list.** Names, positions and pictures of people's bases are shown to every visitor. Get the members' agreement first, and take an entry out when a member asks. The service says so once at start (`map.fiefs_on`).
+
+The folder (`KYNES_FIEFS_DIR`) holds `fiefs.json` and a folder `pictures`:
+
+```json
+{ "v": 1, "map": "HaggaBasin", "sietch": "Sietch Example",
+  "fiefs": [ { "id": "a1", "name": "Example Hold", "member": "example", "x": 1000, "y": -2000, "picture": "0123456789abcdef0123456789abcdef.webp" } ] }
+```
+
+- `map` is a map key (`HaggaBasin`, `DeepDesert`, `PolarCap`). `sietch` is the name the Map list shows, in any letter case. Without it the sub-fiefs are on every sietch of the map; with it, on that one only, and on none while no running sietch has that name.
+- `id` is 1 to 40 letters, digits, `-` or `_`, each used once. It is in the page link of an open card, so do not make it from a name.
+- `x` and `y` are world units, as the card's "Show world coordinates" shows them. `member` and `picture` may be left out.
+- A picture is a WebP file in `pictures`, named by 32 hexadecimal digits, at most 1 MiB. Make the name from the file's contents (the start of its SHA-256), so a new picture has a new name. Make pictures again from their pixels before you put them here: a photo or a screenshot can carry data about its maker.
+- The folder may be on a network drive. A read is given up after 5 seconds and at most two are under way, so a drive that hangs costs viewers the sub-fiefs, never the map; the last good list stays.
+- At most 2000 sub-fiefs and 1 MiB for the list. The list is checked whole: one bad entry and the last good list stays, with one line in the log that says what kind of thing was wrong (`map.fiefs_refused`), never a name.
+- `KYNES_FIEFS_DIR` itself may be a link to a folder of its own. Inside it nothing may be one: a linked `fiefs.json`, `pictures` folder or picture is refused, so a link never shows a file from elsewhere. The log says `link` or `system-folder` and what to do (`map.fiefs_refused` for the list, `map.fiefs_picture_refused` for a picture, once for each list).
+- To change the list, write the new one beside it and rename it over `fiefs.json`. No restart: the service looks every 30 seconds and an open page asks every five minutes. An entry that is gone leaves the map, and its picture is no longer served, also not from a browser's own copy. Deleting `fiefs.json` takes everything off.
+
+A site that serves the page's files itself, with its map data from another service (see [embedding.md](embedding.md)), does not need the setting. It puts `data-fiefs="1"` on the page's `<html>` and answers `/api/map/fiefs` (the file) and `/api/map/fiefs/<name>` (the pictures, as `image/webp` with `X-Content-Type-Options: nosniff`) from its own folder. The page checks the list itself in the same way. Do not pass these two addresses on to the other service.
 
 ## Encrypted private links (TLS 1.3, pinned certificate)
 

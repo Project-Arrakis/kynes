@@ -121,6 +121,14 @@ test("folder: a broken list keeps the last good one and is logged once, by a wor
   assert.equal(later().etag, good.etag, "and it comes back");
 });
 
+test("folder: a picture is read from the disk once while the list stays the same", (t) => {
+  const dir = writeFakeFiefs(tmp(t));
+  const { fiefs } = reader(t, dir);
+  const first = fiefs.picture(FAKE_PICTURE_NAME);
+  assert.ok(first);
+  assert.equal(fiefs.picture(FAKE_PICTURE_NAME), first, "the same bytes, not read again");
+});
+
 test("folder: not there (a drive that is not mounted), or a folder in the file's place: no list, no crash", (t) => {
   const dir = tmp(t);
   assert.equal(reader(t, join(dir, "gone")).fiefs.current(), null);
@@ -207,13 +215,24 @@ test("routes: the list and a picture, with the right type and no shared cache; w
     const picture = await fetch(`${url}/api/map/fiefs/${FAKE_PICTURE_NAME}`);
     assert.equal(picture.headers.get("content-type"), "image/webp");
     assert.equal(picture.headers.get("x-content-type-options"), "nosniff");
-    assert.match(picture.headers.get("cache-control"), /^private/);
+    assert.equal(picture.headers.get("cache-control"), "private, no-cache", "asked for again each time, so one that was taken away is not shown from a copy");
+    assert.equal((await fetch(`${url}/api/map/fiefs/${FAKE_PICTURE_NAME}`, { headers: { "if-none-match": picture.headers.get("etag") } })).status, 304);
     assert.match(picture.headers.get("content-security-policy"), /script-src 'self'/);
     assert.deepEqual(Buffer.from(await picture.arrayBuffer()), FAKE_PICTURE);
     for (const name of ["fiefs.json", `${"f".repeat(32)}.webp`, "..%2ffiefs.json", "%00"]) assert.ok([400, 404].includes((await fetch(`${url}/api/map/fiefs/${name}`)).status), name);
     assert.equal((await fetch(`${url}/api/map/fiefs`, { method: "POST" })).status, 405);
     assert.match(await (await fetch(`${url}/`)).text(), base ? /<html lang="en" data-fiefs="1" data-base="\/kynes">/ : /<html lang="en" data-fiefs="1">/);
   }
+});
+
+test("routes: a browser that holds a picture is told it is gone once the list no longer names it", async (t) => {
+  const dir = writeFakeFiefs(tmp(t));
+  const { fiefs, later } = reader(t, dir);
+  const url = `${await service(t, fiefs)}/api/map/fiefs/${FAKE_PICTURE_NAME}`;
+  const etag = (await fetch(url)).headers.get("etag");
+  writeFileSync(join(dir, "fiefs.json"), JSON.stringify(fakeFiefs({ fiefs: [] })));
+  later();
+  assert.equal((await fetch(url, { headers: { "if-none-match": etag } })).status, 404);
 });
 
 test("routes: with the setting off there is no route and the page is the file as it ships", async (t) => {
@@ -310,6 +329,23 @@ test("page: an entry taken out goes; a failed read or a list it cannot read chan
   answer = () => new Response("{}", { status: 404 });
   await p.store.loadFiefs();
   assert.deepEqual(p.mine(), []);
+});
+
+test("page: a first read that fails keeps a link waiting; a few failures, or an answer, end the wait", async (t) => {
+  let answer = () => new Response("no", { status: 503 });
+  const p = await page(t, { list: () => answer() });
+  await p.store.openMap("HaggaBasin");
+  await p.store.loadFiefs();
+  assert.equal(p.store.s.fiefsAwaited, true, "the network failed once: the link still waits");
+  answer = () => json(listOf());
+  await p.store.loadFiefs();
+  assert.equal(p.store.s.fiefsAwaited, false);
+  const q = await page(t, { list: () => new Response("no", { status: 503 }) });
+  for (let i = 0; i < 3; i++) await q.store.loadFiefs();
+  assert.equal(q.store.s.fiefsAwaited, false, "not for ever");
+  const gone = await page(t, { list: () => new Response("{}", { status: 404 }) });
+  await gone.store.loadFiefs();
+  assert.equal(gone.store.s.fiefsAwaited, false);
 });
 
 test("page: they are drawn although the Console does not answer", async (t) => {

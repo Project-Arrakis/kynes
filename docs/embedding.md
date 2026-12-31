@@ -56,7 +56,8 @@ Every class carries a mark that says where it lives. **(markup)** the class is w
 - `#rail` - the column on the right that holds the details card
 - `#look` - the Look panel
 - `#look-btn` - the button that opens the Look panel
-- `#ver` - the version chip in the bar: the running version as `v0.4.0`, plain text; hidden when the service reports no plain version; not drawn on the narrowest screens (23em wide and under), where Help names the version
+- `#ver` - the version chip in the bar: a button with the running version as `v0.4.0` that opens the release notes panel, with a dot while the notes of that version have not been opened in this browser; it takes the attributes `data-notes` and `data-notes-full` (see The release notes panel); hidden when the service reports no plain version; not drawn on the narrowest screens (23em wide and under), where the version line in Help opens the panel
+- `#notes` - the release notes panel, a dialog over the map
 - `#tabs` - the map picker: one button that names the map and sietch shown, and one list with an entry per running copy of each map (the page's script builds both inside this element)
 - `#q` - the search field
 - `#maptools` - the group of zoom buttons, in the lower right of the map
@@ -72,7 +73,7 @@ Every class carries a mark that says where it lives. **(markup)** the class is w
 - `.panel` (markup, script) - a floating panel
 - `.btn` (markup, script) - a button
 - `.pill` (markup) - a small label
-- `.link` (markup, script) - a button that looks like a link, in the page's style
+- `.link` (markup, script) - a button (or the release notes' link) that looks like a link, in the page's style
 - `.muted` (markup, script) - quiet text
 
 ## Routes
@@ -88,6 +89,7 @@ The page calls these, under the base path if one is set. They answer `GET` unles
 - `GET /api/map/plants` - the plant spots of one map
 - `GET /api/map/history` - what a place was before
 - `GET /api/map/status` - what the service knows about its sources, and the running `version`
+- `GET /api/map/notes` - the running version's release notes as plain text, for the release notes panel; 404 when there are none. A proxy that forwards only listed routes must add it, or the page names its own notes (see The release notes panel)
 - `GET /api/map/me` - who is signed in
 - `GET /api/map/owned` - the signed-in player's own bases and vehicles
 - `GET /api/map/stream` - the live stream (server-sent events)
@@ -102,6 +104,22 @@ The page calls these, under the base path if one is set. They answer `GET` unles
 - `POST /auth/logout` - signs the visitor out
 
 The shape of what a route answers is not part of this contract yet: a release may add a field to an answer, and the notes then say so. Only the route itself is listed.
+
+## The release notes panel
+
+The version chip and the version line in Help open a panel over the map with the running version's short notes and a link to the full notes. The map's own are the text of `docs/discord/X.Y.Z.md`, served at `GET /api/map/notes`, and the release page of this repository on GitHub. A site that serves the page with an `index.html` of its own can give both, as two attributes on the chip:
+
+```html
+<button type="button" class="ver" id="ver" aria-haspopup="dialog" data-notes="/releases/notes.txt" data-notes-full="/releases/" hidden><span id="ver-text"></span><span class="ver-dot" id="ver-dot" role="img" aria-label="new release notes" hidden></span></button>
+```
+
+- `data-notes=` is the address of a plain-text file with the notes. It is read with a `GET` when the panel is first opened and written into the panel as text, never as markup. A 404, an empty answer or an HTML page shows "There are no notes for Kynes vX.Y.Z here".
+- `data-notes-full=` is where "Full release notes" leads, in a new tab.
+- Both take an `https` address or one on the page's own origin (a path, such as `/releases/`, starts at the root of the site: `KYNES_BASE_PATH` is not put in front of it). Anything else, an empty value included, shows no notes or no link; the map's own address never stands in for a refused one. The map's own content policy lets the page read only from its own origin, so under it `data-notes` must be a same-origin address.
+- Without the attributes the page uses `/api/map/notes` under the base path and the GitHub release page.
+- The page needs the chip above, the version line in Help, the panel (`<dialog id="notes">`, with `#notes-title`, `#notes-text` and `#notes-full` inside it) and `map.css` of the same release: copy them from [index.html](../src/map/web/index.html). A page without the panel shows the version as text, as before.
+- The dot is kept by the version the service reports, in the visitor's own browser storage (`arrakisSurvey.notes`). Where storage cannot be used it shows again on each load.
+- A frame with a `sandbox` attribute needs `allow-popups` for the full notes link.
 
 ## Settings
 

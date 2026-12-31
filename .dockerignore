@@ -13,3 +13,5 @@ systemd
 map-assets
 assets
 secrets
+# the release notes the page shows (#465)
+!docs/discord

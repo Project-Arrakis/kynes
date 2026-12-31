@@ -27,6 +27,8 @@ RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force \
        /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY src ./src
 COPY scripts ./scripts
+# The release notes the page shows (#465): the one folder of docs/ the service reads (.dockerignore takes it back).
+COPY docs/discord ./docs/discord
 
 # A fixed, unprivileged user. /assets is where the pictures are mounted (read-only).
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin kynes \

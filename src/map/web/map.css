@@ -116,6 +116,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pill { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.75rem; white-space: nowrap; background: var(--chip); }
 /* the running version (#106): a small quiet chip, in the look's own variables so all four looks are covered */
 .ver { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.75rem; letter-spacing: .02em; white-space: nowrap; background: var(--chip); color: var(--ink); }
+/* #465: the chip opens the release notes. It keeps its box, so the bar is laid out as before; what can be pressed reaches past it to a finger's size */
+button.ver { position: relative; text-decoration: underline; text-underline-offset: 2px; }
+button.ver:hover { border-color: var(--accent); }
+button.ver::after { content: ""; position: absolute; inset: -12px -4px; }
+.ver-dot { position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); border: 1px solid var(--ink); }
 .pill.live { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 10px var(--glow); }
 .skin-survey .pill.live { color: #7a3f08; }
 .pill.live::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--accent); animation: beat 1.6s infinite; }
@@ -372,6 +377,11 @@ dialog li { margin: 6px 0; font-size: 0.875rem; }
 kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: center; font: 600 13px var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--chip); }
 .fine { font-size: 0.8125rem; margin: 14px 0 8px; }
 .dlg-foot { margin: 0; padding: 10px 20px 16px; display: flex; justify-content: flex-end; }
+/* #465: the release notes panel, a dialog as Help is; the text keeps its lines */
+#help-ver button { font-size: inherit; }
+.notes-text { margin: 4px 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#notes .dlg-foot { flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+#notes-full { display: inline-flex; align-items: center; margin-right: auto; font-size: 0.875rem; }
 .noscript { position: fixed; inset: 40% 0 auto; text-align: center; }
 .mobile-nav { display: none; }
 

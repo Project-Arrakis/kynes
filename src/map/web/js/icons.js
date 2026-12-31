@@ -195,27 +195,39 @@ export function remap(data, lo, hi, { levels = false } = {}) {
 
 const SECOND_OF_PAIR = new Set(["obj-secretdoor", "poi-aql"]);
 
-// A hazard that has areas on the map shown wears the colour they are drawn in (#460), in every look (without areas its picture is as before): red for the sand, yellow-green for radiation, both
-// darker on a light disc so that they still read.
-export const HAZARD_TINT = Object.freeze({
-  survey: Object.freeze({ sand: "#b8281a", radiation: "#66700a" }),
-  thumper: Object.freeze({ sand: "#e23a2a", radiation: "#e1eb50" }),
-  "survey-dark": Object.freeze({ sand: "#e23a2a", radiation: "#e1eb50" }),
-  "thumper-light": Object.freeze({ sand: "#b8281a", radiation: "#66700a" })
+// A hazard that has areas on the map shown (#460) is marked by the pictures below in every look; without areas its picture is as before.
+//
+// Drumsand and quicksand: two symbols, our own drawings, a drum and a spiral. The map, the row and the card show the same ones. The drawing is the
+// same in every look; the plate under it (the list, and the spiral on the map) and the soft edge round the bare drum on the map are the look's.
+export const AREA_SYMBOLS = Object.freeze({ "hazard-hazardquicksand": "sand_spiral.png", "hazard-hazarddrumsand": "sand_drum.png" });
+const INNER = Object.freeze({ "hazard-hazardquicksand": 0.84, "hazard-hazarddrumsand": 1 }); // how much of the plate the drawing fills
+const plates = (drum, spiral, rim, halo) => Object.freeze({
+  "hazard-hazarddrumsand": Object.freeze({ plate: drum, rim, halo }),
+  "hazard-hazardquicksand": Object.freeze({ plate: spiral, rim, halo })
 });
-// How each of the three game textures is tinted (they are faint grey patterns): `gain` multiplies its alpha, from the alpha `solid` on a pixel is full
-// (the dots of drumsand), `spread` draws the picture that many of its own pixels to each side as well (so that the dots are still there on a row's small
-// mark), and `lit` leaves its black outline out.
+const SYMBOL_PLATES = Object.freeze({
+  survey: plates("#6e2018", "#2a140d", "#e8d6ae", "rgba(46,14,8,.95)"),
+  thumper: plates("#4a130d", "#1d0c08", "#e23a2a", "rgba(0,0,0,.85)"),
+  "survey-dark": plates("#4a130d", "#1d0c08", "#b8503c", "rgba(0,0,0,.85)"),
+  "thumper-light": plates("#6e2018", "#2a140d", "#e8d6ae", "rgba(46,14,8,.95)")
+});
+
+// Radiation: the game's picture in the colour its area is drawn in, darker on a light disc so that it still reads.
+export const HAZARD_TINT = Object.freeze({
+  survey: Object.freeze({ radiation: "#66700a" }),
+  thumper: Object.freeze({ radiation: "#e1eb50" }),
+  "survey-dark": Object.freeze({ radiation: "#e1eb50" }),
+  "thumper-light": Object.freeze({ radiation: "#66700a" })
+});
+// How the game's texture is tinted (a faint grey sign): `lit` leaves its black outline out.
 const HAZARD_ART = Object.freeze({
-  "hazard-hazardquicksand": Object.freeze({ of: "sand", gain: 2 }),
-  "hazard-hazarddrumsand": Object.freeze({ of: "sand", gain: 0.12, solid: 170, spread: 4 }),
   "hazard-hazardradiation": Object.freeze({ of: "radiation", lit: true })
 });
 
 // Makes RGBA pixels one colour, keeping the shape in their alpha. Returns the data.
-export function tintPixels(data, rgb, { gain = 1, solid = 256, lit = false } = {}) {
+export function tintPixels(data, rgb, { lit = false } = {}) {
   for (let o = 0; o < data.length; o += 4) {
-    let a = data[o + 3] >= solid ? 255 : data[o + 3] * gain;
+    let a = data[o + 3];
     if (lit) a *= (0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2]) / 255;
     data[o] = rgb[0];
     data[o + 1] = rgb[1];
@@ -230,6 +242,10 @@ export function tintPixels(data, rgb, { gain = 1, solid = 256, lit = false } = {
 // colour blindness. In Thumper the Sietch, which shares its glyph with the Cave, gets a double thin ring.
 export function paintPlan(kk, skin, look = "desert", area = false) {
   if (Object.hasOwn(PLATES, kk)) return { file: null, style: "plate", shape: PLATES[kk], ...PLATE_PAINT[Object.hasOwn(PLATE_PAINT, skin) ? skin : "survey"], recolour: false };
+  if (area && Object.hasOwn(AREA_SYMBOLS, kk)) {
+    const look4 = SYMBOL_PLATES[Object.hasOwn(SYMBOL_PLATES, skin) ? skin : "survey"];
+    return { file: AREA_SYMBOLS[kk], style: "symbol", ...look4[kk], inner: INNER[kk], recolour: false };
+  }
   const file = iconFile(kk);
   if (!file) return null;
   const P = PAINT[skin] || PAINT.survey;

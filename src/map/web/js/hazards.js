@@ -285,6 +285,58 @@ export function anchorsOf(a, frame = null, without = []) {
   return { spots, half };
 }
 
+// The middles of the circles an area is made of, told from its outline: its deepest points, each at least `r` (a usual circle's radius) from the ones
+// before it and parted from each by a neck, where the area is narrower than at the point itself. As [x, y, depth], the deepest first.
+export function middlesOf(a, r, frame = null) {
+  let [minX, minY, maxX, maxY] = areaBox(a);
+  if (frame) [minX, minY, maxX, maxY] = [Math.max(minX, frame.minX), Math.max(minY, frame.minY), Math.min(maxX, frame.maxX), Math.min(maxY, frame.maxY)];
+  if (!(maxX > minX && maxY > minY && r > 0)) return [];
+  const cells = (extent) => Math.max(8, Math.min(48, Math.ceil(extent / (r / 6))));
+  const [wide, high] = [cells(maxX - minX), cells(maxY - minY)];
+  const [cellW, cellH] = [(maxX - minX) / wide, (maxY - minY) / high];
+  const deep = depths(a.rings, [minX, minY, maxX, maxY], wide, high);
+  // how deep it is at a point: the deepest of the four cells round it, so that a line between two points sees no neck the grid made
+  const at = (x, y) => {
+    const [i, j] = [Math.floor((x - minX) / cellW - 0.5), Math.floor((y - minY) / cellH - 0.5)];
+    let most = 0;
+    for (const [u, v] of [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]) if (u >= 0 && u < wide && v >= 0 && v < high) most = Math.max(most, deep[v * wide + u]);
+    return most;
+  };
+  const necked = ([x, y, d], [u, v]) => {
+    const steps = Math.ceil(Math.hypot(u - x, v - y) / Math.min(cellW, cellH));
+    for (let k = 1; k < steps; k += 1) if (at(x + ((u - x) * k) / steps, y + ((v - y) * k) / steps) < 0.9 * d) return true;
+    return false;
+  };
+  const inside = [];
+  deep.forEach((d, k) => { if (d) inside.push([minX + ((k % wide) + 0.5) * cellW, minY + (Math.floor(k / wide) + 0.5) * cellH, d]); });
+  inside.sort((p, q) => q[2] - p[2]);
+  const out = [];
+  for (const p of inside) {
+    if (out.length && p[2] < 0.6 * r) break;
+    if (out.every((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) >= r && necked(p, q))) out.push(p);
+  }
+  return out;
+}
+
+const BAND = 0.03; // of the frame's width: quicksand this close to a side of the map is the band along its edge
+const NEARBY = 0.06; // of the width: patches whose middles are this close are one cluster
+
+// The quicksand patches away from the map's edge, in clusters of those near one another, each cluster's largest first.
+export function patchClusters(areas, frame) {
+  const width = frame.maxX - frame.minX;
+  const size = ([x0, y0, x1, y1]) => (x1 - x0) * (y1 - y0);
+  const inner = areas.filter((a) => a.kind === "quicksand").map((a) => ({ a, box: areaBox(a) }))
+    .filter(({ box: [x0, y0, x1, y1] }) => Math.min(x0 - frame.minX, y0 - frame.minY, frame.maxX - x1, frame.maxY - y1) >= BAND * width)
+    .sort((p, q) => size(q.box) - size(p.box));
+  const clusters = [];
+  for (const { a, box: [x0, y0, x1, y1] } of inner) {
+    const [x, y] = [(x0 + x1) / 2, (y0 + y1) / 2];
+    const near = clusters.find((c) => Math.hypot(c.x - x, c.y - y) <= NEARBY * width);
+    if (near) near.patches.push(a); else clusters.push({ x, y, patches: [a] });
+  }
+  return clusters.map((c) => c.patches);
+}
+
 // The radiation haze of some areas over a rectangle of the world, as `width` x `height` strengths 0 to 255: nothing outside, full from `fades[i]`
 // inside area i, and a smooth curve between, with no steps that would show as rings.
 export function hazeAlpha(areas, box, width, height, fades) {

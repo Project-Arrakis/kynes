@@ -72,7 +72,7 @@ export function createIconPainter({ doc = document } = {}) {
     return t;
   }
 
-  // A hazard's picture in one colour (#460). Tinted at its own size and scaled after, so that a small mark keeps what its pattern is made of.
+  // A hazard's picture in one colour (#460). Tinted at its own size and scaled after, so that a small mark keeps what its shape is made of.
   function tinted(img, tint) {
     const t = doc.createElement("canvas");
     t.width = img.naturalWidth; t.height = img.naturalHeight;
@@ -81,13 +81,7 @@ export function createIconPainter({ doc = document } = {}) {
     const px = tg.getImageData(0, 0, t.width, t.height);
     tintPixels(px.data, hexRgb(tint.color), tint);
     tg.putImageData(px, 0, 0);
-    const d = tint.spread;
-    if (!d) return t;
-    const wide = doc.createElement("canvas");
-    wide.width = t.width; wide.height = t.height;
-    const wg = wide.getContext("2d");
-    for (const [x, y] of [[0, 0], [-d, 0], [d, 0], [0, -d], [0, d]]) wg.drawImage(t, x, y);
-    return wide;
+    return t;
   }
 
   function ring(g, side, radius, width, colour) {
@@ -116,8 +110,9 @@ export function createIconPainter({ doc = document } = {}) {
     return c;
   }
 
-  function paint(kk, forSkin, side) {
-    const plan = paintPlan(kk, forSkin, look, areas.has(kk));
+  // `variant` asks for a kind's symbol on the sand whatever the list shows: "symbol" on its plate, "bare" the drawing alone with a soft edge.
+  function paint(kk, forSkin, side, variant) {
+    const plan = paintPlan(kk, forSkin, look, variant !== undefined || areas.has(kk));
     if (!plan) return null;
     if (plan.style === "plate") return plate(plan, side);
     const img = image(plan.file);
@@ -127,7 +122,18 @@ export function createIconPainter({ doc = document } = {}) {
     c.width = side; c.height = side;
     const g = c.getContext("2d", { willReadFrequently: true });
     g.imageSmoothingQuality = "high";
-    if (plan.style === "glyph") {
+    if (plan.style === "symbol") {
+      if (variant === "bare") {
+        g.shadowColor = plan.halo; g.shadowBlur = 4 * u; // baked in once, so that a frame pays nothing for it
+        g.drawImage(img, 0, 0, side, side);
+      } else {
+        g.fillStyle = plan.plate;
+        g.beginPath(); g.arc(side / 2, side / 2, side / 2 - u, 0, Math.PI * 2); g.fill();
+        ring(g, side, side / 2 - 2.5 * u, 3 * u, plan.rim);
+        const inner = Math.round(side * plan.inner);
+        g.drawImage(img, (side - inner) / 2, (side - inner) / 2, inner, inner);
+      }
+    } else if (plan.style === "glyph") {
       // a white glyph on a round backing: ink (or phosphor) where it is white, the backing where it is black
       g.fillStyle = plan.backing;
       g.beginPath(); g.arc(side / 2, side / 2, side / 2 - 2 * u, 0, Math.PI * 2); g.fill();
@@ -153,12 +159,12 @@ export function createIconPainter({ doc = document } = {}) {
 
   // The bitmap of a kind for a skin (64 px, or 128 for a sharp screen), or null when the kind has no picture or it has not
   // arrived (it is asked for again when it does: every listener is told).
-  function bitmap(kk, forSkin = skin, side = SIDE) {
+  function bitmap(kk, forSkin = skin, side = SIDE, variant = undefined) {
     const s = side > SIDE ? SIDE * 2 : SIDE;
-    const key = `${kk}|${forSkin}|${s}`;
+    const key = `${kk}|${forSkin}|${s}|${variant || ""}`;
     let b = bitmaps.get(key);
     if (b === undefined) {
-      b = paint(kk, forSkin, s);
+      b = paint(kk, forSkin, s, variant);
       if (b) bitmaps.set(key, b);
     }
     return b || null;
@@ -180,7 +186,7 @@ export function createIconPainter({ doc = document } = {}) {
     const g = el.getContext("2d");
     g.clearRect(0, 0, el.width, el.height);
     const b = bitmap(kk, skin, want);
-    if (b) { g.imageSmoothingQuality = "high"; g.drawImage(b, 0, 0, el.width, el.height); } else if (failed.has(iconFile(kk))) drawDot(g, el.width, kk);
+    if (b) { g.imageSmoothingQuality = "high"; g.drawImage(b, 0, 0, el.width, el.height); } else if (failed.has(paintPlan(kk, skin, look, areas.has(kk))?.file)) drawDot(g, el.width, kk);
   }
 
   function styleDot(el, kk) {

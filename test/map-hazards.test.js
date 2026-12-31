@@ -1269,10 +1269,10 @@ test("symbols: one drum in the middle of every drumsand circle, inside it, growi
 });
 
 test("symbols: circles joined into one area have a drum each where there is room, else one for the area", (t) => {
-  const c = withPictures(t, { areas: [joined("drumsand", [-7200, 0, 8000], [7200, 0, 8000])] });
+  const c = withPictures(t, { areas: [joined("drumsand", [-6500, 0, 8000], [6500, 0, 8000])] });
   c.zoomTo(60 / 18000);
   assert.equal(drums(c).length, 2);
-  c.zoomTo(19 / 18000);
+  c.zoomTo(18 / 18000);
   assert.equal(drums(c).length, 1);
 });
 

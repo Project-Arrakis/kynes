@@ -30,7 +30,7 @@ import { drawStormArrow } from "./stormArrow.js";
 import { stormDim, stormLook, stormZones } from "./stormZones.js";
 import { SPICE_RING, drawFoldStack } from "./overviewCues.js";
 import { hostShape, readTime } from "./hostShapes.js";
-import { AREA_TITLES, HAZARD_KINDS, anchorsOf, areaBox, areaRowKey, areaShown, areasOf, hazardAt, hazeAlpha, hazeBlend, HAZE_LOOKS, ringBox, rowCounts } from "./hazards.js";
+import { AREA_TITLES, HAZARD_KINDS, anchorsOf, areaBox, areaRowKey, areaShown, areasOf, hazardAt, hazeAlpha, hazeBlend, HAZE_LOOKS, middlesOf, patchClusters, ringBox, rowCounts } from "./hazards.js";
 // The fixed place of each resource kind among the others, for seating two kinds that share a cell.
 const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
 
@@ -70,7 +70,11 @@ const SAND = "rgb(226,58,42)";
 const SAND_DOT = "rgb(255,196,184)"; // the dots and the drumsand's outline
 // The ring of dots is decided for the kind by its usual width on screen, so that zones that look alike are drawn alike: none up to `from` px, in
 // full from `full`, fading in between.
-const DRUMSAND = { grid: { gap: 10, r: 1.3 }, ring: { inset: 6, size: 4.4, gap: 9, from: 26, full: 34 }, edge: 1.25 };
+const DRUMSAND = { grid: { gap: 10, r: 1.3 }, ring: { inset: 6, size: 4.4, gap: 9, from: 44, full: 52 }, edge: 1.25 };
+// The drum on a drumsand circle: sizes are of its picture's side, in screen px; it and its waves reach `reach` of that from its middle.
+const DRUM = { reach: 0.386, least: 14, most: 44 };
+// on a circle `px` across on screen: as large as fits inside, growing gently with the zoom (24 px on a circle of 24 px)
+const drumSize = (px) => Math.min(DRUM.most, (px / 2 - 1.5) / DRUM.reach, 24 * Math.sqrt(Math.max(0, px) / 24));
 // A picture of the fade, made once: its longer side (smaller where there are many zones, so that they never take long to make), and how far in, of
 // the zone's depth, the haze is full.
 const HAZE = { side: 192, least: 32, pixels: 150_000, fade: 0.45 };
@@ -299,14 +303,22 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         built.haze = groups(radiation).map((group) => hazeGroup(group, side));
       }
       made = { haze: built.haze, zones: of.map((a) => zoneOf(areas, frame, a)) };
-    } else made = { fill: ringPath(of), rings: style.dots ? of.flatMap((a) => a.rings) : null, half: usual(of) };
+    } else {
+      made = { fill: ringPath(of), rings: style.dots ? of.flatMap((a) => a.rings) : null, half: usual(of) };
+      // where the symbols go: the middles of drumsand's circles; for quicksand each cluster's patches, with the points inside each
+      if (kind === "drumsand") made.middles = of.map((a) => middlesOf(a, made.half, frame));
+      else made.clusters = patchClusters(of, frame).map((patches) => patches.map((a) => {
+        const [minX, minY, maxX, maxY] = areaBox(a);
+        return { narrow: Math.min(maxX - minX, maxY - minY), spots: anchorsOf(a, frame).spots };
+      }));
+    }
     built.kinds.set(kind, made);
     return made;
   }
 
   // The areas are painted on a picture of their own, of the chart's size, and every frame copies it. They are painted again only when the view, the
-  // size, the list, a switch, the search or the highlight changes, or the radiation picture arrives: a still map costs one copy.
-  let layer = null; // { canvas, ctx, areas, key, pic }
+  // size, the list, a switch, the search or the highlight changes, or a picture that goes on them arrives: a still map costs one copy.
+  let layer = null; // { canvas, ctx, areas, key, pictures }
 
   // The patterns: quicksand's stripes (5 px at 45 degrees, 12 px apart) and drumsand's grid of dots. Their size is the screen's, at any zoom, and
   // they are fixed to the ground, so that they move with it.
@@ -358,15 +370,15 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   }
 
   // The ring of dots inside the drumsand's rim: each edge drawn in by a few pixels and stroked as dots, a whole number of them so that none bunch
-  // where it closes. A ring so narrow that the dots of its two sides would run together (one far smaller than usual), or out of view, is passed over.
-  function ringDots(g, rings) {
+  // where it closes. A ring too narrow to hold them outside the usual drum (a zone far smaller than usual), or out of view, is passed over.
+  function ringDots(g, rings, drum) {
     const { inset, size, gap } = DRUMSAND.ring;
     const [left, top] = cam.toWorld(0, 0);
     const [right, bottom] = cam.toWorld(cam.w, cam.h);
     g.lineCap = "round"; g.lineWidth = size / cam.zoom;
     for (const ring of rings) {
       const [minX, minY, maxX, maxY] = ringBox(ring);
-      if (Math.min(maxX - minX, maxY - minY) * cam.zoom <= 2 * inset + size || maxX < left || minX > right || maxY < top || minY > bottom) continue;
+      if (Math.min(maxX - minX, maxY - minY) * cam.zoom <= 2 * (DRUM.reach * drum + inset + size / 2 + 1) || maxX < left || minX > right || maxY < top || minY > bottom) continue;
       const { points: [first, ...rest], length } = insetRing(ring, inset / cam.zoom);
       g.beginPath();
       g.moveTo(...first);
@@ -389,34 +401,74 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       g.lineCap = "butt"; g.lineJoin = "round"; g.lineWidth = DRUMSAND.edge / cam.zoom; g.setLineDash([]); g.stroke(path.fill);
       const { from, full } = DRUMSAND.ring;
       const shown = Math.min(1, (2 * path.half * cam.zoom - from) / (full - from));
-      if (shown > 0) { g.globalAlpha = strength * 0.9 * shown; ringDots(g, path.rings); }
+      if (shown > 0) { g.globalAlpha = strength * 0.9 * shown; ringDots(g, path.rings, drumSize(2 * path.half * cam.zoom)); }
     }
     g.restore();
   }
 
-  // The radiation picture, once on each radiation zone, on a point inside it: the high zones first, a low zone's clear of them. It is part of the
-  // areas' canvas, so every mark lies over it. Its size is a marker's, which does not grow without bound.
-  function paintPictures(g, shown, pic, size, frame) {
-    const taken = [];
+  // What is put on the areas is noted in `taken`, as [x, y, how far it reaches] on screen, and nothing is put over it: the radiation pictures
+  // first, then the drums, then the spirals. All are part of the areas' canvas, so every mark lies over them.
+  const clear = (taken, x, y, r) => taken.every(([u, v, s]) => Math.hypot(x - u, y - v) >= r + s);
+  const within = (frame, x, y, r) => x - r / cam.zoom >= frame.minX && x + r / cam.zoom <= frame.maxX && y - r / cam.zoom >= frame.minY && y + r / cam.zoom <= frame.maxY;
+  function stamp(g, bitmap, sx, sy, size, strength) {
+    if (sx < -size || sy < -size || sx > cam.w + size || sy > cam.h + size) return;
+    g.save();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.globalAlpha = strength;
+    g.drawImage(bitmap, sx - size / 2, sy - size / 2, size, size);
+    g.restore();
+  }
+
+  // A drum in the middle of every drumsand circle. Where those of one area would lie over one another it has one, on its deepest point.
+  function paintDrums(g, sand, bitmap, strength, frame, taken) {
+    const base = drumSize(2 * sand.half * cam.zoom);
+    for (const middles of sand.middles) {
+      let drums = middles.map(([x, y, depth]) => {
+        const size = depth < 0.85 * sand.half ? Math.min(base, drumSize(2 * depth * cam.zoom)) : base; // a smaller circle than usual has a smaller drum
+        return { x, y, size, at: cam.toScreen(x, y) };
+      });
+      if (drums.some((p, i) => drums.slice(i + 1).some((q) => Math.hypot(p.at[0] - q.at[0], p.at[1] - q.at[1]) < DRUM.reach * (p.size + q.size)))) drums = drums.slice(0, 1);
+      for (const { x, y, size, at: [sx, sy] } of drums) {
+        const r = DRUM.reach * size;
+        if (size < DRUM.least || !within(frame, x, y, r) || !clear(taken, sx, sy, r)) continue;
+        taken.push([sx, sy, r]);
+        stamp(g, bitmap, sx, sy, size, strength);
+      }
+    }
+  }
+
+  // A spiral on its plate once for each cluster of quicksand patches: on the first of its patches that can hold it, on a free point inside.
+  function paintSpirals(g, sand, bitmap, most, strength, frame, taken) {
+    for (const patches of sand.clusters) {
+      for (const { narrow, spots } of patches) {
+        const size = Math.min(most, narrow * cam.zoom);
+        if (size < DRUM.least) continue;
+        const spot = spots.find(([x, y]) => within(frame, x, y, size / 2) && clear(taken, ...cam.toScreen(x, y), size / 2));
+        if (!spot) continue;
+        const [sx, sy] = cam.toScreen(...spot);
+        taken.push([sx, sy, size / 2]);
+        stamp(g, bitmap, sx, sy, size, strength);
+        break;
+      }
+    }
+  }
+
+  // The radiation picture, once on each radiation zone, on a point inside it: the high zones first, a low zone's clear of them. Its size is a
+  // marker's, which does not grow without bound.
+  function paintPictures(g, shown, pic, size, frame, taken) {
     const reach = size / 2 / cam.zoom; // the picture lies wholly inside the frame
     for (const [, path, strength] of [...shown].reverse()) { // the high zones first
       for (const zone of path.zones || []) {
         if (2 * zone.half * cam.zoom < size) continue; // smaller on screen than the picture: it would only cover the zone
         const free = ([x, y]) => {
           if (x - reach < frame.minX || x + reach > frame.maxX || y - reach < frame.minY || y + reach > frame.maxY) return false;
-          const [sx, sy] = cam.toScreen(x, y);
-          return taken.every(([tx, ty]) => Math.hypot(sx - tx, sy - ty) >= size);
+          return clear(taken, ...cam.toScreen(x, y), size / 2);
         };
         const spot = zone.spots.find(free);
         if (!spot) continue;
         const [sx, sy] = cam.toScreen(...spot);
-        taken.push([sx, sy]);
-        if (sx < -size || sy < -size || sx > cam.w + size || sy > cam.h + size) continue;
-        g.save();
-        g.setTransform(dpr, 0, 0, dpr, 0, 0);
-        g.globalAlpha = strength;
-        g.drawImage(pic, sx - size / 2, sy - size / 2, size, size);
-        g.restore();
+        taken.push([sx, sy, size / 2]);
+        stamp(g, pic, sx, sy, size, strength);
       }
     }
   }
@@ -431,9 +483,13 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const radiation = shown.find(([, path]) => path.zones);
     const size = markerSize(cam.zoom / cam.fitZoom);
     const pic = radiation ? paint.bitmap(areaRowKey(radiation[0]), paintOf(), sideFor(size)) : null; // null until it has arrived
+    const [drumsand, quicksand] = ["drumsand", "quicksand"].map((kind) => shown.find(([k]) => k === kind));
+    const drum = drumsand ? paint.bitmap(areaRowKey("drumsand"), paintOf(), 128, "bare") : null;
+    const spiral = quicksand ? paint.bitmap(areaRowKey("quicksand"), paintOf(), sideFor(size), "symbol") : null;
+    const pictures = [pic, drum, spiral];
     const key = [canvas.width, canvas.height, dpr, paintOf(), cam.cx, cam.cy, cam.zoom, cam.ox, cam.oy, frame.minX, frame.maxX, frame.minY, frame.maxY, ...shown.map(([kind, , strength]) => `${kind} ${strength}`)].join("|");
     if (!layer) { const c = document.createElement("canvas"); layer = { canvas: c, ctx: c.getContext("2d") }; }
-    if (layer.areas !== areas || layer.key !== key || layer.pic !== pic) {
+    if (layer.areas !== areas || layer.key !== key || pictures.some((p, i) => layer.pictures?.[i] !== p)) {
       if (layer.canvas.width !== canvas.width || layer.canvas.height !== canvas.height) { layer.canvas.width = canvas.width; layer.canvas.height = canvas.height; }
       layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
       layer.ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -450,11 +506,14 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         paintHaze(layer.ctx, radiation[1].haze, of("radiation-low"), of("radiation-high"), (a) => zoneOf(areas, frame, a));
       }
       for (const [kind, path, strength] of shown) if (!path.haze) paintArea(layer.ctx, HAZARD_STYLE[kind], path, strength);
-      if (pic) paintPictures(layer.ctx, shown, pic, size, frame);
+      const taken = [];
+      if (pic) paintPictures(layer.ctx, shown, pic, size, frame, taken);
+      if (drum) paintDrums(layer.ctx, drumsand[1], drum, drumsand[2], frame, taken);
+      if (spiral) paintSpirals(layer.ctx, quicksand[1], spiral, size, quicksand[2], frame, taken);
       layer.ctx.restore();
       layer.areas = areas;
       layer.key = key;
-      layer.pic = pic;
+      layer.pictures = pictures;
     }
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);

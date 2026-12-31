@@ -310,6 +310,12 @@ export function signInAddressWarning(config) {
   return "sign-in is on but KYNES_CLIENT_IP_HEADER is not set: behind a proxy or tunnel all visitors count as one and share five Steam calls a minute, so a few failed returns block every sign-in; name the header your proxy or tunnel sets (and set KYNES_CLIENT_IP_HEADER_OVERWRITTEN=1), or ignore this if the service is reached directly";
 }
 
+// The framing page may add layers (#445): said once at start, because such a page is meant for signed-in people of the host, never for the public.
+export function hostLayersWarning(config) {
+  if (!config?.hostLayers) return null;
+  return "KYNES_HOST_LAYERS is on: a page of the same origin that frames the map can add layers of its own to it, so this install is meant to sit behind the login of that site and not to be a public page";
+}
+
 export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = readFileSync } = {}) {
   // Old MENTAT_MAP_* names are accepted as deprecated aliases (see env.js); the new name wins.
   const { env, deprecated, shadowed } = resolveSettings(rawEnv);
@@ -360,6 +366,10 @@ export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = read
       notBefore: parseNotBefore(env.KYNES_SESSIONS_NOT_BEFORE)
     };
   }
+  const frameSelf = parseFlag(env.KYNES_FRAME_SELF, "KYNES_FRAME_SELF");
+  const hostLayers = parseFlag(env.KYNES_HOST_LAYERS, "KYNES_HOST_LAYERS");
+  if (hostLayers && !frameSelf) throw new MapConfigError("KYNES_HOST_LAYERS=1 needs KYNES_FRAME_SELF=1: the layers come from a page of the same origin that shows the map in a frame.");
+  if (hostLayers && signIn) throw new MapConfigError("KYNES_HOST_LAYERS=1 cannot be used together with the player sign-in (KYNES_PUBLIC_URL, KYNES_SESSION_SECRET_FILE, KYNES_OWNED_KEY_FILE): the players' map and a host's layers never share an install.");
   return {
     deprecatedSettings: deprecated,
     shadowedSettings: shadowed,
@@ -403,6 +413,7 @@ export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = read
       ships: parseSwitch(env.KYNES_DYNAMIC_SHIPS, "KYNES_DYNAMIC_SHIPS"),
       fields: parseSwitch(env.KYNES_DYNAMIC_FIELDS, "KYNES_DYNAMIC_FIELDS")
     },
-    frameSelf: parseFlag(env.KYNES_FRAME_SELF, "KYNES_FRAME_SELF") // 1: pages of the same origin may frame the map (#119); default off
+    frameSelf, // 1: pages of the same origin may frame the map (#119); default off
+    hostLayers // 1: the framing page may add its own layers (#445); default off
   };
 }

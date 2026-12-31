@@ -15,7 +15,7 @@ const doc = read("docs/embedding.md");
 const scripts = readdirSync(new URL("../src/map/web/js/", import.meta.url)).filter((f) => f.endsWith(".js")).sort().map((f) => read(`src/map/web/js/${f}`)).join("\n");
 const files = { scripts, css: read("src/map/web/map.css"), html: read("src/map/web/index.html"), server: read("src/map/server.js"), config: read("src/map/config.js"), env: read(".env.example"), mapDoc: read("docs/map.md") };
 
-test("the page lists its five parts, each with items, in plain bullets", () => {
+test("the page lists its six parts, each with items, in plain bullets", () => {
   const items = contractItems(doc);
   for (const part of SECTIONS) assert.ok(items[part].length >= 3, `${part}: at least three items`);
   assert.ok(items.variables.includes("--accent") && items.variables.includes("--dock-h"));
@@ -27,11 +27,18 @@ test("the page lists its five parts, each with items, in plain bullets", () => {
   assert.ok(!items.routes.includes("GET /api/map/chronicle"), "the Chronicle route is gone");
   assert.ok(!/time controls|time bar|replay|live button/i.test(doc), "the page no longer describes a time bar");
   assert.ok(items.settings.includes("KYNES_BASE_PATH") && items.settings.includes("KYNES_FRAME_SELF"));
+  assert.deepEqual(items.messages, ["ready", "view", "refused", "layers"]);
   assert.ok(items.internal.length >= 1, "what is NOT part of the contract is named too");
 });
 
 test("everything the page lists exists today", () => {
   assert.deepEqual(contractMissing(contractItems(doc), files, contractKinds(doc)), []);
+});
+
+test("a message that the page's script no longer sends or takes is found by name (#445)", () => {
+  const bad = (from, to) => contractMissing(contractItems(doc), { ...files, scripts: files.scripts.replaceAll(from, to) }, contractKinds(doc));
+  assert.deepEqual(bad('type: "ready"', 'type: "hello"'), ["message ready is not in the page's script"]);
+  assert.deepEqual(bad('type !== "layers"', 'type !== "marks"'), ["message layers is not in the page's script"]);
 });
 
 test("a removed variable, id, class, route or setting is found by name", () => {

@@ -107,6 +107,7 @@ The settings a site that embeds the map sets. All of them are environment variab
 
 - `KYNES_BASE_PATH` - serve and embed the map under a path prefix of a larger site
 - `KYNES_FRAME_SELF` - let pages of the same origin show the map in a frame
+- `KYNES_HOST_LAYERS` - let the page that shows the map in a frame add marker layers of its own (see Messages)
 - `KYNES_EXTRA_CSS_FILE` - one style sheet of your own, served at `/extra.css` and loaded after the map's style sheet
 - `KYNES_HOME_URL` - the address of the "back to home" link
 - `KYNES_PUBLIC_URL` - the public address of the site (for the Steam sign-in)
@@ -114,6 +115,31 @@ The settings a site that embeds the map sets. All of them are environment variab
 - `KYNES_PORT` - the port the service listens on
 - `KYNES_CLIENT_IP_HEADER` - the header that carries the visitor's address behind a proxy
 - `KYNES_CLIENT_IP_HEADER_OVERWRITTEN` - says that a proxy overwrites that header
+
+## Messages
+
+With `KYNES_HOST_LAYERS=1` the map and the page that shows it in a frame (the host) talk with `postMessage`. Without the setting, or outside a frame, the page neither listens nor sends. Every message is an object with `kynes: 1` (the protocol number) and `type`. The map takes messages only from its parent window and its own origin, and sends only to its own origin; anything else is ignored without an answer. The host should check the same three things (the frame's own window, its origin, the protocol number) and listen before it loads the frame.
+
+From the map to the host:
+
+- `ready` - the page can take layers
+- `view` - `{ map, partition }`: the map (its key, such as `PolarCap`) and the copy shown, sent again whenever either changes. `partition` is null while the copy is not known, and on a chart
+- `refused` - `{ reason }`: a message was dropped whole. The reason is one fixed word: `type`, `map`, `partition`, `readAt`, `paused`, `layers`, `too-many-layers`, `too-many-points`, `id`, `repeated-id`, `label`, `color`, `icon`, `point` or `outside`
+
+From the host to the map:
+
+- `layers` - `{ map, partition, readAt, paused, layers }`: replaces all of the host's layers. Each layer is `{ id, group, label, color, icon, points }` and each point `{ id, x, y, name, note }`
+
+The rules of `layers`:
+
+- *Copy.* The layers are drawn only while the map shows that map and that `partition`, a positive whole number. With null nothing is drawn.
+- *Time.* `readAt` is the host page's own clock (`Date.now()`) at the moment its read of the data completes, not when it sends the message and not a time from a server: the map compares it with the same clock of the same browser. The layers go 30 seconds after it. With `paused: true` (the host's auto refresh is off) they stay and the map shows the read time. A time more than 5 seconds ahead is refused.
+- *Clearing.* Send `layers: []` at once when a read fails, on a 401 or 403 and at sign-out. An empty list always clears, whatever `map`, `partition`, `readAt` and `paused` say, and is never refused. After a refused message what was drawn stays until its own time is up; layers sent with `paused: true` have no time of their own, so they go 30 seconds after the first `layers` message that is refused.
+- *Limits.* At most 32 layers and 10,000 points in all; send only the copy shown. An `id` is a text of 1 to 64 characters, once among the layers, and once among the points of a layer. Labels, groups and names are cut at 64 characters, and control and direction characters are removed. A layer needs a label. `note` may be left out.
+- *Values.* `x` and `y` are finite numbers inside the map's bounds. The bounds are those that `GET /api/map/config` gives for the map (`maps[].bounds`: `minX`, `maxX`, `minY`, `maxY`, edges included): leave out the points outside them before you send, because one of them refuses the whole message. `color` is `#` and six hex digits. `icon` is `player`, `vehicle`, `base` or `storage`, never an address.
+- *Other fields* are not read. Send only the listed ones.
+
+While the host is there the page writes no link and hides Copy link, and nothing the host sent reaches the map's service, the link or browser storage.
 
 ## Caching
 
@@ -127,4 +153,4 @@ Do not depend on these. They may change in any release.
 - `The controls and cells at the bottom of the map, except the ids above` - the classes of the zoom buttons and of the cells of the status bar have no listed name yet; only the ids above and `.sg-cur` are listed
 - `The classes that the page's scripts set` - states such as an open sheet, a hovered marker or a hidden panel
 - `The scripts and the style sheet's own file names under /js` - only the page itself loads them
-- `The answers of the routes` - their fields are not listed (see the note under Routes)
+- `The answers of the routes` - their fields are not listed (see the note under Routes), except the bounds of a map that Messages names

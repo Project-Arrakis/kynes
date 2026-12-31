@@ -359,6 +359,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, la
       // #208, additive: which live dynamics this deployment shows. A page of an older build ignores it; a config without it is everything on.
       dynamics: { worms: true, storms: true, ships: true, fields: true, ...(config.dynamics || {}) },
       historyMinutes: 60,
+      ...(config.hostLayers ? { hostLayers: true } : {}), // #445: only then does a framed page listen to the page around it
       nodesApart: true, // #346, additive: /data takes nodes=apart and nodes=only, so a page may ask for both at once
       homeUrl: config.homeUrl || "",
       // #213, additive: each map's running instances (sietches) in partition order: { key, partition, name, named, default }. The name is the

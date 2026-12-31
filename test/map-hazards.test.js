@@ -2,7 +2,7 @@
 // scripts/places-from-export.js writes them from the game's export, and reach the page in the config answer. Every shape here is invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -632,6 +632,10 @@ test("config answer: without areas it is as it was; with them it carries them, w
     const again = await raw(url, { "accept-encoding": "gzip", "if-none-match": packed.headers.etag });
     assert.equal(again.status, 304);
     assert.equal(again.body.length, 0);
+    // kept by a browser, so it must hold nothing of one visitor's
+    const signedIn = await raw(url, { "accept-encoding": "gzip", cookie: "kynes_session=invented" });
+    assert.equal(signedIn.headers.etag, packed.headers.etag);
+    assert.equal(signedIn.headers["set-cookie"], undefined);
     areas = areaMap([circle("quicksand", 0, 0, 1)]);
     assert.equal((await raw(url, { "accept-encoding": "gzip", "if-none-match": packed.headers.etag })).status, 200, "changed areas are sent again");
   }
@@ -739,20 +743,59 @@ test("converter: an areas asset that is not there is named, not passed over in s
   assert.match(said.join("\n"), /no hazard areas for HaggaBasin: the world assets file has no DA_WorldMap_AreasData_Survival_1/);
 });
 
-test("converter: writing a file without areas over one that had them is said", (t) => {
+// A map that has areas in the file being replaced is never left with none by accident: a game patch that renames a type or an asset would do it.
+test("converter: it refuses, writing nothing, where a map that had areas would end with none", (t) => {
   const dir = tmp(t);
+  const sand = [exportArea(2, { spheres: [[1, 1, 100]] })];
+  const other = [exportArea(9, { spheres: [[1, 1, 100]] })];
   writeFileSync(join(dir, "places.json.in"), JSON.stringify({ HaggaBasin: [] }));
-  writeFileSync(join(dir, "world-assets.json"), JSON.stringify(worldAssets([exportArea(2, { spheres: [[1, 1, 100]] })])));
   const args = ["--places", join(dir, "places.json.in"), "--out", join(dir, "out")];
+  const assets = (name, value) => { writeFileSync(join(dir, name), JSON.stringify(value)); return ["--world-assets", join(dir, name)]; };
   const said = [];
   const say = { out: (s) => said.push(s) };
-  run(args, say);
-  assert.doesNotMatch(said.join("\n"), /had hazard areas/, "there was nothing before");
-  run([...args, "--world-assets", join(dir, "world-assets.json")], say);
-  assert.doesNotMatch(said.join("\n"), /had hazard areas/);
+  run([...args, ...assets("good.json", worldAssets(sand, sand))], say);
+  const before = readFileSync(join(dir, "out", "places.json"), "utf8");
+  const cases = {
+    "no --world-assets": [[], /HaggaBasin and DeepDesert[\s\S]*no --world-assets/],
+    "type names the script does not know": [assets("types.json", worldAssets(other, other)), /HaggaBasin and DeepDesert[\s\S]*type this script does not know/],
+    "empty lists": [assets("empty.json", worldAssets([], [])), /HaggaBasin and DeepDesert[\s\S]*empty/],
+    "one map's asset missing": [assets("one.json", worldAssets(sand)), /areas for DeepDesert[\s\S]*no DA_WorldMap_AreasData_DeepDesert_1/]
+  };
+  for (const [name, [more, message]] of Object.entries(cases)) {
+    assert.throws(() => run([...args, ...more], say), (e) => e instanceof ExportError && message.test(e.message) && /--allow-areas-lost/.test(e.message), name);
+    assert.equal(readFileSync(join(dir, "out", "places.json"), "utf8"), before, `${name}: the file is as it was`);
+  }
   said.length = 0;
-  run(args, say);
-  assert.match(said.join("\n"), /warning: the places.json replaced had hazard areas and this one has none/);
+  run([...args, "--allow-areas-lost"], say);
+  assert.equal("hazardAreas" in JSON.parse(readFileSync(join(dir, "out", "places.json"), "utf8")), false, "allowed by name");
+  assert.match(said.join("\n"), /warning: the places.json replaced had hazard areas for HaggaBasin and DeepDesert/);
+});
+
+test("converter: a map that ends with no areas is said, also where there was no file before", (t) => {
+  const dir = tmp(t);
+  writeFileSync(join(dir, "places.json.in"), JSON.stringify({ HaggaBasin: [] }));
+  writeFileSync(join(dir, "world-assets.json"), JSON.stringify(worldAssets([exportArea(9, { spheres: [[1, 1, 100]] })])));
+  const said = [];
+  run(["--places", join(dir, "places.json.in"), "--out", join(dir, "out"), "--world-assets", join(dir, "world-assets.json")], { out: (s) => said.push(s) });
+  assert.match(said.join("\n"), /warning: no hazard areas for HaggaBasin/);
+});
+
+test("converter: a write that fails leaves the file that was there whole, and nothing beside it", (t) => {
+  const dir = tmp(t);
+  writeFileSync(join(dir, "places.json.in"), JSON.stringify({ HaggaBasin: [] }));
+  const args = ["--places", join(dir, "places.json.in"), "--out", join(dir, "out")];
+  const quiet = { out: () => {} };
+  run(args, quiet);
+  const file = join(dir, "out", "places.json");
+  const before = readFileSync(file, "utf8");
+  chmodSync(file, 0o644);
+  const full = (path, data, options) => { writeFileSync(path, data.slice(0, 5), options); throw Object.assign(new Error("no space"), { code: "ENOSPC" }); };
+  assert.throws(() => run(args, { ...quiet, writeFile: full }), (e) => e instanceof ExportError && /could not be written \(ENOSPC\)/.test(e.message));
+  assert.equal(readFileSync(file, "utf8"), before);
+  assert.deepEqual(readdirSync(join(dir, "out")), ["places.json"]);
+  run(args, quiet);
+  assert.deepEqual(readdirSync(join(dir, "out")), ["places.json"]);
+  if (process.platform !== "win32") assert.equal(statSync(file).mode & 0o777, 0o644, "the mode the operator gave it is kept");
 });
 
 test("converter: what is not as expected refuses the whole export", () => {
@@ -791,7 +834,7 @@ test("converter: --world-assets adds the areas to places.json and prints counts 
   assert.match(said.join("\n"), /hazard areas, HaggaBasin: 1 \(quicksand 1\), \d+ outline points/);
   assert.doesNotMatch(said.join("\n"), /123456|654321|777/);
   said.length = 0;
-  run(argv, { out: (s) => said.push(s) });
+  run([...argv, "--allow-areas-lost"], { out: (s) => said.push(s) });
   assert.equal("hazardAreas" in JSON.parse(readFileSync(join(dir, "out", "places.json"), "utf8")), false, "without the option the file is as before");
   assert.match(said.join("\n"), /no hazard areas/);
   assert.equal(convertExport({ places: { HaggaBasin: [] } }).areaReport, null);
@@ -915,4 +958,89 @@ test("look: the haze follows the switches, the highlight and the look", (t) => {
   c.draw();
   assert.equal(strengthAt(c, 0, 0, 20000), Math.round(255 * HAZE_LOOKS.thumper.high), "painted again for the other look");
   assert.deepEqual([...hazes(c).at(-1)[1].data.slice(0, 3)], HAZE_LOOKS.thumper.colour);
+});
+
+// ---- what building costs, and what is built ------------------------------------------------------------------------------------------
+
+test("work: a kind that is not shown is not built", (t) => {
+  const c = chart(t, { areas: [circle("drumsand", 0, 0, 5100), circle("quicksand", 20000, 0, 5100)], tokens: tokensOf("cave") });
+  assert.equal(c.paths.length, 0);
+  c.view.tokens = tokensOf("quicksand");
+  c.draw();
+  assert.equal(c.paths.length, 1, "the quicksand alone");
+});
+
+// Counted, not timed: how often the edges' coordinates are read. Walking them a few times is a handful of reads each; measuring every point of the
+// haze's picture against every edge is tens of thousands.
+test("work: building the haze walks the edges a few times, and not at all while radiation is off", (t) => {
+  const areas = [area("radiation-low", discPoints(1000, 0, 200000, 360)), area("radiation-high", discPoints(1000, 0, 90000, 360))];
+  const c = chart(t);
+  c.store.s.config = { hazardAreas: areaMap(areas) };
+  let reads = 0;
+  let numbers = 0;
+  for (const a of areasOf(c.store.s.config, "HaggaBasin")) {
+    a.rings = a.rings.map((ring) => { numbers += ring.length; return new Proxy(ring, { get: (to, name) => { if (typeof name === "string" && name !== "length") reads += 1; return Reflect.get(to, name); } }); });
+  }
+  c.view.tokens = tokensOf("cave");
+  c.draw();
+  assert.ok(reads <= 4 * numbers, `off: ${reads} reads of ${numbers} numbers`);
+  assert.equal(hazes(c).length, 0);
+  c.view.tokens = [];
+  globalThis.picturesArrive = true;
+  c.draw();
+  assert.equal(hazes(c).length, 1);
+  assert.ok(reads <= 40 * numbers, `shown: ${reads} reads of ${numbers} numbers`);
+});
+
+test("work: an answer with the same areas builds and paints nothing again; other areas do", (t) => {
+  const areas = fakeHazardAreas(30);
+  const c = chart(t, { areas });
+  const [paths, made] = [c.paths.length, c.made.length];
+  c.store.s.config = { hazardAreas: structuredClone(areaMap(areas)) };
+  c.draw();
+  assert.deepEqual([c.paths.length, c.made.length, c.filled().length], [paths, made, 0]);
+  c.store.s.config = { hazardAreas: areaMap(areas.slice(1)) };
+  c.draw();
+  assert.ok(c.filled().length > 0 && c.paths.length > paths);
+});
+
+// ---- the radiation pictures, the page's reading, a turned box, the config request ----------------------------------------------------
+
+test("look: a low zone whose middle lies under the high zone has its picture on what is left of it", (t) => {
+  const places = (areas) => {
+    const c = chart(t, { areas });
+    globalThis.picturesArrive = true;
+    c.cam.cx += 1; c.draw();
+    return pictures(c).map(middle).map((p) => c.cam.toWorld(...p));
+  };
+  const [, low, ...more] = places([circle("radiation-low", 0, 0, 20000), circle("radiation-high", 3000, 0, 16000)]);
+  assert.ok(low && !more.length, "one for each zone");
+  assert.ok(Math.hypot(low[0] - 3000, low[1]) > 16000 && Math.hypot(...low) < 20000, `${low}`);
+  assert.equal(places([circle("radiation-low", 25000, 0, 10000), circle("radiation-high", 0, 0, 40000)]).length, 2, "wholly under it: it has its own still");
+});
+
+test("page: a kind or a map the page does not know is passed over, and the rest is drawn; the operator's file stays strict", () => {
+  const raw = { HaggaBasin: [circle("quicksand", 0, 0, 500), { kind: "lava", rings: [] }, circle("drumsand", 900, 0, 500)], Arrakeen: [circle("quicksand", 0, 0, 5)] };
+  assert.deepEqual(areasOf({ hazardAreas: raw }, "HaggaBasin")?.map((a) => a.kind), ["quicksand", "drumsand"]);
+  assert.equal(reasonOf(raw), "bad_kind");
+  assert.equal(areasOf({ hazardAreas: areaMap([circle("quicksand", 0, 0, 500), { kind: "quicksand", rings: [[1, 2]] }]) }, "HaggaBasin"), null, "a bad shape still refuses all");
+});
+
+test("box: a turn of 30 degrees goes from +x towards +y, worked by hand", () => {
+  // 40,000 long and 2,000 wide. Turned by 30, its long side runs to (cos 30, sin 30), so the point 20,000 that way is on the box's end: a box
+  // distance of 0, less the roundness of 4,000. The mirrored point is 17,320.5 from the long axis: 16,320.5 off the side, less 4,000.
+  const box30 = [0, 0, 40000, 2000, 30];
+  const f = joinedDistance([], [box30]);
+  near(f(17320.508, 10000), -4000, 0.01, "along the turned side");
+  near(f(17320.508, -10000), 12320.508, 0.01, "its mirror");
+  const inside = insideOf(outlineOf([], [box30]));
+  assert.equal(inside(17320, 10000), true);
+  assert.equal(inside(17320, -10000), false);
+});
+
+test("page: the config is kept by the browser and checked each time, so another load does not download it again", async () => {
+  const asked = [];
+  const fetchImpl = async (url, o) => { asked.push(o.cache); return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ maps: [] }) }; };
+  await createStore({ fetchImpl, EventSourceImpl: class {} }).loadConfig();
+  assert.deepEqual(asked, ["no-cache"]);
 });

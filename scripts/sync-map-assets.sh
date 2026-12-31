@@ -32,6 +32,16 @@ for f in "$src"/*.webp "$src"/*.png; do
   count=$((count + 1))
 done
 echo "copied $count pictures to $dst"
-for need in hagga-basin deep-desert; do
-  ls "$dst"/"$need".* >/dev/null 2>&1 || echo "warning: no $need picture found; that map will show without art" >&2
+# The map draws a picture as .webp or .png, and counts no other type (#447): each picture has its rectangle. The Hagga Basin's two are not the same
+# picture (.webp from Console v1.4.75, .png before), so with both there the Console's is drawn; the other maps draw the .webp.
+for need in hagga-basin deep-desert polar-sink; do
+  if [[ ! -f "$dst/$need.webp" && ! -f "$dst/$need.png" ]]; then
+    echo "warning: no $need.webp or $need.png picture found; that map will show without art" >&2
+  elif [[ -f "$dst/$need.webp" && -f "$dst/$need.png" ]]; then
+    if [[ "$need" == hagga-basin ]]; then
+      echo "note: $dst has $need.webp and $need.png; the map draws the one your Console ships (the .webp until the Console has answered)" >&2
+    else
+      echo "note: $dst has $need.webp and $need.png; the $need.webp is drawn" >&2
+    fi
+  fi
 done

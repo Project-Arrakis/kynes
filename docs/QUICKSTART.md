@@ -63,7 +63,7 @@ Without map pictures the map draws on a plain survey grid. (The small marker ico
 scripts/sync-map-assets.sh <dune-docker>/console/web/public/images/maps ./assets
 ```
 
-`<dune-docker>` is your Dune Docker checkout (the Console lives in its `console` folder). Then set `KYNES_ASSETS_DIR=./assets` (in Docker the compose example already mounts `./assets` at `/assets`) and restart.
+`<dune-docker>` is your Dune Docker checkout (the Console lives in its `console` folder). Run it again after a Console update: a redrawn picture reaches the map only through this copy. Then set `KYNES_ASSETS_DIR=./assets` (in Docker the compose example already mounts `./assets` at `/assets`) and restart.
 The per-layout Deep Desert pictures (`deep-desert-L00.webp` to `deep-desert-L11.webp`) are not in a Console install; if you make them yourself, put them in the same folder and set `KYNES_DD_LAYOUT` (see [map.md](map.md#per-layout-deep-desert-pictures)).
 
 ## 5. Publish it

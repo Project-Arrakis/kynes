@@ -6,21 +6,37 @@
 // install through scripts/sync-map-assets.sh (see docs/map.md), so no game art
 // is redistributed from here.
 //
-// refreshFromConsole() lets a newer Console correct these without a release.
+// A picture and its rectangle go together (#447). Each map lists the pictures
+// it can draw, the preferred first, each with the rectangle it was drawn to; the
+// Console's answer says which it ships (pictureSource.js, choosePicture).
+
+const frameOf = (m) => ({ minX: m.minX, maxX: m.maxX, minY: m.minY, maxY: m.maxY });
+const picture = (file, frame) => Object.freeze({ file, ...frameOf(frame) });
+// The same picture as .webp or .png, on one rectangle; the .webp is preferred.
+const either = (name, frame) => Object.freeze([picture(`${name}.webp`, frame), picture(`${name}.png`, frame)]);
+// An overlay lies on its map's rectangle: the file names it may have, the preferred first.
+const overlay = (name) => Object.freeze([`${name}.webp`, `${name}.png`]);
+
+// The Hagga Basin was redrawn to a wider rectangle in Console v1.4.75: the .webp
+// from then on, the .png up to v1.4.73. The map's own rectangle (the node filter
+// and the plants' cells) stays the older one.
+const HAGGA = Object.freeze({ minX: -456752.21, maxX: 354547.46, minY: -450630.14, maxY: 353821.95 });
+const HAGGA_WIDE = Object.freeze({ minX: -469392, maxX: 367792, minY: -469392, maxY: 367792 });
+const DEEP = Object.freeze({ minX: -1268450, maxX: 1158400, minY: -1261434, maxY: 1165416 });
+const POLAR = Object.freeze({ minX: -203200, maxX: 203200, minY: -203200, maxY: 203200 });
 
 export const MAPS = Object.freeze({
   HaggaBasin: {
-    key: "HaggaBasin", label: "Hagga Basin", actorMap: "HaggaBasin", realtime: ["survival_1"],
-    image: "hagga-basin.png", minX: -456752.21, maxX: 354547.46, minY: -450630.14, maxY: 353821.95
+    key: "HaggaBasin", label: "Hagga Basin", actorMap: "HaggaBasin", realtime: ["survival_1"], ...HAGGA,
+    pictures: Object.freeze([picture("hagga-basin.webp", HAGGA_WIDE), picture("hagga-basin.png", HAGGA)])
   },
   DeepDesert: {
-    key: "DeepDesert", label: "Deep Desert", actorMap: "DeepDesert", realtime: ["deepdesert_1"],
-    image: "deep-desert.png", minX: -1268450, maxX: 1158400, minY: -1261434, maxY: 1165416, grid: true
+    key: "DeepDesert", label: "Deep Desert", actorMap: "DeepDesert", realtime: ["deepdesert_1"], ...DEEP, grid: true,
+    pictures: either("deep-desert", DEEP)
   },
   PolarCap: {
-    key: "PolarCap", label: "Polar Sink", actorMap: "PolarCap_1", realtime: ["polarcap_1"],
-    image: "polar-sink.webp", overlays: { iceShelf: "polar-sink-ice-shelf.webp" },
-    minX: -203200, maxX: 203200, minY: -203200, maxY: 203200
+    key: "PolarCap", label: "Polar Sink", actorMap: "PolarCap_1", realtime: ["polarcap_1"], ...POLAR,
+    pictures: either("polar-sink", POLAR), overlays: { iceShelf: overlay("polar-sink-ice-shelf") }
   }
 });
 
@@ -38,22 +54,53 @@ export function ddLayoutImage(layout) {
   return `deep-desert-L${String(layout).padStart(2, "0")}.webp`;
 }
 
+const sameFrame = (a, b) => a.minX === b.minX && a.maxX === b.maxX && a.minY === b.minY && a.maxY === b.maxY;
+const stemOf = (file) => file.slice(0, file.lastIndexOf(".") + 1); // "deep-desert." (with the dot: a layout picture is another stem)
+
+// What the Console says about one map's picture (`maps.<map>` of GET /api/map/markers): { file, minX, maxX, minY, maxY }, or null when it is not that
+// map's picture with a sane rectangle. Only the file's name is taken from the path.
+const CONSOLE_PICTURE = /^\/images\/maps\/([a-z-]{1,40}\.)(?:png|webp|jpg|jpeg)$/;
+const MAX_WORLD = 10_000_000;
+export function consolePicture(key, entry) {
+  if (!Object.hasOwn(MAPS, key) || !entry || typeof entry !== "object" || typeof entry.image !== "string") return null;
+  if (CONSOLE_PICTURE.exec(entry.image)?.[1] !== stemOf(MAPS[key].pictures[0].file)) return null;
+  const sane = [entry.minX, entry.maxX, entry.minY, entry.maxY].every((n) => typeof n === "number" && Math.abs(n) <= MAX_WORLD);
+  return sane && entry.maxX > entry.minX && entry.maxY > entry.minY ? picture(entry.image.slice(entry.image.lastIndexOf("/") + 1), entry) : null;
+}
+
+// Which picture of a map is drawn, on which rectangle: always one the install has, always on the rectangle it was drawn to. The preferred picture the
+// install has is drawn, unless the Console (`fromConsole`, above) ships another one of the folder on another rectangle: then the Console's. `note` says
+// that the picture drawn may not be the Console's, or that nothing can be drawn.
+export function choosePicture(map, files, fromConsole = null) {
+  const theirs = fromConsole && files.has(fromConsole.file) ? fromConsole : null;
+  const best = map.pictures.find((p) => files.has(p.file)) || null;
+  const drawn = theirs && !(best && sameFrame(best, theirs)) ? theirs : best;
+  let note = null;
+  if (theirs) {
+    const known = map.pictures.find((p) => p.file === theirs.file);
+    if (known && !sameFrame(known, theirs)) note = "rectangle_changed";
+  } else if (drawn && fromConsole && !sameFrame(drawn, fromConsole)) note = "picture_differs";
+  else if (!drawn && [...files].some((f) => f.startsWith(stemOf(map.pictures[0].file)))) note = "no_rectangle";
+  return { file: drawn?.file ?? null, bounds: frameOf(drawn || map), note };
+}
+
 // What the page is told about one map: its picture, its frame and (Deep Desert only) the layout number.
-// `files` is the set of picture names the install has; `ddLayout` is the validated layout number or null.
-export function mapEntry(map, files, ddLayout = null) {
-  let image = map.image;
-  let frame = { minX: map.minX, maxX: map.maxX, minY: map.minY, maxY: map.maxY };
+// `files` is the set of picture names the install has; `ddLayout` is the validated layout number or null;
+// `fromConsole` is what the Console says of this map's picture, or null.
+export function mapEntry(map, files, ddLayout = null, fromConsole = null) {
+  let { file: image, bounds: frame } = choosePicture(map, files, fromConsole);
   const layoutMap = map.key === "DeepDesert";
   if (layoutMap && Number.isInteger(ddLayout) && ddLayout >= 0 && ddLayout < DD_LAYOUT_COUNT && files.has(ddLayoutImage(ddLayout))) {
     image = ddLayoutImage(ddLayout);
     frame = { ...DD_LAYOUT_FRAME };
   }
+  const overlays = Object.entries(map.overlays || {}).map(([k, names]) => [k, names.find((f) => files.has(f))]).filter(([, f]) => f);
   return {
     key: map.key, label: map.label, grid: Boolean(map.grid),
     ...(layoutMap ? { layout: Number.isInteger(ddLayout) ? ddLayout : null } : {}),
     bounds: frame,
-    image: files.has(image) ? `/assets/${image}` : null,
-    overlays: Object.fromEntries(Object.entries(map.overlays || {}).filter(([, f]) => files.has(f)).map(([k, f]) => [k, `/assets/${f}`]))
+    image: image && files.has(image) ? `/assets/${image}` : null,
+    overlays: Object.fromEntries(overlays.map(([k, f]) => [k, `/assets/${f}`]))
   };
 }
 
@@ -62,16 +109,20 @@ export const MAP_KEYS = Object.freeze(Object.keys(MAPS));
 // Charts (#326): a map with the game's fixed places and nothing live. Deliberately NOT in MAPS: the hub, the feed reader and the Console readers
 // take their map names from MAPS, so none of them can put anything on a chart. The Overmap's units are its own, not distances on Arrakis; the frame
 // is the one of the chart picture (the game's overland map texture fitted onto the level's coordinates).
+const OVERMAP = Object.freeze({ minX: -147037.9, maxX: 165236.9, minY: -155847.7, maxY: 99507.9 });
 export const CHARTS = Object.freeze({
-  Overmap: Object.freeze({ key: "Overmap", label: "Overmap", image: "overmap.webp", minX: -147037.9, maxX: 165236.9, minY: -155847.7, maxY: 99507.9 })
+  Overmap: Object.freeze({ key: "Overmap", label: "Overmap", image: "overmap.webp", ...OVERMAP, pictures: either("overmap", OVERMAP) })
 });
+// Has the install a picture of this chart?
+export const chartPicture = (chart, files) => chart.pictures.find((p) => files.has(p.file))?.file ?? null;
 export const chartKey = (raw) => (typeof raw === "string" && Object.hasOwn(CHARTS, raw) ? raw : null);
 // What the page is told about one chart; `files` is the set of picture names the install has.
 export function chartEntry(chart, files) {
+  const file = chartPicture(chart, files);
   return {
     key: chart.key, label: chart.label, grid: false, chart: true,
-    bounds: { minX: chart.minX, maxX: chart.maxX, minY: chart.minY, maxY: chart.maxY },
-    image: files.has(chart.image) ? `/assets/${chart.image}` : null,
+    bounds: frameOf(chart),
+    image: file ? `/assets/${file}` : null,
     overlays: {}
   };
 }
@@ -123,18 +174,3 @@ export function parseMapParam(raw) {
 }
 // The map's name without "The " ("Deep Desert"), for "Deep Desert 2" when an instance has no name of its own.
 export const shortLabel = (type) => String(MAPS[type]?.label || type).replace(/^The /, "");
-
-function finite(n) {
-  return typeof n === "number" && Number.isFinite(n);
-}
-
-// Console bounds win when they are sane; otherwise the built-in ones stay.
-export function mergeConsoleBounds(consoleMaps) {
-  const out = {};
-  for (const [key, base] of Object.entries(MAPS)) {
-    const c = consoleMaps && typeof consoleMaps === "object" ? consoleMaps[key] : null;
-    const ok = c && finite(c.minX) && finite(c.maxX) && finite(c.minY) && finite(c.maxY) && c.maxX > c.minX && c.maxY > c.minY;
-    out[key] = ok ? { ...base, minX: c.minX, maxX: c.maxX, minY: c.minY, maxY: c.maxY } : { ...base };
-  }
-  return out;
-}

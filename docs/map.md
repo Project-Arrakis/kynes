@@ -374,6 +374,22 @@ Things to get right:
 - **Do not draw a place twice.** A found place and the same static place are one place: join them by position, and draw it once.
 - **The art is separate.** The per-layout pictures follow the same live layout number: the service takes it from the Console's `coriolisLayout` (or `KYNES_DD_LAYOUT`, which overrides) and `/api/map/config` carries it as `layout` on the Deep Desert map (see "Per-layout Deep Desert pictures" below).
 
+## The map pictures
+
+`scripts/sync-map-assets.sh` copies them from your Console install. Each map takes its picture as `.webp` or `.png`, and each picture is drawn on the rectangle it was made for, which `/api/map/config` gives as the map's `bounds`.
+
+| Map | Files, the preferred first | Rectangle |
+|---|---|---|
+| Hagga Basin | `hagga-basin.webp` (Console v1.4.75 on, 4096 by 4096 pixels) | x and y from -469,392 to 367,792 |
+| Hagga Basin | `hagga-basin.png` (Console v1.4.73 and older) | x -456,752 to 354,547, y -450,630 to 353,822 |
+| Deep Desert | `deep-desert.webp`, `deep-desert.png` | x -1,268,450 to 1,158,400, y -1,261,434 to 1,165,416 |
+| Polar Sink, and its ice shelf | `polar-sink.webp`, `polar-sink.png`; `polar-sink-ice-shelf.webp`, `.png` | x and y from -203,200 to 203,200 |
+| Overmap | `overmap.webp`, `overmap.png` | see "The Overmap" |
+
+The Console says on `GET /api/map/markers` which picture it ships for each map and the rectangle it covers; the service reads that every five minutes and follows it. The preferred file of the folder is drawn, unless the Console ships another one of the folder on another rectangle (an older Console): then the Console's. A picture and rectangle that may not go together are logged once (`map.picture_mismatch`). Until the Console has answered, the rectangles of the table are used. Run the sync script again after a Console update: a redrawn picture reaches the map only through that copy.
+
+A limit: the node filter and the plants' cells still use the older Hagga Basin rectangle, so a resource node in the narrow strip of the game's area outside it (66 m at the widest) is left out.
+
 ## Per-layout Deep Desert pictures
 
 The game ships twelve Deep Desert layouts (0 to 11). The flat Deep Desert picture from the Console shows none of them; a per-layout picture shows the islands and rock formations of the live one. They are `deep-desert-L00.webp` to `deep-desert-L11.webp` in `KYNES_ASSETS_DIR` (not in this repository: copy them in beside the other pictures). Set `KYNES_DD_LAYOUT` to the live layout and the service tells the page to load that one picture, and only that one, and to show "Layout N" beside the map name. Without the setting, or without that layout's file, nothing changes.

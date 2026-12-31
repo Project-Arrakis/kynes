@@ -7,6 +7,7 @@ import { createConsoleClient } from "./consoleClient.js";
 import { createFeedSource } from "./feedSource.js";
 import { createLayoutSource } from "./layoutSource.js";
 import { createObjectsSource } from "./objectsSource.js";
+import { createPictureSource } from "./pictureSource.js";
 import { createResourceSource } from "./resourceSource.js";
 import { createRealtimeHub } from "./realtimeHub.js";
 import { createLoopDelay } from "./loopDelay.js";
@@ -46,6 +47,8 @@ const log = (event, fields) => logInfo(event, fields);
 const instanceNames = createInstanceNames({ client, log });
 // The live Deep Desert layout (#20): the Console's `coriolisLayout`, or KYNES_DD_LAYOUT when that is set.
 const layoutSource = createLayoutSource({ client, override: config.ddLayout, log });
+// Which picture the Console ships for each map and the rectangle it covers (#447).
+const pictureSource = createPictureSource({ client, log });
 const hub = createRealtimeHub({
   client, allowedKinds: config.publicKinds, feedKinds: config.feed?.kinds || [], pushHz: config.pushHz, maxObjects: config.maxObjects, log, loopDelay: createLoopDelay(),
   defaultInstances: config.defaultInstances, names: instanceNames
@@ -64,7 +67,7 @@ const auth = config.signIn ? createAuth({ publicUrl: config.signIn.publicUrl, se
 const owned = config.signIn
   ? createOwnedSource({ client: createConsoleClient({ baseUrl: config.consoleUrl, apiKey: config.signIn.ownedKey, fetchImpl: consoleFetch }) })
   : null;
-const app = createMapApp({ config, hub, store, auth, owned, layout: () => layoutSource.current() });
+const app = createMapApp({ config, hub, store, auth, owned, layout: () => layoutSource.current(), picture: (key) => pictureSource.current(key) });
 
 const server = app.listen(config.port, config.host, () => {
   logInfo("map.listening", { host: config.host, port: config.port, kinds: config.publicKinds, feed: Boolean(config.feed), signIn: Boolean(config.signIn), assets: Boolean(config.assetsDir) });
@@ -72,6 +75,7 @@ const server = app.listen(config.port, config.host, () => {
 hub.start();
 instanceNames.start();
 layoutSource.start();
+pictureSource.start();
 const feedSource = config.feed
   ? createFeedSource({ client: createConsoleClient({ baseUrl: config.feed.url, apiKey: config.feed.token, fetchImpl: config.feed.pins ? createPinnedFetch(config.feed.pins) : undefined }), hub, split: config.feed.split, log })
   : null;
@@ -85,6 +89,7 @@ function shutdown() {
   objectsSource.stop();
   instanceNames.stop();
   layoutSource.stop();
+  pictureSource.stop();
   hub.stop();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();

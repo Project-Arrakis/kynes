@@ -92,8 +92,8 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   }
   const checkReady = () => { if ((s.loadedStaticOnce || s.noStatic) && s.snapSeen) setReady(); };
 
-  async function getJson(url, headers) {
-    const response = await fetchImpl(url, { headers, cache: "no-store" });
+  async function getJson(url, headers, cache = "no-store") {
+    const response = await fetchImpl(url, { headers, cache });
     if (response.status === 304) return { notModified: true };
     if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
     return { body: await response.json(), etag: response.headers.get("etag") };
@@ -102,8 +102,14 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   // #445: stopped copies are offered only to a page framed for host layers; any other page never sees them.
   const offersStopped = () => s.config?.hostLayers === true && framed();
 
+  let configTag = null; // #460: a config with hazard areas is large and has a tag: an unchanged one is not sent again
   async function loadConfig() {
-    s.config = (await getJson(at("/api/map/config"))).body;
+    // "no-cache": the browser may keep it and asks the server each time, so another load of the page does not download unchanged areas again. The
+    // answer holds nothing of one visitor's; without areas the server says "no-store" and nothing is kept.
+    const r = await getJson(at("/api/map/config"), configTag && s.config ? { "if-none-match": configTag } : undefined, "no-cache");
+    if (r.notModified) return s.config;
+    configTag = r.etag || null;
+    s.config = r.body;
     if (s.config.instances) s.config.instances = Object.fromEntries(Object.entries(s.config.instances).map(([k, list]) => [k, offered(list, offersStopped())]));
     // #345: the open map takes what was just read, so its picture changes together with the layout the Map list says
     const def = s.mapKey ? s.config.maps?.find((m) => m.key === s.mapKey) : null;

@@ -10,6 +10,7 @@ import { stormWords } from "./stormZones.js";
 import { DYNAMICS, dynamicOfCat } from "./dynamics.js";
 import { BETA_HIDDEN, CANONICAL, CAVE_SIZES, CAVE_SIZE_KEYS, canonicalFor, DEFAULT_OFF, EMPTY_WORDS, GROUPS, INACTIVE_ROW, KIND_KEY, LIVE_LAYERS, SIZE_LABEL, SPICE_SIZES, STATE_ONLY, spiceSizeKey, CHART_KEYS } from "./kinds.js";
 import { ultraLootNote } from "./kinds.js";
+import { rowCounts } from "./hazards.js";
 
 export const OPT_DEFAULTS = Object.freeze({ grid: true, trails: true, rings: true, labels: false, iceShelf: true, picture: true, hover: false, stormArea: true, lightning: false, counts: false });
 export const OPT_KEYS = Object.freeze(Object.keys(OPT_DEFAULTS));
@@ -25,7 +26,8 @@ export const offKeys = (item, off) => [item.sz, item.cs, item.kk && !STATE_ONLY.
 
 // ---- the tree -------------------------------------------------------------------------------------------------
 // items: the static places; live: the live objects (any array of items). Returns the live layers and the category groups.
-export function buildTree({ items = [], pending = [], live = [], off = new Set(), mapKey = null, switchedOff = new Set(), covered = null }) {
+// `areas`: the map's hazard areas (#460), or null.
+export function buildTree({ items = [], pending = [], live = [], off = new Set(), mapKey = null, switchedOff = new Set(), covered = null, areas = null }) {
   const rows = new Map(); // key -> row
   const groups = new Map(GROUPS.map((g) => [g.key, { ...g, rows: new Map() }]));
   const addRow = (groupKey, key, label, sample) => {
@@ -65,6 +67,8 @@ export function buildTree({ items = [], pending = [], live = [], off = new Set()
     if (!offKeys(item, off).length) row.v += n;
     if (item.spent) row.sp += n;
   }
+  // #460: a kind drawn as areas is counted as its areas, not as its dots
+  if (areas) for (const [key, { n, label }] of rowCounts(areas)) Object.assign(addRow("hazard", key, label, null), { n, v: off.has(key) ? 0 : n, sp: 0 });
   // live rows: only what the beta publishes
   const liveRows = new Map();
   const polarStorm = stormWords(mapKey); // the Polar Sink calls its storm a blizzard

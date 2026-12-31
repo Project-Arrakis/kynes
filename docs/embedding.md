@@ -80,7 +80,7 @@ Every class carries a mark that says where it lives. **(markup)** the class is w
 
 The page calls these, under the base path if one is set. They answer `GET` unless the line says otherwise.
 
-- `GET /api/map/config` - what the page needs to start: the maps and the settings it shows, and the running `version`
+- `GET /api/map/config` - what the page needs to start: the maps and the settings it shows, and the running `version`. Where the operator has hazard areas it also carries them (`hazardAreas`), compressed and with an entity tag; a proxy should pass `Accept-Encoding` and `If-None-Match` on, or compress and answer them itself
 - `GET /api/map/data` - the places and live objects of one map; these routes take `map=<map>` (its default sietch) or `map=<map>-<partition>` (one running sietch, see "One map per running sietch" in docs/map.md). A page link `#map=HaggaBasin` keeps working
 
   A proxy in front of the map must pass the query value `nodes` on with `map`: the page asks for the places and for the resource nodes apart (`nodes=apart`, `nodes=only`)

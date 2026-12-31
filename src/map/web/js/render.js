@@ -30,6 +30,7 @@ import { drawStormArrow } from "./stormArrow.js";
 import { stormDim, stormLook, stormZones } from "./stormZones.js";
 import { SPICE_RING, drawFoldStack } from "./overviewCues.js";
 import { hostShape, readTime } from "./hostShapes.js";
+import { AREA_TITLES, HAZARD_KINDS, anchorsOf, areaBox, areaRowKey, areaShown, areasOf, hazardAt, hazeAlpha, hazeBlend, HAZE_LOOKS, middlesOf, patchClusters, rowCounts } from "./hazards.js";
 // The fixed place of each resource kind among the others, for seating two kinds that share a cell.
 const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
 
@@ -60,6 +61,29 @@ export const SKINS = {
     wash: "rgba(10,125,82,.24)", stormA: "rgba(214,120,10,.35)", stormB: "rgba(214,120,10,0)", sand: "rgba(170,95,10,.8)", worm: "#9a4406", ripple: "rgba(154,68,6,",
     mapBack: "#bfd8cb", frame: "rgba(10,107,73,.8)", shadow: { color: "rgba(6,70,50,.3)", blur: 14, dy: 0 }, desk: null, sweep: "10,125,82", vignette: "rgba(6,70,50,.25)", scan: "rgba(6,70,50,.08)"
   }
+};
+
+// The hazard areas (#460): drumsand red with a thin outline (the game's own map dots it too; the dots cluttered the close view and are left out),
+// its red lighter close up so that the ground shows; quicksand red and striped, with no outline; radiation a soft haze with no line round it (Kynes adds its own radiation picture, once on
+// each zone). Sizes are screen pixels at any zoom.
+const SAND = "rgb(226,58,42)";
+const SAND_EDGE = "rgb(255,196,184)"; // the drumsand's outline
+const EDGE_PX = 1.25;
+// Drumsand's red eases from its own strength, where the usual circle is up to `from` px across on screen, to `alpha` from `full` px on. It is
+// decided for the kind, so that circles that look alike are filled alike.
+const LIGHTER = { alpha: 0.2, from: 24, full: 56 };
+// The drum on a drumsand circle: sizes are of its picture's side, in screen px; it and its waves reach `reach` of that from its middle.
+const DRUM = { reach: 0.386, least: 14, most: 60 };
+// on a circle `px` across on screen: as large as fits inside, growing with the zoom (24 px on a circle of 24 px)
+const drumSize = (px) => Math.min(DRUM.most, (px / 2 - 1.5) / DRUM.reach, 24 * (Math.max(0, px) / 24) ** 0.75);
+// A picture of the fade, made once: its longer side (smaller where there are many zones, so that they never take long to make), and how far in, of
+// the zone's depth, the haze is full.
+const HAZE = { side: 192, least: 32, pixels: 150_000, fade: 0.45 };
+const HAZARD_STYLE = {
+  quicksand: { fill: SAND, fillAlpha: 0.2, stripes: true },
+  drumsand: { fill: SAND, fillAlpha: 0.34, lighter: LIGHTER, outline: true },
+  "radiation-low": { haze: true }, // strengths and colours: HAZE_LOOKS
+  "radiation-high": { haze: true }
 };
 
 const TAU = Math.PI * 2;
@@ -153,6 +177,321 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   function lit(item) { return hoverHas(item.kk, item.sz); }
   const spotlightOn = () => Boolean(view.hoverKind) || view.tokens.length > 0;
 
+  // ---- hazard areas (#460) --------------------------------------------------------
+  const areasNow = () => areasOf(store.s.config, store.s.mapDef?.key, store.s.mapDef?.bounds); // those the map's frame shows some of
+  const areaPaths = new WeakMap(); // a list of areas -> what it is painted from: each part worked out once, panning and zooming only move it
+
+  // The rings of some areas as one path. Outer edges and holes go round opposite ways, so a fill of the whole path is the union of the areas.
+  function ringPath(areas) {
+    const path = new Path2D();
+    for (const { rings } of areas) {
+      for (const ring of rings) {
+        path.moveTo(ring[0], ring[1]);
+        for (let i = 2; i < ring.length; i += 2) path.lineTo(ring[i], ring[i + 1]);
+        path.closePath();
+      }
+    }
+    return path;
+  }
+
+  // Half the narrow side of the usual area of a kind: what says on screen how much of the look can be seen.
+  const usual = (of) => { const all = of.map((a) => { const [minX, minY, maxX, maxY] = areaBox(a); return Math.min(maxX - minX, maxY - minY) / 2; }).sort((x, y) => x - y); return all[all.length >> 1]; };
+
+  // The areas whose boxes lie over one another, so that their haze is one picture and is not laid twice.
+  function groups(of) {
+    const out = [];
+    for (const a of of) {
+      let group = { areas: [a], box: areaBox(a) };
+      for (let i = out.length - 1; i >= 0; i -= 1) {
+        const [x0, y0, x1, y1] = out[i].box;
+        const [u0, v0, u1, v1] = group.box;
+        if (x0 > u1 || u0 > x1 || y0 > v1 || v0 > y1) continue;
+        group = { areas: [...out[i].areas, ...group.areas], box: [Math.min(x0, u0), Math.min(y0, v0), Math.max(x1, u1), Math.max(y1, v1)] };
+        out.splice(i, 1);
+        i = out.length; // the group has grown: the others are looked at again
+      }
+      out.push(group);
+    }
+    return out;
+  }
+
+  // What is kept for a group of radiation zones: its rectangle, the small picture, and the fades of its low and high zones, each worked out when first
+  // shown. The picture is made again only when a switch, the highlight or the look changes the strengths.
+  function hazeGroup({ areas, box }, side) {
+    const [minX, minY, maxX, maxY] = box;
+    const scale = side / Math.max(maxX - minX, maxY - minY);
+    const picture = document.createElement("canvas");
+    picture.width = Math.max(2, Math.round((maxX - minX) * scale));
+    picture.height = Math.max(2, Math.round((maxY - minY) * scale));
+    return { areas, box, picture, made: null, fades: new Map(), x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+  }
+
+  function fadeOf(group, kind, zone) {
+    if (!group.fades.has(kind)) {
+      const of = group.areas.filter((a) => a.kind === kind);
+      group.fades.set(kind, of.length ? hazeAlpha(of, group.box, group.picture.width, group.picture.height, of.map((a) => Math.max(1, zone(a).half * HAZE.fade))) : null);
+    }
+    return group.fades.get(kind);
+  }
+
+  // The haze of both kinds: one copy of one small picture for each group, which smoothing stretches without steps at any zoom. `low` and `high` are
+  // how brightly each kind's row is shown now (0 where it is off).
+  function paintHaze(g, groups, low, high, zone) {
+    const name = paintOf();
+    const look = HAZE_LOOKS[name] || HAZE_LOOKS.survey;
+    const [lowPeak, highPeak] = [low * look.low, high * look.high];
+    const made = `${name} ${lowPeak} ${highPeak}`;
+    g.save();
+    const k = cam.zoom * dpr;
+    g.setTransform(k, 0, 0, k, (cam.ox - cam.cx * cam.zoom) * dpr, (cam.oy - cam.cy * cam.zoom) * dpr);
+    g.globalAlpha = 1; // the strength is in the picture
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+    for (const group of groups) {
+      const fades = [low ? fadeOf(group, "radiation-low", zone) : null, high ? fadeOf(group, "radiation-high", zone) : null];
+      if (!fades[0] && !fades[1]) continue; // none of its zones is shown
+      if (group.made !== made) {
+        const pg = group.picture.getContext("2d");
+        const image = pg.createImageData(group.picture.width, group.picture.height);
+        const alpha = hazeBlend(...fades, lowPeak, highPeak);
+        const [red, green, blue] = look.colour;
+        for (let i = 0, o = 0; i < alpha.length; i += 1, o += 4) { image.data[o] = red; image.data[o + 1] = green; image.data[o + 2] = blue; image.data[o + 3] = alpha[i]; }
+        pg.putImageData(image, 0, 0);
+        group.made = made;
+      }
+      g.drawImage(group.picture, group.x, group.y, group.w, group.h);
+    }
+    g.restore();
+  }
+
+  const builtOf = (areas) => {
+    let built = areaPaths.get(areas);
+    if (!built) areaPaths.set(areas, (built = { present: new Set(areas.map((a) => a.kind)), kinds: new Map(), zones: new Map(), haze: null }));
+    return built;
+  };
+
+  // A radiation zone: how deep it is, and where its picture may go. That is inside the frame, and for a low zone clear of the high ones wherever
+  // any of it is.
+  function zoneOf(areas, frame, a) {
+    const { zones } = builtOf(areas);
+    let zone = zones.get(a);
+    if (zone) return zone;
+    const own = anchorsOf(a);
+    const [minX, minY, maxX, maxY] = areaBox(a);
+    const over = a.kind === "radiation-low" ? areas.filter((o) => {
+      if (o.kind !== "radiation-high") return false;
+      const [x0, y0, x1, y1] = areaBox(o);
+      return x0 < maxX && x1 > minX && y0 < maxY && y1 > minY;
+    }) : [];
+    let { spots } = own;
+    if (over.length || minX < frame.minX || maxX > frame.maxX || minY < frame.minY || maxY > frame.maxY) {
+      ({ spots } = anchorsOf(a, frame, over));
+      if (!spots.length && over.length) ({ spots } = anchorsOf(a, frame)); // wholly under a high zone
+    }
+    zones.set(a, (zone = { half: own.half, spots }));
+    return zone;
+  }
+
+  // What a kind is painted from, in world units: worked out when the kind is first shown, and kept. `areas` is one map's list within its frame:
+  // another frame gives another list (areasOf).
+  function kindOf(areas, frame, kind) {
+    const built = builtOf(areas);
+    let made = built.kinds.get(kind);
+    if (made) return made;
+    const of = areas.filter((a) => a.kind === kind);
+    const style = HAZARD_STYLE[kind];
+    if (style.haze) {
+      if (!built.haze) { // the two radiation kinds are one haze
+        const radiation = areas.filter((a) => HAZARD_STYLE[a.kind].haze);
+        const side = Math.max(HAZE.least, Math.min(HAZE.side, Math.round(Math.sqrt(HAZE.pixels / radiation.length))));
+        built.haze = groups(radiation).map((group) => hazeGroup(group, side));
+      }
+      made = { haze: built.haze, zones: of.map((a) => zoneOf(areas, frame, a)) };
+    } else {
+      made = { fill: ringPath(of), half: usual(of) };
+      // where the symbols go: the middles of drumsand's circles; for quicksand each cluster's patches, the points inside one found when it is tried
+      if (kind === "drumsand") made.middles = of.map((a) => middlesOf(a, made.half, frame));
+      else made.clusters = patchClusters(of, frame).map((patches) => patches.map((area) => {
+        const [minX, minY, maxX, maxY] = areaBox(area);
+        return { area, narrow: Math.min(maxX - minX, maxY - minY), spots: null };
+      }));
+    }
+    built.kinds.set(kind, made);
+    return made;
+  }
+
+  // The areas are painted on a picture of their own, of the chart's size, and every frame copies it. They are painted again only when the view, the
+  // size, the list, a switch, the search or the highlight changes, or a picture that goes on them arrives: a still map costs one copy.
+  let layer = null; // { canvas, ctx, areas, key, pictures }
+
+  // Quicksand's stripes (5 px at 45 degrees, 12 px apart): their size is the screen's, at any zoom, and they are fixed to the ground, so that they
+  // move with it.
+  let striped = null;
+  function stripes(g) {
+    if (!striped) {
+      const c = document.createElement("canvas");
+      c.width = 17; c.height = 17;
+      const t = c.getContext("2d");
+      t.strokeStyle = SAND; t.lineWidth = 5;
+      for (const k of [0, 17, 34]) { t.beginPath(); t.moveTo(k + 1, -1); t.lineTo(k - 18, 18); t.stroke(); }
+      striped = g.createPattern(c, "repeat");
+    }
+    return striped;
+  }
+
+  // One fill with a pattern, taken back to screen pixels (a clip of hundreds of shapes costs much more without a graphics card).
+  function fillPattern(g, pattern, path, alpha) {
+    pattern?.setTransform?.({ a: 1 / cam.zoom, d: 1 / cam.zoom });
+    g.globalAlpha = alpha; g.fillStyle = pattern; g.fill(path);
+  }
+
+  function paintArea(g, style, path, strength) {
+    g.save();
+    const k = cam.zoom * dpr; // the paths are in world units: the same place cam.toScreen gives
+    g.setTransform(k, 0, 0, k, (cam.ox - cam.cx * cam.zoom) * dpr, (cam.oy - cam.cy * cam.zoom) * dpr);
+    let alpha = style.fillAlpha;
+    if (style.lighter) {
+      const { alpha: to, from, full } = style.lighter;
+      alpha += (to - alpha) * Math.max(0, Math.min(1, (2 * path.half * cam.zoom - from) / (full - from)));
+    }
+    g.globalAlpha = strength * alpha; g.fillStyle = style.fill; g.fill(path.fill);
+    if (style.stripes) fillPattern(g, stripes(g), path.fill, strength * 0.5);
+    if (style.outline) {
+      g.globalAlpha = strength * 0.85; g.strokeStyle = SAND_EDGE;
+      g.lineJoin = "round"; g.lineWidth = EDGE_PX / cam.zoom; g.setLineDash([]); g.stroke(path.fill);
+    }
+    g.restore();
+  }
+
+  // What is put on the areas is noted in `taken`, as [x, y, how far it reaches] on screen, and nothing is put over it: the radiation pictures
+  // first, then the drums, then the spirals. All are part of the areas' canvas, so every mark lies over them.
+  const clear = (taken, x, y, r) => taken.every(([u, v, s]) => Math.hypot(x - u, y - v) >= r + s);
+  const within = (frame, x, y, r) => x - r / cam.zoom >= frame.minX && x + r / cam.zoom <= frame.maxX && y - r / cam.zoom >= frame.minY && y + r / cam.zoom <= frame.maxY;
+  function stamp(g, bitmap, sx, sy, size, strength) {
+    if (sx < -size || sy < -size || sx > cam.w + size || sy > cam.h + size) return;
+    g.save();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.globalAlpha = strength;
+    g.drawImage(bitmap, sx - size / 2, sy - size / 2, size, size);
+    g.restore();
+  }
+
+  // A drum in the middle of every drumsand circle. Where two of one area would lie over one another, the one in the deeper circle stays.
+  function paintDrums(g, sand, bitmap, strength, frame, taken) {
+    const base = drumSize(2 * sand.half * cam.zoom);
+    for (const middles of sand.middles) {
+      const drums = [];
+      for (const [x, y, depth] of [...middles].sort((a, b) => b[2] - a[2])) {
+        const size = depth < 0.75 * sand.half ? Math.min(base, drumSize(2 * depth * cam.zoom)) : base; // a smaller circle than usual has a smaller drum
+        const at = cam.toScreen(x, y);
+        if (drums.every((d) => Math.hypot(d.at[0] - at[0], d.at[1] - at[1]) >= DRUM.reach * (d.size + size))) drums.push({ x, y, size, at });
+      }
+      for (const { x, y, size, at: [sx, sy] } of drums) {
+        const r = DRUM.reach * size;
+        if (size < DRUM.least || !within(frame, x, y, r) || !clear(taken, sx, sy, r)) continue;
+        taken.push([sx, sy, r]);
+        stamp(g, bitmap, sx, sy, size, strength);
+      }
+    }
+  }
+
+  // A spiral on its plate once for each cluster of quicksand patches: on the first of its patches that can hold it, on a free point inside. It covers
+  // at most 0.7 of the patch's narrow side, so that a small patch is still seen round it.
+  function paintSpirals(g, sand, bitmap, most, strength, frame, taken) {
+    for (const patches of sand.clusters) {
+      for (const patch of patches) {
+        const size = Math.min(most, 0.7 * patch.narrow * cam.zoom);
+        if (size < DRUM.least) continue;
+        patch.spots ||= anchorsOf(patch.area, frame).spots;
+        const spot = patch.spots.find(([x, y]) => within(frame, x, y, size / 2) && clear(taken, ...cam.toScreen(x, y), size / 2));
+        if (!spot) continue;
+        const [sx, sy] = cam.toScreen(...spot);
+        taken.push([sx, sy, size / 2]);
+        stamp(g, bitmap, sx, sy, size, strength);
+        break;
+      }
+    }
+  }
+
+  // The radiation picture, once on each radiation zone, on a point inside it: the high zones first, a low zone's clear of them. Its size is a
+  // marker's, which does not grow without bound.
+  function paintPictures(g, shown, pic, size, frame, taken) {
+    const reach = size / 2 / cam.zoom; // the picture lies wholly inside the frame
+    for (const [, path, strength] of [...shown].reverse()) { // the high zones first
+      for (const zone of path.zones || []) {
+        if (2 * zone.half * cam.zoom < size) continue; // smaller on screen than the picture: it would only cover the zone
+        const free = ([x, y]) => {
+          if (x - reach < frame.minX || x + reach > frame.maxX || y - reach < frame.minY || y + reach > frame.maxY) return false;
+          return clear(taken, ...cam.toScreen(x, y), size / 2);
+        };
+        const spot = zone.spots.find(free);
+        if (!spot) continue;
+        const [sx, sy] = cam.toScreen(...spot);
+        taken.push([sx, sy, size / 2]);
+        stamp(g, pic, sx, sy, size, strength);
+      }
+    }
+  }
+
+  function drawHazards(areas) {
+    if (!canvas.width || !canvas.height) return; // a browser throws at a copy of a picture with no size
+    const frame = store.s.mapDef.bounds;
+    const { present } = builtOf(areas);
+    const shown = HAZARD_KINDS.filter((kind) => present.has(kind) && areaShown(kind, view.off, view.tokens))
+      .map((kind) => [kind, kindOf(areas, frame, kind), hoverHas(areaRowKey(kind)) ? 1 : 0.16]);
+    if (!shown.length) return;
+    const radiation = shown.find(([, path]) => path.zones);
+    const size = markerSize(cam.zoom / cam.fitZoom);
+    const pic = radiation ? paint.bitmap(areaRowKey(radiation[0]), paintOf(), sideFor(size)) : null; // null until it has arrived
+    const [drumsand, quicksand] = ["drumsand", "quicksand"].map((kind) => shown.find(([k]) => k === kind));
+    const drum = drumsand ? paint.bitmap(areaRowKey("drumsand"), paintOf(), 128, "bare") : null;
+    const spiral = quicksand ? paint.bitmap(areaRowKey("quicksand"), paintOf(), sideFor(size), "symbol") : null;
+    const pictures = [pic, drum, spiral];
+    const key = [canvas.width, canvas.height, dpr, paintOf(), cam.cx, cam.cy, cam.zoom, cam.ox, cam.oy, frame.minX, frame.maxX, frame.minY, frame.maxY, ...shown.map(([kind, , strength]) => `${kind} ${strength}`)].join("|");
+    if (!layer) { const c = document.createElement("canvas"); layer = { canvas: c, ctx: c.getContext("2d") }; }
+    if (layer.areas !== areas || layer.key !== key || pictures.some((p, i) => layer.pictures?.[i] !== p)) {
+      if (layer.canvas.width !== canvas.width || layer.canvas.height !== canvas.height) { layer.canvas.width = canvas.width; layer.canvas.height = canvas.height; }
+      layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      layer.ctx.clearRect(0, 0, canvas.width, canvas.height);
+      // Nothing is painted past the map's edge, as on the game's own map.
+      layer.ctx.save();
+      const k = cam.zoom * dpr;
+      layer.ctx.setTransform(k, 0, 0, k, (cam.ox - cam.cx * cam.zoom) * dpr, (cam.oy - cam.cy * cam.zoom) * dpr);
+      layer.ctx.beginPath();
+      layer.ctx.rect(frame.minX, frame.minY, frame.maxX - frame.minX, frame.maxY - frame.minY);
+      layer.ctx.clip();
+      // the radiation under the sand: its two kinds are one haze
+      if (radiation) {
+        const of = (kind) => shown.find(([k]) => k === kind)?.[2] || 0;
+        paintHaze(layer.ctx, radiation[1].haze, of("radiation-low"), of("radiation-high"), (a) => zoneOf(areas, frame, a));
+      }
+      for (const [kind, path, strength] of shown) if (!path.haze) paintArea(layer.ctx, HAZARD_STYLE[kind], path, strength);
+      const taken = [];
+      if (pic) paintPictures(layer.ctx, shown, pic, size, frame, taken);
+      if (drum) paintDrums(layer.ctx, drumsand[1], drum, drumsand[2], frame, taken);
+      if (spiral) paintSpirals(layer.ctx, quicksand[1], spiral, size, quicksand[2], frame, taken);
+      layer.ctx.restore();
+      layer.areas = areas;
+      layer.key = key;
+      layer.pictures = pictures;
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(layer.canvas, 0, 0);
+    ctx.restore();
+  }
+
+  // The area under a screen point, named, or null.
+  function areaAt(sx, sy) {
+    const areas = areasNow();
+    if (!areas) return null;
+    const [x, y] = cam.toWorld(sx, sy);
+    const frame = store.s.mapDef.bounds;
+    if (x < frame.minX || x > frame.maxX || y < frame.minY || y > frame.maxY) return null; // past the map's edge there is nothing to name
+    const kind = hazardAt(areas, x, y, (k) => areaShown(k, view.off, view.tokens));
+    return kind ? { kind, title: AREA_TITLES[kind], detail: "Hazard area" } : null;
+  }
+
   function stormsNow(list) {
     return list.filter((d) => d.item.cat === "storm" || d.item.cat === "coriolis");
   }
@@ -197,6 +536,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
     if (skin === "thumper") { drawRadarRings(S, perf, reduced); drawVignette(S, perf, reduced, "under"); }
     if (def.grid && view.layers.grid) drawSectorGrid(S);
+    const areas = areasNow();
+    if (areas) drawHazards(areas); // #460: ground, so under the storms and every mark
 
     const objects = store.drawable(wall); // #346: the live objects are drawn as soon as the stream sends them; the places wait for their read
     const storms = stormsNow(objects);
@@ -475,7 +816,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   function shownLists() {
     const list = store.s.items;
     const sig = `${view.off.size}|${[...view.off].join(",")}|${view.tokens.join(" ")}|${store.s.coverSig}|${store.s.moves}`;
-    if (shownCache.list !== list || shownCache.sig !== sig) {
+    const areas = areasNow();
+    if (shownCache.list !== list || shownCache.sig !== sig || shownCache.areas !== areas) {
+      const asAreas = areas ? rowCounts(areas) : null; // #460: a kind drawn as areas has no dots
       const all = [];
       const budget = [];
       // the places that are not resources, switched on or not: their grid and rings are settled from all of them, so no switch moves another marker (#407)
@@ -483,13 +826,14 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       // What the cell width is settled from: what is shown, plus every resource that matches the search whether its switch is on or not, so the
       // groups of one resource are the same whichever other resources are switched on (the budget holds for the worst case, all of them on).
       for (const item of list) {
+        if (asAreas?.has(item.kk)) continue;
         const res = Boolean(item.kk && item.kk.startsWith("res-"));
         if (!res && itemShown(item, NO_OFF, view.tokens)) fixed.push(item);
         const twin = store.s.covered?.get(item.uid);
         if (twin && visible(twin)) continue; // the live field draws this place (#377)
         if (visible(item)) { all.push(item); if (res) budget.push(item); } else if (res && itemShown(item, NO_OFF, view.tokens)) budget.push(item);
       }
-      shownCache = { list, sig, all, budget, fixed };
+      shownCache = { list, sig, areas, all, budget, fixed };
     }
     return shownCache;
   }
@@ -1213,7 +1557,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   }
 
   return {
-    resize, draw, pick, stops, summary,
+    resize, draw, pick, areaAt, stops, summary,
     groupSteps: () => clusterCache.size(),
     cellWidth: () => drawnCell,
     // The width in pixels of the picture of the map shown (the zoom percent in the status bar is against it); 0 while there is none or it has not arrived.

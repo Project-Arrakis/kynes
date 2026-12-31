@@ -195,11 +195,57 @@ export function remap(data, lo, hi, { levels = false } = {}) {
 
 const SECOND_OF_PAIR = new Set(["obj-secretdoor", "poi-aql"]);
 
+// A hazard that has areas on the map shown (#460) is marked by the pictures below in every look; without areas its picture is as before.
+//
+// Drumsand and quicksand: two symbols, our own drawings, a drum and a spiral. The map, the row and the card show the same ones. The drawing is the
+// same in every look; the plate under it (the list, and the spiral on the map) and the soft edge round the bare drum on the map are the look's.
+export const AREA_SYMBOLS = Object.freeze({ "hazard-hazardquicksand": "sand_spiral.png", "hazard-hazarddrumsand": "sand_drum.png" });
+const INNER = Object.freeze({ "hazard-hazardquicksand": 0.84, "hazard-hazarddrumsand": 1 }); // how much of the plate the drawing fills
+const plates = (drum, spiral, rim, halo) => Object.freeze({
+  "hazard-hazarddrumsand": Object.freeze({ plate: drum, rim, halo }),
+  "hazard-hazardquicksand": Object.freeze({ plate: spiral, rim, halo })
+});
+const SYMBOL_PLATES = Object.freeze({
+  survey: plates("#6e2018", "#2a140d", "#e8d6ae", "rgba(46,14,8,.95)"),
+  thumper: plates("#4a130d", "#1d0c08", "#e23a2a", "rgba(0,0,0,.85)"),
+  "survey-dark": plates("#4a130d", "#1d0c08", "#b8503c", "rgba(0,0,0,.85)"),
+  "thumper-light": plates("#6e2018", "#2a140d", "#e8d6ae", "rgba(46,14,8,.95)")
+});
+
+// Radiation: the game's picture in the colour its area is drawn in, darker on a light disc so that it still reads.
+export const HAZARD_TINT = Object.freeze({
+  survey: Object.freeze({ radiation: "#66700a" }),
+  thumper: Object.freeze({ radiation: "#e1eb50" }),
+  "survey-dark": Object.freeze({ radiation: "#e1eb50" }),
+  "thumper-light": Object.freeze({ radiation: "#66700a" })
+});
+// How the game's texture is tinted (a faint grey sign): `lit` leaves its black outline out.
+const HAZARD_ART = Object.freeze({
+  "hazard-hazardradiation": Object.freeze({ of: "radiation", lit: true })
+});
+
+// Makes RGBA pixels one colour, keeping the shape in their alpha. Returns the data.
+export function tintPixels(data, rgb, { lit = false } = {}) {
+  for (let o = 0; o < data.length; o += 4) {
+    let a = data[o + 3];
+    if (lit) a *= (0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2]) / 255;
+    data[o] = rgb[0];
+    data[o + 1] = rgb[1];
+    data[o + 2] = rgb[2];
+    data[o + 3] = Math.min(255, Math.round(a));
+  }
+  return data;
+}
+
 // How one picture is painted for one skin: the plan the painter follows (pure, so a test can check it).
 // A danger is not told by its colour alone: it gets a thick ring (a glyph) or a ring round the badge, a shape cue that survives
 // colour blindness. In Thumper the Sietch, which shares its glyph with the Cave, gets a double thin ring.
-export function paintPlan(kk, skin, look = "desert") {
+export function paintPlan(kk, skin, look = "desert", area = false) {
   if (Object.hasOwn(PLATES, kk)) return { file: null, style: "plate", shape: PLATES[kk], ...PLATE_PAINT[Object.hasOwn(PLATE_PAINT, skin) ? skin : "survey"], recolour: false };
+  if (area && Object.hasOwn(AREA_SYMBOLS, kk)) {
+    const look4 = SYMBOL_PLATES[Object.hasOwn(SYMBOL_PLATES, skin) ? skin : "survey"];
+    return { file: AREA_SYMBOLS[kk], style: "symbol", ...look4[kk], inner: INNER[kk], recolour: false };
+  }
   const file = iconFile(kk);
   if (!file) return null;
   const P = PAINT[skin] || PAINT.survey;
@@ -212,6 +258,11 @@ export function paintPlan(kk, skin, look = "desert") {
   const heat = kk === "other-heatsource" ? HEAT_INK[Object.hasOwn(PAINT, skin) ? skin : "survey"] : undefined;
   const hi = heat || (hostile && P.mono ? P.hostile : P.ink);
   const ring = hostile ? P.hostile : P.ring;
+  if (area && Object.hasOwn(HAZARD_ART, kk)) {
+    const art = HAZARD_ART[kk];
+    const color = HAZARD_TINT[Object.hasOwn(HAZARD_TINT, skin) ? skin : "survey"][art.of];
+    return { file, style, backing: P.backing, ring, ringW: 5, double: false, frame: null, lo: P.backing, hi, levels: false, recolour: true, tint: { ...art, color }, inner: 0.72 };
+  }
   // Two pairs of kinds share one game picture (#24): the second of each pair (the secret door, the Trial of Aql) has a second thin ring inside the first, in both skins.
   if (style === "glyph") return { file, style, backing: P.backing, ring, ringW: hostile ? 5 : 4, double: SECOND_OF_PAIR.has(kk), frame: null, lo: P.backing, hi, levels: false, recolour: true };
   // a badge: Survey keeps its colours; Thumper makes it one colour

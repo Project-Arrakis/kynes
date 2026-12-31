@@ -6,7 +6,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { classifyLive, classifyStatic } from "../src/map/web/js/names.js";
 import { CANONICAL, GROUPS, LIVE_LAYERS, MATERIALS } from "../src/map/web/js/kinds.js";
 import {
-  ICON_BASE, ICON_BY_KIND, PAINT, PLAIN_KINDS, badgeText, dotColor, dotPaint, hasIcon, hexRgb, iconFile, iconUrl, isHostile, isLandmark, paintPlan, remap, styleOf
+  AREA_SYMBOLS, ICON_BASE, ICON_BY_KIND, PAINT, PLAIN_KINDS, badgeText, dotColor, dotPaint, hasIcon, hexRgb, iconFile, iconUrl, isHostile, isLandmark, paintPlan, remap, styleOf, tintPixels
 } from "../src/map/web/js/icons.js";
 import { CELL_CAP, CLUSTER_STEPS, FIELD_PX, LEVELS, MAX_MARKERS, buildClusters, cellWorld, countMarkers, countBudget, createClusterCache, fanOffset, fieldPx, fieldScale, groupKey, groupMaxPx, groupPx, groupScale, layoutCells, levelFor, levelIndexFor } from "../src/map/web/js/cluster.js";
 import { describeMark, markIconKind, nextStopIndex, stepText, summaryText } from "../src/map/web/js/describe.js";
@@ -135,8 +135,8 @@ test("icons: every file the registry names exists and is in the manifest; the fo
   const listed = MANIFEST.files.map((f) => f.file);
   assert.equal(new Set(listed).size, listed.length, "a file is listed twice");
   assert.deepEqual([...listed].sort(), onDisk(), "a file in src/map/web/icons/ is missing from MANIFEST.json, or the manifest lists a file that is not there");
-  for (const [kk, file] of Object.entries(ICON_BY_KIND)) assert.ok(listed.includes(file), `${kk} -> ${file} is not in the manifest`);
-  const used = new Set(Object.values(ICON_BY_KIND));
+  for (const [kk, file] of Object.entries({ ...ICON_BY_KIND, ...AREA_SYMBOLS })) assert.ok(listed.includes(file), `${kk} -> ${file} is not in the manifest`);
+  const used = new Set([...Object.values(ICON_BY_KIND), ...Object.values(AREA_SYMBOLS)]);
   for (const file of listed) assert.ok(used.has(file), `${file} is shipped but no kind uses it`);
   assert.ok(ICON_BASE.startsWith("/") && iconUrl("cave.webp") === "/icons/cave.webp");
 });
@@ -1343,4 +1343,43 @@ test("budget: the cache lays the resources out at their cell and everything else
   assert.equal(two.marks.filter((m) => m.kk.startsWith("hazard-")).length, 2, "the hazards are split on the narrow fixed cell");
   assert.equal(two.markers, two.marks.length);
   assert.equal(cache.get(items, "s", 65536, 65536), one, "a fixed cell equal to the cell is the same single step");
+});
+
+// ---- the hazard areas' pictures (#460) ---------------------------------------------------------------------------------------------------
+test("hazard icons: where there are areas, drumsand and quicksand show their symbols on a plate, in all four looks; radiation the game's picture in its colour", () => {
+  assert.deepEqual(AREA_SYMBOLS, { "hazard-hazardquicksand": "sand_spiral.png", "hazard-hazarddrumsand": "sand_drum.png" });
+  for (const file of Object.values(AREA_SYMBOLS)) {
+    const bytes = readFileSync(new URL(file, ICON_DIR));
+    assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [128, 128], `${file}: sharp on a dense screen`);
+    assert.equal(MANIFEST.files.find((f) => f.file === file).source, "project-drawn", `${file} is our own drawing`);
+  }
+  for (const skin of Object.keys(PAINT)) {
+    for (const [kk, file] of Object.entries(AREA_SYMBOLS)) {
+      const plan = paintPlan(kk, skin, "desert", true);
+      assert.deepEqual([plan.style, plan.file, plan.tint], ["symbol", file, undefined], `${skin} ${kk}`);
+      assert.ok(plan.plate && plan.rim && plan.halo, `${skin} ${kk}: a plate for the list, a soft edge for the drum on the map`);
+      // the drawing's own main colour reads on the plate
+      assert.ok(contrast(kk.endsWith("drumsand") ? "#f4cd6e" : "#ec6e46", plan.plate) >= 3, `${skin} ${kk}: ${plan.plate}`);
+    }
+    const radiation = paintPlan("hazard-hazardradiation", skin, "desert", true).tint;
+    const [R, G, B] = hexRgb(radiation.color);
+    assert.ok(G > 1.6 * B && R > 0.7 * G && R < 1.1 * G, `${skin}: ${radiation.color} reads as yellow-green`);
+    assert.ok(contrast(radiation.color, PAINT[skin].backing) >= 3, `${skin}: ${radiation.color}`);
+  }
+  assert.equal(paintPlan("hazard-hazardfire", "survey", "desert", true).tint, undefined, "a hazard with no area keeps its ink");
+  for (const kk of Object.keys(AREA_SYMBOLS)) assert.notEqual(paintPlan(kk, "survey").style, "symbol", "a map without areas: the picture is as before");
+});
+
+test("hazard icons: tinting keeps the shape of the radiation sign, and its black outline goes", () => {
+  const px = (...p) => new Uint8ClampedArray(p.flat());
+  const art = paintPlan("hazard-hazardradiation", "survey", "desert", true).tint;
+  const [, , , outline, , , , blade] = [...tintPixels(px([0, 0, 0, 128], [255, 255, 255, 255]), [200, 10, 10], art)];
+  assert.deepEqual([outline, blade], [0, 255]);
+});
+
+test("hazard icons: the rows and the card show the game's picture, not a square of the page's own", () => {
+  const read = (f) => readFileSync(new URL(`../src/map/web/${f}`, import.meta.url), "utf8");
+  for (const f of ["js/panels.js", "js/main.js", "js/filters.js", "map.css"]) assert.equal(/hz-swatch|areaSwatch|\.swatch/.test(read(f)), false, f);
+  assert.match(read("js/main.js"), /icons\(\)\.node\(areaRowKey\(area\.kind\), 20\)/);
+  assert.match(read("js/panels.js"), /icons\(\)\.setAreas\(areas \? rowCounts\(areas\)\.keys\(\) : \[\]\)/);
 });

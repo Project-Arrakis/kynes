@@ -3,7 +3,7 @@
   "sources": {
     "game-texture": "the game's own map-marker texture named in the texture field (a white glyph, tinted by the game at run time)",
     "console-marker-set": "copied unchanged from console/web/public/images/maps/ of https://github.com/Red-Blink/dune-awakening-selfhost-docker (the Dune Docker Console, which draws them as its map markers); the game texture name is not recorded. The same files are published, under the same notice, by another project of the maintainer",
-    "project-drawn": "a glyph and diamond frame drawn by this project, for a kind the game has no picture for",
+    "project-drawn": "our own drawings: a glyph and diamond frame for a kind the game has no picture for; and the drum and spiral that mark the drumsand and quicksand areas",
     "framed-game-texture": "a diamond frame drawn by this project round the game's own map-marker glyph (the texture named in the texture field), so that a plant or water mark has the same shape as the ore marks beside it; the frame colours are this project's own. The Overmap's four category diamonds (chart*.webp) are composed by this project differently: they are the game's overland diamond T_UI_IconMapFullDiamondBG_D, tinted by this project in colours matched by eye to the game's own map, with the category glyph named in the texture field"
   },
   "traced": [
@@ -494,6 +494,18 @@
       "source": "console-marker-set",
       "texture": null,
       "sha256": "d2bc34e8f1e7afa07fb4d76fefacf48e1efa639656df07dd2f9b944994f7a3bc"
+    },
+    {
+      "file": "sand_drum.png",
+      "source": "project-drawn",
+      "texture": null,
+      "sha256": "6aa7a082129a49d1d2fb9ef6d1018a23d136eb8f2e8fc7bf973ccd2688143fa1"
+    },
+    {
+      "file": "sand_spiral.png",
+      "source": "project-drawn",
+      "texture": null,
+      "sha256": "f840739b7371bb16eafeee20c04c4dc79bcfc5e3147a332951578766477d12b2"
     }
   ]
 }

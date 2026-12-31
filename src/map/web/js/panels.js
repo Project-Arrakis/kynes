@@ -19,6 +19,7 @@ import { roamWords } from "./roam.js";
 import { plantsThinnedText } from "./resources.js";
 import { NOT_PER_SIETCH, feedNotes } from "./sietch.js";
 import { picturePath } from "./fiefs.js";
+import { areasOf, rowCounts } from "./hazards.js";
 
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -275,13 +276,15 @@ export function createPanels(app) {
       }
       return;
     }
+    const areas = areasOf(s.config, mapKey(), s.mapDef?.bounds);
+    icons().setAreas(areas ? rowCounts(areas).keys() : []); // #460: before a row is built
     if ($("layers").style) $("layers").style.minHeight = "";
-    tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config), covered: s.covered });
+    tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config), areas: areasOf(s.config, mapKey(), s.mapDef?.bounds), covered: s.covered });
     view.allKinds = allKinds(tree); // what the page link may name (filters.js encodeFilters)
     if (view.pendingOnly && s.loadedStaticOnce) {
       view.off = offFromOnly(view.pendingOnly, view.allKinds); view.pendingOnly = null;
       saveRemembered(storage, mapKey(), { off: view.off, opts: view.layers }, view.open);
-      tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config), covered: s.covered });
+      tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config), areas: areasOf(s.config, mapKey(), s.mapDef?.bounds), covered: s.covered });
       app.filtersChanged();
     }
     const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.note, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, notes().live, notes().resources, notes().log]);

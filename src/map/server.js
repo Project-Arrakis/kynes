@@ -156,7 +156,7 @@ function isServable(path, root) {
   }
 }
 
-export function createMapApp({ config, hub, store, fiefs = null, auth = null, owned = null, layout = () => config.ddLayout ?? null, picture = () => null, now = Date.now, log = (event, fields) => logWarn(event, fields), dataCacheSlots, notesDir = NOTES_DIR }) {
+export function createMapApp({ config, hub, store, fiefs = null, auth = null, owned = null, layout = () => config.ddLayout ?? null, picture = () => null, now = Date.now, log = (event, fields) => logWarn(event, fields), dataCacheSlots, compress = (bytes) => gzipAsync(bytes, { level: 6 }), notesDir = NOTES_DIR }) {
   const secHeaders = securityHeaders(Boolean(config.frameSelf)); // the policy for this service: frame-ancestors 'self' only with KYNES_FRAME_SELF=1 (#119)
   // Everything is registered on `app`, a router. Without a path prefix (KYNES_BASE_PATH) it is mounted at the root, exactly as before. With one it is
   // mounted at the prefix and only there: the router sees paths without the prefix, so no route, limit or check below knows the prefix exists, and a
@@ -361,7 +361,43 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
     if (note) log("map.picture_mismatch", { map: key, note: PICTURE_NOTES[note], drawn: file, console: fromConsole?.file ?? null });
   }
 
-  api.get("/config", (_req, res) => {
+  // #460: the hazard areas travel in this answer, so a proxy that lets the page's routes through needs nothing new. They are large and change only
+  // with the places file: an answer that carries them has a tag (an unchanged one is not sent again) and is compressed. Without them it is as before.
+  let packedConfig = null; // { tag, gz }: compressed once for each version
+  const writtenAreas = new WeakMap(); // the areas -> { json, hash }: written out once for each version of the places file, not at every ask
+  async function sendWithAreas(req, res, answer, areas) {
+    let written = writtenAreas.get(areas);
+    if (!written) {
+      const text = JSON.stringify(areas);
+      writtenAreas.set(areas, (written = { json: text, hash: createHash("sha1").update(text).digest("hex") }));
+    }
+    const head = JSON.stringify(answer);
+    const tag = createHash("sha1").update(head).update(written.hash).digest("hex").slice(0, 16);
+    const wantGzip = acceptsGzip(req.headers["accept-encoding"]);
+    const tagged = (gz) => `"c-${tag}${gz ? "-gz" : ""}"`;
+    res.setHeader("cache-control", "no-cache");
+    res.setHeader("vary", "Accept-Encoding");
+    res.setHeader("etag", tagged(wantGzip));
+    if (etagMatches(req.headers["if-none-match"], tagged(wantGzip))) return res.status(304).end();
+    const json = Buffer.from(`${head.slice(0, -1)},"hazardAreas":${written.json}}`); // the answer, with the areas as its last field
+    let body = json;
+    if (wantGzip) {
+      if (packedConfig?.tag !== tag) packedConfig = { tag, gz: compress(json).catch((error) => { if (packedConfig?.tag === tag) packedConfig = null; throw error; }) }; // a failure is not kept
+      try {
+        body = await packedConfig.gz;
+        res.setHeader("content-encoding", "gzip");
+      } catch (error) {
+        // The page cannot open without this answer: it goes as it is, under the plain tag.
+        log("map.config.compress_failed", { why: String(error?.code || error?.message || "unknown").slice(0, 80) });
+        res.setHeader("etag", tagged(false));
+      }
+    }
+    res.setHeader("content-type", "application/json; charset=utf-8");
+    res.setHeader("content-length", body.length);
+    return res.end(body);
+  }
+
+  api.get("/config", (req, res) => {
     const files = assetFiles();
     const maps = MAP_KEYS.map((key) => {
       const fromConsole = picture(key);
@@ -371,7 +407,7 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
     });
     // icon key (lower-case name without extension) -> file name
     const icons = Object.fromEntries([...files].filter((f) => !/^(hagga-basin|deep-desert|polar-sink|overmap)/.test(f)).map((f) => [f.replace(/\.[^.]+$/, "").toLowerCase(), f]));
-    res.json({
+    const answer = {
       version: VERSION, // the build's own (#106): the page's version chip shows it
       maps: [...maps, ...Object.values(CHARTS).filter((c) => chartOffered(c, files)).map((c) => chartEntry(c, files))],
       icons,
@@ -389,7 +425,9 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
       // #213, additive: each map's running instances (sietches) in partition order: { key, partition, name, named, default }. The name is the
       // operator's label from the Console, or "<map> <n>" when it has none. Never a marker count. The list changes as instances come and go.
       instances: Object.fromEntries(MAP_KEYS.map((key) => [key, hub.instances ? hub.instances(key) : []]))
-    });
+    };
+    const hazardAreas = typeof store.hazardAreas === "function" ? store.hazardAreas() : null;
+    return hazardAreas ? sendWithAreas(req, res, answer, hazardAreas) : res.json(answer);
   });
 
   // The answer for a map can be a few megabytes (the live resource list), so it is written out once per change, not once

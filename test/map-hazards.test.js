@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { request } from "node:http";
 
-import { areaRowKey, areaShown, areasOf, dotShownBeside, boxCorners, drawnShapes, hazardAt, MAX_AREAS, MAX_SHAPES, readAreaMap, rowCounts, unionOutline } from "../src/map/web/js/hazards.js";
+import { anchorsOf, areaRowKey, areaShown, areasOf, dotShownBeside, hazardAt, hazeAlpha, MAX_AREAS, MAX_POINTS, MAX_RINGS, readAreaMap, rowCounts } from "../src/map/web/js/hazards.js";
 import { createPlacesLoader, createStaticStore, parsePlacesFile } from "../src/map/staticStore.js";
 import { createMapApp } from "../src/map/server.js";
 import { buildTree } from "../src/map/web/js/filters.js";
@@ -18,154 +18,187 @@ import { createStore } from "../src/map/web/js/store.js";
 import { classifyStatic, tokensOf } from "../src/map/web/js/names.js";
 import { convertAreas, convertExport, run, ExportError } from "../scripts/places-from-export.js";
 import { fakeHazardAreas, SPOT } from "../scripts/fake-hazards.js";
+import { GAME, joinedDistance, outlineOf, toSteps } from "../scripts/hazard-outline.js";
 
 const tmp = (t) => { const d = mkdtempSync(join(tmpdir(), "map-hazards-")); t.after(() => rmSync(d, { recursive: true, force: true })); return d; };
-const circle = (kind, x, y, r) => ({ kind, circles: [[x, y, r]], boxes: [] });
-const box = (kind, x, y, w, h, yaw = 0) => ({ kind, circles: [], boxes: [[x, y, w, h, yaw]] });
+// An area as places.json writes it: closed rings, each the first point and then the step to each next one. A disc is 64 straight sides.
+const discPoints = (x, y, r, n = 64) => Array.from({ length: n }, (_, i) => [x + Math.round(r * Math.cos((i * 2 * Math.PI) / n)), y + Math.round(r * Math.sin((i * 2 * Math.PI) / n))]).flat();
+const rectPoints = (x, y, w, h, yaw = 0) => {
+  const a = (yaw * Math.PI) / 180;
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([u, v]) => [Math.round(x + ((u * w) / 2) * Math.cos(a) - ((v * h) / 2) * Math.sin(a)), Math.round(y + ((u * w) / 2) * Math.sin(a) + ((v * h) / 2) * Math.cos(a))]);
+};
+const reversed = (ring) => Array.from({ length: ring.length / 2 }, (_, i) => ring.slice(ring.length - 2 * i - 2, ring.length - 2 * i)).flat();
+const area = (kind, ...rings) => ({ kind, rings: rings.map(toSteps) });
+const circle = (kind, x, y, r) => area(kind, discPoints(x, y, r));
+const box = (kind, x, y, w, h, yaw = 0) => area(kind, rectPoints(x, y, w, h, yaw));
+// the same areas as the page holds them: absolute points
+const held = (list) => areasOf({ hazardAreas: { HaggaBasin: list } }, "HaggaBasin");
 const areaMap = (list, key = "HaggaBasin") => ({ [key]: list });
 const reasonOf = (raw) => readAreaMap(raw).reason;
 
-// ---- the shapes as read -------------------------------------------------------------------------------------------------------------
+// ---- the areas as read --------------------------------------------------------------------------------------------------------------
 
 test("areas: a good set is taken, rebuilt from the listed fields only", () => {
-  const raw = { HaggaBasin: [{ kind: "drumsand", circles: [[1, 2, 3]], boxes: [[4, 5, 6, 7, -90]], name: "x", source: "y" }], DeepDesert: [circle("quicksand", 0, 0, 1)], PolarCap: [] };
+  const raw = { HaggaBasin: [{ kind: "drumsand", rings: [[10, 20, 30, 0, 0, 30]], name: "x", source: "y" }], DeepDesert: [circle("quicksand", 0, 0, 100)], PolarCap: [] };
   const { areas, reason } = readAreaMap(raw);
   assert.equal(reason, undefined);
-  assert.deepEqual(areas, { HaggaBasin: [{ kind: "drumsand", circles: [[1, 2, 3]], boxes: [[4, 5, 6, 7, -90]] }], DeepDesert: [circle("quicksand", 0, 0, 1)], PolarCap: [] });
+  assert.deepEqual(areas, { HaggaBasin: [{ kind: "drumsand", rings: [[10, 20, 30, 0, 0, 30]] }], DeepDesert: [circle("quicksand", 0, 0, 100)], PolarCap: [] });
   assert.equal(Object.getPrototypeOf(areas), Object.prototype);
+  assert.notEqual(areas.HaggaBasin[0].rings[0], raw.HaggaBasin[0].rings[0], "a copy");
 });
 
 test("areas: each thing that is wrong refuses all of them, with a fixed word", () => {
+  const good = [0, 0, 100, 0, 0, 100];
+  const one = (a) => reasonOf(areaMap([a]));
   for (const raw of [null, 3, "x", []]) assert.equal(reasonOf(raw), "not_an_object");
   assert.equal(reasonOf({ Arrakeen: [] }), "unknown_map");
   assert.equal(reasonOf(JSON.parse('{"__proto__": []}')), "unknown_map");
   assert.equal(reasonOf({ HaggaBasin: {} }), "not_a_list");
-  assert.equal(reasonOf(areaMap(Array.from({ length: MAX_AREAS + 1 }, () => circle("quicksand", 0, 0, 1)))), "too_many_areas");
-  for (const bad of [null, [], "x", { kind: "quicksand", circles: {}, boxes: [] }, { kind: "quicksand", circles: [] }]) assert.equal(reasonOf(areaMap([bad])), "bad_area");
-  assert.equal(reasonOf(areaMap([circle("lava", 0, 0, 1)])), "bad_kind");
-  assert.equal(reasonOf(areaMap([circle("constructor", 0, 0, 1)])), "bad_kind");
-  const badCircles = [[1, 2], [1, 2, 3, 4], [1, 2, 0], [1, 2, -5], [1, 2, "3"], [1, null, 3], [1e9, 2, 3], [1, -1e9, 3], [1, 2, 3e6], "123"];
-  for (const c of badCircles) assert.equal(reasonOf(areaMap([{ kind: "quicksand", circles: [c], boxes: [] }])), "bad_shape", JSON.stringify(c));
-  const badBoxes = [[1, 2, 3, 4], [1, 2, 0, 4, 0], [1, 2, 3, -4, 0], [1, 2, 3, 4, 361], [1, 2, 3, 4, "0"], [1, 2, 3e6, 4, 0], [2e9, 2, 3, 4, 0]];
-  for (const b of badBoxes) assert.equal(reasonOf(areaMap([{ kind: "quicksand", circles: [], boxes: [b] }])), "bad_shape", JSON.stringify(b));
-  assert.equal(reasonOf(areaMap([{ kind: "quicksand", circles: [], boxes: [] }])), "empty_area");
-  const many = { kind: "quicksand", circles: Array.from({ length: MAX_SHAPES + 1 }, (_, i) => [i, 0, 1]), boxes: [] };
-  assert.equal(reasonOf(areaMap([many])), "too_many_shapes");
-  assert.equal(reasonOf({ HaggaBasin: [circle("quicksand", 0, 0, 1)], DeepDesert: [circle("lava", 0, 0, 1)] }), "bad_kind", "one bad area refuses every map's");
+  assert.equal(reasonOf(areaMap(Array.from({ length: MAX_AREAS + 1 }, () => ({ kind: "quicksand", rings: [good] })))), "too_many_areas");
+  for (const bad of [null, [], "x", { kind: "quicksand" }, { kind: "quicksand", rings: {} }]) assert.equal(one(bad), "bad_area");
+  assert.equal(one({ kind: "lava", rings: [good] }), "bad_kind");
+  assert.equal(one({ kind: "constructor", rings: [good] }), "bad_kind");
+  assert.equal(one({ kind: "quicksand", rings: [] }), "empty_area");
+  const badRings = [[], [0, 0, 1, 1], [0, 0, 1, 1, 2], [0, 0, 1, 1, 2, "3"], [0, 0, 1, null, 2, 3], [0, 0, 1, Number.NaN, 2, 3], [0, 0, 1, Infinity, 2, 3], [2e7, 0, 1, 0, 0, 1], [9e6, 0, 9e6, 0, -9e6, 1], "123456", null];
+  for (const ring of badRings) assert.equal(one({ kind: "quicksand", rings: [ring] }), "bad_shape", JSON.stringify(ring));
+  assert.equal(one({ kind: "quicksand", rings: Array(3) }), "bad_shape", "holes in the list");
+  assert.equal(one({ kind: "quicksand", rings: Array.from({ length: MAX_RINGS + 1 }, () => good) }), "too_many_rings");
+  assert.equal(one({ kind: "quicksand", rings: [new Array(2 * MAX_POINTS + 2).fill(0)] }), "too_many_points");
+  assert.equal(reasonOf(areaMap(Array.from({ length: 3 }, () => ({ kind: "quicksand", rings: [new Array(MAX_POINTS).fill(0)] })))), "too_many_points", "counted over the map");
+  assert.equal(reasonOf({ HaggaBasin: [circle("quicksand", 0, 0, 100)], DeepDesert: [circle("lava", 0, 0, 100)] }), "bad_kind", "one bad area refuses every map's");
 });
 
-test("areas of a config answer: read once for each answer, and a bad or absent part is nothing", () => {
-  const config = { hazardAreas: areaMap([circle("quicksand", 0, 0, 5)]) };
+test("areas: a file made with circles and boxes is refused by that name, so that it is made again", () => {
+  for (const old of [{ kind: "quicksand", circles: [[1, 2, 3]], boxes: [] }, { kind: "quicksand", circles: [], boxes: [[1, 2, 3, 4, 0]] }, { kind: "quicksand", rings: [[0, 0, 1, 0, 0, 1]], boxes: [] }]) {
+    assert.equal(reasonOf(areaMap([old])), "old_form");
+  }
+});
+
+test("areas of a config answer: the steps become points, once for each answer, and a bad or absent part is nothing", () => {
+  const config = { hazardAreas: areaMap([{ kind: "quicksand", rings: [[100, 200, 50, 0, 0, 50]] }]) };
   const list = areasOf(config, "HaggaBasin");
-  assert.equal(list.length, 1);
+  assert.deepEqual(list, [{ kind: "quicksand", rings: [[100, 200, 150, 200, 150, 250]] }]);
   assert.equal(areasOf(config, "HaggaBasin"), list, "the same answer gives the same list, so what is built from it is kept");
   assert.equal(areasOf(config, "DeepDesert"), null);
   assert.equal(areasOf(config, "__proto__"), null);
   assert.equal(areasOf({}, "HaggaBasin"), null);
   assert.equal(areasOf(null, "HaggaBasin"), null);
-  assert.equal(areasOf({ hazardAreas: areaMap([circle("lava", 0, 0, 5)]) }, "HaggaBasin"), null);
+  assert.equal(areasOf({ hazardAreas: areaMap([circle("lava", 0, 0, 500)]) }, "HaggaBasin"), null);
 });
 
-// ---- geometry -----------------------------------------------------------------------------------------------------------------------
+// ---- the game's shape formula (scripts/hazard-outline.js) -------------------------------------------------------------------------------
 
-test("a box: its width and height are the whole side, and yaw turns it as the world is turned (+y down the screen)", () => {
-  assert.deepEqual(boxCorners([10, 20, 4, 2, 0]), [[8, 19], [12, 19], [12, 21], [8, 21]]);
-  const turned = boxCorners([0, 0, 4, 2, 90]).map(([x, y]) => [Math.round(x), Math.round(y)]);
-  assert.deepEqual(turned, [[1, -2], [1, 2], [-1, 2], [-1, -2]]);
+// The points of a ring of the converter, and whether a point is inside the rings as the page tells it.
+const pairs = (ring) => Array.from({ length: ring.length / 2 }, (_, i) => [ring[2 * i], ring[2 * i + 1]]);
+const insideOf = (rings) => { const list = held([{ kind: "quicksand", rings: rings.map(toSteps) }]); return (x, y) => hazardAt(list, x, y, () => true) === "quicksand"; };
+const extent = (rings) => { const all = rings.flatMap(pairs); const xs = all.map((p) => p[0]); const ys = all.map((p) => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+const near = (got, want, by, what) => assert.ok(Math.abs(got - want) <= by, `${what}: ${got}, wanted ${want} within ${by}`);
+const turning = (ring) => pairs(ring).reduce((sum, [x, y], i, all) => { const [u, v] = all[(i + 1) % all.length]; return sum + x * v - u * y; }, 0);
+
+test("the game's settings", () => {
+  assert.deepEqual(GAME, { margin: 1000, roundness: 4000, smooth: 6000 });
 });
 
-// How far a point is inside a shape (negative: outside). Its own maths, apart from the code under test.
-const depthCircle = ([x, y, r], px, py) => r - Math.hypot(px - x, py - y);
-function depthBox([x, y, w, h, yaw], px, py) {
-  const a = (yaw * Math.PI) / 180;
-  const dx = px - x; const dy = py - y;
-  const lx = dx * Math.cos(a) + dy * Math.sin(a);
-  const ly = -dx * Math.sin(a) + dy * Math.cos(a);
-  return Math.min(w / 2 - Math.abs(lx), h / 2 - Math.abs(ly));
-}
-const TAU = Math.PI * 2;
-// Points along a piece of an outline, with the direction that leads out of the union.
-function along(piece, t) {
-  if (piece.arc) {
-    const [x, y, r, a0, a1] = piece.arc;
-    const a = a0 + (a1 - a0) * t;
-    return { x: x + r * Math.cos(a), y: y + r * Math.sin(a), nx: Math.cos(a), ny: Math.sin(a) };
-  }
-  const [x1, y1, x2, y2] = piece.line;
-  const len = Math.hypot(x2 - x1, y2 - y1);
-  return { x: x1 + (x2 - x1) * t, y: y1 + (y2 - y1) * t, nx: (y2 - y1) / len, ny: -(x2 - x1) / len };
-}
-function distanceTo(piece, px, py) {
-  if (piece.arc) {
-    const [x, y, r, a0, a1] = piece.arc;
-    let a = Math.atan2(py - y, px - x);
-    while (a < a0 - 1e-9) a += TAU;
-    if (a <= a1 + 1e-9) return Math.abs(Math.hypot(px - x, py - y) - r);
-    return Math.min(...[a0, a1].map((e) => Math.hypot(px - x - r * Math.cos(e), py - y - r * Math.sin(e))));
-  }
-  const [x1, y1, x2, y2] = piece.line;
-  const t = Math.max(0, Math.min(1, ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / ((x2 - x1) ** 2 + (y2 - y1) ** 2)));
-  return Math.hypot(px - x1 - t * (x2 - x1), py - y1 - t * (y2 - y1));
-}
+test("outline: a lone circle grows by exactly the margin", () => {
+  const rings = outlineOf([[5000, -3000, 6000]], []);
+  assert.equal(rings.length, 1);
+  for (const [x, y] of pairs(rings[0])) near(Math.hypot(x - 5000, y + 3000), 7000, 150, "from the centre");
+  assert.ok(turning(rings[0]) > 0, "an outer edge");
+  near(turning(rings[0]) / 2, Math.PI * 7000 ** 2, 0.02 * Math.PI * 7000 ** 2, "its area");
+});
+
+test("outline: two circles 3800 apart join, 5500 apart they do not", () => {
+  const two = (gap) => outlineOf([[0, 0, 6000], [12000 + gap, 0, 6000]], []);
+  assert.equal(two(3800).length, 1);
+  assert.equal(insideOf(two(3800))(6000 + 1900, 0), true, "the middle of the gap");
+  assert.equal(two(5500).length, 2);
+  assert.equal(insideOf(two(5500))(6000 + 2750, 0), false);
+});
+
+test("outline: a lone box reaches half its size and 5000 out on each side, with round corners", () => {
+  const rings = outlineOf([], [[1000, 2000, 20000, 10000, 0]]);
+  assert.equal(rings.length, 1);
+  const [minX, minY, maxX, maxY] = extent(rings);
+  near(minX, 1000 - 15000, 150, "left"); near(maxX, 1000 + 15000, 150, "right"); near(minY, 2000 - 10000, 150, "low"); near(maxY, 2000 + 10000, 150, "high");
+  const inside = insideOf(rings);
+  // the corner is a quarter circle of 5000 about the box's own corner
+  assert.equal(inside(11000 + 3400, 7000 + 3400), true);
+  assert.equal(inside(11000 + 3700, 7000 + 3700), false);
+  assert.equal(inside(15500, 11500), false, "no sharp corner");
+  const [a, b, c, d] = extent(outlineOf([], [[0, 0, 20000, 10000, 90]]));
+  near(a, -10000, 150, "turned: left"); near(b, -15000, 150, "turned: low"); near(c, 10000, 150, "turned: right"); near(d, 15000, 150, "turned: high");
+});
+
+test("join: the game's cheaper smooth union, the circles first and then the boxes, in the asset's order", () => {
+  // half way between two circles g apart each is g/2 away: the join takes a quarter of 6000 off
+  near(joinedDistance([[0, 0, 1000], [5000, 0, 1000]], [])(2500, 0), 1500 - 1500, 1e-9, "midway");
+  near(joinedDistance([[0, 0, 1000]], [])(3000, 0), 2000, 1e-9, "one shape is its own distance");
+  near(joinedDistance([], [[0, 0, 2000, 2000, 0]])(9000, 0), 8000 - 4000, 1e-9, "a box's own roundness");
+  const smin = (a, b) => { const h = Math.max(6000 - Math.abs(a - b), 0) / 6000; return Math.min(a, b) - (h * h * 6000) / 4; };
+  const circles = [[0, 0, 1000], [6000, 0, 2000]];
+  const boxes = [[0, 5000, 3000, 1000, 0]];
+  const [p, q] = [2500, 1500];
+  const c = circles.map(([x, y, r]) => Math.hypot(p - x, q - y) - r);
+  const b = Math.hypot(Math.max(Math.abs(p) - 1500, 0), Math.max(Math.abs(q - 5000) - 500, 0)) - 4000;
+  near(joinedDistance(circles, boxes)(p, q), smin(smin(c[0], c[1]), b), 1e-9, "folded in order");
+});
+
+test("outline: a ring of shapes keeps its hole, which goes round the other way", () => {
+  const circles = Array.from({ length: 16 }, (_, i) => [Math.round(30000 * Math.cos((i * Math.PI) / 8)), Math.round(30000 * Math.sin((i * Math.PI) / 8)), 6000]);
+  const rings = outlineOf(circles, []);
+  assert.equal(rings.length, 2);
+  assert.deepEqual(rings.map((r) => Math.sign(turning(r))).sort(), [-1, 1]);
+  const inside = insideOf(rings);
+  assert.equal(inside(0, 0), false, "the hole");
+  assert.equal(inside(30000, 0), true, "the band");
+});
 
 function randomShapes(seed, n) {
   let s = seed;
   const next = (from, to) => { s = Math.imul(s, 48271) >>> 0; return from + (s % (to - from)); };
   return {
-    circles: Array.from({ length: n }, () => [next(0, 30000), next(0, 30000), next(500, 4000)]),
-    boxes: Array.from({ length: n }, () => [next(0, 30000), next(0, 30000), next(500, 7000), next(500, 7000), next(-180, 180)])
+    circles: Array.from({ length: n }, () => [next(0, 90000), next(0, 90000), next(1000, 6000)]),
+    boxes: Array.from({ length: n }, () => [next(0, 90000), next(0, 90000), next(500, 15000), next(500, 15000), next(-180, 180)])
   };
 }
 
-test("union outline: every piece lies on the edge of the union, and no edge of the union is left out", () => {
-  for (const seed of [7, 4611]) {
-    const { circles, boxes } = randomShapes(seed, 40);
-    const depths = (px, py, skip) => [...circles.map((c, i) => (skip === i ? -Infinity : depthCircle(c, px, py))), ...boxes.map((b, i) => (skip === circles.length + i ? -Infinity : depthBox(b, px, py)))];
-    const pieces = unionOutline(circles, boxes);
-    assert.ok(pieces.length > 40);
-    for (const p of pieces) {
-      for (const t of [0.25, 0.5, 0.75]) {
-        const at = along(p, t);
-        assert.ok(Math.max(...depths(at.x + at.nx, at.y + at.ny, -1)) < 0.01, `just outside a piece is inside no shape: ${JSON.stringify(p)}`);
-        assert.ok(Math.max(...depths(at.x - at.nx, at.y - at.ny, -1)) > 0, "just inside a piece is inside one");
+test("outline and pointing agree with the formula, and the simplified edge stays within 150 of it", () => {
+  for (const seed of [7, 4611, 99]) {
+    const { circles, boxes } = randomShapes(seed, 5);
+    const d = joinedDistance(circles, boxes);
+    const rings = outlineOf(circles, boxes);
+    for (const ring of rings) {
+      pairs(ring).forEach(([x, y], i, all) => {
+        const [u, v] = all[(i + 1) % all.length];
+        for (const t of [0, 0.25, 0.5, 0.75]) near(d(x + (u - x) * t, y + (v - y) * t), 1000, 150, "on the edge");
+      });
+    }
+    const inside = insideOf(rings);
+    let checked = 0;
+    for (let x = -20000; x <= 110000; x += 1700) {
+      for (let y = -20000; y <= 110000; y += 1700) {
+        const off = d(x, y) - 1000;
+        if (Math.abs(off) <= 150) continue;
+        checked += 1;
+        assert.equal(inside(x, y), off < 0, `seed ${seed} at ${x}, ${y}: ${off}`);
       }
     }
-    const edges = [
-      ...circles.map(([x, y, r]) => (t) => [x + r * Math.cos(t * TAU), y + r * Math.sin(t * TAU)]),
-      ...boxes.map((b) => (t) => { const c = boxCorners(b); const i = Math.floor(t * 4) % 4; const u = t * 4 - Math.floor(t * 4); const [x1, y1] = c[i]; const [x2, y2] = c[(i + 1) % 4]; return [x1 + (x2 - x1) * u, y1 + (y2 - y1) * u]; })
-    ];
-    let checked = 0;
-    edges.forEach((edge, i) => {
-      for (let k = 0; k < 64; k += 1) {
-        const [x, y] = edge((k + 0.5) / 64);
-        if (Math.max(...depths(x, y, i)) > -5) continue;
-        checked += 1;
-        assert.ok(pieces.some((p) => distanceTo(p, x, y) < 0.01), `an edge point of shape ${i} is missing`);
-      }
-    });
-    assert.ok(checked > 500);
+    assert.ok(checked > 4000);
   }
 });
 
-test("union outline: a shape inside another adds nothing, a repeated shape is drawn once, and a shared side of two boxes is not drawn", () => {
-  assert.deepEqual(unionOutline([[0, 0, 100], [0, 0, 10]], [[0, 0, 20, 20, 0]]), [{ arc: [0, 0, 100, 0, TAU] }]);
-  assert.deepEqual(unionOutline([[0, 0, 100], [0, 0, 100]], []), [{ arc: [0, 0, 100, 0, TAU] }]);
-  assert.equal(unionOutline([], [[0, 0, 10, 10, 0], [0, 0, 10, 10, 0]]).length, 4);
-  const joined = unionOutline([], [[0, 0, 100, 100, 0], [100, 0, 100, 100, 0]]);
-  for (const p of joined) assert.ok(!(p.line[0] === 50 && p.line[2] === 50), `no line down the middle: ${p.line}`);
-  const apart = unionOutline([[0, 0, 10], [100, 0, 10]], []);
-  assert.equal(apart.length, 2);
+test("outline: an area too large to sample is refused, not tried", () => {
+  assert.throws(() => outlineOf([[0, 0, 1], [9_000_000, 9_000_000, 1]], []), RangeError);
 });
 
-test("union outline: thousands of shapes are worked out quickly", () => {
-  const { circles, boxes } = randomShapes(99, 1500);
-  const from = performance.now();
-  assert.ok(unionOutline(circles.map(([x, y, r]) => [x * 20, y * 20, r]), boxes.map(([x, y, ...rest]) => [x * 20, y * 20, ...rest])).length > 1000);
-  assert.ok(performance.now() - from < 2000);
+test("the steps of a ring: the first point, then the way to each next one", () => {
+  assert.deepEqual(toSteps([10, 20, 40, 20, 40, -10]), [10, 20, 30, 0, 0, -30]);
 });
 
-test("the area under a point: inside a circle or a turned box; quicksand over drumsand over radiation; a hidden kind is passed over", () => {
-  const list = [circle("radiation-low", 0, 0, 100), circle("quicksand", 0, 0, 10), box("drumsand", 0, 0, 60, 4, 90), circle("radiation-high", 500, 0, 5)];
+// ---- on the page ----------------------------------------------------------------------------------------------------------------------
+
+test("the area under a point: by its rings, holes left open; quicksand over drumsand over radiation; a hidden kind is passed over", () => {
+  const list = held([circle("radiation-low", 0, 0, 100), circle("quicksand", 0, 0, 10), box("drumsand", 0, 0, 60, 4, 90), circle("radiation-high", 500, 0, 5)]);
   const all = () => true;
   assert.equal(hazardAt(list, 0, 0, all), "quicksand");
   assert.equal(hazardAt(list, 0, 20, all), "drumsand", "the box stands upright after its turn");
@@ -173,6 +206,40 @@ test("the area under a point: inside a circle or a turned box; quicksand over dr
   assert.equal(hazardAt(list, 500, 4, all), "radiation-high");
   assert.equal(hazardAt(list, 1000, 0, all), null);
   assert.equal(hazardAt(list, 0, 0, (k) => k !== "quicksand"), "drumsand");
+  const holed = held([area("quicksand", discPoints(0, 0, 1000), reversed(discPoints(0, 0, 400)))]);
+  assert.equal(hazardAt(holed, 0, 0, all), null);
+  assert.equal(hazardAt(holed, 700, 0, all), "quicksand");
+  const two = held([holed && area("quicksand", discPoints(0, 0, 1000), reversed(discPoints(0, 0, 400))), circle("quicksand", 0, 0, 200)]);
+  assert.equal(hazardAt(two, 0, 0, all), "quicksand", "another area in the hole fills it");
+  assert.equal(hazardAt(two, 300, 0, all), null);
+});
+
+test("anchors: points well inside an area, the deepest first, and how deep it is", () => {
+  const [square] = held([box("radiation-low", 0, 0, 10000, 10000)]);
+  const { spots, half } = anchorsOf(square);
+  near(half, 5000, 500, "the depth of a square");
+  assert.ok(spots.length > 1);
+  for (const [x, y] of spots) assert.ok(Math.abs(x) <= 2600 && Math.abs(y) <= 2600, `well inside: ${x}, ${y}`);
+  const [band] = held([area("radiation-low", discPoints(0, 0, 9000), reversed(discPoints(0, 0, 6000)))]);
+  for (const [x, y] of anchorsOf(band).spots) assert.ok(Math.hypot(x, y) > 6000 && Math.hypot(x, y) < 9000, "not in the hole");
+});
+
+test("haze: nothing outside, full deep inside, and no step in between that the eye could see as a ring", () => {
+  const list = held([circle("radiation-low", 0, 0, 10000)]);
+  const size = 200;
+  const alpha = hazeAlpha(list, [-10000, -10000, 10000, 10000], size, size, [4500]);
+  assert.equal(alpha.length, size * size);
+  const row = [...alpha.slice((size / 2) * size, (size / 2 + 1) * size)];
+  assert.equal(alpha[0], 0, "outside");
+  assert.equal(row[size / 2], 255, "the heart");
+  assert.ok(row[1] > 0 && row[1] < 20, `faint at the rim: ${row[1]}`);
+  for (let i = 1; i <= size / 2; i += 1) {
+    assert.ok(row[i] >= row[i - 1], "stronger inwards");
+    assert.ok(row[i] - row[i - 1] <= 10, `a smooth fade: ${row[i - 1]} then ${row[i]}`);
+  }
+  const both = hazeAlpha(held([circle("radiation-low", -5000, 0, 6000), circle("radiation-low", 5000, 0, 6000)]), [-11000, -6000, 11000, 6000], 220, 120, [2700, 2700]);
+  assert.ok(both[60 * 220 + 110] > 0, "where two lie over one another");
+  assert.ok(Math.max(...both) === 255);
 });
 
 test("kinds: each belongs to the Hazards row of its dots, and follows its switch and the search", () => {
@@ -212,11 +279,12 @@ function chart(t, { areas = null, items = [], off = new Set(), tokens = [], hove
   globalThis.Image = class { set src(_) {} get complete() { return globalThis.picturesArrive; } get naturalWidth() { return globalThis.picturesArrive ? 64 : 0; } get naturalHeight() { return this.naturalWidth; } };
   t.after(() => Object.assign(globalThis, before));
   const calls = [];
+  const made = []; // calls that build something once (not cleared with a frame)
   const props = {};
   const paths = [];
   globalThis.Path2D = class { constructor() { this.ops = []; paths.push(this); } moveTo(...a) { this.ops.push(["moveTo", ...a]); } lineTo(...a) { this.ops.push(["lineTo", ...a]); } arc(...a) { this.ops.push(["arc", ...a]); } closePath() { this.ops.push(["closePath"]); } };
   const ctx = new Proxy({}, {
-    get: (_, name) => (name in props ? props[name] : name === "measureText" ? (x) => ({ width: String(x).length * 7 }) : name === "createImageData" ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : name === "getImageData" ? (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : /^create/.test(String(name)) ? () => ({ addColorStop() {} }) : (...args) => { calls.push(Object.assign([String(name), ...args, props.globalAlpha], { style: { ...props } })); }),
+    get: (_, name) => (name in props ? props[name] : name === "measureText" ? (x) => ({ width: String(x).length * 7 }) : name === "createImageData" ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : name === "getImageData" ? (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : /^create/.test(String(name)) ? () => ({ addColorStop() {} }) : (...args) => { const call = Object.assign([String(name), ...args, props.globalAlpha], { style: { ...props } }); calls.push(call); if (name === "putImageData") made.push(call); }),
     set: (_, name, value) => { props[name] = value; return true; }
   });
   const makeCanvas = () => ({ width: 0, height: 0, style: {}, dataset: {}, getContext: () => ctx, setAttribute() {}, classList: { add() {}, toggle() {} } });
@@ -238,7 +306,8 @@ function chart(t, { areas = null, items = [], off = new Set(), tokens = [], hove
   const isArea = (c) => c[0] === "fill" && c[1] instanceof globalThis.Path2D && c[1].ops.length > 0;
   const filled = () => calls.filter(isArea);
   const isLayer = (c) => c[0] === "drawImage" && c[1]?.width === 1200 && typeof c[1].getContext === "function"; // the areas' own canvas, copied onto the chart
-  return { renderer, cam, view, store, calls, paths, draw, filled, isArea, isLayer, at: (x, y) => cam.toScreen(x, y) };
+  const isHaze = (c) => c[0] === "drawImage" && typeof c[1]?.getContext === "function" && c[1].width <= 256 && c[4] > 100; // placed over ground, not at a marker's size
+  return { renderer, cam, view, store, calls, made, paths, draw, filled, isArea, isLayer, isHaze, at: (x, y) => cam.toScreen(x, y) };
 }
 
 test("chart: a kind with areas is drawn as areas and its dots are not drawn; without areas the dot is, as before", (t) => {
@@ -310,19 +379,6 @@ test("chart: a frame in which nothing moved copies the areas and paints none; wh
   assert.equal(c.filled().length + c.calls.filter((x) => x[0] === "drawImage" && typeof x[1]?.getContext === "function" && x[1].width === 2000).length, 0, "nothing shown: nothing copied");
 });
 
-test("union outline: a file of shapes that all cover each other gets no outline instead of hanging the page", () => {
-  const stacked = Array.from({ length: 8000 }, (_, i) => [0, 0, 1000 + i]);
-  assert.equal(unionOutline(stacked, []), null, "too many shapes over one another");
-  const column = Array.from({ length: 8000 }, (_, i) => [0, i * 10000, 1000]);
-  assert.equal(unionOutline(column, []), null, "too many to compare");
-});
-
-test("chart: areas with no outline are still filled", (t) => {
-  const c = chart(t, { areas: [{ kind: "drumsand", circles: Array.from({ length: 8000 }, (_, i) => [0, 0, 1000 + i]), boxes: [] }] });
-  assert.ok(c.filled().length >= 1);
-  assert.equal(c.calls.filter((x) => x[0] === "stroke" && x[1] === null).length, 0);
-});
-
 test("search: each hazard is found by its own name, and the sand and radiation words separate them", () => {
   const shown = (query) => ["quicksand", "drumsand", "radiation-low", "radiation-high"].filter((k) => areaShown(k, new Set(), tokensOf(query)));
   assert.deepEqual(shown("drumsand"), ["drumsand"]);
@@ -369,7 +425,19 @@ test("chart: the areas lie under the marks, in every paint", (t) => {
 
 const areaFills = (c) => c.filled().filter((x) => x[1].ops.length);
 const strokesOf = (c) => c.calls.filter((x) => x[0] === "stroke" && x[1] instanceof globalThis.Path2D && x[1].ops.length > 0);
-const ringArcs = (c, r, zoom = c.cam.zoom) => c.calls.filter((x) => x[0] === "arc" && Math.abs(x[3] - (r - 6 / zoom)) < 1);
+// The ring of dots: each run of it, with the gap it was dashed with and the points it went through.
+function rings(c) {
+  const out = [];
+  let points = [];
+  let dash = [];
+  for (const x of c.calls) {
+    if (x[0] === "beginPath") points = [];
+    else if (x[0] === "moveTo" || x[0] === "lineTo") points.push([x[1], x[2]]);
+    else if (x[0] === "setLineDash") dash = x[1];
+    else if (x[0] === "stroke" && x.style.lineCap === "round" && Math.abs(x.style.lineWidth * c.cam.zoom - 4.4) < 0.01) out.push({ points, gap: dash[1], x });
+  }
+  return out;
+}
 
 test("look: quicksand is filled and striped, with no line round it", (t) => {
   const c = chart(t, { areas: [circle("quicksand", 0, 0, 5000), box("quicksand", 4000, 0, 6000, 3000, 20)] });
@@ -378,7 +446,8 @@ test("look: quicksand is filled and striped, with no line round it", (t) => {
   assert.equal(typeof fills[0].style.fillStyle, "string");
   assert.equal(typeof fills[1].style.fillStyle, "object", "a pattern");
   assert.equal(strokesOf(c).length, 0, "no outline");
-  assert.equal(c.paths.length, 1, "so none is worked out either");
+  assert.equal(c.paths.length, 1, "one ready path");
+  assert.equal(fills[0][1].ops.filter((o) => o[0] === "closePath").length, 2);
 });
 
 test("look: drumsand has a grid of dots all over, a thin solid outline and a ring of dots inside the rim", (t) => {
@@ -388,58 +457,72 @@ test("look: drumsand has a grid of dots all over, a thin solid outline and a rin
   assert.equal(typeof fills[1].style.fillStyle, "object", "a pattern");
   const [outline, ...more] = strokesOf(c);
   assert.equal(more.length, 0);
+  assert.equal(outline[1], fills[0][1], "the outline is the edge of what is filled");
   assert.ok(Math.abs(outline.style.lineWidth * c.cam.zoom - 1.25) < 0.01, "thin at any zoom");
-  assert.equal(c.calls.filter((x) => x[0] === "setLineDash").map((x) => x[1]).filter((d) => d.length === 0).length >= 1, true, "solid");
-  const ring = ringArcs(c, 5000);
-  assert.equal(ring.length, 1, "one arc, 6 px inside the rim");
-  const after = c.calls.slice(c.calls.indexOf(ring[0])).find((x) => x[0] === "stroke");
-  assert.equal(after.style.lineCap, "round");
-  assert.ok(Math.abs(after.style.lineWidth * c.cam.zoom - 4.4) < 0.01, "larger than the grid's dots");
+  const [ring, ...others] = rings(c);
+  assert.equal(others.length, 0);
+  assert.equal(ring.points.length, 64);
+  for (const [x, y] of ring.points) near(Math.hypot(x, y), 5000 - 6 / c.cam.zoom, 30, "6 px inside the rim");
 });
 
-test("look: the ring is inside a box too, and is left off a zone too small on screen to hold it", (t) => {
-  const c = chart(t, { areas: [box("drumsand", 0, 0, 20000, 10000, 0)] });
+test("look: the ring's dots are spaced evenly all the way round, with no two bunched where it closes", (t) => {
+  const c = chart(t, { areas: [box("drumsand", 0, 0, 20000, 10000, 30)] });
+  const [ring] = rings(c);
+  const length = ring.points.reduce((sum, [x, y], i) => { const [u, v] = ring.points[(i + 1) % ring.points.length]; return sum + Math.hypot(u - x, v - y); }, 0);
+  const count = length / ring.gap;
+  near(count, Math.round(count), 1e-6, "a whole number of gaps");
+  near(ring.gap * c.cam.zoom, 9, 0.5, "about 9 px");
+});
+
+test("look: the ring keeps to the area's side of a hole, and is left off a zone too small on screen to hold it", (t) => {
+  const c = chart(t, { areas: [area("drumsand", discPoints(0, 0, 9000), reversed(discPoints(0, 0, 4000)))] });
   const inset = 6 / c.cam.zoom;
-  const at = c.calls.filter((x) => (x[0] === "moveTo" || x[0] === "lineTo") && Math.abs(Math.abs(x[2]) - (5000 - inset)) < 1);
-  assert.ok(at.length >= 2, "the long sides are drawn 6 px inside the box");
-  const tiny = chart(t, { areas: [circle("drumsand", 0, 0, 800), box("drumsand", 9000, 0, 900, 900, 0)] });
-  assert.equal(ringArcs(tiny, 800).length, 0);
-  assert.equal(tiny.calls.filter((x) => (x[0] === "moveTo" || x[0] === "lineTo") && x[1] > 5000).length, 0, "the small box has none");
+  const radii = rings(c).map((r) => Math.hypot(...r.points[0])).sort((a, b) => a - b);
+  near(radii[0], 4000 + inset, 30, "outwards from the hole");
+  near(radii[1], 9000 - inset, 30, "inwards from the rim");
+  assert.equal(rings(chart(t, { areas: [circle("drumsand", 0, 0, 800)] })).length, 0);
 });
 
-test("union outline: a side of a box says how deep the box is behind it", () => {
-  assert.deepEqual(unionOutline([], [[0, 0, 10, 30, 0]]).map((p) => p.deep), [30, 10, 30, 10]);
-});
-
-test("look: radiation is a soft haze, stronger inwards, with no line round it", (t) => {
-  const c = chart(t, { areas: [circle("radiation-low", 0, 0, 10000), box("radiation-low", 30000, 0, 8000, 4000, 0)] });
-  const fills = areaFills(c);
-  assert.ok(fills.length >= 4, "laid in steps");
-  const radii = fills.map((x) => x[1].ops.find((o) => o[0] === "arc")[3]);
-  assert.ok(radii.every((r, i) => i === 0 || r < radii[i - 1]), `each step is further in: ${radii}`);
-  assert.equal(radii[0], 10000, "the first reaches the rim");
-  const total = 1 - fills.reduce((left, x) => left * (1 - x.at(-1)), 1);
-  assert.ok(total > 0.2 && total < 0.5, `seen through at its heart: ${total}`);
-  assert.ok(fills[0].at(-1) < 0.15, "faint at the rim");
+test("look: radiation is one smooth picture of haze, with no steps and no line round it", (t) => {
+  const c = chart(t, { areas: [circle("radiation-low", 0, 0, 10000)] });
+  assert.equal(areaFills(c).length, 0, "no stepped fills");
   assert.equal(strokesOf(c).length, 0);
+  const made = c.made.filter((x) => x[0] === "putImageData");
+  assert.equal(made.length, 1);
+  const data = made[0][1].data;
+  assert.ok(data.some((v, i) => i % 4 === 3 && v === 255) && data[3] === 0, "clear outside, full inside");
+  const hazes = () => c.calls.filter(c.isHaze);
+  assert.equal(hazes().length, 1);
+  assert.ok(Math.abs(hazes()[0].at(-1) - 0.3) < 0.01, "seen through");
+  c.cam.cx += 500; c.draw();
+  assert.equal(hazes().length, 1);
+  assert.equal(c.made.filter((x) => x[0] === "putImageData").length, 1, "made once, then only placed");
 });
 
-const pictures = (c) => c.calls.filter((x) => x[0] === "drawImage" && (x[1]?.width === 64 || x[1]?.width === 128));
+test("work: a moving frame paints each kind once, whatever the number of areas", (t) => {
+  const c = chart(t, { areas: fakeHazardAreas(300) });
+  c.cam.cx += 100; c.draw();
+  assert.equal(areaFills(c).length, 4, "quicksand and drumsand: a colour and a pattern each");
+  assert.equal(strokesOf(c).length, 1, "drumsand's outline");
+  assert.ok(c.calls.filter(c.isHaze).length <= 100, "a haze for each radiation zone or group of zones");
+});
+
+const isPicture = (x) => x[0] === "drawImage" && (x[1]?.width === 64 || x[1]?.width === 128) && x[4] <= 40;
+const pictures = (c) => c.calls.filter(isPicture);
 const middle = (x) => [x[2] + x[4] / 2, x[3] + x[5] / 2];
 
 test("look: each radiation zone carries the radiation picture once, inside itself, at a bounded size", (t) => {
-  const areas = [circle("radiation-high", 0, 0, 9000), { kind: "radiation-low", circles: [[0, 0, 20000], [28000, 0, 9000]], boxes: [] }, circle("drumsand", -60000, 0, 9000)];
+  const areas = [circle("radiation-high", 0, 0, 9000), circle("radiation-low", 5000, 0, 20000), circle("radiation-low", 40000, 0, 9000), circle("drumsand", -60000, 0, 9000)];
   const c = chart(t, { areas });
   assert.equal(pictures(c).length, 0, "no picture has arrived");
   globalThis.picturesArrive = true;
   c.draw(); // nothing moved: the picture's arrival alone paints the areas again
   const drawnAt = () => pictures(c).map(middle);
-  assert.equal(drawnAt().length, 2, "one for each radiation zone, none for drumsand");
-  const [high, low] = drawnAt();
+  assert.equal(drawnAt().length, 3, "one for each radiation zone, none for drumsand");
   const world = (p) => c.cam.toWorld(...p);
-  assert.ok(Math.hypot(...world(high)) < 9000);
-  assert.ok(hazardAt([areas[1]], ...world(low), () => true), "inside its own zone");
-  assert.ok(Math.hypot(...world(low)) > 9000, "and not on the other's");
+  const [high, ...low] = drawnAt().map(world);
+  assert.ok(Math.hypot(...high) < 9000);
+  for (const at of low) assert.ok(Math.hypot(...at) > 9000, "not on the high zone");
   const sizes = () => pictures(c).map((x) => x[4]);
   assert.ok(sizes().every((s) => s >= 20 && s <= 30), `${sizes()}`);
   c.cam.zoom *= 40; c.cam.cx = 0; c.cam.cy = 0; c.draw();
@@ -454,59 +537,24 @@ test("look: the radiation picture lies on the areas' own canvas, under every mar
   globalThis.picturesArrive = true;
   c.cam.cx += 1; // the areas are painted again (the picture may already be held from the check before)
   c.draw();
-  const picture = c.calls.findIndex((x) => x[0] === "drawImage" && (x[1]?.width === 64 || x[1]?.width === 128));
+  const picture = c.calls.findIndex(isPicture);
   const copied = c.calls.findIndex(c.isLayer);
   assert.ok(picture >= 0 && picture < copied, "painted before the areas are copied onto the chart");
 });
 
-// Seen from far off a zone is a few pixels: the grid, the steps of the fade and the picture would not be seen, and drawing them for hundreds of
-// zones costs every frame of a moving map.
-test("look: a zone only a few pixels across is filled once, with no grid and no picture", (t) => {
-  const c = chart(t, { areas: [circle("radiation-low", 0, 0, 900), circle("radiation-low", 20000, 0, 900), circle("drumsand", 0, 20000, 500)] });
+// Seen from far off a zone is a few pixels: the grid and the picture would not be seen.
+test("look: a zone only a few pixels across has no grid of dots and no picture", (t) => {
+  const c = chart(t, { areas: [circle("radiation-low", 0, 0, 900), circle("drumsand", 0, 20000, 500)] });
   globalThis.picturesArrive = true;
   c.cam.cx += 1; // painted again
   c.draw();
-  const fills = areaFills(c);
-  assert.equal(fills.length, 2, "one fill for the haze, one for the sand");
-  assert.ok(Math.abs(fills[0].at(-1) - 0.3) < 0.01, "at the strength the steps would add up to");
+  assert.equal(areaFills(c).length, 1, "the sand alone");
   assert.equal(pictures(c).length, 0);
   c.cam.zoom *= 10;
   c.cam.cx = 0; c.cam.cy = 0;
   c.draw();
-  assert.ok(areaFills(c).length > 2, "closer, the fade and the grid are there");
+  assert.equal(areaFills(c).length, 2, "closer, the grid is there");
   assert.ok(pictures(c).length >= 1, "and the picture");
-});
-
-// The game shows no sharp rectangle: a box is drawn, and pointed at, with its corners rounded to 40% of its shorter side.
-test("a box is rounded: its sides stay, its corners are cut away", () => {
-  const list = [box("quicksand", 0, 0, 100, 60)];
-  const at = (x, y) => hazardAt(list, x, y, () => true);
-  assert.equal(at(49.9, 0), "quicksand", "the middle of an end");
-  assert.equal(at(0, 29.9), "quicksand", "the middle of a long side");
-  assert.equal(at(40, 20), "quicksand", "inside the corner's curve");
-  for (const [x, y] of [[49, 29], [-49, 29], [49, -29], [-49, -29], [43, 23]]) assert.equal(at(x, y), null, `the corner at ${x}, ${y}`);
-});
-
-test("a box is rounded: its outline is four sides and four quarter circles, turned with it", () => {
-  const { circles, boxes } = drawnShapes([], [[1000, 2000, 10000, 6000, 90]]);
-  const pieces = unionOutline(circles, boxes);
-  const arcs = pieces.filter((p) => p.arc);
-  const lines = pieces.filter((p) => p.line).map((p) => Math.round(Math.hypot(p.line[2] - p.line[0], p.line[3] - p.line[1])));
-  assert.equal(arcs.length, 4);
-  for (const { arc: [, , radius, from, to], deep } of arcs) {
-    const sweep = ((to - from) * 180) / Math.PI;
-    // where a corner meets a side the two lie on one another, and the arc may run on by the outline's 1 cm allowance (under 2 degrees at this size)
-    assert.ok(radius === 2400 && sweep > 89.9 && sweep < 94, `${radius} ${sweep}`);
-    assert.equal(deep, 6000, "a corner's ring goes as far as its box's");
-  }
-  assert.deepEqual(lines.sort((a, b) => a - b), [1200, 1200, 5200, 5200]);
-});
-
-test("look: the drumsand ring follows a box round its corners", (t) => {
-  const c = chart(t, { areas: [box("drumsand", 0, 0, 20000, 10000)] });
-  assert.equal(ringArcs(c, 4000).length, 4);
-  const drawn = c.paths.flatMap((p) => p.ops).filter((o) => o[0] === "arc");
-  assert.ok(drawn.some((o) => o[3] === 4000), "the fill and the outline are rounded too");
 });
 
 // ---- places.json -------------------------------------------------------------------------------------------------------------------
@@ -527,7 +575,10 @@ test("places file: the areas are read with the places; a bad part refuses the ar
   assert.deepEqual(store.hazardAreas(), good.hazardAreas);
   assert.deepEqual(load().HaggaBasin, [place], "the places of the file are taken");
   assert.deepEqual(logs, [["map.places.areas_refused", { reason: "not_an_object" }]]);
-  body = JSON.stringify({ HaggaBasin: [] }); mtimeMs = 3;
+  body = JSON.stringify({ HaggaBasin: [], hazardAreas: { HaggaBasin: [{ kind: "quicksand", circles: [[1, 2, 3]], boxes: [] }] } }); mtimeMs = 3;
+  assert.deepEqual(store.hazardAreas(), good.hazardAreas, "a file in the old form");
+  assert.deepEqual(logs.at(-1), ["map.places.areas_refused", { reason: "old_form" }]);
+  body = JSON.stringify({ HaggaBasin: [] }); mtimeMs = 4;
   assert.equal(store.hazardAreas(), null, "a file that no longer has them: they are gone");
 });
 
@@ -632,37 +683,39 @@ const worldAssets = (hagga, deep) => ({ assets: [
   ...(deep ? [{ id: "DA_WorldMap_AreasData_DeepDesert_1", properties: { Areas: deep } }] : [])
 ] });
 
-test("converter: the game's areas become the page's shapes; a box's size in the export is half of each side, yaw as it is, repeats once", () => {
-  const { areas, counts, unknown } = convertAreas(worldAssets(
+test("converter: each of the game's areas is written as its own outline, by the game's formula; a box's size is the whole side", () => {
+  const { areas, counts, unknown, points, repeated } = convertAreas(worldAssets(
     [
-      exportArea(0, { spheres: [[10.4, -20.6, 30.2], [10.4, -20.6, 30.2]] }),
-      exportArea(1, { boxes: [[1, 2, 30.4, 40, -12.3456]] }),
-      exportArea(2, { spheres: [[0, 0, 5]] }),
-      exportArea(3, { spheres: [[0, 0, 5]] }),
-      exportArea(9, { spheres: [[0, 0, 5]] }),
+      exportArea(0, { spheres: [[10, -20, 3000]] }),
+      exportArea(1, { boxes: [[50000, 2000, 20000, 10000, 360]] }),
+      exportArea(2, { spheres: [[0, 40000, 3000]] }),
+      exportArea(2, { spheres: [[9800, 40000, 3000]] }), // 3800 from the one before: two areas, not one
+      exportArea(2, { spheres: [[0, 40000, 3000]] }), // the same area again
+      exportArea(3, { spheres: [[0, 80000, 3000]] }),
+      exportArea(9, { spheres: [[0, 0, 500]] }),
       exportArea(2)
     ],
-    [exportArea(2, { spheres: [[7, 8, 9]] })]
+    [exportArea(2, { spheres: [[7, 8, 900]] })]
   ));
-  assert.deepEqual(areas.HaggaBasin, [
-    { kind: "drumsand", circles: [[10, -21, 30]], boxes: [] },
-    { kind: "radiation-low", circles: [], boxes: [[1, 2, 61, 80, -12.35]] },
-    circle("quicksand", 0, 0, 5),
-    circle("radiation-high", 0, 0, 5)
-  ]);
-  assert.deepEqual(areas.DeepDesert, [circle("quicksand", 7, 8, 9)]);
-  assert.deepEqual(counts.HaggaBasin, { drumsand: 1, "radiation-low": 1, quicksand: 1, "radiation-high": 1 });
+  assert.deepEqual(areas.HaggaBasin.map((a) => [a.kind, a.rings.length]), [["drumsand", 1], ["radiation-low", 1], ["quicksand", 1], ["quicksand", 1], ["radiation-high", 1]]);
+  const [drum, rad] = areasOf({ hazardAreas: areas }, "HaggaBasin");
+  for (const [x, y] of pairs(drum.rings[0])) near(Math.hypot(x - 10, y + 20), 4000, 150, "a circle of 3000");
+  const [minX, minY, maxX, maxY] = extent(rad.rings);
+  near(minX, 35000, 150, "left"); near(maxX, 65000, 150, "right"); near(minY, -8000, 150, "low"); near(maxY, 12000, 150, "high");
+  assert.deepEqual(counts.HaggaBasin, { drumsand: 1, "radiation-low": 1, quicksand: 2, "radiation-high": 1 });
   assert.deepEqual(unknown, { HaggaBasin: 1, DeepDesert: 0 });
-  assert.deepEqual(Object.keys(convertAreas(worldAssets(null, [exportArea(2, { spheres: [[1, 1, 1]] })])).areas), ["DeepDesert"]);
+  assert.deepEqual(repeated, { HaggaBasin: 1, DeepDesert: 0 });
+  assert.equal(points.HaggaBasin, areas.HaggaBasin.reduce((n, a) => n + a.rings.reduce((m, r) => m + r.length / 2, 0), 0));
+  assert.deepEqual(Object.keys(convertAreas(worldAssets(null, [exportArea(2, { spheres: [[1, 1, 100]] })])).areas), ["DeepDesert"]);
 });
 
 test("converter: an areas asset that is not there is named, not passed over in silence", (t) => {
-  const both = worldAssets([exportArea(2, { spheres: [[1, 1, 1]] })], [exportArea(2, { spheres: [[1, 1, 1]] })]);
+  const both = worldAssets([exportArea(2, { spheres: [[1, 1, 100]] })], [exportArea(2, { spheres: [[1, 1, 100]] })]);
   assert.deepEqual(convertAreas(both).missing, []);
-  assert.deepEqual(convertAreas(worldAssets([exportArea(2, { spheres: [[1, 1, 1]] })])).missing, ["DA_WorldMap_AreasData_DeepDesert_1"]);
+  assert.deepEqual(convertAreas(worldAssets([exportArea(2, { spheres: [[1, 1, 100]] })])).missing, ["DA_WorldMap_AreasData_DeepDesert_1"]);
   const dir = tmp(t);
   writeFileSync(join(dir, "places.json.in"), JSON.stringify({ HaggaBasin: [] }));
-  writeFileSync(join(dir, "world-assets.json"), JSON.stringify(worldAssets(null, [exportArea(2, { spheres: [[1, 1, 1]] })])));
+  writeFileSync(join(dir, "world-assets.json"), JSON.stringify(worldAssets(null, [exportArea(2, { spheres: [[1, 1, 100]] })])));
   const said = [];
   run(["--places", join(dir, "places.json.in"), "--out", join(dir, "out"), "--world-assets", join(dir, "world-assets.json")], { out: (s) => said.push(s) });
   assert.match(said.join("\n"), /no hazard areas for HaggaBasin: the world assets file has no DA_WorldMap_AreasData_Survival_1/);
@@ -676,15 +729,17 @@ test("converter: what is not as expected refuses the whole export", () => {
   assert.throws(() => convertAreas({ assets: [{ id: "DA_WorldMap_AreasData_Survival_1", properties: {} }] }), ExportError);
   assert.throws(bad(null), ExportError);
   assert.throws(bad({}), ExportError);
-  const short = exportArea(2, { spheres: [[1, 1, 1]] });
+  const short = exportArea(2, { spheres: [[1, 1, 100]] });
   short["SpheresRadius_7_CC33"] = [];
   assert.throws(bad(short), ExportError);
-  const twice = exportArea(2, { spheres: [[1, 1, 1]] });
+  const twice = exportArea(2, { spheres: [[1, 1, 100]] });
   twice["Type_3_ZZ"] = "NewEnumerator0";
   assert.throws(bad(twice), ExportError);
   assert.throws(bad(exportArea(2, { spheres: [[1, 1, "far"]] })), ExportError);
   assert.throws(bad(exportArea(2, { spheres: [[99_000_000, 1, 1]] })), ExportError);
-  assert.throws(bad(exportArea(2, { boxes: [[1, 1, 0, 5, 0]] })), ExportError);
+  assert.throws(bad(exportArea(2, { spheres: [[1, 1, -1]] })), ExportError);
+  assert.throws(bad(exportArea(2, { boxes: [[1, 1, -5, 5, 0]] })), ExportError);
+  assert.throws(bad(exportArea(2, { boxes: [[1, 1, 9_000_000, 9_000_000, 0]] })), ExportError);
   assert.throws(bad(exportArea(2, { boxes: [[1, 1, 5, 5, 0, 20]] })), /tilted/);
 });
 
@@ -696,8 +751,10 @@ test("converter: --world-assets adds the areas to places.json and prints counts 
   const argv = ["--places", join(dir, "places.json.in"), "--out", join(dir, "out")];
   run([...argv, "--world-assets", join(dir, "world-assets.json")], { out: (s) => said.push(s) });
   const made = readFileSync(join(dir, "out", "places.json"), "utf8");
-  assert.deepEqual(parsePlacesFile(made).byMap.hazardAreas, areaMap([circle("quicksand", 123456, -654321, 777)]));
-  assert.match(said.join("\n"), /hazard areas, HaggaBasin: 1 \(quicksand 1\)/);
+  const [written] = areasOf({ hazardAreas: parsePlacesFile(made).byMap.hazardAreas }, "HaggaBasin");
+  for (const [x, y] of pairs(written.rings[0])) near(Math.hypot(x - 123456, y + 654321), 1777, 150, "the shape in the file");
+  assert.doesNotMatch(made, /circles|boxes/);
+  assert.match(said.join("\n"), /hazard areas, HaggaBasin: 1 \(quicksand 1\), \d+ outline points/);
   assert.doesNotMatch(said.join("\n"), /123456|654321|777/);
   said.length = 0;
   run(argv, { out: (s) => said.push(s) });

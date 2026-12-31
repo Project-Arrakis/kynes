@@ -27,7 +27,7 @@
 //
 // No dependencies beyond the map's own code; plain Node. The functions are exported for the tests, which use small invented rows.
 
-import { chmodSync, chownSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, chownSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -343,17 +343,21 @@ function parseArgs(argv) {
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const inside = (dir, path) => { const r = relative(dir, path); return r === "" || (!r.startsWith("..") && !isAbsolute(r)); };
 
-// The maps a places file has areas for: none where there is no file, null where there is one and it cannot be read.
-function mapsWithAreas(file) {
+// The kinds of area each map has in the places file that is about to be replaced: {} where there is no file, null where it cannot be read.
+function areasHeld(file) {
   try {
     const areas = JSON.parse(readFileSync(file, "utf8")).hazardAreas;
-    return Object.keys(areas || {}).filter((key) => Array.isArray(areas[key]) && areas[key].length);
+    return Object.fromEntries(Object.entries(areas || {}).filter(([, list]) => Array.isArray(list) && list.length).map(([key, list]) => [key, [...new Set(list.map((a) => a?.kind))]]));
   } catch (error) {
-    return error.code === "ENOENT" ? [] : null;
+    return error.code === "ENOENT" ? {} : null;
   }
 }
 
 // Why a map ends with no areas. `report` is null where no world assets were given.
+function whyNoKind(key, report) {
+  if (report?.unknown[key]) return `${report.unknown[key]} of its areas are of a type this script does not know`;
+  return "the export has none of that kind";
+}
 function whyNone(key, report) {
   if (!report) return "no --world-assets was given";
   const [asset] = AREA_ASSETS.find(([, map]) => map === key) || [];
@@ -370,7 +374,11 @@ function replaceFile(target, data, { writeFile, chown, out }) {
   const failed = (error) => new ExportError(`places.json could not be written (${error.code || "error"}); what was there is as it was`);
   let path = target;
   let old = null;
-  try { path = realpathSync(target); old = statSync(path); } catch (error) { if (error.code !== "ENOENT") throw failed(error); }
+  try { path = realpathSync(target); old = statSync(path); } catch (error) {
+    if (error.code !== "ENOENT") throw failed(error);
+    // a link whose file is gone: renaming over it would put a file where the link was
+    if (lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) throw new ExportError("places.json in the output folder is a link to a file that is not there; nothing was written");
+  }
   const temp = `${path}.${randomBytes(6).toString("hex")}.tmp`;
   try {
     writeFile(temp, data, { mode: old ? old.mode & 0o777 : 0o640, flag: "wx", flush: true });
@@ -403,18 +411,25 @@ export function run(argv, { out = (s) => process.stdout.write(`${s}\n`), writeFi
   if (inside(REPO, outDir)) throw new ExportError("the output folder is inside this repository; the data file must never be committed");
   const { result, counts, skipped, sizeReport, ultraReport, areaReport } = convertExport({ places: readJson(placesFile), layouts: layoutsFile ? readJson(layoutsFile) : undefined, sizes: args.sizes ? readJson(args.sizes) : undefined, ultraLoot: args["ultra-loot"] ? readJson(args["ultra-loot"]) : undefined, worldAssets: args["world-assets"] ? readJson(args["world-assets"]) : undefined });
   const target = join(outDir, "places.json");
-  // Of a file that cannot be read, every map the script writes areas for is taken to have some. A map left out on purpose is no loss.
-  const had = mapsWithAreas(target)?.filter((key) => !LEFT_OUT.some(([, map]) => map === key)) ?? null;
-  const lost = (had ?? AREA_ASSETS.map(([, key]) => key)).filter((key) => !result.hazardAreas?.[key]?.length);
+  // What the new file would no longer have: a map's areas, or one kind of them. Of a file that cannot be read, every map the script writes areas for
+  // is taken to have some. A map left out on purpose is no loss.
+  const held = areasHeld(target);
+  const had = held ? Object.keys(held).filter((key) => !LEFT_OUT.some(([, map]) => map === key)) : null;
+  const lost = (had ?? AREA_ASSETS.map(([, key]) => key)).flatMap((key) => {
+    const now = result.hazardAreas?.[key] || [];
+    if (!now.length) return [{ name: key, why: whyNone(key, areaReport) }];
+    return (held?.[key] || []).filter((kind) => !now.some((a) => a.kind === kind)).map((kind) => ({ name: `${kind} on ${key}`, why: whyNoKind(key, areaReport) }));
+  });
+  const lostNames = lost.map((l) => l.name).join(" and ");
   if (lost.length && !args["allow-areas-lost"]) {
-    const why = lost.map((key) => `${key}: ${whyNone(key, areaReport)}`).join("; ");
-    const held = had ? "has" : "cannot be read, so it is taken to have";
-    throw new ExportError(`nothing was written: the places.json in the output folder ${held} hazard areas for ${lost.join(" and ")} and the new one would have none (${why}). Give --world-assets FILE from the same export, or --allow-areas-lost to write it without them.`);
+    const why = lost.map((l) => `${l.name}: ${l.why}`).join("; ");
+    const has = had ? "has" : "cannot be read, so it is taken to have";
+    throw new ExportError(`nothing was written: the places.json in the output folder ${has} hazard areas for ${lostNames} and the new one would have none (${why}). Give --world-assets FILE from the same export, or --allow-areas-lost to write it without them.`);
   }
   mkdirSync(outDir, { recursive: true });
   replaceFile(target, `${JSON.stringify(result)}\n`, { writeFile, chown, out });
   out("places.json written");
-  if (had?.length && lost.length) out(`warning: the places.json replaced had hazard areas for ${lost.join(" and ")} and this one has none`);
+  if (had && lost.length) out(`warning: the places.json replaced had hazard areas for ${lostNames} and this one has none`);
   for (const [key, areas] of Object.entries(result.hazardAreas || {})) if (!areas.length) out(`warning: no hazard areas for ${key}: ${whyNone(key, areaReport)}`);
   if (sizeReport) out(`cave sizes: ${sizeReport.applied} applied; ${sizeReport.unknownId} in the file match no place; ${sizeReport.notCave} name a place that is not a cave (not carried)`);
   if (!areaReport) out("no hazard areas: give --world-assets FILE (the export's world-assets.json) to draw the quicksand, drumsand and radiation areas");

@@ -10,12 +10,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Map
 
-- **A breaching worm shows the worm picture (#435, PR 436).** The plain oval under a breach's ripples is now the sandworm's marker picture, during the breach and while its mark fades.
+- **A breaching worm shows the worm picture (#435, PR 436).** The plain oval under a breach's ripples is now the sandworm's marker picture, during the breach and while its mark fades. The oval still shows where the picture has not loaded.
 
 #### For contributors
 
 - CI opens the page in a real browser: layout, screenshots of each look and accessibility checks (#415, PR 416). Nothing changes for operators or visitors.
-- Claude reviews each pull request; the review is advisory (#425, PR 426). Nothing changes for operators or visitors.
+- Claude reviews pull requests from the repository's own branches; the review is advisory (#425, PR 426). Nothing changes for operators or visitors.
 
 ### Known issues
 
@@ -62,7 +62,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **Switching a live dynamic off hides it on the page; it does not stop the data** (#208). The service still receives the live data (the worms from the Console's stream and the feed, the storms from the Console's poll, the ships and fields from the feed) and sends it to the page, which drops what is switched off on arrival; it is a display control, not a privacy control.
 - **Sign-in is still off on the public map, so no player sees their own places there** (#179). The sign-in code and its tests are in the service, but switching it on for players needs the player-map work first, including a keyed hash of the player's id shared with the Console. Where an operator does switch it on, the update to 0.3.2 signs everyone out once and every restart signs everyone out.
 - **The page has not been tried on a real phone or in a browser other than Chromium.** Narrow windows are checked in a headless Chromium at sizes down to 320 px wide and at 100, 125 and 150 percent text size, and phones held wide with a simulated notch; touch, a real notch, a phone's own fonts, Safari, Firefox and a screen reader have not been tried. The names a screen reader would read are checked from Chromium's accessibility tree only.
-- **The layout check and the bottom bar check are not part of CI** (#204). `scripts/map-layout-check.py` and `scripts/map-bar-check.py` are run by hand before a release; a change that breaks a window size or the bottom bar is not caught by the automatic checks.
+- **The automatic layout and bottom bar checks cover a fixed list of window and text sizes in Chromium** (#204, #415). The `browser` job of CI runs ports of `scripts/map-layout-check.py` and `scripts/map-bar-check.py`; the two scripts are still there to run by hand against a server, and a change to one side is not carried to the other by itself.
+- **Two pairs of top bar buttons overlap by 2 px on a narrow window** (#420). The Map and Map style buttons, and the Map and Help buttons, at 900 px wide or less.
+- **Two texts are under the 4.5:1 contrast line in the light looks** (#421). The style name on the Map style button while its panel is open, and the first line of a search result in light Survey on a phone-size window.
+- **Some accessibility rules still fail** (#422, #423, #424). The Map button's spoken name does not hold its visible words; the Help text on a phone-size window cannot be scrolled from the keyboard; the zoom card, the status bar and the Map style panel are outside every landmark, and one heading level is skipped on a phone.
 
 ### Pull requests in this release
 

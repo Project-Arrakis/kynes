@@ -68,7 +68,9 @@ export const SKINS = {
 // each zone). Sizes are screen pixels at any zoom.
 const SAND = "rgb(226,58,42)";
 const SAND_DOT = "rgb(255,196,184)"; // the dots and the drumsand's outline
-const DRUMSAND = { grid: { gap: 10, r: 1.3 }, ring: { inset: 6, size: 4.4, gap: 9 }, edge: 1.25 };
+// The ring of dots is decided for the kind by its usual width on screen, so that zones that look alike are drawn alike: none up to `from` px, in
+// full from `full`, fading in between.
+const DRUMSAND = { grid: { gap: 10, r: 1.3 }, ring: { inset: 6, size: 4.4, gap: 9, from: 26, full: 34 }, edge: 1.25 };
 // A picture of the fade, made once: its longer side (smaller where there are many zones, so that they never take long to make), and how far in, of
 // the zone's depth, the haze is full.
 const HAZE = { side: 192, least: 32, pixels: 150_000, fade: 0.45 };
@@ -356,7 +358,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   }
 
   // The ring of dots inside the drumsand's rim: each edge drawn in by a few pixels and stroked as dots, a whole number of them so that none bunch
-  // where it closes. A ring too small on screen to hold them, or out of view, is passed over.
+  // where it closes. A ring so narrow that the dots of its two sides would run together (one far smaller than usual), or out of view, is passed over.
   function ringDots(g, rings) {
     const { inset, size, gap } = DRUMSAND.ring;
     const [left, top] = cam.toWorld(0, 0);
@@ -364,7 +366,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     g.lineCap = "round"; g.lineWidth = size / cam.zoom;
     for (const ring of rings) {
       const [minX, minY, maxX, maxY] = ringBox(ring);
-      if (Math.min(maxX - minX, maxY - minY) * cam.zoom <= 4 * inset || maxX < left || minX > right || maxY < top || minY > bottom) continue;
+      if (Math.min(maxX - minX, maxY - minY) * cam.zoom <= 2 * inset + size || maxX < left || minX > right || maxY < top || minY > bottom) continue;
       const { points: [first, ...rest], length } = insetRing(ring, inset / cam.zoom);
       g.beginPath();
       g.moveTo(...first);
@@ -385,8 +387,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (2 * path.half * cam.zoom >= 2 * DRUMSAND.grid.gap) fillPattern(g, dots(g), path.fill, strength * 0.7);
       g.globalAlpha = strength * 0.85; g.strokeStyle = SAND_DOT;
       g.lineCap = "butt"; g.lineJoin = "round"; g.lineWidth = DRUMSAND.edge / cam.zoom; g.setLineDash([]); g.stroke(path.fill);
-      g.globalAlpha = strength * 0.9;
-      ringDots(g, path.rings);
+      const { from, full } = DRUMSAND.ring;
+      const shown = Math.min(1, (2 * path.half * cam.zoom - from) / (full - from));
+      if (shown > 0) { g.globalAlpha = strength * 0.9 * shown; ringDots(g, path.rings); }
     }
     g.restore();
   }

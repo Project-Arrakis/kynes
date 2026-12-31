@@ -419,7 +419,8 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (picker?.isOpen()) { picker.close(); picker.button.focus(); return; }
     if (!lookSheet.hidden) { setLookOpen(false); lookBtn.focus(); return; }
-    if (!$("help").open && view.host?.cancelPick()) return; // #445
+    // #445: the first Escape only ends the pick; without preventDefault the browser would also empty a search box that has the keyboard
+    if (!$("help").open && view.host?.cancelPick()) { e.preventDefault(); return; }
     if (!$("hint").hidden) hideHint();
     if (typing) { $("q").value = ""; setQuery(""); $("q").blur(); }
     else if (view.selectedUid || view.host?.hasSelection()) app.select(null);

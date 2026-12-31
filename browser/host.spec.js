@@ -49,7 +49,7 @@ test("ready, then the view; layers are drawn, listed and switched, and neither t
   const partition = await copyShown(page);
   const all = await page.evaluate(() => window.got);
   expect(all[0].data).toEqual({ kynes: 1, type: "ready" });
-  expect(all.every((m) => m.fromMap && m.origin === location.origin)).toBe(true);
+  expect(all.every((m) => m.fromMap && m.origin === ORIGIN)).toBe(true);
   expect(all.at(-1).data).toEqual({ kynes: 1, type: "view", map: "HaggaBasin", partition });
 
   await isNotDrawn(frame);

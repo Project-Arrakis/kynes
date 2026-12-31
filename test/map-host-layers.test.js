@@ -95,7 +95,7 @@ test("the page is told only with the switch on, and the answer is otherwise what
 // ---- who may speak -------------------------------------------------------------------------------------------------------------------
 
 test("switch off, or not in a frame: no listener at all and nothing is sent", () => {
-  for (const o of [{ on: false }, { on: undefined }, { on: "1" }, { top: true }]) {
+  for (const o of [{ on: false }, { on: null }, { on: 1 }, { on: "1" }, { top: true }]) {
     const f = framed(o);
     assert.equal(f.host, null, JSON.stringify(o));
     assert.equal(f.listeners.length, 0);

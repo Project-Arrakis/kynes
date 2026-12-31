@@ -207,7 +207,8 @@ test("panel: a kind with areas counts its areas, not its dots; a kind without ar
 // ---- the chart ----------------------------------------------------------------------------------------------------------------------
 
 function chart(t, { areas = null, items = [], off = new Set(), tokens = [], hoverKind = null, skin = "survey" } = {}) {
-  const before = { document: globalThis.document, Path2D: globalThis.Path2D };
+  const before = { document: globalThis.document, Path2D: globalThis.Path2D, Image: globalThis.Image };
+  globalThis.Image = class { set src(_) {} }; // no picture ever arrives: a mark is drawn as its dot
   t.after(() => Object.assign(globalThis, before));
   const calls = [];
   const props = {};

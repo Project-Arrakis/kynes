@@ -262,6 +262,7 @@ test("pick: one click gives the point and ends the mode; Escape ends it without 
 // What these guard: a change in the order of the cost, such as every point drawn or grouped anew in each frame. The bound is two frames of a 60 Hz
 // screen on the CI machine, which draws without a graphics card; it says nothing about the frame rate on a visitor's machine.
 test.describe("frame time", () => {
+  test.describe.configure({ timeout: 90_000 }); // a slow frame then fails the bound below, with its time logged, rather than the clock
   test.use({ contextOptions: { reducedMotion: "no-preference" } }); // then every frame is drawn, not only a changed one
   const BOUND_MS = 34;
   const COUNT = 9984; // 32 layers of 312

@@ -806,6 +806,17 @@ test("chart: the keyboard's ring is round the host mark it is on, and follows it
   assert.ok(!calls.some((k) => k[0] === "arc" && Math.abs(k[1] - ox) < 0.01 && Math.abs(k[2] - oy) < 0.01), "nothing is left at the old place");
 });
 
+test("chart: with Labels on the marks named at once are limited, so that a crowd of them does not stall the frame; the picked one is always named", () => {
+  const f = framed();
+  // 400 marks far enough apart that no name is in another's way, all in view and each drawn on its own
+  f.send(inLayer({ points: many(400, (i) => point({ id: `p${i}`, x: -470 + (i % 20) * 49, y: -470 + Math.floor(i / 20) * 49, name: `N${i}` })) }));
+  const c = chart(f.host, { z: 4, labels: true });
+  const named = () => textsOf(c.frame()).filter((s) => /^N\d+$/.test(s));
+  assert.ok(named().length >= 100 && named().length <= 150, String(named().length));
+  f.host.select(f.host.drawable().items[399]);
+  assert.ok(named().includes("N399"));
+});
+
 test("chart: pick mode is said on the chart, only while it lasts", () => {
   const f = framed();
   const c = chart(f.host);

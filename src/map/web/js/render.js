@@ -832,7 +832,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (item.cat === "breach") {
         const look = breachLook(item.st, store.breachAge(item));
         if (look.phase === "none") continue;
-        r = drawBreach(ctx, S, look, sx, sy, perf, reduced, on ? 1 : 0.16);
+        r = drawBreach(ctx, S, look, sx, sy, perf, reduced, on ? 1 : 0.16, paint.bitmap("live-worm", paintOf()));
         if (item.st === "breaching") breachPlate(breachLabel(item.st), sx, sy, r, S, boxes, chips, Math.min(1, look.alpha * 2)); // only "Breaching" is written; once it has breached the mark speaks for itself
         drawn.push({ item, sx, sy, r: 22, x: d.x, y: d.y });
         ctx.globalAlpha = 1;

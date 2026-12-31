@@ -1,15 +1,17 @@
 // breachDraw.js -- how a worm breach looks on the canvas, at its exact point.
 //
-// Breaching: rings churn outward from a darkening mound. Has breached, and
-// gone: the mound settles, holds, and fades. Under reduced motion nothing
+// Breaching: rings churn outward from the worm. Has breached, and
+// gone: the worm's mark holds, and fades. The mark is the worm's own picture
+// (#435); without it, a plain oval mound. Under reduced motion nothing
 // moves: one ring and the mound are drawn still, and the mound dims in two
 // steps instead of fading. The context is passed in so this can be tested
 // without a browser. Returns the radius the mark takes up, in pixels.
 
 const TAU = Math.PI * 2;
+const PIC_PX = 28; // inside the dashed ring (radius 17) of a breach that is over
 const hash = (n) => { let x = Math.imul(n | 0, 0x9e3779b1) ^ 0x85ebca6b; x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d); return ((x ^ (x >>> 12)) >>> 0) / 4294967296; };
 
-export function drawBreach(ctx, S, look, sx, sy, perf, reduced, base = 1) {
+export function drawBreach(ctx, S, look, sx, sy, perf, reduced, base = 1, pic = null) {
   const fade = reduced ? (look.alpha > 0.5 ? 1 : 0.5) : look.alpha;
   ctx.save();
   ctx.lineWidth = 2.2; ctx.strokeStyle = `${S.ripple}1)`;
@@ -25,12 +27,16 @@ export function drawBreach(ctx, S, look, sx, sy, perf, reduced, base = 1) {
       }
     }
     ctx.globalAlpha = base; ctx.fillStyle = S.worm; ctx.strokeStyle = S.ink; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.ellipse(sx, sy, 9, 6.5, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    if (pic) ctx.drawImage(pic, sx - PIC_PX / 2, sy - PIC_PX / 2, PIC_PX, PIC_PX);
+    else { ctx.beginPath(); ctx.ellipse(sx, sy, 9, 6.5, 0, 0, TAU); ctx.fill(); ctx.stroke(); }
   } else if (look.phase === "mound") {
-    ctx.globalAlpha = base * fade * 0.85; ctx.fillStyle = S.worm;
-    ctx.beginPath(); ctx.ellipse(sx, sy, 10, 7, 0, 0, TAU); ctx.fill();
-    ctx.globalAlpha = base * fade; ctx.strokeStyle = S.ink; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.ellipse(sx, sy, 10, 7, 0, 0, TAU); ctx.stroke();
+    if (pic) { ctx.globalAlpha = base * fade; ctx.drawImage(pic, sx - PIC_PX / 2, sy - PIC_PX / 2, PIC_PX, PIC_PX); }
+    else {
+      ctx.globalAlpha = base * fade * 0.85; ctx.fillStyle = S.worm;
+      ctx.beginPath(); ctx.ellipse(sx, sy, 10, 7, 0, 0, TAU); ctx.fill();
+      ctx.globalAlpha = base * fade; ctx.strokeStyle = S.ink; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.ellipse(sx, sy, 10, 7, 0, 0, TAU); ctx.stroke();
+    }
     ctx.globalAlpha = base * fade * 0.6; ctx.setLineDash([3, 3]); ctx.strokeStyle = `${S.ripple}1)`; ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.arc(sx, sy, 17, 0, TAU); ctx.stroke();
   }

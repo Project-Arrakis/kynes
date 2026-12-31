@@ -258,6 +258,25 @@ test("breach drawing: under prefers-reduced-motion it is static, and with motion
   }
 });
 
+test("breach drawing: the mark is the worm's picture at the exact point, and the oval only while it is not loaded (#435)", () => {
+  const pic = {};
+  for (const look of [breachLook("breaching", 1000), breachLook("breached", 1000)]) {
+    for (const reduced of [false, true]) {
+      const { ctx, log } = recorder();
+      drawBreach(ctx, SKINS.survey, look, 321, 654, 0, reduced, 1, pic);
+      const drawn = log.filter(([name]) => name === "drawImage");
+      assert.equal(drawn.length, 1, look.phase);
+      assert.equal(drawn[0][1], pic, "the picture it was given");
+      assert.deepEqual(drawn[0].slice(2), [307, 640, 28, 28], "centred on the point");
+      assert.ok(!log.some(([name]) => name === "ellipse"), "no oval under it");
+      const bare = recorder();
+      drawBreach(bare.ctx, SKINS.survey, look, 321, 654, 0, reduced, 1, null);
+      assert.ok(bare.log.some(([name]) => name === "ellipse") && !bare.log.some(([name]) => name === "drawImage"), "without the picture, the oval");
+    }
+  }
+  assert.match(web("js/render.js"), /drawBreach\([^;]*paint\.bitmap\("live-worm", paintOf\(\)\)\);/, "the page gives it the worm's picture");
+});
+
 test("breach drawing: it draws at the point it is given and reports a radius a finger can hit", () => {
   const { ctx, log } = recorder();
   const r = drawBreach(ctx, SKINS.survey, breachLook("breaching", 1000), 321, 654, 0, false, 1);

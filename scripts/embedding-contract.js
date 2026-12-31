@@ -1,8 +1,8 @@
 // The embedding contract (#136): reads docs/embedding.md and checks that every item it lists still exists. Pure functions, no I/O: the test passes in the files.
-export const SECTIONS = ["variables", "parts", "routes", "settings", "internal"];
+export const SECTIONS = ["variables", "parts", "routes", "settings", "messages", "internal"];
 
 // The heading of each part, and the bullets under it: "- `item` - what it is". Anything else on the page is prose.
-const HEADINGS = { variables: "CSS custom properties", parts: "Parts of the page", routes: "Routes", settings: "Settings", internal: "Not part of the contract" };
+const HEADINGS = { variables: "CSS custom properties", parts: "Parts of the page", routes: "Routes", settings: "Settings", messages: "Messages", internal: "Not part of the contract" };
 
 export function contractItems(doc) {
   const out = Object.fromEntries(SECTIONS.map((s) => [s, []]));
@@ -185,6 +185,10 @@ export function contractMissing(items, rawFiles, kinds = {}) {
     if (!readByCode(files.config, name)) problems.push(`setting ${name} is not read by the code`);
     if (!listsSetting(files.env, name)) problems.push(`setting ${name} is not in .env.example`);
     if (!files.mapDoc.includes(`\`${name}\``)) problems.push(`setting ${name} is not in docs/map.md`);
+  }
+  // a message is in the page's script where its type is written or compared (the names are plain words, so the word alone would not do)
+  for (const name of items.messages || []) {
+    if (!files.scripts.includes(`type: "${name}"`) && !files.scripts.includes(`type !== "${name}"`)) problems.push(`message ${name} is not in the page's script`);
   }
   return problems;
 }

@@ -1,0 +1,194 @@
+// The map in a frame with KYNES_HOST_LAYERS=1 (#445): a page of the same origin around it sends layers. What is drawn is read from the canvas's
+// own pixels, by a colour nothing else on the page has. The unit tests (test/map-host-layers.test.js) hold every refusal; here is the real frame.
+
+import { test, expect, hideHint } from "./fixtures.js";
+
+const ORIGIN = "http://127.0.0.1:8082"; // the third server of playwright.config.js
+const COLOR = "#ff00ff";
+const CENTRE = { x: -51000, y: -48400 };
+
+// The page around the map: it keeps every message the map sends. Listening starts before the frame loads.
+const HOST_PAGE = `<!doctype html><title>Host</title><style>html,body{margin:0;height:100%}#map{border:0;width:100%;height:100%;display:block}</style>
+<script>window.got = []; addEventListener("message", (e) => got.push({ data: e.data, origin: e.origin, fromMap: e.source === document.getElementById("map").contentWindow }));</script>
+<iframe id="map" src="/#map=HaggaBasin&skin=thumper"></iframe>`;
+
+async function openHost(page) {
+  await hideHint(page);
+  await page.route(`${ORIGIN}/host.html`, (route) => route.fulfill({ contentType: "text/html", body: HOST_PAGE }));
+  await page.goto(`${ORIGIN}/host.html`);
+  await expect.poll(() => mapFrame(page)?.url() ?? "").toContain("#map=HaggaBasin");
+  const frame = mapFrame(page);
+  await expect(frame.locator("#status")).toHaveText(/^Live ·/, { timeout: 15_000 });
+  await expect(frame.locator("#map-loading")).toBeHidden({ timeout: 15_000 });
+  return frame;
+}
+const mapFrame = (page) => page.frames().find((f) => f !== page.mainFrame());
+const got = (page, type) => page.evaluate((t) => window.got.filter((m) => m.data?.type === t), type);
+const copyShown = async (page) => {
+  await expect.poll(async () => (await got(page, "view")).at(-1)?.data.partition ?? null).toBeGreaterThan(0);
+  return (await got(page, "view")).at(-1).data.partition;
+};
+const layers = (partition, over = {}) => ({
+  kynes: 1, type: "layers", map: "HaggaBasin", partition, paused: false,
+  layers: [{ id: "host-layer-id", group: "Host group", label: "Host players", color: COLOR, icon: "player", points: [{ id: "host-point-id", ...CENTRE, name: "Host point name", note: "" }] }], ...over
+});
+// readAt is the page's own clock, `age` ms ago
+const send = (page, msg, age = 0) => page.evaluate(([m, a]) => document.getElementById("map").contentWindow.postMessage({ readAt: Date.now() - a, ...m }, location.origin), [msg, age]);
+const painted = (frame) => frame.evaluate(() => {
+  const c = document.getElementById("table");
+  const { data } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+  let n = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i] === 255 && data[i + 1] === 0 && data[i + 2] === 255) n += 1;
+  return n;
+});
+const isDrawn = (frame) => expect.poll(() => painted(frame)).toBeGreaterThan(20);
+const isNotDrawn = (frame) => expect.poll(() => painted(frame)).toBe(0);
+
+test("ready, then the view; layers are drawn, listed and switched, and neither the link nor storage holds anything of them", async ({ page }) => {
+  const frame = await openHost(page);
+  const partition = await copyShown(page);
+  const all = await page.evaluate(() => window.got);
+  expect(all[0].data).toEqual({ kynes: 1, type: "ready" });
+  expect(all.every((m) => m.fromMap && m.origin === location.origin)).toBe(true);
+  expect(all.at(-1).data).toEqual({ kynes: 1, type: "view", map: "HaggaBasin", partition });
+
+  await isNotDrawn(frame);
+  await send(page, layers(partition, { paused: true }));
+  await isDrawn(frame);
+  const row = frame.locator("label", { hasText: "Host players" }).locator("input");
+  await expect(row).toBeChecked();
+  await expect(frame.getByText(/Auto refresh is off\. Read at/)).toBeVisible();
+
+  const link = frame.url();
+  await row.click();
+  await isNotDrawn(frame);
+  await row.click();
+  await isDrawn(frame);
+  // the map's own buttons switch the host's rows too, and moving the view would write a link on a page of its own
+  await frame.locator("#hide-all").click();
+  await isNotDrawn(frame);
+  await frame.locator("#show-all").click();
+  await frame.locator("#zoom-in").click();
+  await page.waitForTimeout(900); // the link is written 500 ms after the view stops changing
+  expect(frame.url()).toBe(link);
+  const kept = await frame.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, location.href]));
+  expect(kept).not.toMatch(/host-layer-id|host-point-id|Host players|Host group|Host point name|ff00ff/i);
+  expect(await got(page, "refused")).toEqual([]);
+});
+
+test("a place's card has no Copy link button in a host's frame", async ({ page }) => {
+  const frame = await openHost(page);
+  await frame.locator("#q").fill("Sietch");
+  await frame.locator("#results button").first().click();
+  await expect(frame.locator("#dossier")).toBeVisible();
+  await expect(frame.locator("#dossier").getByRole("button", { name: "Set origin" })).toBeVisible();
+  await expect(frame.getByRole("button", { name: "Copy link" })).toHaveCount(0);
+});
+
+test("another copy, no copy number and a refused message draw nothing; the refusal is answered", async ({ page }) => {
+  const frame = await openHost(page);
+  const partition = await copyShown(page);
+  for (const wrong of [partition + 1, null]) {
+    await send(page, layers(wrong));
+    await page.waitForTimeout(300);
+    expect(await painted(frame)).toBe(0);
+  }
+  await send(page, layers(partition, { layers: [{ ...layers(partition).layers[0], icon: "https://example.org/a.png" }] }));
+  await expect.poll(async () => (await got(page, "refused")).map((m) => m.data)).toEqual([{ kynes: 1, type: "refused", reason: "icon" }]);
+  expect(await painted(frame)).toBe(0);
+  await send(page, layers(partition));
+  await isDrawn(frame);
+});
+
+test("only the parent window is heard: not the map's own window, not another frame of the same origin", async ({ page }) => {
+  const frame = await openHost(page);
+  const partition = await copyShown(page);
+  const msg = layers(partition);
+  await frame.evaluate((m) => window.postMessage({ readAt: Date.now(), ...m }, location.origin), msg);
+  await page.evaluate((m) => {
+    const other = document.createElement("iframe");
+    other.srcdoc = "<!doctype html>";
+    document.body.append(other);
+    return new Promise((ok) => { other.onload = () => {
+      const s = other.contentDocument.createElement("script");
+      s.textContent = `parent.document.getElementById("map").contentWindow.postMessage({ readAt: Date.now(), ...${JSON.stringify(m)} }, "${location.origin}"); window.done = true;`;
+      other.contentDocument.body.append(s);
+      ok(other.contentWindow.done);
+    }; });
+  }, msg);
+  await page.waitForTimeout(500);
+  expect(await painted(frame)).toBe(0);
+  expect(await got(page, "refused")).toEqual([]);
+  await send(page, msg);
+  await isDrawn(frame);
+});
+
+test("layers run out by the read time, with no message in between, and an empty message clears at once", async ({ page }) => {
+  const frame = await openHost(page);
+  const partition = await copyShown(page);
+  await send(page, layers(partition), 26_000);
+  await isDrawn(frame);
+  await expect.poll(() => painted(frame), { timeout: 10_000 }).toBe(0);
+  await expect(frame.getByText("This site's layers are out of date and are not shown.")).toBeVisible();
+  await send(page, layers(partition));
+  await isDrawn(frame);
+  await send(page, layers(partition, { layers: [] }));
+  await isNotDrawn(frame);
+  await expect(frame.getByText("Host players")).toHaveCount(0);
+});
+
+// Every "message" listener that is added in any frame is noted before the page's own scripts run.
+const noteListeners = (page) => page.addInitScript(() => {
+  window.messageListeners = 0;
+  const add = window.addEventListener.bind(window);
+  window.addEventListener = (type, ...rest) => { if (type === "message") window.messageListeners += 1; return add(type, ...rest); };
+});
+
+test("with the switch off a framed page adds no listener and says nothing", async ({ page }) => {
+  await noteListeners(page);
+  await page.route("**/api/map/config", async (route) => {
+    const response = await route.fetch();
+    const { hostLayers, ...rest } = await response.json();
+    expect(hostLayers).toBe(true);
+    await route.fulfill({ response, json: rest });
+  });
+  const frame = await openHost(page);
+  expect(await frame.evaluate(() => window.messageListeners)).toBe(0);
+  await send(page, layers(1));
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.got)).toEqual([]);
+  expect(await painted(frame)).toBe(0);
+});
+
+test("with the switch on but no frame the page is as ever: no listener, and it writes its link", async ({ page }) => {
+  await noteListeners(page);
+  await hideHint(page);
+  await page.goto(`${ORIGIN}/#map=HaggaBasin`);
+  await expect(page.locator("#status")).toHaveText(/^Live ·/, { timeout: 15_000 });
+  expect(await page.evaluate(() => window.messageListeners)).toBe(0);
+  await expect.poll(() => page.url()).toContain("&z=");
+});
+
+test.describe("frame time", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } }); // then every frame is drawn, not only a changed one
+
+  test("10,000 points in 32 layers add little to a frame", async ({ page }) => {
+    const frame = await openHost(page);
+    const partition = await copyShown(page);
+    const median = () => frame.evaluate(() => new Promise((ok) => {
+      const gaps = []; let last = 0;
+      const step = (t) => { if (last) gaps.push(t - last); last = t; if (gaps.length < 40) requestAnimationFrame(step); else ok(gaps.sort((a, b) => a - b)[20]); };
+      requestAnimationFrame(step);
+    }));
+    const before = await median();
+    const spread = Array.from({ length: 32 }, (_, i) => ({
+      id: `l${i}`, group: "Host group", label: `Layer ${i}`, color: COLOR, icon: ["player", "vehicle", "base", "storage"][i % 4],
+      points: Array.from({ length: 312 }, (_, j) => ({ id: `p${j}`, x: -440000 + ((i * 312 + j) * 7919) % 780000, y: -440000 + ((i * 312 + j) * 104729) % 780000, name: `P ${j}` }))
+    }));
+    await send(page, layers(partition, { paused: true, layers: spread }));
+    await isDrawn(frame);
+    const after = await median();
+    console.log(`frame time: median ${before.toFixed(1)} ms without, ${after.toFixed(1)} ms with 9,984 points`);
+    expect(after - before).toBeLessThan(60);
+  });
+});

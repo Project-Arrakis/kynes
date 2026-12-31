@@ -29,6 +29,7 @@ import { createStormCloud, loadStormSheets } from "./stormCloud.js";
 import { drawStormArrow } from "./stormArrow.js";
 import { stormDim, stormLook, stormZones } from "./stormZones.js";
 import { SPICE_RING, drawFoldStack } from "./overviewCues.js";
+import { hostShape, readTime } from "./hostShapes.js";
 // The fixed place of each resource kind among the others, for seating two kinds that share a cell.
 const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
 
@@ -213,6 +214,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     drawStormHeadings(storms);
     if (!view.layers.labels) hoverNames();
     drawMine(S);
+    const host = view.host?.drawable() || null; // #445: asked at every frame: null when out of date or of another copy
+    if (host) drawHost(host, S);
     drawEruptions(S, perf, reduced);
     drawSelection(S, perf, objects, wall, reduced);
     drawOrigin(S);
@@ -220,6 +223,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     drawPlates(S, chips);
     const notice = chartNotice({ hasPicture: Boolean(def.image), points: store.s.items.length + store.s.live.size, loaded: store.s.loadedStaticOnce || store.s.noStatic });
     if (notice) drawNotice(S, x0, x1, y0, notice);
+    if (host?.paused && host.items.length) drawNotice(S, x0, x1, y0, `This site's layers were read at ${readTime(host.readAt)}`, notice ? 1 : 0);
   }
 
   // Ruled lines across the whole table, anchored on the chart centre.
@@ -248,11 +252,11 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   }
 
   // The notice goes on last, above the markers, at the top of the chart.
-  function drawNotice(S, x0, x1, y0, text) {
+  function drawNotice(S, x0, x1, y0, text, row = 0) {
     ctx.save();
     ctx.font = `700 13px ${S.font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     const tw = ctx.measureText(text).width + 20;
-    const cx = (x0 + x1) / 2; const top = Math.max(y0, cam.inset.t) + 10;
+    const cx = (x0 + x1) / 2; const top = Math.max(y0, cam.inset.t) + 10 + row * 32;
     ctx.fillStyle = S.chipBg; ctx.globalAlpha = 0.96; ctx.fillRect(cx - tw / 2, top, tw, 26);
     ctx.globalAlpha = 1; ctx.strokeStyle = S.chipEdge; ctx.lineWidth = 1; ctx.strokeRect(cx - tw / 2 + 0.5, top + 0.5, tw - 1, 25);
     ctx.fillStyle = S.chipInk; ctx.fillText(text, cx, top + 13.5);
@@ -963,6 +967,52 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       ctx.fill(); ctx.stroke();
       if (view.layers.labels && p.name) label(p.name, sx, sy + 16, S, boxes);
     }
+    ctx.restore();
+  }
+
+  // The layers of the page that frames the map (#445), grouped like fixed places: the marks of one layer that lie close together are one larger
+  // mark. A lone mark is always at its exact place. They are not in `drawn`, so they are not picked, hovered or stepped to yet.
+  const hostCache = createClusterCache(12, { own: () => true }); // each layer keeps its own groups: none is folded into another's
+  let hostLevel = -1;
+  let hostCell = 0;
+  function drawHost(host, S) {
+    const list = host.items;
+    const z = cam.zoom / cam.fitZoom;
+    const size = markerSize(z);
+    const inView = (x, y) => { const [sx, sy] = cam.toScreen(x, y); return sx >= -40 && sy >= -40 && sx <= cam.w + 40 && sy <= cam.h + 40; };
+    const alpha = view.hoverKind ? 0.16 : 1; // Highlight on hover dims everything but the kind pointed at
+    const boxes = [];
+    const mark = (item, n, x, y, dx = 0, dy = 0) => {
+      const [px, py] = cam.toScreen(x, y);
+      const sx = px + dx; const sy = py + dy;
+      const w = groupPx(size, n, z);
+      ctx.globalAlpha = alpha;
+      hostShape(ctx, item.layer.icon, sx, sy, w, item.layer.color, S.ink);
+      if (n > 1) addPlate(badgeText(n), n, sx, sy, w, false, alpha);
+      else if (view.layers.labels && z >= 2.2) label(item.name, sx, sy + w / 2 + 3, S, boxes);
+    };
+    ctx.save();
+    counts.length = 0;
+    hostLevel = levelIndexFor(z, hostLevel);
+    let cell = hostCell = cellWorld(LEVELS[hostLevel].px, cam.zoom, hostCell);
+    if (!cell && list.length > MAX_SINGLE_MARKS) {
+      let n = 0;
+      for (const p of list) if (inView(p.x, p.y)) n += 1;
+      if (n > MAX_SINGLE_MARKS) cell = cellWorld(44, cam.zoom);
+    }
+    if (!cell) {
+      for (const p of list) if (inView(p.x, p.y)) mark(p, 1, p.x, p.y);
+    } else {
+      const b = store.s.mapDef.bounds;
+      const span = Math.max(b.maxX - b.minX, b.maxY - b.minY) * 2;
+      const groups = () => hostCache.get(list, host.sig, cell).marks.filter((g) => inView(g.x, g.y));
+      let marks = groups();
+      while (marks.length > MAX_MARKERS && cell < span) { cell *= 2; marks = groups(); }
+      // groups first, so a lone mark is never under one; the groups of two layers in one cell are seated apart
+      for (const g of marks) if (g.n > 1) mark(g.items[0], g.n, g.x, g.y, ...(g.crowd ? nudgeOffset(g.items[0].layer.index, size) : []));
+      for (const g of marks) if (g.n === 1) mark(g.items[0], 1, g.x, g.y);
+    }
+    flushPlates(S);
     ctx.restore();
   }
 

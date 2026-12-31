@@ -483,7 +483,7 @@ export function createPanels(app) {
           h("div", { class: "row" },
             live && item.cat !== "breach" && h("button", { type: "button", class: "btn", "aria-pressed": view.followUid === item.uid ? "true" : "false", onclick: () => { app.follow(view.followUid === item.uid ? null : item); render(); } }, view.followUid === item.uid ? "Following" : "Follow"),
             !isChart() && h("button", { type: "button", class: "btn", onclick: () => { app.setOrigin({ x, y }); render(); } }, "Set origin"),
-            h("button", { type: "button", class: "btn", onclick: () => app.copyLink() }, "Copy link")),
+            !view.host && h("button", { type: "button", class: "btn", onclick: () => app.copyLink() }, "Copy link")), // #445: a framed page with a host keeps no link
           !isChart() && h("button", { type: "button", class: "link", "aria-expanded": showWorld ? "true" : "false", onclick: () => { showWorld = !showWorld; render(); } }, showWorld ? "Hide world coordinates" : "Show world coordinates"),
           showWorld && h("div", { class: "raw" }, h("span", {}, `World ${Math.round(x)}, ${Math.round(y)}`), h("button", { type: "button", class: "btn", onclick: () => app.copy(`${Math.round(x)}, ${Math.round(y)}`, "Coordinates copied") }, "Copy")))
       ];

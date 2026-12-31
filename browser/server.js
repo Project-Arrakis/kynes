@@ -1,6 +1,6 @@
 // The page under test: the fake Console and the map service in one process.
 //
-//   node browser/server.js --port 8080 [--clock 2026-01-15T12:00:05Z] [--two-sietches]
+//   node browser/server.js --port 8080 [--clock 2026-01-15T12:00:05Z] [--two-sietches] [--host-layers]
 //
 // --clock starts the process's clock at that moment and freezes the invented world (nothing moves, no field
 // changes phase), so two runs draw the same picture. Without it the fake world runs as usual.
@@ -47,6 +47,7 @@ Object.assign(process.env, {
   // this header, so the per-visitor request budget does not turn the run into refusals.
   KYNES_CLIENT_IP_HEADER: "x-test-visitor",
   KYNES_CLIENT_IP_HEADER_OVERWRITTEN: "1",
+  ...(process.argv.includes("--host-layers") ? { KYNES_FRAME_SELF: "1", KYNES_HOST_LAYERS: "1" } : {}), // a page may frame the map and add layers
   KYNES_MAX_VIEWERS: "500",
   KYNES_MAX_VIEWERS_PER_IP: "100"
 });

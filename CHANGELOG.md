@@ -4,6 +4,16 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+#### For operators
+
+- **A page that frames the map can add marker layers of its own, off by default (#445).** With the new setting `KYNES_HOST_LAYERS=1` a page of the same origin that shows the map in a frame can send layers of players, vehicles, bases and storage. They are drawn only on the copy of the map they name, go 30 seconds after the host read them, and have switches at the top of the filters. Nothing the host sends reaches the map service, the page link or browser storage. The service refuses to start with it unless `KYNES_FRAME_SELF=1` is set, and together with the player sign-in. It is meant for an install behind the login of the framing site. Selecting, searching and picking are not there yet. "Layers of the page around the map" in `docs/map.md`.
+
+#### For contributors
+
+- **Embedding contract:** `docs/embedding.md` gains the setting `KYNES_HOST_LAYERS` and a new part, Messages, with `ready`, `view`, `refused` and `layers`. Nothing listed before was changed or removed (#445).
+
 ## [0.7.9] - 2026-12-30
 
 ### Fixed

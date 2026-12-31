@@ -20,6 +20,8 @@ import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingT
 import { afterStop, afterRefused, defaultPartition, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, mapChoices, resolveStart, shownWords } from "./sietch.js";
 import { versionChip } from "./versionChip.js";
 import { createMapPicker } from "./mapPicker.js";
+import { connectHost } from "./hostLayers.js";
+import { createHostPanel } from "./hostPanel.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
@@ -40,7 +42,8 @@ const view = {
   skin: startingTheme({ stored: choice.theme }), mode: choice.mode, paint: "survey",
   layers: { ...OPT_DEFAULTS }, off: new Set(DEFAULT_OFF), open: new Set(["live", "creatures", "weather", "ships", "spice"]), hoverKind: null,
   mine: [], tokens: [], query: "", selectedUid: null, selectedRow: null, hoverUid: null, followUid: null, origin: null,
-  reduced: motion.matches, selectedWorld: null, selectedItem: null
+  reduced: motion.matches, selectedWorld: null, selectedItem: null,
+  host: null // the link with the page that frames the map (#445), when the install allows one
 };
 motion.addEventListener?.("change", () => { view.reduced = motion.matches; dirty = true; });
 
@@ -103,7 +106,7 @@ function readHash() {
 let hashTimer = null;
 function writeHash() {
   const p = new URLSearchParams();
-  if (!store.s.mapKey) return;
+  if (!store.s.mapKey || view.host) return; // #445: with a host the page writes no link
   // the sietch is named in the link only where the map has two or more running (#213); an older link (a map type) still opens the default one
   p.set("map", linkMapKey({ instances: { [store.s.mapKey]: sietchList() } }, store.s.mapKey, store.s.instance)); // a copy only when one was picked: a map-type link stays the type (review H1)
   p.set("x", Math.round(cam.cx)); p.set("y", Math.round(cam.cy)); p.set("z", (cam.zoom / cam.fitZoom).toFixed(2));
@@ -574,6 +577,7 @@ function updateZoomPercent() {
 function frame(perf) {
   requestAnimationFrame(frame);
   if (document.hidden || !renderer) return;
+  view.host?.sync(); // #445
   const moving = cam.step(perf);
   if (view.followUid) {
     const o = [...store.s.live.values()].find((l) => l.uid === view.followUid);
@@ -665,6 +669,20 @@ $("signout").addEventListener("click", async () => {
   setSignedOut(); app.toast("Signed out.");
 });
 
+// ---- the page that frames the map (#445): its own layers, only with KYNES_HOST_LAYERS and only in a frame ------------------------------
+function initHost(cfg) {
+  let hostPanel = null;
+  view.host = connectHost({
+    win: window, on: cfg.hostLayers, maps: () => store.s.config.maps, shown: () => ({ map: store.s.mapKey, partition: currentSietch() }),
+    onChange: () => { hostPanel?.refresh(); dirty = true; }
+  });
+  if (!view.host) return;
+  hostPanel = createHostPanel({ host: view.host, list: $("layers") });
+  $("show-all").addEventListener("click", () => view.host.setAll(true));
+  $("hide-all").addEventListener("click", () => view.host.setAll(false));
+  setInterval(() => view.host.tick(), 1000);
+}
+
 // ---- boot -------------------------------------------------------------------------------------------------------------
 async function boot() {
   try { await store.loadConfig(); } catch {
@@ -676,6 +694,7 @@ async function boot() {
   renderer = createRenderer({ canvas, cam, store, view, onNeedFrame: () => { dirty = true; } });
   panels = createPanels(app);
   buildMapPicker();
+  initHost(cfg);
   const hs = readHash();
   if (hs.skin === "thumper" || hs.skin === "survey") view.skin = hs.skin;
   setSkin(view.skin, false);

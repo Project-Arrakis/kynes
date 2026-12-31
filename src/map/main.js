@@ -47,7 +47,7 @@ const log = (event, fields) => logInfo(event, fields);
 const instanceNames = createInstanceNames({ client, log });
 // The live Deep Desert layout (#20): the Console's `coriolisLayout`, or KYNES_DD_LAYOUT when that is set.
 const layoutSource = createLayoutSource({ client, override: config.ddLayout, log });
-// Which picture the Console ships for each map and the rectangle it covers (#447).
+// Which picture the Console ships for each map (#447).
 const pictureSource = createPictureSource({ client, log });
 const hub = createRealtimeHub({
   client, allowedKinds: config.publicKinds, feedKinds: config.feed?.kinds || [], pushHz: config.pushHz, maxObjects: config.maxObjects, log, loopDelay: createLoopDelay(),

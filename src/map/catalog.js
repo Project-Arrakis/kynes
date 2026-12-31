@@ -7,8 +7,10 @@
 // is redistributed from here.
 //
 // A picture and its rectangle go together (#447). Each map lists the pictures
-// it can draw, the preferred first, each with the rectangle it was drawn to; the
-// Console's answer says which it ships (pictureSource.js, choosePicture).
+// it can draw, the preferred first, each with the rectangle it was drawn to.
+// Those rectangles are the only ones drawn with: the Console has given other
+// numbers for a picture that did not change (deep-desert.png, v1.4.7 and
+// v1.4.47). Its answer only chooses between the files (choosePicture).
 
 const frameOf = (m) => ({ minX: m.minX, maxX: m.maxX, minY: m.minY, maxY: m.maxY });
 const picture = (file, frame) => Object.freeze({ file, ...frameOf(frame) });
@@ -58,8 +60,8 @@ const sameFrame = (a, b) => a.minX === b.minX && a.maxX === b.maxX && a.minY ===
 const stemOf = (file) => file.slice(0, file.lastIndexOf(".") + 1); // "deep-desert." (with the dot: a layout picture is another stem)
 
 // What the Console says about one map's picture (`maps.<map>` of GET /api/map/markers): { file, minX, maxX, minY, maxY }, or null when it is not that
-// map's picture with a sane rectangle. Only the file's name is taken from the path.
-const CONSOLE_PICTURE = /^\/images\/maps\/([a-z-]{1,40}\.)(?:png|webp|jpg|jpeg)$/;
+// map's .webp or .png with a sane rectangle. Only the file's name is taken from the path; the numbers are compared with ours, never drawn with.
+const CONSOLE_PICTURE = /^\/images\/maps\/([a-z-]{1,40}\.)(?:png|webp)$/;
 const MAX_WORLD = 10_000_000;
 export function consolePicture(key, entry) {
   if (!Object.hasOwn(MAPS, key) || !entry || typeof entry !== "object" || typeof entry.image !== "string") return null;
@@ -68,20 +70,25 @@ export function consolePicture(key, entry) {
   return sane && entry.maxX > entry.minX && entry.maxY > entry.minY ? picture(entry.image.slice(entry.image.lastIndexOf("/") + 1), entry) : null;
 }
 
-// Which picture of a map is drawn, on which rectangle: always one the install has, always on the rectangle it was drawn to. The preferred picture the
-// install has is drawn, unless the Console (`fromConsole`, above) ships another one of the folder on another rectangle: then the Console's. `note` says
-// that the picture drawn may not be the Console's, or that nothing can be drawn.
+// Which picture of a map is drawn: always one the install has, always on the catalog's rectangle for that file. The preferred picture the install has is
+// drawn, unless the Console (`fromConsole`, above) ships another one of the folder that lies on another rectangle (the Hagga Basin's two are not the same
+// picture): then that one. `note` says that the picture or the Console's numbers differ from what is drawn, or that nothing can be drawn.
 export function choosePicture(map, files, fromConsole = null) {
-  const theirs = fromConsole && files.has(fromConsole.file) ? fromConsole : null;
+  const theirs = (fromConsole && map.pictures.find((p) => p.file === fromConsole.file)) || null; // the Console's file, on our rectangle
+  const shipped = theirs && files.has(theirs.file) ? theirs : null;
   const best = map.pictures.find((p) => files.has(p.file)) || null;
-  const drawn = theirs && !(best && sameFrame(best, theirs)) ? theirs : best;
+  const drawn = shipped && !sameFrame(shipped, best) ? shipped : best;
   let note = null;
-  if (theirs) {
-    const known = map.pictures.find((p) => p.file === theirs.file);
-    if (known && !sameFrame(known, theirs)) note = "rectangle_changed";
-  } else if (drawn && fromConsole && !sameFrame(drawn, fromConsole)) note = "picture_differs";
-  else if (!drawn && [...files].some((f) => f.startsWith(stemOf(map.pictures[0].file)))) note = "no_rectangle";
+  if (!drawn) note = [...files].some((f) => f.startsWith(stemOf(map.pictures[0].file))) ? "no_rectangle" : null;
+  else if (theirs && !shipped && !sameFrame(drawn, theirs)) note = "picture_differs";
+  else if (theirs && !sameFrame(theirs, fromConsole)) note = "rectangle_differs";
   return { file: drawn?.file ?? null, bounds: frameOf(drawn || map), note };
+}
+
+// The Deep Desert's picture of the live layout, when the layout is known and its picture is there; else null.
+export function layoutPicture(map, files, ddLayout) {
+  if (map.key !== "DeepDesert" || !Number.isInteger(ddLayout) || ddLayout < 0 || ddLayout >= DD_LAYOUT_COUNT) return null;
+  return files.has(ddLayoutImage(ddLayout)) ? ddLayoutImage(ddLayout) : null;
 }
 
 // What the page is told about one map: its picture, its frame and (Deep Desert only) the layout number.
@@ -90,8 +97,9 @@ export function choosePicture(map, files, fromConsole = null) {
 export function mapEntry(map, files, ddLayout = null, fromConsole = null) {
   let { file: image, bounds: frame } = choosePicture(map, files, fromConsole);
   const layoutMap = map.key === "DeepDesert";
-  if (layoutMap && Number.isInteger(ddLayout) && ddLayout >= 0 && ddLayout < DD_LAYOUT_COUNT && files.has(ddLayoutImage(ddLayout))) {
-    image = ddLayoutImage(ddLayout);
+  const ofLayout = layoutPicture(map, files, ddLayout);
+  if (ofLayout) {
+    image = ofLayout;
     frame = { ...DD_LAYOUT_FRAME };
   }
   const overlays = Object.entries(map.overlays || {}).map(([k, names]) => [k, names.find((f) => files.has(f))]).filter(([, f]) => f);

@@ -386,7 +386,9 @@ Things to get right:
 | Polar Sink, and its ice shelf | `polar-sink.webp`, `polar-sink.png`; `polar-sink-ice-shelf.webp`, `.png` | x and y from -203,200 to 203,200 |
 | Overmap | `overmap.webp`, `overmap.png` | see "The Overmap" |
 
-The Console says on `GET /api/map/markers` which picture it ships for each map and the rectangle it covers; the service reads that every five minutes and follows it. The preferred file of the folder is drawn, unless the Console ships another one of the folder on another rectangle (an older Console): then the Console's. A picture and rectangle that may not go together are logged once (`map.picture_mismatch`), when a page first asks for `/api/map/config`: with no visitor there is no line. Until the Console has answered, the rectangles of the table are used. Run the sync script again after a Console update: a redrawn picture reaches the map only through that copy.
+**The rectangles are the map's own.** The Console has given other numbers for a picture that did not change (`deep-desert.png`, at v1.4.7 and v1.4.47), so its numbers are never drawn with. `GET /api/map/markers` says which picture it ships for each map, and the service reads that every five minutes to choose between files: the preferred file of the folder is drawn, unless the Console ships another one of the folder that lies on another rectangle (the two Hagga Basin pictures). Until the Console has answered, the preferred file is drawn.
+
+The log says once (`map.picture_mismatch`) when the Console ships a picture the folder lacks or gives another rectangle for one, when a page first asks for `/api/map/config`: with no visitor there is no line. A picture the Console redraws under the same name on another rectangle needs a newer version of the map. Run the sync script again after a Console update: a redrawn picture reaches the map only through that copy.
 
 A limit: the node filter and the plants' cells still use the older Hagga Basin rectangle, so a resource node in the narrow strip of the game's area outside it (66 m at the widest) is left out.
 

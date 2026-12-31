@@ -179,6 +179,8 @@ function showChoices() {
 // a sietch of another map may have started or stopped since the page read it: the list is read again when it is opened
 async function reloadChoices() {
   try { await store.loadConfig(); } catch { return; } // the list stays as it was
+  // #447: the picture read now may lie on another rectangle: the camera's limits and the link's zoom follow it
+  if (store.s.mapDef) { cam.setBounds(store.s.mapDef.bounds); if (cam.fitted) cam.fit(); scheduleHash(); }
   showChoices();
   dirty = true; // the picture of a new layout is drawn (#345)
 }

@@ -1,11 +1,13 @@
-// pictureSource.js -- which picture the Console ships for each map, and the rectangle it covers (#447).
+// pictureSource.js -- which picture the Console ships for each map (#447).
 //
-// The Console says both on GET /api/map/markers (`maps.<map>`: `image`, `minX`, `maxX`, `minY`, `maxY`), with the key this service already uses for the
-// other map routes. The answer holds every map's entry whatever map is asked for, so the Polar Sink, the smallest, is asked for without its fixed places.
-// Only those entries are read; the rest of the answer (which holds players, vehicles and bases) is never copied or logged.
+// The Console says it on GET /api/map/markers (`maps.<map>`: `image`, and the rectangle `minX`, `maxX`, `minY`, `maxY`), with the key this service already
+// uses for the other map routes. The file name chooses between the pictures of the assets folder; the rectangle is only compared with ours and logged when it
+// differs (catalog.js choosePicture). The answer holds every map's entry whatever map is asked for, so the Polar Sink, the smallest, is asked for without its
+// fixed places (a Console without it, before v1.4.71, answers for the Hagga Basin instead). Only those entries are read; the rest of the answer (which holds
+// players, vehicles and bases) is never copied or logged.
 //
-// Asked every five minutes (it changes only with a Console update), with a size cap and If-None-Match. A failed read keeps the last answer: a rectangle does
-// not grow old. Until the first answer the picture is chosen from what the install has (catalog.js choosePicture).
+// Asked every five minutes (it changes only with a Console update), with a size cap and If-None-Match. A failed read keeps the last answer. Until the first
+// answer the picture is chosen from what the install has.
 
 import { MAP_KEYS, consolePicture } from "./catalog.js";
 
@@ -35,7 +37,7 @@ export function createPictureSource({ client, log = () => {}, timers = { setInte
 
   return {
     refresh,
-    // The map's { file, minX, maxX, minY, maxY }, or null while the Console has not said.
+    // What the Console says of the map's picture, { file, minX, maxX, minY, maxY }, or null while it has not said.
     current: (key) => pictures.get(key) ?? null,
     start() { if (timer) return; void refresh(); timer = timers.setInterval(() => { void refresh(); }, intervalMs); },
     stop() { if (timer) timers.clearInterval(timer); timer = null; }

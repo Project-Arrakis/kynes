@@ -440,6 +440,12 @@
       "sha256": "43a17e47873f51eea3ed1ee6d44dbca1fc7c6627963eaf6fa0b1c6d57ba3588e"
     },
     {
+      "file": "subfief.png",
+      "source": "game-texture",
+      "texture": "T_UI_IconMapMarkerBaseTotem_D",
+      "sha256": "0af784cd4aa0bb285f3170468f52d512fe069310cb35ef6b3f9044b0c7e07302"
+    },
+    {
       "file": "taxiservice.webp",
       "source": "console-marker-set",
       "texture": null,

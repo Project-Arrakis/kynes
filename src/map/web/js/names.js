@@ -18,6 +18,7 @@ export const CATEGORIES = {
   trading: { label: "Trading & Taxis", short: "Trading", color: "#9be39b", landmark: true },
   fortress: { label: "Fortresses", short: "Fortresses", color: "#ff7a7a", landmark: true },
   aql: { label: "Trial of Aql", short: "Trial of Aql", color: "#ffd27a", landmark: true },
+  fief: { label: "Member sub-fiefs", short: "Sub-fiefs", color: "#3fb8c4", landmark: true }, // #449
   landing: { label: "Overmap landings", short: "Landings", color: "#4fb7c9", landmark: false },
   poi: { label: "Points of Interest", short: "Points of Interest", color: "#e9d9a6", landmark: false },
   trainer: { label: "Trainers", short: "Trainers", color: "#f2b0ff", landmark: false },
@@ -47,7 +48,7 @@ export const CATEGORIES = {
 export const COUNT_WORDS = Object.freeze({
   station: ["testing station", "testing stations"], cave: ["cave", "caves"], dungeon: ["dungeon", "dungeons"], sietch: ["sietch", "sietches"],
   wreck: ["wreck site", "wreck sites"], trading: ["trading place", "trading places"], fortress: ["fortress", "fortresses"], aql: ["Trial of Aql", "Trials of Aql"],
-  landing: ["landing", "landings"], poi: ["point of interest", "points of interest"], trainer: ["trainer", "trainers"], house: ["House representative", "House representatives"],
+  fief: ["member sub-fief", "member sub-fiefs"], landing: ["landing", "landings"], poi: ["point of interest", "points of interest"], trainer: ["trainer", "trainers"], house: ["House representative", "House representatives"],
   enemy: ["enemy camp", "enemy camps"], hazard: ["hazard", "hazards"], ore: ["ore node", "ore nodes"], scrap: ["scrap pile", "scrap piles"], flora: ["plant", "plants"],
   spice: ["spice field", "spice fields"], spice_active: ["active spice field", "active spice fields"], flour: ["flour sand field", "flour sand fields"],
   field: ["blowing now", "blowing now"], ship: ["fallen ship", "fallen ships"], worm: ["worm", "worms"], breach: ["breach", "breaches"], storm: ["storm", "storms"],

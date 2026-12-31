@@ -155,7 +155,7 @@ function isServable(path, root) {
   }
 }
 
-export function createMapApp({ config, hub, store, auth = null, owned = null, layout = () => config.ddLayout ?? null, now = Date.now, log = (event, fields) => logWarn(event, fields), dataCacheSlots }) {
+export function createMapApp({ config, hub, store, fiefs = null, auth = null, owned = null, layout = () => config.ddLayout ?? null, now = Date.now, log = (event, fields) => logWarn(event, fields), dataCacheSlots }) {
   const secHeaders = securityHeaders(Boolean(config.frameSelf)); // the policy for this service: frame-ancestors 'self' only with KYNES_FRAME_SELF=1 (#119)
   // Everything is registered on `app`, a router. Without a path prefix (KYNES_BASE_PATH) it is mounted at the root, exactly as before. With one it is
   // mounted at the prefix and only there: the router sees paths without the prefix, so no route, limit or check below knows the prefix exists, and a
@@ -465,6 +465,27 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, la
     return res.end(body);
   });
 
+  // #449: the members' sub-fiefs and their pictures, from the operator's folder. Private to the browser that asked: no cache in between keeps a copy of
+  // what a member has taken away. Registered only when the operator set the folder.
+  if (fiefs) {
+    api.get("/fiefs", (req, res) => {
+      const list = fiefs.current();
+      if (!list) return res.status(404).json({ error: "no sub-fiefs" });
+      res.setHeader("cache-control", "private, no-cache");
+      res.setHeader("etag", list.etag);
+      if (etagMatches(req.headers["if-none-match"], list.etag)) return res.status(304).end();
+      res.setHeader("content-type", "application/json; charset=utf-8");
+      return res.end(list.json);
+    });
+    api.get("/fiefs/:name", (req, res) => {
+      const bytes = fiefs.picture(req.params.name);
+      if (!bytes) return res.status(404).json({ error: "no such picture" });
+      res.setHeader("cache-control", "private, max-age=3600"); // a picture's name is made from its bytes, so it never changes under its name
+      res.setHeader("content-type", "image/webp");
+      return res.end(bytes);
+    });
+  }
+
   api.get("/history", (req, res) => {
     const want = resolveMap(req.query.map);
     if (!want) return res.status(400).json({ error: "unknown map" });
@@ -580,8 +601,8 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, la
       return res.type("text/css").send(extraCss.text);
     });
   }
-  if (base || extraCss) {
-    const page = renderIndex(readFileSync(join(WEB_DIR, "index.html"), "utf8"), base, { extraCss: Boolean(extraCss) });
+  if (base || extraCss || fiefs) {
+    const page = renderIndex(readFileSync(join(WEB_DIR, "index.html"), "utf8"), base, { extraCss: Boolean(extraCss), fiefs: Boolean(fiefs) });
     const pageEtag = contentTag(Buffer.from(page)); // the tag of the page as it is served, with the prefix in it
     app.use((req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") return next();
@@ -602,7 +623,7 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, la
     res.setHeader("cache-control", tag ? PAGE_CACHE : "no-store");
     if (tag) res.setHeader("etag", tag);
   };
-  app.use(express.static(WEB_DIR, { dotfiles: "ignore", index: base || extraCss ? false : "index.html", maxAge: "5m", extensions: ["html"], lastModified: false, setHeaders: pageHeaders }));
+  app.use(express.static(WEB_DIR, { dotfiles: "ignore", index: base || extraCss || fiefs ? false : "index.html", maxAge: "5m", extensions: ["html"], lastModified: false, setHeaders: pageHeaders }));
   // A 404 or an error is never cacheable: a file the static handler refused (a failed If-Match or If-Unmodified-Since) reaches here with its own headers
   // already set (five minutes for a picture, or the tag of the real file), and a missing file with none, which an edge may keep by its own default (#153 review).
   const uncacheable = (res) => {
@@ -660,17 +681,20 @@ export function createMapApp({ config, hub, store, auth = null, owned = null, la
 
 // The page for a prefix: every address in it that starts at the root of the site (src="/..." and href="/...", never "//host") moves under the prefix, and
 // <html> carries the prefix in data-base for the page's scripts. Throws, so the service does not start, when the file is not what this expects.
-export function renderIndex(html, base, { extraCss = false } = {}) {
+export function renderIndex(html, base, { extraCss = false, fiefs = false } = {}) {
   let src = String(html);
+  // #449: the page asks for the members' sub-fiefs only when <html> says so
+  if (fiefs && !src.includes('<html lang="en">')) throw new Error('index.html has no <html lang="en"> to say that there are sub-fiefs');
+  const mark = (page) => (fiefs ? page.replace('<html lang="en"', '<html lang="en" data-fiefs="1"') : page);
   // #137: with an extra stylesheet the page links it on the line after map.css (before the prefix is applied, so it moves with the rest); without one the file is untouched
   if (extraCss) {
     const own = '<link rel="stylesheet" href="/map.css">\n';
     if (!src.includes(own)) throw new Error("index.html has no map.css link for the extra stylesheet to follow");
     src = src.replace(own, `${own}<link rel="stylesheet" href="/extra.css">\n`);
   }
-  if (!base) return src;
+  if (!base) return mark(src);
   const out = src.replace(/\b(src|href)="\/(?!\/)/g, `$1="${base}/`);
   if (!out.includes('<html lang="en">')) throw new Error('index.html has no <html lang="en"> to carry the path prefix');
-  return out.replace('<html lang="en">', `<html lang="en" data-base="${base}">`);
+  return mark(out.replace('<html lang="en">', `<html lang="en" data-base="${base}">`));
 }
 

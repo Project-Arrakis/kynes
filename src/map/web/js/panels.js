@@ -17,6 +17,8 @@ import { breachLabel } from "./breach.js";
 import { roamWords } from "./roam.js";
 import { plantsThinnedText } from "./resources.js";
 import { NOT_PER_SIETCH, feedNotes } from "./sietch.js";
+import { at } from "./base.js";
+import { picturePath } from "./fiefs.js";
 
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -32,6 +34,17 @@ export function h(tag, props = {}, ...kids) {
 }
 
 const $ = (id) => document.getElementById(id);
+
+// #449: a member's picture, or null. The address is the map's own and is made from a checked name (fiefs.js); one that cannot be shown is taken out.
+export function fiefPicture(item, cls) {
+  const path = picturePath(item);
+  if (!path) return null;
+  const img = h("img", { class: cls, src: at(path), alt: `Picture of ${item.title}`, decoding: "async", draggable: "false", referrerpolicy: "no-referrer" });
+  img.addEventListener("error", () => img.remove());
+  return img;
+}
+// The card a sub-fief shows under the pointer: the picture, the name, and whose it is.
+export const fiefCard = (item, icon) => h("div", { class: "fief-card" }, fiefPicture(item, "fief-pic"), h("div", { class: "fief-words" }, icon, h("div", {}, h("b", {}, item.title), item.member || null, h("span", { class: "muted" }, "Member sub-fief"))));
 
 export function fmtDist(uu) {
   const m = uu / 100;
@@ -163,7 +176,7 @@ export function createPanels(app) {
       };
       rows.push(h("li", { class: c.on ? "" : "off" }, h("button", { type: "button", [GO]: "1", title: c.on ? `${item.title}, ${item.kindLabel || item.kind}, ${where(item, c.x, c.y)}` : "Click to switch its kind on and go there", onclick: go },
         iconEl(item),
-        h("span", { class: "txt" }, h("span", { class: "t" }, `${item.title}${c.on ? "" : " (off)"}`), h("span", { class: "s" }, `${isChart() ? item.kindLabel : item.kind} · ${whereShort(item, c.x, c.y)}`)),
+        h("span", { class: "txt" }, h("span", { class: "t" }, `${item.title}${c.on ? "" : " (off)"}`), h("span", { class: "s" }, `${isChart() ? item.kindLabel : item.kind}${item.member ? ` of ${item.member}` : ""} · ${whereShort(item, c.x, c.y)}`)),
         !isChart() && h("span", { class: "d" }, `${fmtDist(c.d)} ${bearing(c.x - ref.x, c.y - ref.y)}`))));
     }
     if (r.more) rows.push(h("li", { class: "more" }, `+${r.more} more. Narrow the search.`));
@@ -430,7 +443,11 @@ export function createPanels(app) {
     return { counts, dest: dest.slice(0, 4) };
   }
 
+  // #449: the list was read again: an open card of a sub-fief shows what it says now
+  let fiefShown = null;
+  const refreshFief = (item) => { if (item !== fiefShown) showDossier(item); };
   function showDossier(item) {
+    fiefShown = item?.cat === "fief" ? item : null;
     const box = $("dossier");
     let showWorld = false;
     clearInterval(dossierTimer);
@@ -442,6 +459,7 @@ export function createPanels(app) {
       const info = CATEGORIES[item.cat];
       const dd = [];
       if (shownName(item)) dd.push(h("dt", {}, "Name"), h("dd", {}, shownName(item)));
+      if (item.member) dd.push(h("dt", {}, "Member"), h("dd", {}, item.member)); // #449
       if (item.cat === "storm") {
         const sizeNote = stormSizeNote(mapKey(), item.h);
         if (sizeNote) dd.push(h("dt", {}, "Size"), h("dd", {}, sizeNote));
@@ -476,6 +494,7 @@ export function createPanels(app) {
       const kids = [
         h("div", { class: "grab", "aria-hidden": "true" }, h("i")),
         h("header", {}, iconEl(item, true), h("div", {}, h("div", { class: "kind" }, item.kindLabel || info.label), h("h3", {}, item.title)), h("button", { type: "button", class: "close", "aria-label": "Close dossier", onclick: () => app.select(null) }, "×")),
+        ...[fiefPicture(item, "dossier-pic")].filter(Boolean),
         h("dl", {}, dd),
         // One main action, the rest quieter, and the raw world numbers behind a link: players think in sectors and metres.
         h("div", { class: "actions" },
@@ -584,5 +603,5 @@ export function createPanels(app) {
 
   function refreshAll() { refreshResults(); refreshLayers(); refreshPrescience(); refreshStatus(); }
 
-  return { updateFade, refreshAll, refreshResults, refreshLayers, refreshPrescience, refreshStatus, showDossier, refreshDossier, openMap, resultButtons: () => [...document.querySelectorAll(`#results button[${GO}]`)] };
+  return { updateFade, refreshAll, refreshResults, refreshLayers, refreshPrescience, refreshStatus, showDossier, refreshDossier, refreshFief, openMap, resultButtons: () => [...document.querySelectorAll(`#results button[${GO}]`)] };
 }

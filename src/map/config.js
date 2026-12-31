@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { closeSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
 import { isIP } from "node:net";
+import { isAbsolute, normalize, parse } from "node:path";
 import { SecretFileError, createSecretReader } from "./secretFile.js";
 import { PinError, loadPins } from "./pinnedFetch.js";
 import { resolveSettings } from "./env.js";
@@ -316,6 +317,28 @@ export function hostLayersWarning(config) {
   return "KYNES_HOST_LAYERS is on: a page of the same origin that frames the map can add layers of its own to it, so this install is meant to sit behind the login of that site and not to be a public page";
 }
 
+// KYNES_FIEFS_DIR (#449): the folder of the members' sub-fiefs (fiefs.json and pictures/), anywhere the service can read, a mounted drive included. A whole
+// disk and the system's own folders are refused, so a slip of the pen never points the map at them. A folder that is not there (a drive that is not mounted)
+// does not stop the map: it then shows no sub-fiefs. The message never repeats the path.
+const SYSTEM_DIRS = /^\/(?:bin|boot|dev|etc|lib|lib32|lib64|libx32|proc|root|run|sbin|sys|usr)(?:\/|$)/;
+export function parseFiefsDir(value, { realpath = realpathSync } = {}) {
+  const text = String(value ?? "").trim();
+  if (text === "") return "";
+  const bad = (path) => path === parse(path).root || SYSTEM_DIRS.test(path);
+  if (text.includes("\u0000") || !isAbsolute(text)) throw new MapConfigError("KYNES_FIEFS_DIR must be an absolute path to a folder.");
+  const path = normalize(text).replace(/(?<=[^\\/:])[\\/]+$/, "");
+  let real = path;
+  try { real = realpath(path); } catch { /* not there now: judged by its name */ }
+  if (bad(path) || bad(real)) throw new MapConfigError("KYNES_FIEFS_DIR must be a folder of its own, not a whole disk or a system folder.");
+  return path;
+}
+
+// Members' names and where they live are shown to everybody who can open the map (#449): said once at start.
+export function fiefsWarning(config) {
+  if (!config?.fiefsDir) return null;
+  return "KYNES_FIEFS_DIR is set: everybody who can open this map sees the sub-fiefs in that folder, with the members' names, positions and pictures";
+}
+
 export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = readFileSync } = {}) {
   // Old MENTAT_MAP_* names are accepted as deprecated aliases (see env.js); the new name wins.
   const { env, deprecated, shadowed } = resolveSettings(rawEnv);
@@ -385,6 +408,7 @@ export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = read
     placesFile: String(env.KYNES_PLACES_FILE || "").trim(),
     // Optional JSON file of the spice fields of each Deep Desert layout (#372, see docs/map.md).
     spiceFieldsFile: String(env.KYNES_SPICE_FIELDS_FILE || "").trim(),
+    fiefsDir: parseFiefsDir(env.KYNES_FIEFS_DIR), // #449: the members' sub-fiefs; empty: off
     // Which running instance a link without one (#map=HaggaBasin, the pinned portal page) opens, per map: "HaggaBasin-37,DeepDesert-8" (#213).
     // Unset, or that instance not running: the lowest running partition. A bad entry is left out and reported, never stops the service.
     defaultInstances: parseDefaultInstances(env.KYNES_DEFAULT_INSTANCE).map,

@@ -58,6 +58,7 @@ export const ICON_BY_KIND = Object.freeze({
   "live-ship": "smallshipwreck.png", // a fallen ship wears the game's own small-shipwreck marker glyph (as the reference map does), not the Shipwrecks place picture (#207)
   // where one lands from the Overmap: the game's own landing-platform marker (#408)
   "trade-landing": "landingplatform.png",
+  "fief-member": "subfief.png", // a member's sub-fief (#449): the game's own sub-fief console marker
   // other places of the game's marker tables
   "other-heatsource": "hazard_fire.png", // the Polar Sink's Heat Source: the game's marker table gives it T_Ui_Debuff_Burning_Icon_D, the texture of this file (#207)
   // House representatives, one picture per house
@@ -76,7 +77,7 @@ export function isHostile(kk) {
 }
 
 // Places that are landmarks: drawn larger and last, never folded into a "+N" plate, named from a lower zoom.
-const LANDMARKS = new Set(["poi-cave", "poi-sietch", "poi-station", "poi-wreck"]);
+const LANDMARKS = new Set(["poi-cave", "poi-sietch", "poi-station", "poi-wreck", "fief-member"]);
 export const isLandmark = (kk) => LANDMARKS.has(kk);
 
 export const styleOf = (file) => (file.endsWith(".png") ? "glyph" : "badge");
@@ -93,7 +94,7 @@ export const iconUrl = (file) => at(`${ICON_BASE}${file}`); // under a path pref
 export const hasIcon = (kk) => iconFile(kk) !== null;
 
 // The colour of a plain marker: the colour of the kind's group.
-const GROUP_OF_PREFIX = { spice: "spice", res: "resource", poi: "poi", obj: "objective", intel: "intel", enemy: "enemy", rep: "rep", trainer: "trainer", trade: "trade", hazard: "hazard", other: "other" };
+const GROUP_OF_PREFIX = { spice: "spice", res: "resource", poi: "poi", obj: "objective", intel: "intel", enemy: "enemy", rep: "rep", trainer: "trainer", trade: "trade", fief: "fief", hazard: "hazard", other: "other" };
 export function dotColor(kk) {
   const prefix = String(kk || "").split("-")[0];
   const group = GROUPS.find((g) => g.key === GROUP_OF_PREFIX[prefix]);
@@ -125,6 +126,9 @@ export const ICE_PAINT = Object.freeze({
 // The Polar Sink's Heat Source is a red flame, to read as heat (#413). Only the flame: the ring stays the ordinary one, so it does not read as a
 // danger. Thumper keeps its one colour.
 export const HEAT_INK = Object.freeze({ survey: "#b3261e", "survey-dark": "#ff6a50" });
+
+// A member's sub-fief is teal, glyph and ring, so the people's places stand apart from the game's (#449). Thumper keeps its one colour.
+export const FIEF_INK = Object.freeze({ survey: "#0b5563", "survey-dark": "#6fdfea" });
 
 export function hexRgb(hex) {
   const n = Number.parseInt(String(hex).replace("#", ""), 16);
@@ -184,8 +188,9 @@ export function paintPlan(kk, skin, look = "desert") {
     return { file, style, backing: ice.backing, ring: ice.ring, ringW: 7, frame: null, lo: ice.backing, hi: ice.ink, levels: false, recolour: true };
   }
   const heat = kk === "other-heatsource" ? HEAT_INK[Object.hasOwn(PAINT, skin) ? skin : "survey"] : undefined;
-  const hi = heat || (hostile && P.mono ? P.hostile : P.ink);
-  const ring = hostile ? P.hostile : P.ring;
+  const fief = kk === "fief-member" ? FIEF_INK[Object.hasOwn(PAINT, skin) ? skin : "survey"] : undefined;
+  const hi = heat || fief || (hostile && P.mono ? P.hostile : P.ink);
+  const ring = hostile ? P.hostile : fief || P.ring;
   // Two pairs of kinds share one game picture (#24): the second of each pair (the secret door, the Trial of Aql) has a second thin ring inside the first, in both skins.
   if (style === "glyph") return { file, style, backing: P.backing, ring, ringW: hostile ? 5 : 4, double: SECOND_OF_PAIR.has(kk), frame: null, lo: P.backing, hi, levels: false, recolour: true };
   // a badge: Survey keeps its colours; Thumper makes it one colour

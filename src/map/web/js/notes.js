@@ -6,6 +6,7 @@ import { versionChip } from "./versionChip.js";
 export const NOTES_KEY = "arrakisSurvey.notes";
 const RELEASES = "https://github.com/Project-Arrakis/kynes/releases/tag/";
 const MAX_CHARS = 20_000;
+const TIMEOUT_MS = 10_000; // a request that never answers is given up on, so it can be asked again
 
 // The address a page names in an attribute (`own`), or `fallback` when it names none. Taken: https, or the page's own origin. Anything else is null: a page that
 // names an address never gets the map's own in its place.
@@ -18,17 +19,21 @@ export function safeAddress(own, fallback, page) {
   return url.protocol === "http:" && url.origin === new URL(page).origin ? url.href : null;
 }
 
-// The text at `address`, or null when there is none there. A read that failed throws, so it is asked again.
-async function readNotes(address, ask) {
-  const res = await ask(address, { cache: "no-cache" });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`notes ${res.status}`);
-  if (/^\s*text\/html/i.test(res.headers.get("content-type") || "")) return null; // a site's "not found" page is not notes
-  return (await res.text()).slice(0, MAX_CHARS).trim() || null;
+// The text at `address`, or null when there is none there. A read that failed or took too long (the text included) throws, so it is asked again.
+async function readNotes(address, ask, ms) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), ms);
+  try {
+    const res = await ask(address, { cache: "no-cache", signal: stop.signal });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`notes ${res.status}`);
+    if (/^\s*text\/html/i.test(res.headers.get("content-type") || "")) return null; // a site's "not found" page is not notes
+    return (await res.text()).slice(0, MAX_CHARS).trim() || null;
+  } finally { clearTimeout(timer); }
 }
 
 // `el` finds an element of the page by id. A page of an earlier release (an embedder's copy) has no panel: it shows the version as text, as before.
-export function setupNotes({ version, el, page, own, get, set, fetch: ask, beforeOpen }) {
+export function setupNotes({ version, el, page, own, get, set, fetch: ask, beforeOpen, timeoutMs = TIMEOUT_MS }) {
   const words = versionChip(version);
   if (!words) return;
   const chip = el("ver"); const line = el("help-ver"); const panel = el("notes");
@@ -73,7 +78,7 @@ export function setupNotes({ version, el, page, own, get, set, fetch: ask, befor
     read = true;
     body.textContent = "Reading the notes…";
     try {
-      const found = address ? await readNotes(address, ask) : null;
+      const found = address ? await readNotes(address, ask, timeoutMs) : null;
       body.textContent = found ?? `There are no notes for ${words.title} here.`;
     } catch {
       body.textContent = "The notes could not be read. Close this and try again shortly.";

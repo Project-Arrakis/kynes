@@ -1299,6 +1299,16 @@ test("symbols: circles joined into one area have a drum each where there is room
   assert.equal(drums(c).length, 1);
 });
 
+// Only the drums that would lie over one another give way: a circle of the same area that stands apart keeps its own.
+test("symbols: where two drums of an area would lie over one another, its other circles keep theirs", (t) => {
+  const c = withPictures(t, { areas: [joined("drumsand", [-7000, 0, 8000], [7000, 0, 8000], [90000, 0, 8000])] });
+  c.zoomTo(18 / 18000);
+  const xs = drums(c).map((d) => c.cam.toWorld(...d.at)[0]).sort((a, b) => a - b);
+  assert.equal(xs.length, 2, `drums at ${xs.map(Math.round)}`);
+  assert.ok(Math.abs(xs[0]) < 9000, "one for the joined pair, on it");
+  near(xs[1], 90000, 2000, "and the lone circle's own");
+});
+
 test("symbols: quicksand has one spiral for each cluster, on a patch, and none on the border band", (t) => {
   const patches = [circle("quicksand", 0, 0, 12000), circle("quicksand", 28000, 0, 9000), circle("quicksand", -200000, 100000, 12000),
     circle("quicksand", 398000, 0, 12000), circle("quicksand", 0, 392000, 12000)];

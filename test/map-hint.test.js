@@ -18,6 +18,7 @@ test("#164 first-visit hint: shown to a visitor who has done nothing, never over
 test("#164 first-visit hint: the page asks hintMayShow before it shows the card", () => {
   const main = readFileSync(new URL("../src/map/web/js/main.js", import.meta.url), "utf8");
   assert.match(main, /import \{ hintMayShow \} from "\.\/hint\.js";/);
-  assert.match(main, /if \(hintMayShow\(\{ helpOpen: \$\("help"\)\.open, bodyClasses: document\.body\.classList \}\)\)/);
+  // a dialog open over the map, Help or the release notes (#465), keeps the card back
+  assert.match(main, /if \(hintMayShow\(\{ helpOpen: \$\("help"\)\.open \|\| Boolean\(\$\("notes"\)\?\.open\), bodyClasses: document\.body\.classList \}\)\)/);
   assert.doesNotMatch(main, /if \(!\$\("help"\)\.open\) \{ \$\("hint"\)\.hidden = false/);
 });

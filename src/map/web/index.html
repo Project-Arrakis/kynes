@@ -23,7 +23,7 @@
       <button type="button" class="btn" id="signout" hidden></button>
     </span>
     <span class="pill" id="status" role="status" aria-live="polite">Connecting</span>
-    <span class="ver" id="ver" hidden></span>
+    <button type="button" class="ver" id="ver" aria-haspopup="dialog" hidden><span id="ver-text"></span><span class="ver-dot" id="ver-dot" role="img" aria-label="new release notes" hidden></span></button>
     <button type="button" class="look-btn" id="look-btn" aria-expanded="false" aria-controls="look" title="Map style: choose the theme (Survey or Thumper) and the mode (light, dark or auto)"><span class="look-btn-label">Map style</span><span class="look-btn-now" id="look-now"></span></button>
     <button type="button" class="icon-btn" id="help-btn" aria-label="Help and shortcuts" title="Help">?</button>
   </div>
@@ -166,10 +166,21 @@
       <div><dt><kbd>Esc</kbd></dt><dd>Close or clear</dd></div>
     </dl>
     <p class="muted fine" id="help-source">Fixed places come from the game's files.</p>
-    <p class="muted fine" id="help-ver" hidden></p>
+    <p class="muted fine" id="help-ver" hidden><button type="button" class="link" aria-haspopup="dialog"></button></p>
     <p class="muted fine">Unofficial community tool, not affiliated with Funcom. Storm and worm radii are visual aids; the game does not report them. History is kept in memory and resets when the service restarts.</p>
   </div>
   <form method="dialog" class="dlg-foot"><button class="btn primary big">Close</button></form>
+</dialog>
+
+<dialog id="notes" aria-labelledby="notes-title">
+  <div class="dlg-head">
+    <h2 id="notes-title">Release notes</h2>
+    <form method="dialog"><button class="dlg-x" aria-label="Close the release notes">&times;</button></form>
+  </div>
+  <div class="dlg-body" tabindex="0" role="region" aria-labelledby="notes-title">
+    <p class="notes-text" id="notes-text" aria-live="polite"></p>
+  </div>
+  <form method="dialog" class="dlg-foot"><a class="link" id="notes-full" target="_blank" rel="noopener noreferrer" hidden>Full release notes</a><button class="btn primary big">Close</button></form>
 </dialog>
 
 <noscript><p class="noscript">The survey table needs JavaScript.</p></noscript>

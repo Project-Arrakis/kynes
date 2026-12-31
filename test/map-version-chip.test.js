@@ -43,14 +43,13 @@ test("the version is the build's own: package.json, and status and config report
   } finally { s.stop(); }
 });
 
-test("the chip shows exactly the version the build reports, as v<version>, as text with a plain tooltip", async () => {
+test("the chip shows exactly the version the build reports, as v<version>, with a plain tooltip", async () => {
   const s = await app();
   try {
     const reported = JSON.parse((await s.get("/api/map/status")).text).version;
     const chip = versionChip(reported);
     assert.equal(chip.text, `v${reported}`);
     assert.equal(chip.title, `Kynes v${reported}`);
-    assert.equal("href" in chip, false, "text, not a link: a link out of an embedded frame is allowed for sign-in only (#143)");
     assert.ok(!/localhost|127\.|internal|build|sha/i.test(JSON.stringify(chip)), "nothing internal in it");
   } finally { s.stop(); }
 });
@@ -61,20 +60,20 @@ test("a value that is not a plain version shows no chip (nothing is guessed, not
   assert.equal(versionChip("0.4.0-rc.1").text, "v0.4.0-rc.1");
 });
 
-test("the markup and the page: a hidden text chip at the end of the bar, filled from the config", () => {
+test("the markup and the page: a hidden chip at the end of the bar, filled from the config", () => {
   const html = text("src/map/web/index.html");
   const bar = html.slice(html.indexOf('<div class="bar-end">'), html.indexOf("</header>"));
-  assert.match(bar, /<span class="ver" id="ver" hidden><\/span>/, "a hidden span, no link, no target");
+  assert.match(bar, /<button type="button" class="ver" id="ver" aria-haspopup="dialog" hidden>/, "a hidden button: it opens the panel (#465), it is not a link");
   const main = text("src/map/web/js/main.js");
-  assert.match(main, /versionChip\(cfg\.version\)/);
-  assert.match(main, /import \{ versionChip \} from "\.\/versionChip\.js"/);
+  assert.match(main, /setupNotes\(\{ version: cfg\.version,/);
+  assert.match(text("src/map/web/js/notes.js"), /import \{ versionChip \} from "\.\/versionChip\.js"/);
 });
 
 test("the style: the chip has a look in the base style and a place on the phone's grid, in every skin through the shared variables", () => {
   const css = text("src/map/web/map.css");
   assert.match(css, /^\.ver \{/m);
   assert.match(css, /#ver \{ grid-area: 1 \/ 2;/);
-  const ver = css.split("\n").filter((l) => /^\.ver\b|#ver\b/.test(l)).join("\n");
+  const ver = css.split("\n").filter((l) => /^(button)?\.ver(-dot)?\b|#ver\b/.test(l)).join("\n");
   assert.match(ver, /var\(--chip\)/);
   assert.ok(!/#[0-9a-f]{3,6}\b/i.test(ver.replace(/\/\*.*?\*\//g, "")), "colours come from the look's variables, so all four looks are covered");
 });

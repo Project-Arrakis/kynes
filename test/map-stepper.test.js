@@ -155,3 +155,19 @@ test("keys: host marks on one spot are told apart, and a moved one is still foun
   key("Enter");
   assert.deepEqual(log.opened.map((i) => i.uid), ["h:c"]);
 });
+
+test("keys: while the framing page waits for a point, Escape goes on to the page, which ends the pick; the next one leaves the markers", () => {
+  const { s, key, log, view } = rig();
+  let picking = true;
+  view.host = { picking: () => picking };
+  key("Enter");
+  const first = key("Escape");
+  assert.equal(first.prevented, false);
+  assert.equal(first.stopped, false, "the page's own Escape handler has to see it");
+  assert.equal(s.stepping(), true);
+  assert.equal(log.left, 0);
+  picking = false;
+  assert.equal(key("Escape").stopped, true);
+  assert.equal(s.stepping(), false);
+  assert.equal(log.left, 1);
+});

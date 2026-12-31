@@ -828,3 +828,52 @@ test("chart: pick mode is said on the chart, only while it lasts", () => {
   f.host.cancelPick();
   assert.equal(said(), 0);
 });
+
+test("pick: while a point is asked for, nothing else is picked: the ring stays and no select goes to the host", () => {
+  const f = framed();
+  f.send(two());
+  const [a, b] = f.host.drawable().items;
+  f.host.select(a);
+  const ringed = f.host.drawable().selected;
+  ask(f);
+  const before = f.sent.length;
+  assert.equal(f.host.select(b)?.id, "b", "the answer is the mark still, so the view can move to it");
+  assert.equal(f.host.select(null), null);
+  assert.equal(f.sent.length, before, "a select now would change whom the host is picking the point for");
+  assert.equal(f.host.drawable().selected, ringed);
+  assert.equal(f.host.picking(), true);
+  f.host.point(0, 0);
+  f.host.select(b);
+  assert.deepEqual(ofType(f, "select").at(-1), { kynes: 1, type: "select", layer: "l1", id: "b" });
+});
+
+test("pick and focus from another origin or another window do nothing and are not answered", () => {
+  const f = framed();
+  f.send(two());
+  const before = f.sent.length;
+  for (const over of [{ origin: "https://other.example.org" }, { origin: "null" }, { source: {} }]) {
+    f.send({ kynes: 1, type: "pick", on: true }, over);
+    f.send({ kynes: 1, type: "focus", layer: "l1", id: "a" }, over);
+  }
+  assert.equal(f.host.picking(), false);
+  assert.equal(f.host.hasSelection(), false);
+  assert.equal(f.world.picks, 0);
+  assert.deepEqual(f.world.focused, []);
+  assert.equal(f.sent.length, before);
+});
+
+test("camera: the zoom a move will end at is known while it is under way, so the next move can keep it", () => {
+  const cam = createCamera();
+  cam.resize(800, 600);
+  cam.setBounds(BOUNDS);
+  cam.fit();
+  cam.zoomAt(4, 400, 300);
+  const zoom = cam.zoom;
+  assert.equal(cam.restZoom(), zoom);
+  cam.flyTo(900, 1900, zoom);
+  cam.step(performance.now() + 550);
+  assert.ok(cam.zoom < zoom * 0.99, "half way the view is lifted");
+  assert.ok(Math.abs(cam.restZoom() - zoom) < zoom * 1e-9);
+  cam.step(performance.now() + 5000);
+  assert.equal(cam.restZoom(), cam.zoom);
+});

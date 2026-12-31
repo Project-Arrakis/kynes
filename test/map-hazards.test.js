@@ -695,13 +695,15 @@ test("config answer: where compressing fails it goes uncompressed, so the map st
   let fail = true;
   const compress = async (bytes) => { if (fail) { fail = false; throw new Error("no memory"); } return gzipSync(bytes); };
   const logged = [];
-  const url = `${await service(t, { hazardAreas: () => areaMap([circle("quicksand", 0, 0, 1)]) }, "", { compress, log: (event) => logged.push(event) })}/api/map/config`;
+  const fields = {};
+  const url = `${await service(t, { hazardAreas: () => areaMap([circle("quicksand", 0, 0, 1)]) }, "", { compress, log: (event, more) => { logged.push(event); fields[event] = more; } })}/api/map/config`;
   const plain = await raw(url, { "accept-encoding": "gzip" });
   assert.equal(plain.status, 200);
   assert.equal(plain.headers["content-encoding"], undefined);
   assert.doesNotMatch(plain.headers.etag, /-gz/, "the tag is that of what was sent");
   assert.equal(JSON.parse(plain.body).hazardAreas.HaggaBasin.length, 1);
   assert.ok(logged.includes("map.config.compress_failed"), `${logged}`);
+  assert.equal(fields["map.config.compress_failed"].why, "no memory", "and why");
   const next = await raw(url, { "accept-encoding": "gzip" });
   assert.equal(next.headers["content-encoding"], "gzip");
   assert.equal(JSON.parse(gunzipSync(next.body)).hazardAreas.HaggaBasin.length, 1);
@@ -930,6 +932,55 @@ test("converter: a places.json that is a link to a file that is not there is ref
   assert.throws(() => run(args, { out: () => {} }), (e) => e instanceof ExportError && /is a link to a file that is not there/.test(e.message));
   assert.ok(lstatSync(file).isSymbolicLink(), "still the link");
   assert.deepEqual(readdirSync(join(dir, "out")), ["places.json"]);
+});
+
+test("converter: --allow-areas-lost writes the file without areas also where the export no longer has their asset", (t) => {
+  const dir = tmp(t);
+  writeFileSync(join(dir, "places.json.in"), JSON.stringify({ HaggaBasin: [] }));
+  const assets = (name, value) => { writeFileSync(join(dir, name), JSON.stringify(value)); return ["--world-assets", join(dir, name)]; };
+  const args = ["--places", join(dir, "places.json.in"), "--out", join(dir, "out")];
+  const said = [];
+  const say = { out: (s) => said.push(s) };
+  run([...args, ...assets("good.json", worldAssets([exportArea(2, { spheres: [[1, 1, 100]] })]))], say);
+  const file = join(dir, "out", "places.json");
+  const before = readFileSync(file, "utf8");
+  assert.throws(() => run([...args, ...assets("renamed.json", worldAssets())], say), (e) => e instanceof ExportError && /no areas/.test(e.message) && /--allow-areas-lost/.test(e.message));
+  assert.equal(readFileSync(file, "utf8"), before);
+  said.length = 0;
+  run([...args, ...assets("renamed.json", worldAssets()), "--allow-areas-lost"], say);
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).hazardAreas?.HaggaBasin, undefined);
+  assert.match(said.join("\n"), /no hazard areas for HaggaBasin: the world assets file has no DA_WorldMap_AreasData_Survival_1/);
+  assert.match(said.join("\n"), /warning: the places.json replaced had hazard areas for HaggaBasin/);
+});
+
+test("converter: an old area without a kind is not a kind that can be lost", (t) => {
+  const dir = tmp(t);
+  writeFileSync(join(dir, "places.json.in"), JSON.stringify({ HaggaBasin: [] }));
+  writeFileSync(join(dir, "assets.json"), JSON.stringify(worldAssets([exportArea(2, { spheres: [[1, 1, 100]] })])));
+  const args = ["--places", join(dir, "places.json.in"), "--out", join(dir, "out"), "--world-assets", join(dir, "assets.json")];
+  run(args, { out: () => {} });
+  const file = join(dir, "out", "places.json");
+  const data = JSON.parse(readFileSync(file, "utf8"));
+  data.hazardAreas.HaggaBasin.push({ rings: [] });
+  writeFileSync(file, JSON.stringify(data));
+  run(args, { out: () => {} });
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).hazardAreas.HaggaBasin.map((a) => a.kind), ["quicksand"]);
+});
+
+test("converter: an area with no size is counted and said, not passed over", (t) => {
+  const dir = tmp(t);
+  writeFileSync(join(dir, "places.json.in"), JSON.stringify({ HaggaBasin: [] }));
+  const sand = exportArea(2, { spheres: [[1, 1, 100]] });
+  const assets = (name, areas) => { writeFileSync(join(dir, name), JSON.stringify(worldAssets(areas))); return ["--world-assets", join(dir, name)]; };
+  const args = ["--places", join(dir, "places.json.in"), "--out", join(dir, "out")];
+  const said = [];
+  const say = { out: (s) => said.push(s) };
+  run([...args, ...assets("both.json", [sand, exportArea(0, { spheres: [[50000, 1, 100]] })])], say);
+  const nothing = [sand, exportArea(0, { spheres: [[50000, 1, 0]] })];
+  assert.throws(() => run([...args, ...assets("flat.json", nothing)], say), (e) => e instanceof ExportError && /drumsand on HaggaBasin[\s\S]*no shape to draw/.test(e.message));
+  said.length = 0;
+  run([...args, ...assets("flat.json", nothing), "--allow-areas-lost"], say);
+  assert.match(said.join("\n"), /not carried \(an area with no shape to draw\): 1/);
 });
 
 test("converter: a write that fails leaves the file that was there whole, and nothing beside it", (t) => {
@@ -1300,6 +1351,16 @@ test("symbols: quicksand has one spiral for each cluster, on a patch, and none o
   const world = found.map((s) => c.cam.toWorld(...s.at));
   for (const [x, y] of world) assert.equal(hazardAt(held(patches), x, y, () => true), "quicksand", "on a patch");
   assert.equal(world.filter(([x]) => x < -150000).length, 1);
+});
+
+test("symbols: a spiral covers no more than 0.7 of its patch, and a patch too small for that waits for a closer view", (t) => {
+  const c = withPictures(t, { areas: [circle("quicksand", 0, 0, 12000), circle("quicksand", 200000, 0, 8000)] });
+  c.zoomTo(0.0012);
+  const found = spirals(c);
+  assert.equal(found.length, 1, "the small patch, 19 px across, has none");
+  assert.ok(found[0].size <= 0.7 * 24000 * 0.0012 + 0.5, `${found[0].size} px`);
+  c.zoomTo(0.0016);
+  assert.equal(spirals(c).length, 2);
 });
 
 test("symbols: no two lie over one another or over a radiation picture, at any zoom", (t) => {

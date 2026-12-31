@@ -273,11 +273,15 @@ test("panel: a kind with areas counts its areas, not its dots; a kind without ar
 
 // ---- the chart ----------------------------------------------------------------------------------------------------------------------
 
+const restored = new WeakSet(); // the tests whose end already puts the real globals back
 function chart(t, { areas = null, items = [], off = new Set(), tokens = [], hoverKind = null, skin = "survey" } = {}) {
   globalThis.picturesArrive = false; // no picture has arrived: a mark is drawn as its dot; a test sets it to have them
   const before = { document: globalThis.document, Path2D: globalThis.Path2D, Image: globalThis.Image };
   globalThis.Image = class { set src(_) {} get complete() { return globalThis.picturesArrive; } get naturalWidth() { return globalThis.picturesArrive ? 64 : 0; } get naturalHeight() { return this.naturalWidth; } };
-  t.after(() => Object.assign(globalThis, before));
+  if (!restored.has(t)) { // the first call's are the real ones: a later call would hold the fakes
+    restored.add(t);
+    t.after(() => Object.assign(globalThis, before));
+  }
   const calls = [];
   const made = []; // calls that build something once (not cleared with a frame)
   const props = {};
@@ -995,6 +999,18 @@ test("look: the haze follows the switches, the highlight and the look", (t) => {
   c.draw();
   assert.equal(strengthAt(c, 0, 0, 20000), Math.round(255 * HAZE_LOOKS.thumper.high), "painted again for the other look");
   assert.deepEqual([...hazes(c).at(-1)[1].data.slice(0, 3)], HAZE_LOOKS.thumper.colour);
+});
+
+test("areas: a ring with no size is a bad shape, so that it never reaches the haze's picture", () => {
+  assert.equal(reasonOf(areaMap([{ kind: "radiation-low", rings: [[5, 5, 0, 0, 0, 0]] }])), "bad_shape", "a point");
+  assert.equal(reasonOf(areaMap([{ kind: "quicksand", rings: [[5, 5, 10, 0, 10, 0]] }])), "bad_shape", "a line");
+});
+
+test("chart: a chart with no width or height copies no picture of the areas (a browser would throw)", (t) => {
+  const c = chart(t, { areas: [circle("quicksand", 0, 0, 5000)] });
+  c.renderer.resize(0, 900, 1, { l: 0, t: 0, r: 0, b: 0 });
+  c.draw();
+  assert.equal(c.calls.some((x) => x[0] === "drawImage" && x[1]?.width === 0), false);
 });
 
 // ---- what building costs, and what is built ------------------------------------------------------------------------------------------

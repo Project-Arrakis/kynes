@@ -16,6 +16,14 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **Embedding contract:** `docs/embedding.md` gains the setting `KYNES_HOST_LAYERS` and a new part, Messages, with `ready`, `view`, `refused` and `layers`. Nothing listed before was changed or removed (#445).
 - **Embedding contract:** `docs/embedding.md` gains the setting `KYNES_FIEFS_DIR` and the routes `/api/map/fiefs` and `/api/map/fiefs/:name`. Nothing listed before was changed or removed (#449).
 
+### Fixed
+
+#### For operators
+
+- **The Hagga Basin has its picture again with a current Console (#447).** Console v1.4.75 changed the picture to `hagga-basin.webp`, drawn to a wider rectangle, and the map still asked for `hagga-basin.png`. The map now draws whichever of the two your assets folder holds, each on its own rectangle.
+- **Every map takes its picture as `.webp` or `.png` (#447).** Where both lie on the same rectangle (the Deep Desert, the Polar Sink and its ice shelf, the Overmap) the `.webp` is drawn; a `.png` alone works as before. Each picture is drawn on the rectangle the map itself holds for it. The Console's `GET /api/map/markers` (the same key and `maps:read` scope as before, asked every five minutes) only says which picture it ships; when its picture or its numbers differ from what is drawn, the log says so (`map.picture_mismatch`) when the page asks for its settings. `scripts/sync-map-assets.sh` names a map that has neither a `.webp` nor a `.png`, the Polar Sink too.
+- **Upgrade path.** Nothing to do. No setting, key or file format changed. An assets folder with only the files the earlier version read (`hagga-basin.png`, `deep-desert.png`, the Polar Sink's `.webp` files, `overmap.webp`) draws them on the same rectangles as before, whatever the Console's version. To get the new Hagga Basin picture, run `scripts/sync-map-assets.sh` again with your Console's `console/web/public/images/maps` folder: no restart is needed, the folder is read again within 30 seconds, and a page already open changes on reload. The new picture is 4096 by 4096 pixels (the old one is 1152), the size of the Polar Sink's. To go back, remove the `.webp` from the assets folder, or run the earlier version of the map.
+
 ## [0.7.9] - 2026-12-30
 
 ### Fixed

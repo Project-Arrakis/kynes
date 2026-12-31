@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { join, dirname, sep, posix } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MAPS, MAP_KEYS, CHARTS, chartKey, chartEntry, mapEntry, parseMapParam, instanceKey } from "./catalog.js";
+import { MAPS, MAP_KEYS, CHARTS, chartKey, chartEntry, chartPicture, mapEntry, choosePicture, layoutPicture, parseMapParam, instanceKey } from "./catalog.js";
 import { PLANTS_MAX_Z } from "./plantIndex.js";
 import { sseFrame } from "./sse.js";
 import { createRateLimiter } from "./rateLimit.js";
@@ -155,7 +155,7 @@ function isServable(path, root) {
   }
 }
 
-export function createMapApp({ config, hub, store, fiefs = null, auth = null, owned = null, layout = () => config.ddLayout ?? null, now = Date.now, log = (event, fields) => logWarn(event, fields), dataCacheSlots }) {
+export function createMapApp({ config, hub, store, fiefs = null, auth = null, owned = null, layout = () => config.ddLayout ?? null, picture = () => null, now = Date.now, log = (event, fields) => logWarn(event, fields), dataCacheSlots }) {
   const secHeaders = securityHeaders(Boolean(config.frameSelf)); // the policy for this service: frame-ancestors 'self' only with KYNES_FRAME_SELF=1 (#119)
   // Everything is registered on `app`, a router. Without a path prefix (KYNES_BASE_PATH) it is mounted at the root, exactly as before. With one it is
   // mounted at the prefix and only there: the router sees paths without the prefix, so no route, limit or check below knows the prefix exists, and a
@@ -341,15 +341,38 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
   }
 
   // A chart (#326) is offered only when this install has something of it: its picture, or places of it. An install with neither is as before.
-  const chartOffered = (chart, files) => files.has(chart.image) || Boolean(store.chart?.(chart.key)?.rows.length);
+  const chartOffered = (chart, files) => Boolean(chartPicture(chart, files)) || Boolean(store.chart?.(chart.key)?.rows.length);
+
+  // #447: a picture or a Console rectangle that differs from what is drawn is said in the log, once each time the case changes, for each map.
+  const PICTURE_NOTES = {
+    picture_differs: "the assets folder does not have the picture the Console ships; the one it has is drawn on its own rectangle. To get the Console's, run scripts/sync-map-assets.sh again",
+    rectangle_differs: "the Console gives this picture another rectangle than the one it is drawn on; the map keeps its own. If the marks do not sit on the picture after a Console update, a newer version of the map is needed",
+    no_rectangle: "the assets folder has a picture of this map whose rectangle is not known, so it is not drawn. Use the .webp or .png your Console ships"
+  };
+  const pictureSaid = new Map(); // map key -> the case last looked at
+  function reportPicture(key, files, fromConsole, layoutNow) {
+    const chosen = choosePicture(MAPS[key], files, fromConsole);
+    const { file } = chosen;
+    const note = layoutPicture(MAPS[key], files, layoutNow) ? null : chosen.note; // a layout's picture is drawn: the flat one does not matter
+    const said = note ? `${note}|${file}|${fromConsole?.file}` : "";
+    if (said === (pictureSaid.get(key) ?? "")) return;
+    pictureSaid.set(key, said);
+    if (note) log("map.picture_mismatch", { map: key, note: PICTURE_NOTES[note], drawn: file, console: fromConsole?.file ?? null });
+  }
 
   api.get("/config", (_req, res) => {
     const files = assetFiles();
+    const maps = MAP_KEYS.map((key) => {
+      const fromConsole = picture(key);
+      const layoutNow = layout() ?? null;
+      reportPicture(key, files, fromConsole, layoutNow);
+      return mapEntry(MAPS[key], files, layoutNow, fromConsole);
+    });
     // icon key (lower-case name without extension) -> file name
     const icons = Object.fromEntries([...files].filter((f) => !/^(hagga-basin|deep-desert|polar-sink|overmap)/.test(f)).map((f) => [f.replace(/\.[^.]+$/, "").toLowerCase(), f]));
     res.json({
       version: VERSION, // the build's own (#106): the page's version chip shows it
-      maps: [...MAP_KEYS.map((key) => mapEntry(MAPS[key], files, layout() ?? null)), ...Object.values(CHARTS).filter((c) => chartOffered(c, files)).map((c) => chartEntry(c, files))],
+      maps: [...maps, ...Object.values(CHARTS).filter((c) => chartOffered(c, files)).map((c) => chartEntry(c, files))],
       icons,
       kinds: [...config.publicKinds, ...(config.feed?.kinds || [])],
       types: config.publicTypes,

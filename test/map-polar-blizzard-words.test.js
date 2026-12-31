@@ -87,7 +87,7 @@ test("#234 the storm's marker is snow-white and ice-blue on the Polar Sink, in e
 test("#234 the page tells the icon painter which look the map has, when a map opens", () => {
   const paint = read("src/map/web/js/iconPaint.js");
   assert.match(paint, /setLook\(next\)/, "the painter takes a look and repaints every picture");
-  assert.match(paint, /paintPlan\(kk, forSkin, look\)/, "and paints the plan for it");
+  assert.match(paint, /paintPlan\(kk, forSkin, look, areas\.has\(kk\)\)/, "and paints the plan for it");
   const main = read("src/map/web/js/main.js");
   assert.match(main, /icons\(\)\.setLook\(stormLook\(def\.key\)\)/, "set when a map is opened, before its first draw");
   assert.match(main, /import \{[^}]*stormLook[^}]*\} from "\.\/js\/stormZones\.js"|import \{[^}]*stormLook[^}]*\} from "\.\/stormZones\.js"/, "main.js has the helper");

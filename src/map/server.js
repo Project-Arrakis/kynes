@@ -374,7 +374,7 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
     if (etagMatches(req.headers["if-none-match"], etag)) return res.status(304).end();
     let body = json;
     if (wantGzip) {
-      if (packedConfig?.tag !== tag) packedConfig = { tag, gz: compress(json).catch((error) => { packedConfig = null; throw error; }) }; // a failure is not kept
+      if (packedConfig?.tag !== tag) packedConfig = { tag, gz: compress(json).catch((error) => { if (packedConfig?.tag === tag) packedConfig = null; throw error; }) }; // a failure is not kept
       body = await packedConfig.gz;
       res.setHeader("content-encoding", "gzip");
     }

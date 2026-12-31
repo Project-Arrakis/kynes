@@ -27,7 +27,7 @@
 //
 // No dependencies beyond the map's own code; plain Node. The functions are exported for the tests, which use small invented rows.
 
-import { chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, chownSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -363,24 +363,32 @@ function whyNone(key, report) {
   return "its list of areas is empty";
 }
 
-// The new file is written beside the old one and renamed over it, so that a write that fails part way leaves the old one whole. A file already
-// there keeps its mode; where the name is a link, the file it leads to is the one replaced.
-function replaceFile(target, data, writeFile) {
+// The new file is written beside the old one, flushed and renamed over it, so that a write that fails part way leaves the old one whole. A file already
+// there keeps its mode and, where the system allows it, its owner (the map may run as another user than the one who runs this); where the name is a
+// link, the file it leads to is the one replaced.
+function replaceFile(target, data, { writeFile, chown, out }) {
+  const failed = (error) => new ExportError(`places.json could not be written (${error.code || "error"}); what was there is as it was`);
   let path = target;
-  let mode = null;
-  try { path = realpathSync(target); mode = statSync(path).mode & 0o777; } catch { /* no file there yet */ }
+  let old = null;
+  try { path = realpathSync(target); old = statSync(path); } catch (error) { if (error.code !== "ENOENT") throw failed(error); }
   const temp = `${path}.${randomBytes(6).toString("hex")}.tmp`;
   try {
-    writeFile(temp, data, { mode: mode ?? 0o640, flag: "wx" });
-    if (mode !== null) chmodSync(temp, mode);
+    writeFile(temp, data, { mode: old ? old.mode & 0o777 : 0o640, flag: "wx", flush: true });
+    if (old) {
+      chmodSync(temp, old.mode & 0o777);
+      try { chown(temp, old.uid, old.gid); } catch {
+        try { chown(temp, -1, old.gid); } catch { /* the warning below says what to look at */ }
+        out("warning: places.json could not be given the owner the old file had; check that the map can still read it");
+      }
+    }
     renameSync(temp, path);
   } catch (error) {
-    rmSync(temp, { force: true });
-    throw new ExportError(`places.json could not be written (${error.code || "error"}); what was there is as it was`);
+    try { rmSync(temp, { force: true }); } catch { /* the first error is the one to tell */ }
+    throw failed(error);
   }
 }
 
-export function run(argv, { out = (s) => process.stdout.write(`${s}\n`), writeFile = writeFileSync } = {}) {
+export function run(argv, { out = (s) => process.stdout.write(`${s}\n`), writeFile = writeFileSync, chown = chownSync } = {}) {
   const args = parseArgs(argv);
   if (!args.out) throw new ExportError("usage: places-from-export.js <export-folder> --out <output-folder>   (or --places FILE [--layouts FILE]) [--world-assets FILE [--allow-areas-lost]]");
   let placesFile = args.places;
@@ -404,7 +412,7 @@ export function run(argv, { out = (s) => process.stdout.write(`${s}\n`), writeFi
     throw new ExportError(`nothing was written: the places.json in the output folder ${held} hazard areas for ${lost.join(" and ")} and the new one would have none (${why}). Give --world-assets FILE from the same export, or --allow-areas-lost to write it without them.`);
   }
   mkdirSync(outDir, { recursive: true });
-  replaceFile(target, `${JSON.stringify(result)}\n`, writeFile);
+  replaceFile(target, `${JSON.stringify(result)}\n`, { writeFile, chown, out });
   out("places.json written");
   if (had?.length && lost.length) out(`warning: the places.json replaced had hazard areas for ${lost.join(" and ")} and this one has none`);
   for (const [key, areas] of Object.entries(result.hazardAreas || {})) if (!areas.length) out(`warning: no hazard areas for ${key}: ${whyNone(key, areaReport)}`);

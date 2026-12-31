@@ -22,8 +22,10 @@ test("#143 under a path prefix the link still carries the target and moves under
   assert.match(a, /\bhref="\/kynes\/auth\/steam\/login"/);
 });
 
-test("#143 only the sign-in link leaves the frame: no other link or button in the page names a target", () => {
+// #465: the one other target is the full release notes, in a new tab: it opens beside the map and never replaces it or the page that frames it.
+test("#143 only the sign-in link leaves the frame: the one other target in the page is a new tab that cannot reach back", () => {
   const targets = [...html.matchAll(/<[a-z]+ [^>]*\btarget="[^"]*"[^>]*>/g)].map((m) => m[0]);
-  assert.equal(targets.length, 1, targets.join("\n"));
+  assert.equal(targets.length, 2, targets.join("\n"));
   assert.match(targets[0], /id="signin"/);
+  assert.match(targets[1], /id="notes-full" target="_blank" rel="noopener noreferrer"/);
 });

@@ -81,7 +81,12 @@ jobs:
             -e KYNES_CONSOLE_URL=http://127.0.0.1:9 -e KYNES_API_KEY_FILE=/tmp/key \
             --tmpfs /tmp kynes:${{ github.sha }} sh -c 'echo dak_00000000_fake > /tmp/key && exec node src/map/main.js'
           for i in 1 2 3 4 5 6 7 8 9 10; do
-            if curl -fsS http://127.0.0.1:3102/healthz; then echo; docker rm -f kynes-smoke >/dev/null; exit 0; fi
+            if curl -fsS http://127.0.0.1:3102/healthz; then
+              echo
+              # the release notes the panel shows must be inside the image (kynes #465)
+              curl -fsS http://127.0.0.1:3102/api/map/notes || { docker logs kynes-smoke; docker rm -f kynes-smoke >/dev/null; exit 1; }
+              echo; docker rm -f kynes-smoke >/dev/null; exit 0
+            fi
             sleep 2
           done
           docker logs kynes-smoke

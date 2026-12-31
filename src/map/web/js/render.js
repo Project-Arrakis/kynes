@@ -220,12 +220,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const k = cam.zoom * dpr; // the paths are in world units: the same place cam.toScreen gives
       ctx.setTransform(k, 0, 0, k, (cam.ox - cam.cx * cam.zoom) * dpr, (cam.oy - cam.cy * cam.zoom) * dpr);
       ctx.globalAlpha = strength * style.fillAlpha; ctx.fillStyle = style.fill; ctx.fill(path.fill);
-      if (style.stripes) {
-        ctx.save();
-        ctx.clip(path.fill);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.globalAlpha = strength * 0.75; ctx.fillStyle = stripes(); ctx.fillRect(0, 0, cam.w, cam.h);
-        ctx.restore();
+      if (style.stripes) { // one fill with the pattern, taken back to screen pixels (a clip of hundreds of shapes costs much more without a graphics card)
+        const pattern = stripes();
+        pattern?.setTransform?.({ a: 1 / cam.zoom, d: 1 / cam.zoom, e: cam.cx - cam.ox / cam.zoom, f: cam.cy - cam.oy / cam.zoom });
+        ctx.globalAlpha = strength * 0.75; ctx.fillStyle = pattern; ctx.fill(path.fill);
       }
       ctx.globalAlpha = strength * 0.95; ctx.strokeStyle = style.edge; ctx.lineCap = style.cap;
       ctx.lineWidth = style.width / cam.zoom; ctx.setLineDash(style.dash.map((d) => d / cam.zoom)); ctx.stroke(path.edge);

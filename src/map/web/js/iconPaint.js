@@ -21,6 +21,7 @@ export function createIconPainter({ doc = document } = {}) {
   let skin = "survey";
   let look = "desert"; // the map's look (#234): "polar" paints the storm as a blizzard
   let pending = false;
+  let areas = new Set(); // the kinds that are areas on the map shown (#460): their pictures wear the areas' colour
 
   // Every load or failure repaints, but once per frame however many pictures arrive together (about 70 on a first visit).
   function changed() {
@@ -116,7 +117,7 @@ export function createIconPainter({ doc = document } = {}) {
   }
 
   function paint(kk, forSkin, side) {
-    const plan = paintPlan(kk, forSkin, look);
+    const plan = paintPlan(kk, forSkin, look, areas.has(kk));
     if (!plan) return null;
     if (plan.style === "plate") return plate(plan, side);
     const img = image(plan.file);
@@ -192,6 +193,13 @@ export function createIconPainter({ doc = document } = {}) {
   return {
     setSkin(next) {
       skin = PAINT[next] ? next : "survey";
+      bitmaps.clear();
+      this.repaint();
+    },
+    setAreas(kinds) {
+      const want = new Set(kinds);
+      if (want.size === areas.size && [...want].every((kk) => areas.has(kk))) return;
+      areas = want;
       bitmaps.clear();
       this.repaint();
     },

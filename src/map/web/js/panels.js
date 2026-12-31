@@ -19,7 +19,7 @@ import { roamWords } from "./roam.js";
 import { plantsThinnedText } from "./resources.js";
 import { NOT_PER_SIETCH, feedNotes } from "./sietch.js";
 import { picturePath } from "./fiefs.js";
-import { areasOf } from "./hazards.js";
+import { areasOf, rowCounts } from "./hazards.js";
 
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -276,6 +276,8 @@ export function createPanels(app) {
       }
       return;
     }
+    const areas = areasOf(s.config, mapKey());
+    icons().setAreas(areas ? rowCounts(areas).keys() : []); // #460: before a row is built
     if ($("layers").style) $("layers").style.minHeight = "";
     tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config), areas: areasOf(s.config, mapKey()), covered: s.covered });
     view.allKinds = allKinds(tree); // what the page link may name (filters.js encodeFilters)

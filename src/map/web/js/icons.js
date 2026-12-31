@@ -195,7 +195,7 @@ export function remap(data, lo, hi, { levels = false } = {}) {
 
 const SECOND_OF_PAIR = new Set(["obj-secretdoor", "poi-aql"]);
 
-// A hazard that has areas on the chart wears the colour they are drawn in (#460), in every look: red for the sand, yellow-green for radiation, both
+// A hazard that has areas on the map shown wears the colour they are drawn in (#460), in every look (without areas its picture is as before): red for the sand, yellow-green for radiation, both
 // darker on a light disc so that they still read.
 export const HAZARD_TINT = Object.freeze({
   survey: Object.freeze({ sand: "#b8281a", radiation: "#66700a" }),
@@ -228,7 +228,7 @@ export function tintPixels(data, rgb, { gain = 1, solid = 256, lit = false } = {
 // How one picture is painted for one skin: the plan the painter follows (pure, so a test can check it).
 // A danger is not told by its colour alone: it gets a thick ring (a glyph) or a ring round the badge, a shape cue that survives
 // colour blindness. In Thumper the Sietch, which shares its glyph with the Cave, gets a double thin ring.
-export function paintPlan(kk, skin, look = "desert") {
+export function paintPlan(kk, skin, look = "desert", area = false) {
   if (Object.hasOwn(PLATES, kk)) return { file: null, style: "plate", shape: PLATES[kk], ...PLATE_PAINT[Object.hasOwn(PLATE_PAINT, skin) ? skin : "survey"], recolour: false };
   const file = iconFile(kk);
   if (!file) return null;
@@ -242,7 +242,7 @@ export function paintPlan(kk, skin, look = "desert") {
   const heat = kk === "other-heatsource" ? HEAT_INK[Object.hasOwn(PAINT, skin) ? skin : "survey"] : undefined;
   const hi = heat || (hostile && P.mono ? P.hostile : P.ink);
   const ring = hostile ? P.hostile : P.ring;
-  if (Object.hasOwn(HAZARD_ART, kk)) {
+  if (area && Object.hasOwn(HAZARD_ART, kk)) {
     const art = HAZARD_ART[kk];
     const color = HAZARD_TINT[Object.hasOwn(HAZARD_TINT, skin) ? skin : "survey"][art.of];
     return { file, style, backing: P.backing, ring, ringW: 5, double: false, frame: null, lo: P.backing, hi, levels: false, recolour: true, tint: { ...art, color }, inner: 0.72 };

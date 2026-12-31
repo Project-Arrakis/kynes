@@ -2,7 +2,7 @@
 
 What is wrong or unfinished in the map today, kept honest at every release. The release notes of each version carry a copy of this list as it stood on the day (its "Known issues" section); this file is the living one. If a problem is not here, it is not known: tell us on the issue tracker.
 
-As of 2026-12-30 (version 0.7.7).
+As of 2026-12-30 (version 0.7.8).
 
 ## Data
 
@@ -16,6 +16,7 @@ As of 2026-12-30 (version 0.7.7).
 
 ## Live data
 
+- **The worm picture on a breach has not been seen during a live breach** (#435). It has been checked in the browser checks' invented world only.
 - **Marks under the new blizzard are faint** (#417). The blizzard is stronger than the old white-out. The "Show storm area" switch turns it off. It has been looked at on a test page on one computer, not during a real blizzard on the map and not on a phone.
 - **The shared live picture has not been seen with a real crowd or on a phone** (#384). Only a page that is marked for it uses it. Behind one relaying proxy that keeps the answer for about a second, three paired reads showed it 0 to 1.1 seconds behind the service.
 - **The typefaces have been looked at on one phone only** (#391). Text uses the system's own sans serif, so it differs from one system to another.
@@ -62,3 +63,6 @@ As of 2026-12-30 (version 0.7.7).
 - **Sign-in is still off on the public map, so no player sees their own places there** (#179). The sign-in code and its tests are in the service, but switching it on for players needs the player-map work first, including a keyed hash of the player's id shared with the Console. Where an operator does switch it on, the update to 0.3.2 signs everyone out once and every restart signs everyone out.
 - **The page has not been tried on a real phone or in a browser other than Chromium.** Narrow windows are checked in a headless Chromium at sizes down to 320 px wide and at 100, 125 and 150 percent text size, and phones held wide with a simulated notch; touch, a real notch, a phone's own fonts, Safari, Firefox and a screen reader have not been tried. The names a screen reader would read are checked from Chromium's accessibility tree only.
 - **The automatic layout and bottom bar checks cover a fixed list of window and text sizes in Chromium** (#204, #415). The `browser` job of CI runs ports of `scripts/map-layout-check.py` and `scripts/map-bar-check.py`; the two scripts are still there to run by hand against a server, and a change to one side is not carried to the other by itself.
+- **Two pairs of top bar buttons overlap by 2 px on a narrow window** (#420). The Map and Map style buttons, and the Map and Help buttons, at 900 px wide or less.
+- **Two texts are under the 4.5:1 contrast line in the light looks** (#421). The style name on the Map style button while its panel is open, and the first line of a search result in light Survey on a phone-size window.
+- **Some accessibility rules still fail** (#422, #423, #424). The Map button's spoken name does not hold its visible words; the Help text on a phone-size window cannot be scrolled from the keyboard; the zoom card, the status bar and the Map style panel are outside every landmark, and one heading level is skipped on a phone.

@@ -16,16 +16,18 @@ const MAX_AXIS = 10_000_000;
 
 const isObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 
-// A ring as written: at least three points, every number finite, and every point it leads to on the map's axes.
+// A ring as written: at least three points, every number finite, every point it leads to on the map's axes, and some width and height to it.
 function isRing(ring) {
   if (!Array.isArray(ring) || ring.length < 6 || ring.length % 2) return false;
   let [x, y] = [0, 0];
+  let [wide, high] = [false, false];
   for (let i = 0; i < ring.length; i += 2) {
     if (!Number.isFinite(ring[i]) || !Number.isFinite(ring[i + 1])) return false;
     x += ring[i]; y += ring[i + 1];
     if (!(Math.abs(x) <= MAX_AXIS && Math.abs(y) <= MAX_AXIS)) return false;
+    wide ||= x !== ring[0]; high ||= y !== ring[1];
   }
-  return true;
+  return wide && high;
 }
 
 // { areas: { <map>: [area] } } rebuilt from the listed fields only, or { reason }: one thing that is wrong refuses all of it. `skipUnknown` is for the

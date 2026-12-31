@@ -419,6 +419,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   }
 
   function drawHazards(areas) {
+    if (!canvas.width || !canvas.height) return; // a browser throws at a copy of a picture with no size
     const frame = store.s.mapDef.bounds;
     const { present } = builtOf(areas);
     const shown = HAZARD_KINDS.filter((kind) => present.has(kind) && areaShown(kind, view.off, view.tokens))

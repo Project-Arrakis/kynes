@@ -171,7 +171,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   const spotlightOn = () => Boolean(view.hoverKind) || view.tokens.length > 0;
 
   // ---- hazard areas (#460) --------------------------------------------------------
-  const areasNow = () => areasOf(store.s.config, store.s.mapDef?.key);
+  const areasNow = () => areasOf(store.s.config, store.s.mapDef?.key, store.s.mapDef?.bounds); // those the map's frame shows some of
   const areaPaths = new WeakMap(); // a list of areas -> kind -> what it is painted from, in world units: worked out once, panning and zooming only move it
 
   // The rings of some areas as one path. Outer edges and holes go round opposite ways, so a fill of the whole path is the union of the areas.
@@ -224,7 +224,16 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     return { picture, x: minX, y: minY, w: maxX - minX, h: maxY - minY };
   }
 
-  function pathsOf(areas) {
+  // Where a zone's picture may go. A zone that crosses the frame has its points looked for inside it; its depth stays its own.
+  function zoneOf(a, frame) {
+    const zone = anchorsOf(a);
+    const [minX, minY, maxX, maxY] = areaBox(a);
+    if (minX >= frame.minX && maxX <= frame.maxX && minY >= frame.minY && maxY <= frame.maxY) return zone;
+    return { half: zone.half, spots: anchorsOf(a, frame).spots };
+  }
+
+  // `areas` is one map's list within its frame: another frame gives another list (areasOf).
+  function pathsOf(areas, frame) {
     let built = areaPaths.get(areas);
     if (built) return built;
     built = new Map();
@@ -233,7 +242,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (!of.length) continue;
       const style = HAZARD_STYLE[kind];
       if (style.haze) {
-        const zones = new Map(of.map((a) => [a, anchorsOf(a)]));
+        const zones = new Map(of.map((a) => [a, zoneOf(a, frame)]));
         const side = Math.max(HAZE.least, Math.min(HAZE.side, Math.round(Math.sqrt(HAZE.pixels / of.length))));
         built.set(kind, { haze: groups(of).map((group) => hazePicture(group, zones, side)), zones: [...zones.values()], half: usual(of) });
         continue;
@@ -341,13 +350,15 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   // The radiation picture, once on each radiation zone, on a point inside it: the high zones first, a low zone's clear of them. It is part of the
   // areas' canvas, so every mark lies over it. Its size is a marker's, which does not grow without bound.
-  function paintPictures(g, areas, shown, pic, size) {
+  function paintPictures(g, areas, shown, pic, size, frame) {
     const taken = [];
+    const reach = size / 2 / cam.zoom; // the picture lies wholly inside the frame
     const high = shown.some(([kind]) => kind === "radiation-high") ? areas.filter((a) => a.kind === "radiation-high") : [];
     for (const [kind, path, strength] of [...shown].reverse()) {
       for (const zone of path.zones || []) {
         if (2 * zone.half * cam.zoom < size) continue; // smaller on screen than the picture: it would only cover the zone
         const free = ([x, y]) => {
+          if (x - reach < frame.minX || x + reach > frame.maxX || y - reach < frame.minY || y + reach > frame.maxY) return false;
           if (kind === "radiation-low" && hazardAt(high, x, y, () => true)) return false;
           const [sx, sy] = cam.toScreen(x, y);
           return taken.every(([tx, ty]) => Math.hypot(sx - tx, sy - ty) >= size);
@@ -367,21 +378,30 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   }
 
   function drawHazards(areas) {
-    const shown = [...pathsOf(areas)]
+    const frame = store.s.mapDef.bounds;
+    const shown = [...pathsOf(areas, frame)]
       .filter(([kind]) => areaShown(kind, view.off, view.tokens))
       .map(([kind, path]) => [kind, path, hoverHas(areaRowKey(kind)) ? 1 : 0.16]);
     if (!shown.length) return;
     const radiation = shown.find(([, path]) => path.zones);
     const size = markerSize(cam.zoom / cam.fitZoom);
     const pic = radiation ? paint.bitmap(areaRowKey(radiation[0]), paintOf(), sideFor(size)) : null; // null until it has arrived
-    const key = [canvas.width, canvas.height, dpr, cam.cx, cam.cy, cam.zoom, cam.ox, cam.oy, ...shown.map(([kind, , strength]) => `${kind} ${strength}`)].join("|");
+    const key = [canvas.width, canvas.height, dpr, cam.cx, cam.cy, cam.zoom, cam.ox, cam.oy, frame.minX, frame.maxX, frame.minY, frame.maxY, ...shown.map(([kind, , strength]) => `${kind} ${strength}`)].join("|");
     if (!layer) { const c = document.createElement("canvas"); layer = { canvas: c, ctx: c.getContext("2d") }; }
     if (layer.areas !== areas || layer.key !== key || layer.pic !== pic) {
       if (layer.canvas.width !== canvas.width || layer.canvas.height !== canvas.height) { layer.canvas.width = canvas.width; layer.canvas.height = canvas.height; }
       layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
       layer.ctx.clearRect(0, 0, canvas.width, canvas.height);
+      // Nothing is painted past the map's edge, as on the game's own map.
+      layer.ctx.save();
+      const k = cam.zoom * dpr;
+      layer.ctx.setTransform(k, 0, 0, k, (cam.ox - cam.cx * cam.zoom) * dpr, (cam.oy - cam.cy * cam.zoom) * dpr);
+      layer.ctx.beginPath();
+      layer.ctx.rect(frame.minX, frame.minY, frame.maxX - frame.minX, frame.maxY - frame.minY);
+      layer.ctx.clip();
       for (const [kind, path, strength] of shown) paintArea(layer.ctx, HAZARD_STYLE[kind], path, strength);
-      if (pic) paintPictures(layer.ctx, areas, shown, pic, size);
+      if (pic) paintPictures(layer.ctx, areas, shown, pic, size, frame);
+      layer.ctx.restore();
       layer.areas = areas;
       layer.key = key;
       layer.pic = pic;
@@ -398,6 +418,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const areas = areasNow();
     if (!areas) return null;
     const [x, y] = cam.toWorld(sx, sy);
+    const frame = store.s.mapDef.bounds;
+    if (x < frame.minX || x > frame.maxX || y < frame.minY || y > frame.maxY) return null; // past the map's edge there is nothing to name
     const kind = hazardAt(areas, x, y, (k) => areaShown(k, view.off, view.tokens));
     return kind ? { kind, title: AREA_TITLES[kind], detail: "Hazard area" } : null;
   }

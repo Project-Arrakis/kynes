@@ -385,7 +385,7 @@ let tallySig = "";
 let tallyAreas = null;
 let tally = new Map();
 function sectorTable() {
-  const areas = areasOf(store.s.config, store.s.mapKey); // #460: a dot that an area stands for is not on the map, so it is not counted
+  const areas = areasOf(store.s.config, store.s.mapKey, store.s.mapDef?.bounds); // #460: a dot that an area stands for is not on the map, so it is not counted
   const sig = `${store.s.mapKey}|${store.s.items.length}|${store.s.moves}|${[...view.off].join(",")}|${view.tokens.join(" ")}`;
   if (sig !== tallySig || areas !== tallyAreas) {
     tallySig = sig;

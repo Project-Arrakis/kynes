@@ -71,8 +71,26 @@ function pointsOf(ring) {
 
 const read = new WeakMap(); // config answer -> its areas as points (or null)
 
-// The areas of one map in a config answer, or null. The same answer gives the same list, so what is built from a list is kept with it.
-export function areasOf(config, mapKey) {
+const framed = new WeakMap(); // a map's areas -> { key, inside }
+
+// Those of a map's areas that the frame (the chart's picture, { minX, maxX, minY, maxY }) shows some of: the game's map stops at its edge, so what
+// lies wholly outside is not drawn, pointed at or counted. The same list and frame give the same list.
+function within(list, frame) {
+  const key = `${frame.minX} ${frame.maxX} ${frame.minY} ${frame.maxY}`;
+  let kept = framed.get(list);
+  if (kept?.key !== key) {
+    const inside = list.filter((a) => {
+      const [minX, minY, maxX, maxY] = areaBox(a);
+      return maxX > frame.minX && minX < frame.maxX && maxY > frame.minY && minY < frame.maxY;
+    });
+    framed.set(list, (kept = { key, inside: inside.length ? inside : null }));
+  }
+  return kept.inside;
+}
+
+// The areas of one map in a config answer, within its frame where one is given, or null. The same answer gives the same list, so what is built from a
+// list is kept with it.
+export function areasOf(config, mapKey, frame = null) {
   if (!config?.hazardAreas) return null;
   let areas = read.get(config);
   if (areas === undefined) {
@@ -80,7 +98,8 @@ export function areasOf(config, mapKey) {
     areas = written ? Object.fromEntries(Object.entries(written).map(([key, list]) => [key, list.map((a) => ({ kind: a.kind, rings: a.rings.map(pointsOf) }))])) : null;
     read.set(config, areas);
   }
-  return areas && Object.hasOwn(areas, mapKey) && areas[mapKey].length ? areas[mapKey] : null;
+  const list = areas && Object.hasOwn(areas, mapKey) && areas[mapKey].length ? areas[mapKey] : null;
+  return list && frame ? within(list, frame) : list;
 }
 
 // ---- kinds ------------------------------------------------------------------------------------------------------------------------------
@@ -188,15 +207,19 @@ export function hazardAt(areas, x, y, shown) {
 
 const SPOTS = 24; // the points tried on each side of an area's box
 
-// Where something may be put on an area: points well inside it, the deepest first, apart from one another. `half` is the depth of the deepest.
-export function anchorsOf(a) {
-  const [minX, minY, maxX, maxY] = areaBox(a);
+// Where something may be put on an area: points well inside it (and inside the frame, where one is given), the deepest first, apart from one
+// another. `half` is the depth of the deepest.
+export function anchorsOf(a, frame = null) {
+  let [minX, minY, maxX, maxY] = areaBox(a);
+  if (frame) [minX, minY, maxX, maxY] = [Math.max(minX, frame.minX), Math.max(minY, frame.minY), Math.min(maxX, frame.maxX), Math.min(maxY, frame.maxY)];
   const inside = [];
   for (let j = 0; j < SPOTS; j += 1) {
     for (let i = 0; i < SPOTS; i += 1) {
       const x = minX + ((i + 0.5) / SPOTS) * (maxX - minX);
       const y = minY + ((j + 0.5) / SPOTS) * (maxY - minY);
-      if (winding(a.rings, x, y) !== 0) inside.push([x, y, edgeDistance(a.rings, x, y)]);
+      if (winding(a.rings, x, y) === 0) continue;
+      const edge = edgeDistance(a.rings, x, y);
+      inside.push([x, y, frame ? Math.min(edge, x - frame.minX, frame.maxX - x, y - frame.minY, frame.maxY - y) : edge]);
     }
   }
   inside.sort((p, q) => q[2] - p[2]);

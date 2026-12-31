@@ -12,13 +12,16 @@ The `browser` job of CI opens the page in Chromium, served against the fake Cons
 ## Running them
 
 The checks need a browser, so `npm test` does not run them. In the container CI uses (the image named in
-`.github/workflows/ci.yml`): `npm ci && npx playwright test`. Elsewhere, after `npx playwright install chromium`,
+`.github/workflows/ci.yml`): `npm ci && cd browser && npm ci && npx playwright test`. Elsewhere, after `npx playwright install chromium`,
 every check but the screenshots compares like for like; the screenshots do not, because fonts differ between systems.
+
+The checks have their own `package.json` and lock file in this folder. The map's own package files hold only what the
+map needs to run, so an update that keeps `node_modules` is not stopped by a change to these checks.
 
 ## When a screenshot fails
 
 Download the `browser-report` artifact of the failed run and look at the pictures side by side
-(`playwright-report/index.html`). If the change is intended, copy the new picture over the old one in
+(`browser/playwright-report/index.html`). If the change is intended, copy the new picture over the old one in
 `browser/screenshots/` and commit it with the change that caused it. If it is a defect, fix it or file an issue:
 do not update the picture to make it pass.
 

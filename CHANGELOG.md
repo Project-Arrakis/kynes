@@ -4,6 +4,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+#### For operators
+
+- **An update that keeps the installed packages works again (#440, PR 441).** The browser checks added two development packages to the map's package files in 0.7.8. They now have their own list in `browser/`, and the map's package files differ from 0.7.7 in the version only.
+
 ## [0.7.8] - 2026-12-30
 
 ### Changed

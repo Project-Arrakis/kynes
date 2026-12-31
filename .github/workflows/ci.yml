@@ -23,7 +23,7 @@ jobs:
       - run: npm test
 
   # Real-browser checks of the page (#415), in Playwright's own container so fonts and the browser never drift under
-  # the screenshots. The tag must be the @playwright/test version of package.json (test/browser-job.test.js).
+  # the screenshots. The tag must be the @playwright/test version of browser/package.json (test/browser-job.test.js).
   browser:
     name: browser
     runs-on: ubuntu-24.04
@@ -33,7 +33,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: npm ci
+      - run: npm ci
+        working-directory: browser
       - run: npx playwright test
+        working-directory: browser
         env:
           HOME: /root # the container's browser profile folder must be its user's own
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -41,8 +44,8 @@ jobs:
         with:
           name: browser-report
           path: |
-            playwright-report/
-            test-results/
+            browser/playwright-report/
+            browser/test-results/
             browser/screenshots/
           retention-days: 7
 

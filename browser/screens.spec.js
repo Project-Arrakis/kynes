@@ -9,7 +9,7 @@ const SIZES = [["390", 390, 844], ["1024", 1024, 768], ["1440", 1440, 900]];
 const LOOKS = [["survey", "light"], ["survey", "dark"], ["thumper", "light"], ["thumper", "dark"]];
 
 async function startServer(port) {
-  const child = spawn(process.execPath, ["browser/server.js", "--port", String(port), "--clock", CLOCK], { stdio: "ignore" });
+  const child = spawn(process.execPath, ["browser/server.js", "--port", String(port), "--clock", CLOCK], { stdio: "ignore", cwd: new URL("..", import.meta.url) }); // from the root
   const url = `http://127.0.0.1:${port}/`;
   for (let i = 0; i < 100; i += 1) {
     if (child.exitCode !== null) throw new Error(`the screenshot server ended with ${child.exitCode}`);

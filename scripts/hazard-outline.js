@@ -74,7 +74,7 @@ function sample(f, [minX, minY, maxX, maxY], cell) {
   return { values, nx, ny };
 }
 
-// The segments of each kind of cell, from side to side with the inside on the left. A cell's corners are numbered 1 (low x, low y), 2, 4 and 8, going
+// The segments of each kind of cell, from side to side with the inside on the left (with y drawn growing upwards). A cell's corners are numbered 1 (low x, low y), 2, 4 and 8, going
 // round; its sides are B (between 1 and 2), R, T and L.
 const SEGMENTS = [[], ["BL"], ["RB"], ["RL"], ["TR"], null, ["TB"], ["TL"], ["LT"], ["BT"], null, ["RT"], ["LR"], ["BR"], ["LB"], []];
 const SADDLE = { 5: { in: ["BR", "TL"], out: ["BL", "TR"] }, 10: { in: ["LB", "RT"], out: ["RB", "LT"] } };

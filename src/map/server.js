@@ -374,17 +374,23 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
     const head = JSON.stringify(answer);
     const tag = createHash("sha1").update(head).update(written.hash).digest("hex").slice(0, 16);
     const wantGzip = acceptsGzip(req.headers["accept-encoding"]);
-    const etag = `"c-${tag}${wantGzip ? "-gz" : ""}"`;
+    const tagged = (gz) => `"c-${tag}${gz ? "-gz" : ""}"`;
     res.setHeader("cache-control", "no-cache");
     res.setHeader("vary", "Accept-Encoding");
-    res.setHeader("etag", etag);
-    if (etagMatches(req.headers["if-none-match"], etag)) return res.status(304).end();
+    res.setHeader("etag", tagged(wantGzip));
+    if (etagMatches(req.headers["if-none-match"], tagged(wantGzip))) return res.status(304).end();
     const json = Buffer.from(`${head.slice(0, -1)},"hazardAreas":${written.json}}`); // the answer, with the areas as its last field
     let body = json;
     if (wantGzip) {
       if (packedConfig?.tag !== tag) packedConfig = { tag, gz: compress(json).catch((error) => { if (packedConfig?.tag === tag) packedConfig = null; throw error; }) }; // a failure is not kept
-      body = await packedConfig.gz;
-      res.setHeader("content-encoding", "gzip");
+      try {
+        body = await packedConfig.gz;
+        res.setHeader("content-encoding", "gzip");
+      } catch {
+        // The page cannot open without this answer: it goes as it is, under the plain tag.
+        log("map.config.compress_failed", {});
+        res.setHeader("etag", tagged(false));
+      }
     }
     res.setHeader("content-type", "application/json; charset=utf-8");
     res.setHeader("content-length", body.length);

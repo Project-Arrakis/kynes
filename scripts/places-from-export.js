@@ -334,6 +334,15 @@ function parseArgs(argv) {
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const inside = (dir, path) => { const r = relative(dir, path); return r === "" || (!r.startsWith("..") && !isAbsolute(r)); };
 
+// Whether the file about to be replaced carries areas. No file, or one that cannot be read, carries none.
+function hadAreas(file) {
+  try {
+    return Boolean(JSON.parse(readFileSync(file, "utf8")).hazardAreas);
+  } catch {
+    return false;
+  }
+}
+
 export function run(argv, { out = (s) => process.stdout.write(`${s}\n`) } = {}) {
   const args = parseArgs(argv);
   if (!args.out) throw new ExportError("usage: places-from-export.js <export-folder> --out <output-folder>   (or --places FILE [--layouts FILE])");
@@ -349,8 +358,10 @@ export function run(argv, { out = (s) => process.stdout.write(`${s}\n`) } = {}) 
   if (inside(REPO, outDir)) throw new ExportError("the output folder is inside this repository; the data file must never be committed");
   const { result, counts, skipped, sizeReport, ultraReport, areaReport } = convertExport({ places: readJson(placesFile), layouts: layoutsFile ? readJson(layoutsFile) : undefined, sizes: args.sizes ? readJson(args.sizes) : undefined, ultraLoot: args["ultra-loot"] ? readJson(args["ultra-loot"]) : undefined, worldAssets: args["world-assets"] ? readJson(args["world-assets"]) : undefined });
   mkdirSync(outDir, { recursive: true });
+  const lost = !result.hazardAreas && hadAreas(join(outDir, "places.json"));
   writeFileSync(join(outDir, "places.json"), `${JSON.stringify(result)}\n`, { mode: 0o640 });
   out("places.json written");
+  if (lost) out("warning: the places.json replaced had hazard areas and this one has none; run again with --world-assets to keep them on the map");
   if (sizeReport) out(`cave sizes: ${sizeReport.applied} applied; ${sizeReport.unknownId} in the file match no place; ${sizeReport.notCave} name a place that is not a cave (not carried)`);
   if (!areaReport) out("no hazard areas: give --world-assets FILE (the export's world-assets.json) to draw the quicksand, drumsand and radiation areas");
   else for (const [key, c] of Object.entries(areaReport.counts)) {

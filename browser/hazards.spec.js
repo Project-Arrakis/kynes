@@ -147,7 +147,7 @@ test.describe("frame time with 600 areas", () => {
   };
 
   // CI's machines have no graphics card. A still frame copies the areas' own picture; a moving one paints them again. The bounds guard the order of
-  // the cost (areas painted in every still frame, outlines worked out again while panning); the numbers themselves are in the log.
+  // the cost (areas painted in every still frame, the areas painted again in every frame while panning); the numbers themselves are in the log.
   for (const [name, z] of [["the whole map", 1], ["close up", 10], ["the largest zoom", 30]]) {
     test(`they add little to a frame: ${name}`, async ({ page }) => {
       await timeFrames(page);

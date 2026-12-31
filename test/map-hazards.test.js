@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { request } from "node:http";
 
-import { areaRowKey, areaShown, areasOf, boxCorners, hazardAt, MAX_AREAS, MAX_SHAPES, readAreaMap, rowCounts, unionOutline } from "../src/map/web/js/hazards.js";
+import { areaRowKey, areaShown, areasOf, dotShownBeside, boxCorners, hazardAt, MAX_AREAS, MAX_SHAPES, readAreaMap, rowCounts, unionOutline } from "../src/map/web/js/hazards.js";
 import { createPlacesLoader, createStaticStore, parsePlacesFile } from "../src/map/staticStore.js";
 import { createMapApp } from "../src/map/server.js";
 import { buildTree } from "../src/map/web/js/filters.js";
@@ -236,7 +236,8 @@ function chart(t, { areas = null, items = [], off = new Set(), tokens = [], hove
   // a path built shape by shape: the icon painter's own paths are made from a string and have no such steps
   const isArea = (c) => c[0] === "fill" && c[1] instanceof globalThis.Path2D && c[1].ops.length > 0;
   const filled = () => calls.filter(isArea);
-  return { renderer, cam, view, store, calls, paths, draw, filled, isArea, at: (x, y) => cam.toScreen(x, y) };
+  const isLayer = (c) => c[0] === "drawImage" && c[1]?.width === 1200 && typeof c[1].getContext === "function"; // the areas' own canvas, copied onto the chart
+  return { renderer, cam, view, store, calls, paths, draw, filled, isArea, isLayer, at: (x, y) => cam.toScreen(x, y) };
 }
 
 test("chart: a kind with areas is drawn as areas and its dots are not drawn; without areas the dot is, as before", (t) => {
@@ -282,12 +283,78 @@ test("chart: the outlines are built once and kept; panning and zooming build not
   assert.ok(c.paths.length > built);
 });
 
+test("chart: a frame in which nothing moved copies the areas and paints none; whatever changes them paints them again", (t) => {
+  const c = chart(t, { areas: [circle("drumsand", 0, 0, 5000), circle("quicksand", 20000, 0, 5000)] });
+  const painted = () => { c.draw(); return c.filled().length > 0; };
+  assert.equal(painted(), false, "nothing changed");
+  assert.equal(c.calls.filter(c.isLayer).length, 1, "but they are still shown");
+  const changes = {
+    "the camera moved": () => { c.cam.cx += 100; },
+    "the zoom": () => { c.cam.zoom *= 1.5; },
+    "the size": () => { c.renderer.resize(1000, 800, 1, { l: 0, t: 0, r: 0, b: 0 }); },
+    "the pixel ratio": () => { c.renderer.resize(1000, 800, 2, { l: 0, t: 0, r: 0, b: 0 }); },
+    "a switch": () => { c.view.off.add(areaRowKey("quicksand")); },
+    "the search": () => { c.view.tokens = tokensOf("drumsand"); },
+    "the highlight": () => { c.view.hoverKind = "poi-cave"; },
+    "the list of areas": () => { c.store.s.config = { hazardAreas: areaMap([circle("drumsand", 0, 0, 900)]) }; }
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    change();
+    assert.equal(painted(), true, name);
+    assert.equal(painted(), false, `${name}, then still`);
+  }
+  c.view.off.add(areaRowKey("drumsand"));
+  c.draw();
+  assert.equal(c.filled().length + c.calls.filter((x) => x[0] === "drawImage" && typeof x[1]?.getContext === "function" && x[1].width === 2000).length, 0, "nothing shown: nothing copied");
+});
+
+test("union outline: a file of shapes that all cover each other gets no outline instead of hanging the page", () => {
+  const stacked = Array.from({ length: 8000 }, (_, i) => [0, 0, 1000 + i]);
+  assert.equal(unionOutline(stacked, []), null, "too many shapes over one another");
+  const column = Array.from({ length: 8000 }, (_, i) => [0, i * 10000, 1000]);
+  assert.equal(unionOutline(column, []), null, "too many to compare");
+});
+
+test("chart: areas with no outline are still filled", (t) => {
+  const c = chart(t, { areas: [{ kind: "drumsand", circles: Array.from({ length: 8000 }, (_, i) => [0, 0, 1000 + i]), boxes: [] }] });
+  assert.ok(c.filled().length >= 1);
+  assert.equal(c.calls.filter((x) => x[0] === "stroke" && x[1] === null).length, 0);
+});
+
+test("search: each hazard is found by its own name, and the sand and radiation words separate them", () => {
+  const shown = (query) => ["quicksand", "drumsand", "radiation-low", "radiation-high"].filter((k) => areaShown(k, new Set(), tokensOf(query)));
+  assert.deepEqual(shown("drumsand"), ["drumsand"]);
+  assert.deepEqual(shown("Drumsand zone"), ["drumsand"]);
+  assert.deepEqual(shown("quicksand"), ["quicksand"]);
+  assert.deepEqual(shown("sand"), ["quicksand", "drumsand"]);
+  assert.deepEqual(shown("radiation"), ["radiation-low", "radiation-high"]);
+  assert.deepEqual(shown("high radiation"), ["radiation-high"]);
+  assert.deepEqual(shown("low radiation"), ["radiation-low"]);
+  assert.deepEqual(shown("hazard"), ["quicksand", "drumsand", "radiation-low", "radiation-high"]);
+  assert.deepEqual(shown("cave"), []);
+});
+
+test("status bar: a dot that an area stands for is not counted in its square", () => {
+  const shown = dotShownBeside([circle("drumsand", 0, 0, 1)]);
+  assert.equal(shown(dotItem("a", "Hazard_Drumsand")), false);
+  assert.equal(shown(dotItem("b", "Hazard_Quicksand")), true, "no quicksand areas: its dots are counted");
+  assert.equal(dotShownBeside(null)(dotItem("a", "Hazard_Drumsand")), true);
+  const main = readFileSync(new URL("../src/map/web/js/main.js", import.meta.url), "utf8");
+  assert.match(main, /dotShownBeside\(areas\)/, "the status bar's tally asks it");
+});
+
+test("wiring: the panel is refreshed when the config is read again for the map list", () => {
+  const main = readFileSync(new URL("../src/map/web/js/main.js", import.meta.url), "utf8");
+  const reload = /^async function reloadChoices\(\) \{\r?\n[\s\S]*?\r?\n\}/m.exec(main)[0];
+  assert.match(reload, /panels\.refreshLayers\(\)/);
+});
+
 test("chart: the areas lie under the marks, in every paint", (t) => {
   for (const skin of ["survey", "thumper"]) {
     const items = [dotItem("c", "Hazard_Quicksand", 0, 0)];
     const c = chart(t, { skin, items, areas: [circle("drumsand", 0, 0, 5000)] });
     const [sx, sy] = c.at(0, 0);
-    const area = c.calls.findIndex(c.isArea);
+    const area = c.calls.findIndex(c.isLayer);
     const mark = c.calls.findIndex((x, i) => i > area && x[0] === "arc" && Math.abs(x[1] - sx) < 1 && Math.abs(x[2] - sy) < 1);
     const markPicture = c.calls.findIndex((x, i) => i > area && x[0] === "drawImage" && Math.abs(x[2] + x[4] / 2 - sx) < 1);
     assert.ok(area >= 0 && (mark > area || markPicture > area), skin);
@@ -296,20 +363,22 @@ test("chart: the areas lie under the marks, in every paint", (t) => {
 
 // ---- places.json -------------------------------------------------------------------------------------------------------------------
 
-test("places file: the areas are read with the places; a bad part refuses the whole file and the last good copy stays", () => {
+test("places file: the areas are read with the places; a bad part refuses the areas only, and the last good ones stay", () => {
   const good = { HaggaBasin: [], hazardAreas: areaMap([circle("quicksand", 1, 2, 3)]) };
   assert.deepEqual(parsePlacesFile(JSON.stringify(good)).byMap.hazardAreas, good.hazardAreas);
   assert.equal("hazardAreas" in parsePlacesFile("{}").byMap, false, "a file without them is as before");
-  assert.deepEqual(parsePlacesFile(JSON.stringify({ hazardAreas: areaMap([circle("lava", 0, 0, 1)]) })), { reason: "bad_hazard_areas" });
+  assert.deepEqual(parsePlacesFile(JSON.stringify({ HaggaBasin: [], hazardAreas: areaMap([circle("lava", 0, 0, 1)]) })), { byMap: { HaggaBasin: [] }, areasReason: "bad_kind" });
   const logs = [];
   let body = JSON.stringify(good);
   let mtimeMs = 1;
   const load = createPlacesLoader("places.json", { readFile: () => body, stat: () => ({ mtimeMs, size: body.length }), log: (e, f) => logs.push([e, f]) });
   const store = createStaticStore({ client: {}, publicTypes: ["hazard"], places: load });
   assert.deepEqual(store.hazardAreas(), good.hazardAreas);
-  body = JSON.stringify({ hazardAreas: 5 }); mtimeMs = 2;
+  const place = { name: "Invented" };
+  body = JSON.stringify({ HaggaBasin: [place], hazardAreas: 5 }); mtimeMs = 2;
   assert.deepEqual(store.hazardAreas(), good.hazardAreas);
-  assert.deepEqual(logs, [["map.places.refused", { reason: "bad_hazard_areas" }]]);
+  assert.deepEqual(load().HaggaBasin, [place], "the places of the file are taken");
+  assert.deepEqual(logs, [["map.places.areas_refused", { reason: "not_an_object" }]]);
   body = JSON.stringify({ HaggaBasin: [] }); mtimeMs = 3;
   assert.equal(store.hazardAreas(), null, "a file that no longer has them: they are gone");
 });
@@ -437,6 +506,18 @@ test("converter: the game's areas become the page's shapes; sizes are the whole 
   assert.deepEqual(counts.HaggaBasin, { drumsand: 1, "radiation-low": 1, quicksand: 1, "radiation-high": 1 });
   assert.deepEqual(unknown, { HaggaBasin: 1, DeepDesert: 0 });
   assert.deepEqual(Object.keys(convertAreas(worldAssets(null, [exportArea(2, { spheres: [[1, 1, 1]] })])).areas), ["DeepDesert"]);
+});
+
+test("converter: an areas asset that is not there is named, not passed over in silence", (t) => {
+  const both = worldAssets([exportArea(2, { spheres: [[1, 1, 1]] })], [exportArea(2, { spheres: [[1, 1, 1]] })]);
+  assert.deepEqual(convertAreas(both).missing, []);
+  assert.deepEqual(convertAreas(worldAssets([exportArea(2, { spheres: [[1, 1, 1]] })])).missing, ["DA_WorldMap_AreasData_DeepDesert_1"]);
+  const dir = tmp(t);
+  writeFileSync(join(dir, "places.json.in"), JSON.stringify({ HaggaBasin: [] }));
+  writeFileSync(join(dir, "world-assets.json"), JSON.stringify(worldAssets(null, [exportArea(2, { spheres: [[1, 1, 1]] })])));
+  const said = [];
+  run(["--places", join(dir, "places.json.in"), "--out", join(dir, "out"), "--world-assets", join(dir, "world-assets.json")], { out: (s) => said.push(s) });
+  assert.match(said.join("\n"), /no hazard areas for HaggaBasin: the world assets file has no DA_WorldMap_AreasData_Survival_1/);
 });
 
 test("converter: what is not as expected refuses the whole export", () => {

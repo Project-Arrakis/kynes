@@ -116,7 +116,7 @@ const timeFrames = (page) => page.addInitScript(() => {
 });
 
 test.describe("frame time with 600 areas", () => {
-  test.describe.configure({ timeout: 90_000 });
+  test.describe.configure({ timeout: 180_000 });
   test.use({ contextOptions: { reducedMotion: "no-preference" } }); // then every frame is drawn
   const median = (page) => page.evaluate(() => new Promise((ok) => {
     window.frameCost.clear();
@@ -128,20 +128,41 @@ test.describe("frame time with 600 areas", () => {
     };
     wait();
   }));
+  // The same while the map moves in every frame: an arrow key left, then right.
+  const panned = async (page) => {
+    await page.evaluate(() => {
+      let n = 0;
+      window.panning = true;
+      const step = () => {
+        if (!window.panning) return;
+        n += 1;
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: n % 2 ? "ArrowLeft" : "ArrowRight", bubbles: true }));
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+    const cost = await median(page);
+    await page.evaluate(() => { window.panning = false; });
+    return cost;
+  };
 
-  // CI's machines have no graphics card: the bound guards the order of the cost (the outlines worked out again in every frame, or one draw for each shape).
-  for (const [name, z] of [["the whole map", 1], ["close up", 10]]) {
+  // CI's machines have no graphics card. A still frame copies the areas' own picture; a moving one paints them again. The bounds guard the order of
+  // the cost (areas painted in every still frame, outlines worked out again while panning); the numbers themselves are in the log.
+  for (const [name, z] of [["the whole map", 1], ["close up", 10], ["the largest zoom", 30]]) {
     test(`they add little to a frame: ${name}`, async ({ page }) => {
       await timeFrames(page);
       await open(page, "", z);
       const hazards = page.getByRole("checkbox", { name: "Hazards", exact: true });
       await hazards.uncheck();
       const before = await median(page);
+      const movingBefore = await panned(page);
       await hazards.check();
       const after = await median(page);
-      console.log(`frame time, ${name}: median ${before.toFixed(1)} ms without, ${after.toFixed(1)} ms with 600 hazard areas`);
+      const movingAfter = await panned(page);
+      console.log(`frame time, ${name}: still ${before.toFixed(1)} ms without, ${after.toFixed(1)} ms with 600 hazard areas; moving ${movingBefore.toFixed(1)} ms without, ${movingAfter.toFixed(1)} ms with`);
       expect(before, "the drawing itself is what is timed").toBeGreaterThan(1);
-      expect(after - before).toBeLessThan(60); // drawn without a graphics card, the areas themselves cost 20 to 40 ms here
+      expect.soft(after - before, "a still frame").toBeLessThan(20);
+      expect.soft(movingAfter - movingBefore, "a moving frame").toBeLessThan(150);
     });
   }
 });

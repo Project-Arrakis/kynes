@@ -64,10 +64,17 @@ const LIKE = {
   "radiation-high": radiation
 };
 
+// The words each kind's areas are searched by, their own: a dot's words name every hazard (names.js), which would keep all of them drawn.
+const WORDS = Object.freeze({
+  quicksand: "quicksand hazards zones area danger",
+  drumsand: "drumsand hazards zones area danger",
+  "radiation-low": "radiation low hazards zones area danger",
+  "radiation-high": "high radiation hazards zones area danger"
+});
+
 export const areaRowKey = (kind) => LIKE[kind].item.kk;
 export function areaShown(kind, off, tokens) {
-  const { item } = LIKE[kind];
-  return !off.has(item.kk) && tokens.every((t) => item.hay.includes(t));
+  return !off.has(areaRowKey(kind)) && tokens.every((t) => WORDS[kind].includes(t));
 }
 
 // Row key -> { n: its areas, label }.
@@ -80,6 +87,13 @@ export function rowCounts(areas) {
     else rows.set(item.kk, { n: 1, label: item.kindLabel });
   }
   return rows;
+}
+
+// Says whether a place's dot is shown beside these areas: not where areas stand for its kind.
+export function dotShownBeside(areas) {
+  if (!areas) return () => true;
+  const rows = rowCounts(areas);
+  return (item) => !rows.has(item.kk);
 }
 
 // ---- geometry ---------------------------------------------------------------------------------------------------------------------------
@@ -196,15 +210,26 @@ function lineInBox(x, y, dx, dy, box) {
   return to > from ? [[from, to]] : [];
 }
 
-// For each shape, the others whose surroundings it reaches: found by a sweep along x.
+// A file within the limits above can still hold shapes that all lie over one another, and working out their outline would hang the page. Past either
+// bound there is none. The game's largest map needs about 4,300 pairs out of 250,000 comparisons.
+const MAX_PAIRS = 50_000;
+const MAX_COMPARED = 5_000_000;
+
+// For each shape, the others whose surroundings it reaches: found by a sweep along x. Null when there are too many.
 function neighbours(shapes) {
+  let pairs = 0;
+  let compared = 0;
   const near = shapes.map(() => []);
   const order = shapes.map((_, i) => i).sort((a, b) => shapes[a].minX - shapes[b].minX);
   for (let i = 0; i < order.length; i += 1) {
     const a = shapes[order[i]];
     for (let j = i + 1; j < order.length && shapes[order[j]].minX <= a.maxX + 2 * EPS; j += 1) {
       const b = shapes[order[j]];
+      compared += 1;
+      if (compared > MAX_COMPARED) return null;
       if (b.minY > a.maxY + 2 * EPS || a.minY > b.maxY + 2 * EPS) continue;
+      pairs += 1;
+      if (pairs > MAX_PAIRS) return null;
       near[order[i]].push(b);
       near[order[j]].push(a);
     }
@@ -215,7 +240,7 @@ function neighbours(shapes) {
 const once = (list) => [...new Map(list.map((s) => [s.join(), s])).values()];
 
 // The edge of the union of circles and boxes, as pieces: { arc: [x, y, radius, from, to] } (radians, from < to) or { line: [x1, y1, x2, y2] }.
-// Each shape's own boundary, without the parts that another shape covers.
+// Each shape's own boundary, without the parts that another shape covers. Null when the shapes are too many over one another (neighbours).
 export function unionOutline(circles, boxes) {
   const shapes = [
     ...once(circles).map((c) => ({ circle: c, minX: c[0] - c[2], maxX: c[0] + c[2], minY: c[1] - c[2], maxY: c[1] + c[2] })),
@@ -227,6 +252,7 @@ export function unionOutline(circles, boxes) {
     })
   ];
   const near = neighbours(shapes);
+  if (!near) return null;
   const pieces = [];
   shapes.forEach((shape, i) => {
     if (shape.circle) {

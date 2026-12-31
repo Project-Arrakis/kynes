@@ -165,8 +165,8 @@ export function parsePlacesFile(text) {
     return { reason: "bad_map_list" };
   }
   if (Object.hasOwn(data, "hazardAreas")) {
-    const { areas } = readAreaMap(data.hazardAreas);
-    if (!areas) return { reason: "bad_hazard_areas" };
+    const { areas, reason } = readAreaMap(data.hazardAreas);
+    if (!areas) return { byMap, areasReason: reason }; // the areas only: the places of the file are still taken
     byMap.hazardAreas = areas;
   }
   return { byMap };
@@ -192,8 +192,13 @@ export function createPlacesLoader(file, { readFile = readFileSync, stat = statS
       const st = stat(file);
       if (st.mtimeMs !== cache.mtime) {
         const parsed = st.size > MAX_FILE_BYTES ? { reason: "too_big" } : parsePlacesFile(String(readFile(file, "utf8")));
-        if (parsed.byMap) cache = { mtime: st.mtimeMs, byMap: parsed.byMap };
-        else {
+        if (parsed.byMap) {
+          if (parsed.areasReason) {
+            if (cache.byMap.hazardAreas) parsed.byMap.hazardAreas = cache.byMap.hazardAreas; // the last good ones stay
+            log("map.places.areas_refused", { reason: parsed.areasReason });
+          }
+          cache = { mtime: st.mtimeMs, byMap: parsed.byMap };
+        } else {
           cache = { mtime: st.mtimeMs, byMap: cache.byMap }; // refused whole: keep the last good copy, and do not look again until the file changes
           log("map.places.refused", { reason: parsed.reason });
         }

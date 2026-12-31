@@ -195,9 +195,10 @@ export function convertAreas(worldAssets) {
   const areas = {};
   const counts = {};
   const unknown = {};
+  const missing = []; // an asset renamed or gone after a game patch is said, not passed over
   for (const [id, key] of AREA_ASSETS) {
     const asset = worldAssets.assets.find((a) => isObject(a) && a.id === id);
-    if (!asset) continue;
+    if (!asset) { missing.push(id); continue; }
     const list = asset.properties?.Areas;
     if (!Array.isArray(list)) throw new ExportError(`${id}: no list of areas`);
     areas[key] = [];
@@ -214,7 +215,7 @@ export function convertAreas(worldAssets) {
   if (!Object.keys(areas).length) throw new ExportError(`the world assets file holds no areas: neither ${AREA_ASSETS.map(([id]) => id).join(" nor ")}`);
   const checked = readAreaMap(areas);
   if (!checked.areas) throw new ExportError(`the areas are not ones the map takes (${checked.reason})`);
-  return { areas: checked.areas, counts, unknown };
+  return { areas: checked.areas, counts, unknown, missing };
 }
 
 // The places file for the service, and what went into it. `sizes` is the optional cave sizes sidecar (see readSizes): the export format itself does not change.
@@ -271,7 +272,7 @@ export function convertExport({ places, layouts, sizes, ultraLoot, worldAssets }
   if (ultraMap) for (const [k, ids] of ultraMap) if (!perLayout[k]) ultraReport.unknownId += ids.size;
   const made = worldAssets === undefined ? null : convertAreas(worldAssets);
   if (made) result.hazardAreas = made.areas;
-  return { result, counts, skipped, sizeReport, ultraReport, areaReport: made ? { counts: made.counts, unknown: made.unknown } : null };
+  return { result, counts, skipped, sizeReport, ultraReport, areaReport: made ? { counts: made.counts, unknown: made.unknown, missing: made.missing } : null };
 }
 
 function bySubtype(rows) {
@@ -331,6 +332,7 @@ export function run(argv, { out = (s) => process.stdout.write(`${s}\n`) } = {}) 
     out(`hazard areas, ${key}: ${total(c)} (${list(c)})`);
     if (areaReport.unknown[key]) out(`  not carried (an area type this script does not know): ${areaReport.unknown[key]}`);
   }
+  for (const id of areaReport?.missing || []) out(`no hazard areas for ${AREA_ASSETS.find(([asset]) => asset === id)[1]}: the world assets file has no ${id}`);
   if (ultraReport) out(`ultra rare loot: ${ultraReport.applied} caves marked; ${ultraReport.unknownId} ids match no place; ${ultraReport.notCave} name a place that is not a cave (not carried)`);
   for (const key of MAP_KEYS) {
     if (!(key in counts)) continue;

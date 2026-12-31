@@ -185,8 +185,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         for (const corner of rest) fill.lineTo(...corner);
         fill.closePath();
       }
-      const edge = new Path2D();
-      for (const p of unionOutline(circles, boxes)) {
+      const outline = unionOutline(circles, boxes); // null: too many shapes over one another to work out; the fill is drawn without it
+      const edge = outline && new Path2D();
+      for (const p of outline || []) {
         if (p.arc) { const [x, y, r, from, to] = p.arc; edge.moveTo(x + r * Math.cos(from), y + r * Math.sin(from)); edge.arc(x, y, r, from, to); }
         else { const [x1, y1, x2, y2] = p.line; edge.moveTo(x1, y1); edge.lineTo(x2, y2); }
       }
@@ -196,39 +197,61 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     return built;
   }
 
+  // The areas are painted on a picture of their own, of the chart's size, and every frame copies it. They are painted again only when the view, the
+  // size, the list, a switch, the search or the highlight changes: a still map costs one copy.
+  let layer = null; // { canvas, ctx, areas, key }
+
   // Quicksand's stripes: 2 px lines at 45 degrees, 8 px apart, fixed to the screen.
   let stripePattern = null;
-  function stripes() {
+  function stripes(g) {
     if (stripePattern) return stripePattern;
     const tile = 11; // 8 px between lines, measured across them
     const c = document.createElement("canvas");
     c.width = tile; c.height = tile;
-    const g = c.getContext("2d");
-    g.strokeStyle = SAND; g.lineWidth = 2;
-    for (const k of [0, tile, 2 * tile]) { g.beginPath(); g.moveTo(k + 1, -1); g.lineTo(k - tile - 1, tile + 1); g.stroke(); }
-    stripePattern = ctx.createPattern(c, "repeat");
+    const t = c.getContext("2d");
+    t.strokeStyle = SAND; t.lineWidth = 2;
+    for (const k of [0, tile, 2 * tile]) { t.beginPath(); t.moveTo(k + 1, -1); t.lineTo(k - tile - 1, tile + 1); t.stroke(); }
+    stripePattern = g.createPattern(c, "repeat");
     return stripePattern;
   }
 
-  function drawHazards(areas) {
-    const built = pathsOf(areas);
-    for (const [kind, path] of built) {
-      if (!areaShown(kind, view.off, view.tokens)) continue;
-      const style = HAZARD_STYLE[kind];
-      const strength = hoverHas(areaRowKey(kind)) ? 1 : 0.16;
-      ctx.save();
-      const k = cam.zoom * dpr; // the paths are in world units: the same place cam.toScreen gives
-      ctx.setTransform(k, 0, 0, k, (cam.ox - cam.cx * cam.zoom) * dpr, (cam.oy - cam.cy * cam.zoom) * dpr);
-      ctx.globalAlpha = strength * style.fillAlpha; ctx.fillStyle = style.fill; ctx.fill(path.fill);
-      if (style.stripes) { // one fill with the pattern, taken back to screen pixels (a clip of hundreds of shapes costs much more without a graphics card)
-        const pattern = stripes();
-        pattern?.setTransform?.({ a: 1 / cam.zoom, d: 1 / cam.zoom, e: cam.cx - cam.ox / cam.zoom, f: cam.cy - cam.oy / cam.zoom });
-        ctx.globalAlpha = strength * 0.75; ctx.fillStyle = pattern; ctx.fill(path.fill);
-      }
-      ctx.globalAlpha = strength * 0.95; ctx.strokeStyle = style.edge; ctx.lineCap = style.cap;
-      ctx.lineWidth = style.width / cam.zoom; ctx.setLineDash(style.dash.map((d) => d / cam.zoom)); ctx.stroke(path.edge);
-      ctx.restore();
+  function paintArea(g, style, path, strength) {
+    g.save();
+    const k = cam.zoom * dpr; // the paths are in world units: the same place cam.toScreen gives
+    g.setTransform(k, 0, 0, k, (cam.ox - cam.cx * cam.zoom) * dpr, (cam.oy - cam.cy * cam.zoom) * dpr);
+    g.globalAlpha = strength * style.fillAlpha; g.fillStyle = style.fill; g.fill(path.fill);
+    if (style.stripes) { // one fill with the pattern, taken back to screen pixels (a clip of hundreds of shapes costs much more without a graphics card)
+      const pattern = stripes(g);
+      pattern?.setTransform?.({ a: 1 / cam.zoom, d: 1 / cam.zoom, e: cam.cx - cam.ox / cam.zoom, f: cam.cy - cam.oy / cam.zoom });
+      g.globalAlpha = strength * 0.75; g.fillStyle = pattern; g.fill(path.fill);
     }
+    if (path.edge) {
+      g.globalAlpha = strength * 0.95; g.strokeStyle = style.edge; g.lineCap = style.cap;
+      g.lineWidth = style.width / cam.zoom; g.setLineDash(style.dash.map((d) => d / cam.zoom)); g.stroke(path.edge);
+    }
+    g.restore();
+  }
+
+  function drawHazards(areas) {
+    const shown = [...pathsOf(areas)]
+      .filter(([kind]) => areaShown(kind, view.off, view.tokens))
+      .map(([kind, path]) => [kind, path, hoverHas(areaRowKey(kind)) ? 1 : 0.16]);
+    if (!shown.length) return;
+    const key = [canvas.width, canvas.height, dpr, cam.cx, cam.cy, cam.zoom, cam.ox, cam.oy, ...shown.map(([kind, , strength]) => `${kind} ${strength}`)].join("|");
+    if (!layer) { const c = document.createElement("canvas"); layer = { canvas: c, ctx: c.getContext("2d") }; }
+    if (layer.areas !== areas || layer.key !== key) {
+      if (layer.canvas.width !== canvas.width || layer.canvas.height !== canvas.height) { layer.canvas.width = canvas.width; layer.canvas.height = canvas.height; }
+      layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      layer.ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const [kind, path, strength] of shown) paintArea(layer.ctx, HAZARD_STYLE[kind], path, strength);
+      layer.areas = areas;
+      layer.key = key;
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(layer.canvas, 0, 0);
+    ctx.restore();
   }
 
   // The area under a screen point, named, or null.

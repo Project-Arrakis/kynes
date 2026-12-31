@@ -5,7 +5,8 @@
 //   node scripts/places-from-export.js --places <places.json> [--layouts <layouts.json>] [--sizes <cave-sizes.json>] [--ultra-loot <ids.json>] --out <output-folder>
 //
 // `--world-assets <world-assets.json>` is optional (#460): the export's world assets. The quicksand, drumsand and radiation areas of Hagga Basin and the
-// Deep Desert are read from it and written into places.json as `hazardAreas`. Run it again after a game patch.
+// Deep Desert are read from it and written into places.json as `hazardAreas`. Run it again after a game patch. Where the places.json already in the
+// output folder has areas for a map and the new one would have none, it writes nothing and says why; `--allow-areas-lost` writes it all the same.
 //
 // `--sizes` is optional: { "sizes": { "<place id>": "small" | "medium" | "large" } }, the size class the game gives a cave's exploration marker, matched
 // to the place by the operator. It sets `caveSize` on the Cave rows it names (only those) and changes nothing else; a size that is not one of the three words refuses the file.
@@ -25,7 +26,8 @@
 //
 // No dependencies beyond the map's own code; plain Node. The functions are exported for the tests, which use small invented rows.
 
-import { readFileSync, writeFileSync, readdirSync, mkdirSync, statSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -317,13 +319,14 @@ function findIn(dir, pattern, what) {
 }
 
 function parseArgs(argv) {
-  const args = { dir: null, places: null, layouts: null, sizes: null, "ultra-loot": null, "world-assets": null, out: null };
+  const args = { dir: null, places: null, layouts: null, sizes: null, "ultra-loot": null, "world-assets": null, out: null, "allow-areas-lost": false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--places" || a === "--layouts" || a === "--sizes" || a === "--ultra-loot" || a === "--world-assets" || a === "--out") {
       if (i + 1 >= argv.length) throw new ExportError(`${a} needs a value`);
       args[a.slice(2)] = argv[++i];
-    } else if (a.startsWith("--")) throw new ExportError(`unknown option ${a}`);
+    } else if (a === "--allow-areas-lost") args["allow-areas-lost"] = true;
+    else if (a.startsWith("--")) throw new ExportError(`unknown option ${a}`);
     else if (args.dir === null) args.dir = a;
     else throw new ExportError("only one export folder can be given");
   }
@@ -334,18 +337,46 @@ function parseArgs(argv) {
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const inside = (dir, path) => { const r = relative(dir, path); return r === "" || (!r.startsWith("..") && !isAbsolute(r)); };
 
-// Whether the file about to be replaced carries areas. No file, or one that cannot be read, carries none.
-function hadAreas(file) {
+// The maps a places file has areas for. No file, or one that cannot be read, has none.
+function mapsWithAreas(file) {
   try {
-    return Boolean(JSON.parse(readFileSync(file, "utf8")).hazardAreas);
+    const areas = JSON.parse(readFileSync(file, "utf8")).hazardAreas;
+    return Object.keys(areas || {}).filter((key) => Array.isArray(areas[key]) && areas[key].length);
   } catch {
-    return false;
+    return [];
   }
 }
 
-export function run(argv, { out = (s) => process.stdout.write(`${s}\n`) } = {}) {
+// Why a map ends with no areas. `report` is null where no world assets were given.
+function whyNone(key, report) {
+  if (!report) return "no --world-assets was given";
+  const [asset] = AREA_ASSETS.find(([, map]) => map === key) || [];
+  if (!asset) return "this script writes no areas for that map";
+  if (report.missing.includes(asset)) return `the world assets file has no ${asset}`;
+  if (report.unknown[key]) return `${report.unknown[key]} of its areas are of a type this script does not know`;
+  return "its list of areas is empty";
+}
+
+// The new file is written beside the old one and renamed over it, so that a write that fails part way leaves the old one whole. A file already
+// there keeps its mode; where the name is a link, the file it leads to is the one replaced.
+function replaceFile(target, data, writeFile) {
+  let path = target;
+  let mode = null;
+  try { path = realpathSync(target); mode = statSync(path).mode & 0o777; } catch { /* no file there yet */ }
+  const temp = `${path}.${randomBytes(6).toString("hex")}.tmp`;
+  try {
+    writeFile(temp, data, { mode: mode ?? 0o640, flag: "wx" });
+    if (mode !== null) chmodSync(temp, mode);
+    renameSync(temp, path);
+  } catch (error) {
+    rmSync(temp, { force: true });
+    throw new ExportError(`places.json could not be written (${error.code || "error"}); what was there is as it was`);
+  }
+}
+
+export function run(argv, { out = (s) => process.stdout.write(`${s}\n`), writeFile = writeFileSync } = {}) {
   const args = parseArgs(argv);
-  if (!args.out) throw new ExportError("usage: places-from-export.js <export-folder> --out <output-folder>   (or --places FILE [--layouts FILE])");
+  if (!args.out) throw new ExportError("usage: places-from-export.js <export-folder> --out <output-folder>   (or --places FILE [--layouts FILE]) [--world-assets FILE [--allow-areas-lost]]");
   let placesFile = args.places;
   let layoutsFile = args.layouts;
   if (args.dir) {
@@ -357,11 +388,17 @@ export function run(argv, { out = (s) => process.stdout.write(`${s}\n`) } = {}) 
   const outDir = resolve(args.out);
   if (inside(REPO, outDir)) throw new ExportError("the output folder is inside this repository; the data file must never be committed");
   const { result, counts, skipped, sizeReport, ultraReport, areaReport } = convertExport({ places: readJson(placesFile), layouts: layoutsFile ? readJson(layoutsFile) : undefined, sizes: args.sizes ? readJson(args.sizes) : undefined, ultraLoot: args["ultra-loot"] ? readJson(args["ultra-loot"]) : undefined, worldAssets: args["world-assets"] ? readJson(args["world-assets"]) : undefined });
+  const target = join(outDir, "places.json");
+  const lost = mapsWithAreas(target).filter((key) => !result.hazardAreas?.[key]?.length);
+  if (lost.length && !args["allow-areas-lost"]) {
+    const why = lost.map((key) => `${key}: ${whyNone(key, areaReport)}`).join("; ");
+    throw new ExportError(`nothing was written: the places.json in the output folder has hazard areas for ${lost.join(" and ")} and the new one would have none (${why}). Give --world-assets FILE from the same export, or --allow-areas-lost to write it without them.`);
+  }
   mkdirSync(outDir, { recursive: true });
-  const lost = !result.hazardAreas && hadAreas(join(outDir, "places.json"));
-  writeFileSync(join(outDir, "places.json"), `${JSON.stringify(result)}\n`, { mode: 0o640 });
+  replaceFile(target, `${JSON.stringify(result)}\n`, writeFile);
   out("places.json written");
-  if (lost) out("warning: the places.json replaced had hazard areas and this one has none; run again with --world-assets to keep them on the map");
+  if (lost.length) out(`warning: the places.json replaced had hazard areas for ${lost.join(" and ")} and this one has none`);
+  for (const [key, areas] of Object.entries(result.hazardAreas || {})) if (!areas.length) out(`warning: no hazard areas for ${key}: ${whyNone(key, areaReport)}`);
   if (sizeReport) out(`cave sizes: ${sizeReport.applied} applied; ${sizeReport.unknownId} in the file match no place; ${sizeReport.notCave} name a place that is not a cave (not carried)`);
   if (!areaReport) out("no hazard areas: give --world-assets FILE (the export's world-assets.json) to draw the quicksand, drumsand and radiation areas");
   else for (const [key, c] of Object.entries(areaReport.counts)) {

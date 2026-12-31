@@ -379,6 +379,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 .dlg-foot { margin: 0; padding: 10px 20px 16px; display: flex; justify-content: flex-end; }
 /* #465: the release notes panel, a dialog as Help is; the text keeps its lines */
 #help-ver button { font-size: inherit; }
+.skin-thumper.lk-light dialog .link { color: var(--ink); } /* the accent on a dialog is 4.35:1 here; the underline keeps it a link */
 .notes-text { margin: 4px 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 #notes .dlg-foot { flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 #notes-full { display: inline-flex; align-items: center; margin-right: auto; font-size: 0.875rem; }

@@ -81,6 +81,7 @@ test("the narrowest phones have no chip: Help opens the panel, which fits and cl
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
   await expect(page.locator("#help")).toBeHidden();
+  await expect(page.locator("#help-btn")).toBeFocused(); // back to what opened Help, not lost with the dialog that closed
 });
 
 test("the notes are text, never markup; a version with none says so", async ({ page }) => {

@@ -185,6 +185,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     return path;
   }
 
+  // Half the size of a shape, and of the usual shape of a kind: what says on screen how much of the look can be seen.
+  const halves = ({ circles, boxes }) => [...circles.map(([, , r]) => r), ...boxes.map(([, , w, h]) => Math.min(w, h) / 2)];
+  const usual = (of) => { const all = of.flatMap(halves).sort((a, b) => a - b); return all[all.length >> 1]; };
+
   // Where the picture of a radiation zone may go: the middles of its shapes, the largest first, then points well inside them.
   function anchors({ circles, boxes }) {
     const shapes = [
@@ -196,7 +200,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const [cos, sin] = [Math.cos(a), Math.sin(a)];
       return [[x + rx * cos, y + rx * sin], [x - rx * cos, y - rx * sin], [x - ry * sin, y + ry * cos], [x + ry * sin, y - ry * cos]];
     });
-    return [...shapes.map(({ x, y }) => [x, y]), ...aside];
+    return { spots: [...shapes.map(({ x, y }) => [x, y]), ...aside], half: Math.max(...halves({ circles, boxes })) };
   }
 
   function pathsOf(areas) {
@@ -210,10 +214,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const boxes = of.flatMap((a) => a.boxes);
       const style = HAZARD_STYLE[kind];
       if (style.haze) {
-        built.set(kind, { haze: HAZE.steps.map((f) => unionPath(circles, boxes, f)), zones: of.map(anchors) });
+        built.set(kind, { haze: HAZE.steps.map((f) => unionPath(circles, boxes, f)), zones: of.map(anchors), half: usual(of) });
         continue;
       }
-      const path = { fill: unionPath(circles, boxes) };
+      const path = { fill: unionPath(circles, boxes), half: usual(of) };
       if (style.dots) {
         path.outline = unionOutline(circles, boxes); // null: too many shapes over one another to work out; drawn without outline and ring
         path.edge = path.outline && new Path2D();
@@ -289,13 +293,15 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     g.save();
     const k = cam.zoom * dpr; // the paths are in world units: the same place cam.toScreen gives
     g.setTransform(k, 0, 0, k, (cam.ox - cam.cx * cam.zoom) * dpr, (cam.oy - cam.cy * cam.zoom) * dpr);
+    const across = 2 * path.half * cam.zoom; // the usual zone of the kind, in screen pixels
     if (path.haze) {
-      g.globalAlpha = strength * (1 - (1 - style.haze) ** (1 / path.haze.length)); g.fillStyle = HAZE.colour;
-      for (const step of path.haze) g.fill(step);
+      const steps = path.haze.slice(0, Math.max(1, Math.min(path.haze.length, Math.round(across / 12)))); // a step for every 6 px of its radius
+      g.globalAlpha = strength * (1 - (1 - style.haze) ** (1 / steps.length)); g.fillStyle = HAZE.colour;
+      for (const step of steps) g.fill(step);
     } else {
       g.globalAlpha = strength * style.fillAlpha; g.fillStyle = style.fill; g.fill(path.fill);
       if (style.stripes) fillPattern(g, stripes(g), path.fill, strength * 0.5);
-      if (style.dots) fillPattern(g, dots(g), path.fill, strength * 0.7);
+      if (style.dots && across >= 2 * DRUMSAND.grid.gap) fillPattern(g, dots(g), path.fill, strength * 0.7);
       if (path.edge) {
         g.globalAlpha = strength * 0.85; g.strokeStyle = SAND_DOT;
         g.lineCap = "butt"; g.lineWidth = DRUMSAND.edge / cam.zoom; g.setLineDash([]); g.stroke(path.edge);
@@ -313,12 +319,13 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const high = shown.some(([kind]) => kind === "radiation-high") ? areas.filter((a) => a.kind === "radiation-high") : [];
     for (const [kind, path, strength] of [...shown].reverse()) {
       for (const zone of path.zones || []) {
+        if (2 * zone.half * cam.zoom < size) continue; // smaller on screen than the picture: it would only cover the zone
         const free = ([x, y]) => {
           if (kind === "radiation-low" && hazardAt(high, x, y, () => true)) return false;
           const [sx, sy] = cam.toScreen(x, y);
           return taken.every(([tx, ty]) => Math.hypot(sx - tx, sy - ty) >= size);
         };
-        const spot = zone.find(free);
+        const spot = zone.spots.find(free);
         if (!spot) continue;
         const [sx, sy] = cam.toScreen(...spot);
         taken.push([sx, sy]);

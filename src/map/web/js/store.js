@@ -139,7 +139,9 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     emit("static", s);
   }
   let fiefsTag = null;
+  let fiefsTries = 3; // a link to a sub-fief waits for this many failed reads, no longer
   async function loadFiefs() {
+    let answered = true;
     try {
       const r = await getJson(at("/api/map/fiefs"), fiefsTag ? { "if-none-match": fiefsTag } : undefined);
       if (r.notModified) return;
@@ -149,18 +151,20 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       s.fiefs = list;
       fiefPlaces = list.fiefs.map(fiefItem);
     } catch (e) {
-      if (e?.status !== 404) return; // the network, or a busy service: what is shown stays
+      if (e?.status !== 404) { answered = false; return; } // the network, or a busy service: what is shown stays
       fiefsTag = null; s.fiefs = null; fiefPlaces = []; // there is no list any more
     } finally {
-      const first = s.fiefsAwaited;
-      s.fiefsAwaited = false;
+      fiefsTries = answered ? 0 : fiefsTries - 1;
+      const first = s.fiefsAwaited && fiefsTries <= 0;
+      if (first) s.fiefsAwaited = false;
       fitFiefs();
       if (first && s.loadedStaticOnce) emit("static", s); // a link that waited for them is settled now
     }
   }
   function startFiefs() {
     if (!fiefs) return;
-    void loadFiefs();
+    const soon = async (wait) => { await loadFiefs(); if (s.fiefsAwaited) setTimeout(() => void soon(wait * 3), wait)?.unref?.(); };
+    void soon(5000);
     setInterval(() => { if (!isHidden()) void loadFiefs(); }, FIEFS_MS)?.unref?.();
   }
 

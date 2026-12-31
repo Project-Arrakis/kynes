@@ -4,6 +4,7 @@
 // The words in the list were written by members of a community: untrusted input. It is checked whole, only the fields named here are kept, and the
 // page shows them as text only.
 
+import { at } from "./base.js";
 import { cleanText } from "./hostLayers.js";
 
 export const FIEFS_VERSION = 1;
@@ -60,4 +61,4 @@ export function fiefItem(f) {
     raw: {}
   };
 }
-export const picturePath = (item) => (PICTURE_NAME.test(item?.picture || "") ? `/api/map/fiefs/${item.picture}` : null);
+export const picturePath = (item) => (PICTURE_NAME.test(item?.picture || "") ? at(`/api/map/fiefs/${item.picture}`) : null);

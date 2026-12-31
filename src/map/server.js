@@ -478,9 +478,13 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
       return res.end(list.json);
     });
     api.get("/fiefs/:name", (req, res) => {
-      const bytes = fiefs.picture(req.params.name);
+      const { name } = req.params;
+      const bytes = fiefs.picture(name);
       if (!bytes) return res.status(404).json({ error: "no such picture" });
-      res.setHeader("cache-control", "private, max-age=3600"); // a picture's name is made from its bytes, so it never changes under its name
+      const etag = `"${name}"`; // the name is made from the bytes
+      res.setHeader("cache-control", "private, no-cache"); // asked for again each time: a picture that was taken away is not shown from a browser's copy
+      res.setHeader("etag", etag);
+      if (etagMatches(req.headers["if-none-match"], etag)) return res.status(304).end();
       res.setHeader("content-type", "image/webp");
       return res.end(bytes);
     });

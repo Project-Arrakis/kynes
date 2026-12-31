@@ -10,6 +10,7 @@ import { PICTURE_NAME, readFiefs } from "./web/js/fiefs.js";
 
 export const MAX_LIST_BYTES = 1024 * 1024;
 export const MAX_PICTURE_BYTES = 1024 * 1024;
+export const MAX_KEPT_BYTES = 32 * 1024 * 1024; // pictures kept in memory, so many viewers do not mean many reads of a slow drive
 export const CHECK_MS = 30_000; // how often the list file is looked at
 
 // A regular file inside `root`, at most `max` bytes, or an error whose `why` is a fixed word. The file is judged through the handle it is read from; a link
@@ -44,6 +45,9 @@ export function createFiefs(dir, { mapKeys, now = Date.now, log = () => {} }) {
   let checked = -Infinity;
   let good = null;
   let said = "";
+  let kept = new Map(); // picture name -> bytes, of the list in use
+  let keptBytes = 0;
+  const forget = () => { kept = new Map(); keptBytes = 0; };
   function say(why) {
     if (why === said) return;
     said = why;
@@ -56,7 +60,7 @@ export function createFiefs(dir, { mapKeys, now = Date.now, log = () => {} }) {
     checked = now();
     let bytes;
     try { bytes = readInside(dir, join(dir, "fiefs.json"), MAX_LIST_BYTES); } catch (error) {
-      if (error.why === "missing") good = null; // taken away on purpose: nothing of it is shown any more
+      if (error.why === "missing") { good = null; forget(); } // taken away on purpose: nothing of it is shown any more
       say(error.why);
       return;
     }
@@ -67,6 +71,7 @@ export function createFiefs(dir, { mapKeys, now = Date.now, log = () => {} }) {
     const { list, reason } = readFiefs(raw, mapKeys);
     if (!list) { say(reason); return; } // the last good list stays
     good = { etag, json: Buffer.from(JSON.stringify(list)), count: list.fiefs.length, pictures: new Set(list.fiefs.map((f) => f.picture).filter(Boolean)) };
+    forget();
     said = null;
     say("");
   }
@@ -75,9 +80,12 @@ export function createFiefs(dir, { mapKeys, now = Date.now, log = () => {} }) {
     picture(name) {
       check();
       if (typeof name !== "string" || !PICTURE_NAME.test(name) || !good?.pictures.has(name)) return null;
+      if (kept.has(name)) return kept.get(name);
       try {
         const bytes = readInside(dir, join(dir, "pictures", name), MAX_PICTURE_BYTES);
-        return isWebp(bytes) ? bytes : null;
+        if (!isWebp(bytes)) return null;
+        if (keptBytes + bytes.length <= MAX_KEPT_BYTES) { kept.set(name, bytes); keptBytes += bytes.length; }
+        return bytes;
       } catch { return null; }
     }
   };

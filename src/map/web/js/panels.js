@@ -17,7 +17,6 @@ import { breachLabel } from "./breach.js";
 import { roamWords } from "./roam.js";
 import { plantsThinnedText } from "./resources.js";
 import { NOT_PER_SIETCH, feedNotes } from "./sietch.js";
-import { at } from "./base.js";
 import { picturePath } from "./fiefs.js";
 
 export function h(tag, props = {}, ...kids) {
@@ -39,7 +38,7 @@ const $ = (id) => document.getElementById(id);
 export function fiefPicture(item, cls) {
   const path = picturePath(item);
   if (!path) return null;
-  const img = h("img", { class: cls, src: at(path), alt: `Picture of ${item.title}`, decoding: "async", draggable: "false", referrerpolicy: "no-referrer" });
+  const img = h("img", { class: cls, src: path, alt: `Picture of ${item.title}`, decoding: "async", draggable: "false", referrerpolicy: "no-referrer" });
   img.addEventListener("error", () => img.remove());
   return img;
 }

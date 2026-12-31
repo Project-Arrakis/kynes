@@ -245,6 +245,17 @@ test("pick: one click gives the point and ends the mode; Escape ends it without 
   await table.click({ position: { x: box.width / 2, y: box.height / 2 } });
   await page.waitForTimeout(300);
   expect(await data(page, "point")).toHaveLength(1);
+
+  // typing in the search box: the first Escape ends the pick and keeps the words, the second clears them
+  const search = frame.locator("#q");
+  await search.fill("sietch");
+  await say(page, { type: "pick", on: true });
+  await expect(table).toHaveClass(/picking/);
+  await search.press("Escape");
+  await expect(table).not.toHaveClass(/picking/);
+  await expect(search).toHaveValue("sietch");
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
   expect(await data(page, "refused")).toEqual([]);
 });
 

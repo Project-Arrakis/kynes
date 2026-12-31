@@ -138,7 +138,7 @@ From the host to the map:
 The rules of `pick`, `focus` and `select`:
 
 - *One point.* A drag or a pinch moves the map as usual and gives no point. A click outside the map gives none either and the mode goes on. The map says on screen that it is picking. On a chart (the Overmap) `pick` is refused (`map`), and while the copy is not known it is refused (`partition`); `pick` with `on: false` follows the refusal.
-- *Escape.* The map hears Escape only while the keyboard is in the map's frame. A host that wants Escape to cancel from its own page sends `pick` with `on: false`.
+- *Escape.* The map hears Escape only while the keyboard is in the map's frame. While picking, the first Escape ends pick mode and does nothing else: a search or a picked mark stays until the next one. A host that wants Escape to cancel from its own page sends `pick` with `on: false`.
 - *Which mark.* `focus` takes a mark of the layers now drawn, on the map and copy shown: anything else is refused (`id`). Send `layers` first.
 - *Picked.* The picked mark stays ringed until the visitor clicks an empty place, presses Escape or picks something of the map, the map or copy changes, or the mark leaves the layers. No message says that it was let go.
 - *Moving something.* The map only reports the point. What is moved, the confirmation and the permission are the host's.

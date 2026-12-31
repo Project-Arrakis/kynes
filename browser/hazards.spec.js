@@ -167,7 +167,9 @@ test.describe("frame time with 600 areas", () => {
       console.log(`frame time, ${name}: still ${before.toFixed(1)} ms without, ${after.toFixed(1)} ms with 600 hazard areas; moving ${movingBefore.toFixed(1)} ms without, ${movingAfter.toFixed(1)} ms with`);
       expect(before, "the drawing itself is what is timed").toBeGreaterThan(1);
       expect.soft(after - before, "a still frame").toBeLessThan(20);
-      expect.soft(movingAfter - movingBefore, "a moving frame").toBeLessThan(150);
+      // A moving frame paints the areas again. Against the same machine's own frame of the ground they add about a half (CI, 600 areas: 0.4 to
+      // 0.6 of it), so a paint that had doubled in cost would break this bound, and a slower machine alone does not.
+      expect.soft(movingAfter - movingBefore, "a moving frame").toBeLessThan(0.85 * movingBefore);
     });
   }
 });

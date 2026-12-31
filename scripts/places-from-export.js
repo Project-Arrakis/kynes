@@ -159,7 +159,8 @@ export function readUltraLoot(sidecar) {
 // The game's hazard areas (#460): one data asset for each map, a list of areas of one type each, made of spheres and turned boxes. A property's name
 // ends in a generated id, so it is matched by its start. A box's size is its whole width and height; its yaw is taken as it is. Each area is written
 // as the outline the game's own map draws for it (hazard-outline.js), not as its shapes.
-const AREA_ASSETS = [["DA_WorldMap_AreasData_Survival_1", "HaggaBasin"], ["DA_WorldMap_AreasData_DeepDesert_1", "DeepDesert"]];
+// The last number: how far a simplified edge may lie from the worked-out one, in world units; about a pixel at that map's closest zoom.
+const AREA_ASSETS = [["DA_WorldMap_AreasData_Survival_1", "HaggaBasin", 30], ["DA_WorldMap_AreasData_DeepDesert_1", "DeepDesert", 100]];
 const AREA_TYPES = { NewEnumerator0: "drumsand", NewEnumerator1: "radiation-low", NewEnumerator2: "quicksand", NewEnumerator3: "radiation-high" };
 
 function convertArea(area, where) {
@@ -193,9 +194,9 @@ function convertArea(area, where) {
   return { kind: AREA_TYPES[type], circles, boxes: rects }; // every shape, in the asset's order: the game joins them one after the other
 }
 
-function outlined({ kind, circles, boxes }, where) {
+function outlined({ kind, circles, boxes }, tolerance, where) {
   try {
-    return { kind, rings: outlineOf(circles, boxes).map(toSteps) };
+    return { kind, rings: outlineOf(circles, boxes, { tolerance }).map(toSteps) };
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     throw new ExportError(`${where}: ${error.message}`);
@@ -212,7 +213,7 @@ export function convertAreas(worldAssets) {
   const repeated = {};
   const unknown = {};
   const missing = []; // an asset renamed or gone after a game patch is said, not passed over
-  for (const [id, key] of AREA_ASSETS) {
+  for (const [id, key, tolerance] of AREA_ASSETS) {
     const asset = worldAssets.assets.find((a) => isObject(a) && a.id === id);
     if (!asset) { missing.push(id); continue; }
     const list = asset.properties?.Areas;
@@ -229,7 +230,7 @@ export function convertAreas(worldAssets) {
       const same = JSON.stringify(shapes);
       if (seen.has(same)) { repeated[key] += 1; return; }
       seen.add(same);
-      const area = outlined(shapes, `${key} area ${i}`);
+      const area = outlined(shapes, tolerance, `${key} area ${i}`);
       if (!area.rings.length) return; // nothing to draw
       areas[key].push(area);
       counts[key][area.kind] = (counts[key][area.kind] || 0) + 1;

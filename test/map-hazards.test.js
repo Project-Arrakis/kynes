@@ -710,6 +710,15 @@ test("converter: each of the game's areas is written as its own outline, by the 
   assert.deepEqual(Object.keys(convertAreas(worldAssets(null, [exportArea(2, { spheres: [[1, 1, 100]] })])).areas), ["DeepDesert"]);
 });
 
+test("converter: a map drawn closer keeps its edges finer, about a pixel at its closest zoom", () => {
+  const one = [exportArea(2, { spheres: [[0, 0, 6000]] })];
+  const { areas } = convertAreas(worldAssets(one, one));
+  const worst = (key) => Math.max(...areasOf({ hazardAreas: areas }, key)[0].rings.flatMap((ring) => pairs(ring).map(([x, y], i, all) => { const [u, v] = all[(i + 1) % all.length]; return 7000 - Math.hypot((x + u) / 2, (y + v) / 2); })));
+  assert.ok(worst("HaggaBasin") <= 45, `${worst("HaggaBasin")}`);
+  assert.ok(worst("DeepDesert") <= 150);
+  assert.ok(areas.HaggaBasin[0].rings[0].length > areas.DeepDesert[0].rings[0].length);
+});
+
 test("converter: an areas asset that is not there is named, not passed over in silence", (t) => {
   const both = worldAssets([exportArea(2, { spheres: [[1, 1, 100]] })], [exportArea(2, { spheres: [[1, 1, 100]] })]);
   assert.deepEqual(convertAreas(both).missing, []);

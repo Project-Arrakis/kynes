@@ -207,15 +207,16 @@ test("panel: a kind with areas counts its areas, not its dots; a kind without ar
 // ---- the chart ----------------------------------------------------------------------------------------------------------------------
 
 function chart(t, { areas = null, items = [], off = new Set(), tokens = [], hoverKind = null, skin = "survey" } = {}) {
+  globalThis.picturesArrive = false; // no picture has arrived: a mark is drawn as its dot; a test sets it to have them
   const before = { document: globalThis.document, Path2D: globalThis.Path2D, Image: globalThis.Image };
-  globalThis.Image = class { set src(_) {} }; // no picture ever arrives: a mark is drawn as its dot
+  globalThis.Image = class { set src(_) {} get complete() { return globalThis.picturesArrive; } get naturalWidth() { return globalThis.picturesArrive ? 64 : 0; } get naturalHeight() { return this.naturalWidth; } };
   t.after(() => Object.assign(globalThis, before));
   const calls = [];
   const props = {};
   const paths = [];
   globalThis.Path2D = class { constructor() { this.ops = []; paths.push(this); } moveTo(...a) { this.ops.push(["moveTo", ...a]); } lineTo(...a) { this.ops.push(["lineTo", ...a]); } arc(...a) { this.ops.push(["arc", ...a]); } closePath() { this.ops.push(["closePath"]); } };
   const ctx = new Proxy({}, {
-    get: (_, name) => (name in props ? props[name] : name === "measureText" ? (x) => ({ width: String(x).length * 7 }) : name === "createImageData" ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : /^create/.test(String(name)) ? () => ({ addColorStop() {} }) : (...args) => { calls.push([String(name), ...args, props.globalAlpha]); }),
+    get: (_, name) => (name in props ? props[name] : name === "measureText" ? (x) => ({ width: String(x).length * 7 }) : name === "createImageData" ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : name === "getImageData" ? (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : /^create/.test(String(name)) ? () => ({ addColorStop() {} }) : (...args) => { calls.push(Object.assign([String(name), ...args, props.globalAlpha], { style: { ...props } })); }),
     set: (_, name, value) => { props[name] = value; return true; }
   });
   const makeCanvas = () => ({ width: 0, height: 0, style: {}, dataset: {}, getContext: () => ctx, setAttribute() {}, classList: { add() {}, toggle() {} } });
@@ -273,7 +274,7 @@ test("chart: what is under the pointer is named, at any zoom", (t) => {
 test("chart: the outlines are built once and kept; panning and zooming build nothing; a new config answer builds them again", (t) => {
   const c = chart(t, { areas: fakeHazardAreas(300) });
   const built = c.paths.length;
-  assert.ok(built > 0 && built <= 8, `a few paths for hundreds of areas, not one for each shape: ${built}`);
+  assert.ok(built > 0 && built <= 12, `a few paths for hundreds of areas, not one for each shape: ${built}`);
   c.cam.cx += 40000; c.draw();
   c.cam.zoom *= 3; c.draw();
   c.cam.zoom /= 9; c.draw();
@@ -360,6 +361,101 @@ test("chart: the areas lie under the marks, in every paint", (t) => {
     const markPicture = c.calls.findIndex((x, i) => i > area && x[0] === "drawImage" && Math.abs(x[2] + x[4] / 2 - sx) < 1);
     assert.ok(area >= 0 && (mark > area || markPicture > area), skin);
   }
+});
+
+// ---- the game's own look ------------------------------------------------------------------------------------------------------------
+// The operator compared with the game's map: drumsand has a grid of dots, a ring of larger ones inside the rim and a thin outline; quicksand
+// is striped and has no outline; radiation is a soft haze with no line round it, and Kynes adds its own radiation picture once on each zone.
+
+const areaFills = (c) => c.filled().filter((x) => x[1].ops.length);
+const strokesOf = (c) => c.calls.filter((x) => x[0] === "stroke" && x[1] instanceof globalThis.Path2D && x[1].ops.length > 0);
+const ringArcs = (c, r, zoom = c.cam.zoom) => c.calls.filter((x) => x[0] === "arc" && Math.abs(x[3] - (r - 6 / zoom)) < 1);
+
+test("look: quicksand is filled and striped, with no line round it", (t) => {
+  const c = chart(t, { areas: [circle("quicksand", 0, 0, 5000), box("quicksand", 4000, 0, 6000, 3000, 20)] });
+  const fills = areaFills(c);
+  assert.equal(fills.length, 2, "the sand, then the stripes over it");
+  assert.equal(typeof fills[0].style.fillStyle, "string");
+  assert.equal(typeof fills[1].style.fillStyle, "object", "a pattern");
+  assert.equal(strokesOf(c).length, 0, "no outline");
+  assert.equal(c.paths.length, 1, "so none is worked out either");
+});
+
+test("look: drumsand has a grid of dots all over, a thin solid outline and a ring of dots inside the rim", (t) => {
+  const c = chart(t, { areas: [circle("drumsand", 0, 0, 5000)] });
+  const fills = areaFills(c);
+  assert.equal(fills.length, 2, "the sand, then the grid of dots over it");
+  assert.equal(typeof fills[1].style.fillStyle, "object", "a pattern");
+  const [outline, ...more] = strokesOf(c);
+  assert.equal(more.length, 0);
+  assert.ok(Math.abs(outline.style.lineWidth * c.cam.zoom - 1.25) < 0.01, "thin at any zoom");
+  assert.equal(c.calls.filter((x) => x[0] === "setLineDash").map((x) => x[1]).filter((d) => d.length === 0).length >= 1, true, "solid");
+  const ring = ringArcs(c, 5000);
+  assert.equal(ring.length, 1, "one arc, 6 px inside the rim");
+  const after = c.calls.slice(c.calls.indexOf(ring[0])).find((x) => x[0] === "stroke");
+  assert.equal(after.style.lineCap, "round");
+  assert.ok(Math.abs(after.style.lineWidth * c.cam.zoom - 4.4) < 0.01, "larger than the grid's dots");
+});
+
+test("look: the ring is inside a box too, and is left off a zone too small on screen to hold it", (t) => {
+  const c = chart(t, { areas: [box("drumsand", 0, 0, 20000, 10000, 0)] });
+  const inset = 6 / c.cam.zoom;
+  const at = c.calls.filter((x) => (x[0] === "moveTo" || x[0] === "lineTo") && Math.abs(Math.abs(x[2]) - (5000 - inset)) < 1);
+  assert.ok(at.length >= 2, "the long sides are drawn 6 px inside the box");
+  const tiny = chart(t, { areas: [circle("drumsand", 0, 0, 800), box("drumsand", 9000, 0, 900, 900, 0)] });
+  assert.equal(ringArcs(tiny, 800).length, 0);
+  assert.equal(tiny.calls.filter((x) => x[0] === "lineTo" && x.style.lineCap === "round").length, 0);
+});
+
+test("union outline: a side of a box says how deep the box is behind it", () => {
+  assert.deepEqual(unionOutline([], [[0, 0, 10, 30, 0]]).map((p) => p.deep), [30, 10, 30, 10]);
+});
+
+test("look: radiation is a soft haze, stronger inwards, with no line round it", (t) => {
+  const c = chart(t, { areas: [circle("radiation-low", 0, 0, 10000), box("radiation-low", 30000, 0, 8000, 4000, 0)] });
+  const fills = areaFills(c);
+  assert.ok(fills.length >= 4, "laid in steps");
+  const radii = fills.map((x) => x[1].ops.find((o) => o[0] === "arc")[3]);
+  assert.ok(radii.every((r, i) => i === 0 || r < radii[i - 1]), `each step is further in: ${radii}`);
+  assert.equal(radii[0], 10000, "the first reaches the rim");
+  const total = 1 - fills.reduce((left, x) => left * (1 - x.at(-1)), 1);
+  assert.ok(total > 0.2 && total < 0.5, `seen through at its heart: ${total}`);
+  assert.ok(fills[0].at(-1) < 0.15, "faint at the rim");
+  assert.equal(strokesOf(c).length, 0);
+});
+
+const pictures = (c) => c.calls.filter((x) => x[0] === "drawImage" && (x[1]?.width === 64 || x[1]?.width === 128));
+const middle = (x) => [x[2] + x[4] / 2, x[3] + x[5] / 2];
+
+test("look: each radiation zone carries the radiation picture once, inside itself, at a bounded size", (t) => {
+  const areas = [circle("radiation-high", 0, 0, 9000), { kind: "radiation-low", circles: [[0, 0, 20000], [28000, 0, 9000]], boxes: [] }, circle("drumsand", -60000, 0, 9000)];
+  const c = chart(t, { areas });
+  assert.equal(pictures(c).length, 0, "no picture has arrived");
+  globalThis.picturesArrive = true;
+  c.draw(); // nothing moved: the picture's arrival alone paints the areas again
+  const drawnAt = () => pictures(c).map(middle);
+  assert.equal(drawnAt().length, 2, "one for each radiation zone, none for drumsand");
+  const [high, low] = drawnAt();
+  const world = (p) => c.cam.toWorld(...p);
+  assert.ok(Math.hypot(...world(high)) < 9000);
+  assert.ok(hazardAt([areas[1]], ...world(low), () => true), "inside its own zone");
+  assert.ok(Math.hypot(...world(low)) > 9000, "and not on the other's");
+  const sizes = () => pictures(c).map((x) => x[4]);
+  assert.ok(sizes().every((s) => s >= 20 && s <= 30), `${sizes()}`);
+  c.cam.zoom *= 40; c.cam.cx = 0; c.cam.cy = 0; c.draw();
+  assert.ok(sizes().every((s) => s === 30), "it does not grow without bound");
+  c.view.off.add(areaRowKey("radiation-low"));
+  c.draw();
+  assert.equal(pictures(c).length, 0, "it goes with its switch");
+});
+
+test("look: the radiation picture lies on the areas' own canvas, under every mark", (t) => {
+  const c = chart(t, { areas: [circle("radiation-low", 0, 0, 20000)], items: [dotItem("c", "Hazard_Quicksand", 0, 0)] });
+  globalThis.picturesArrive = true;
+  c.draw();
+  const picture = c.calls.findIndex((x) => x[0] === "drawImage" && (x[1]?.width === 64 || x[1]?.width === 128));
+  const copied = c.calls.findIndex(c.isLayer);
+  assert.ok(picture >= 0 && picture < copied, "painted before the areas are copied onto the chart");
 });
 
 // ---- places.json -------------------------------------------------------------------------------------------------------------------

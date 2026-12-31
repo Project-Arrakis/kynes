@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { request } from "node:http";
 
 import { areaRowKey, areaShown, areasOf, boxCorners, hazardAt, MAX_AREAS, MAX_SHAPES, readAreaMap, rowCounts, unionOutline } from "../src/map/web/js/hazards.js";
@@ -323,10 +323,10 @@ test("store: no areas where the operator does not publish hazards, or has none",
 
 // ---- the config answer --------------------------------------------------------------------------------------------------------------
 
-async function service(t, store, basePath = "") {
+async function service(t, store, basePath = "", extra = {}) {
   const config = { publicKinds: ["worm"], feed: null, publicTypes: ["hazard"], pushHz: 2, stormRadiusUu: 1, wormRingUu: 1, homeUrl: "", assetsDir: "", maxViewers: 4, maxViewersPerIp: 4, clientIpHeader: "", basePath };
   const hub = { status: () => ({}), subscribe: () => () => {}, history: () => [], historySpan: () => 0 };
-  const server = await new Promise((ok) => { const s = createMapApp({ config, hub, store }).listen(0, "127.0.0.1", () => ok(s)); });
+  const server = await new Promise((ok) => { const s = createMapApp({ config, hub, store, ...extra }).listen(0, "127.0.0.1", () => ok(s)); });
   t.after(() => { server.closeAllConnections(); server.close(); });
   return `http://127.0.0.1:${server.address().port}${basePath}`;
 }
@@ -367,6 +367,16 @@ test("config answer: without areas it is as it was; with them it carries them, w
   const none = await raw(`${await service(t, {})}/api/map/config`);
   assert.equal(none.status, 200, "a store that knows nothing of areas");
   assert.equal(none.headers.etag, undefined);
+});
+
+test("config answer: a compression that fails once is not kept: the next ask is served", async (t) => {
+  let fail = true;
+  const compress = async (bytes) => { if (fail) { fail = false; throw new Error("no memory"); } return gzipSync(bytes); };
+  const url = `${await service(t, { hazardAreas: () => areaMap([circle("quicksand", 0, 0, 1)]) }, "", { compress })}/api/map/config`;
+  assert.equal((await raw(url, { "accept-encoding": "gzip" })).status, 500);
+  const next = await raw(url, { "accept-encoding": "gzip" });
+  assert.equal(next.status, 200);
+  assert.equal(JSON.parse(gunzipSync(next.body)).hazardAreas.HaggaBasin.length, 1);
 });
 
 test("page: the config is asked again with its tag, and a 304 keeps what is held", async () => {

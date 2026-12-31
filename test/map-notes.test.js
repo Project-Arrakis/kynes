@@ -7,6 +7,7 @@ import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
 import { DEFAULT_PUBLIC_KINDS } from "../src/map/config.js";
 import { createMapApp } from "../src/map/server.js";
 import { releaseNotes } from "../src/map/notes.js";
@@ -72,7 +73,11 @@ test("#465 the container image carries the notes, and the image check of CI asks
   assert.match(text("Dockerfile"), /^COPY docs\/discord \.\/docs\/discord$/m);
   const ignore = text(".dockerignore").split("\n");
   assert.ok(ignore.indexOf("!docs/discord") > ignore.indexOf("docs"), "the folder is taken back after docs is left out");
-  assert.match(text(".github/workflows/security-gates.yml"), /curl -fsS http:\/\/127\.0\.0\.1:3102\/api\/map\/notes/);
+  // the whole failure branch: a read that fails must end the step with a failure, not be shrugged off
+  const gates = text(".github/workflows/security-gates.yml");
+  assert.match(gates, /^ *curl -fsS http:\/\/127\.0\.0\.1:3102\/api\/map\/notes \|\| \{ [^{}\n]*exit 1; \}$/m);
+  const healthy = gates.indexOf("/healthz; then");
+  assert.ok(healthy > 0 && gates.indexOf("/api/map/notes ||", healthy) < gates.indexOf("exit 0", healthy), "asked before the step may succeed");
 });
 
 // ---- the page's addresses ---------------------------------------------------------------------------------------------
@@ -114,7 +119,7 @@ function element(tag, attrs = {}, inner = {}) {
 
 const answer = (status, body = "", type = "text/plain; charset=utf-8") => ({ ok: status >= 200 && status < 300, status, headers: { get: (n) => (n.toLowerCase() === "content-type" ? type : null) }, text: async () => body });
 
-function page({ version = "0.7.9", stored = null, chipAttrs = {}, replies = [answer(200, "Notes of 0.7.9.\n\nMore.")], storage = null } = {}) {
+function page({ version = "0.7.9", stored = null, chipAttrs = {}, replies = [answer(200, "Notes of 0.7.9.\n\nMore.")], storage = null, timeoutMs } = {}) {
   const helpButton = element("button");
   const els = {
     ver: element("button", chipAttrs), "ver-text": element("span"), "ver-dot": element("span"),
@@ -128,7 +133,9 @@ function page({ version = "0.7.9", stored = null, chipAttrs = {}, replies = [ans
   setupNotes({
     version, el: (id) => els[id] || null, page: PAGE, own: "/kynes/api/map/notes",
     get: storage?.get || ((k) => (kept.has(k) ? kept.get(k) : null)), set: storage?.set || ((k, v) => { kept.set(k, v); }),
-    fetch: async (address) => { asked.push(address); const next = replies.length > 1 ? replies.shift() : replies[0]; if (next instanceof Error) throw next; return next; },
+    // a reply that is a function is given the request's options: it may answer as late as it likes, or never
+    fetch: async (address, options) => { asked.push(address); const next = replies.length > 1 ? replies.shift() : replies[0]; if (next instanceof Error) throw next; return typeof next === "function" ? next(options) : next; },
+    timeoutMs,
     beforeOpen: () => { before += 1; }
   });
   return { els, helpButton, kept, asked, opened: () => before };
@@ -187,6 +194,21 @@ test("#465 no notes says so plainly; a read that failed says so and is asked aga
     assert.equal(p.els["notes-text"].textContent, "The notes could not be read. Close this and try again shortly.");
     await p.els.ver.click();
     assert.equal(p.els["notes-text"].textContent, "Back.");
+  }
+});
+
+test("#465 a request that never answers is given up on, and the next opening asks again", async () => {
+  const never = (signal) => new Promise((_, reject) => signal?.addEventListener("abort", () => reject(new Error("aborted"))));
+  const noAnswer = ({ signal }) => never(signal);
+  const noBody = async ({ signal }) => ({ ...answer(200), text: () => never(signal) }); // the headers come, the text never does
+  for (const silent of [noAnswer, noBody]) {
+    const p = page({ timeoutMs: 20, replies: [silent, answer(200, "Back.")] });
+    const first = await Promise.race([p.els.ver.click().then(() => "given up"), delay(1000).then(() => "still waiting")]);
+    assert.equal(first, "given up");
+    assert.equal(p.els["notes-text"].textContent, "The notes could not be read. Close this and try again shortly.");
+    await p.els.ver.click();
+    assert.equal(p.els["notes-text"].textContent, "Back.");
+    assert.equal(p.asked.length, 2);
   }
 });
 
@@ -258,7 +280,7 @@ test("#465 the style: the chip looks pressable, the dot sits on it, the notes ke
 test("#465 docs: the embedding page says how a site gives its own notes, and the changelog names the contract change", () => {
   const doc = text("docs/embedding.md");
   for (const word of ["data-notes=", "data-notes-full=", "GET /api/map/notes", "#notes"]) assert.ok(doc.includes(word), word);
-  const unreleased = text("CHANGELOG.md").split("\n## [")[0];
+  const unreleased = text("CHANGELOG.md").split("\n## [0.7.9]")[0]; // above the last release: still found when a release commit moves it under its own heading
   assert.match(unreleased, /#465\b/);
   assert.match(unreleased, /\*\*Embedding contract:\*\*[^\n]*#465/);
 });

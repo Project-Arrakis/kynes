@@ -468,8 +468,8 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
   // #449: the members' sub-fiefs and their pictures, from the operator's folder. Private to the browser that asked: no cache in between keeps a copy of
   // what a member has taken away. Registered only when the operator set the folder.
   if (fiefs) {
-    api.get("/fiefs", (req, res) => {
-      const list = fiefs.current();
+    api.get("/fiefs", async (req, res) => {
+      const list = await fiefs.current();
       if (!list) return res.status(404).json({ error: "no sub-fiefs" });
       res.setHeader("cache-control", "private, no-cache");
       res.setHeader("etag", list.etag);
@@ -477,11 +477,10 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
       res.setHeader("content-type", "application/json; charset=utf-8");
       return res.end(list.json);
     });
-    api.get("/fiefs/:name", (req, res) => {
-      const { name } = req.params;
-      const bytes = fiefs.picture(name);
-      if (!bytes) return res.status(404).json({ error: "no such picture" });
-      const etag = `"${name}"`; // the name is made from the bytes
+    api.get("/fiefs/:name", async (req, res) => {
+      const picture = await fiefs.picture(req.params.name);
+      if (!picture) return res.status(404).json({ error: "no such picture" });
+      const { bytes, etag } = picture;
       res.setHeader("cache-control", "private, no-cache"); // asked for again each time: a picture that was taken away is not shown from a browser's copy
       res.setHeader("etag", etag);
       if (etagMatches(req.headers["if-none-match"], etag)) return res.status(304).end();

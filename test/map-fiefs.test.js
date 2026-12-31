@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { fiefsWarning, loadMapConfig, MapConfigError, parseFiefsDir } from "../src/map/config.js";
 import { SETTING_NAMES } from "../src/map/env.js";
-import { CHECK_MS, createFiefs, isWebp, MAX_LIST_BYTES, MAX_PICTURE_BYTES } from "../src/map/fiefs.js";
+import { CHECK_MS, createFiefs, isWebp, MAX_LIST_BYTES, MAX_PICTURE_BYTES, MAX_READS } from "../src/map/fiefs.js";
 import { createMapApp, renderIndex } from "../src/map/server.js";
 import { fiefItem, fiefsBelong, FIEF_KIND, MAX_AXIS, MAX_FIEFS, picturePath, readFiefs } from "../src/map/web/js/fiefs.js";
 import { describeMark } from "../src/map/web/js/describe.js";
@@ -77,29 +77,29 @@ function reader(t, dir) {
   const said = [];
   const clock = { t: 0 };
   const fiefs = createFiefs(dir, { mapKeys: KEYS, now: () => clock.t, log: (event, fields) => said.push([event, fields]) });
-  const later = () => { clock.t += CHECK_MS; return fiefs.current(); };
+  const later = async () => { clock.t += CHECK_MS; return await fiefs.current(); };
   return { fiefs, said, later };
 }
 
-test("folder: the list and its pictures are served; a new list is seen without a restart, and a picture no longer named is gone", (t) => {
+test("folder: the list and its pictures are served; a new list is seen without a restart, and a picture no longer named is gone", async (t) => {
   const dir = writeFakeFiefs(tmp(t));
   const { fiefs, later } = reader(t, dir);
-  const first = fiefs.current();
+  const first = await fiefs.current();
   assert.equal(JSON.parse(first.json).fiefs.length, 2);
-  assert.deepEqual(fiefs.picture(FAKE_PICTURE_NAME), FAKE_PICTURE);
+  assert.deepEqual((await fiefs.picture(FAKE_PICTURE_NAME)).bytes, FAKE_PICTURE);
   writeFileSync(join(dir, "new"), JSON.stringify(fakeFiefs({ fiefs: [{ id: "2", name: "Left", x: 0, y: 0 }] })));
   renameSync(join(dir, "new"), join(dir, "fiefs.json"));
-  assert.equal(fiefs.current().etag, first.etag, "not looked at again before its time");
-  const next = later();
+  assert.equal((await fiefs.current()).etag, first.etag, "not looked at again before its time");
+  const next = await later();
   assert.notEqual(next.etag, first.etag);
   assert.equal(JSON.parse(next.json).fiefs.length, 1);
-  assert.equal(fiefs.picture(FAKE_PICTURE_NAME), null, "still on the disk, no longer in the list: not served");
+  assert.equal(await fiefs.picture(FAKE_PICTURE_NAME), null, "still on the disk, no longer in the list: not served");
 });
 
-test("folder: a broken list keeps the last good one and is logged once, by a word that holds nothing of it; a removed list clears", (t) => {
+test("folder: a broken list keeps the last good one and is logged once, by a word that holds nothing of it; a removed list clears", async (t) => {
   const dir = writeFakeFiefs(tmp(t));
   const { fiefs, said, later } = reader(t, dir);
-  const good = fiefs.current();
+  const good = await fiefs.current();
   const file = join(dir, "fiefs.json");
   const broken = [
     ["not-json", '{"v":1,'], ["not-json", Buffer.from([0x7b, 0xff, 0xfe])], ["too-large", " ".repeat(MAX_LIST_BYTES + 1)],
@@ -107,63 +107,131 @@ test("folder: a broken list keeps the last good one and is logged once, by a wor
   ];
   for (const [why, body] of broken) {
     writeFileSync(file, body);
-    assert.equal(later(), good, why);
-    assert.equal(later(), good);
+    assert.equal(await later(), good, why);
+    assert.equal(await later(), good);
     const lines = said.filter(([e, f]) => e === "map.fiefs_refused" && f.why === why);
     assert.equal(lines.length > 0, true, why);
   }
   assert.equal(said.filter(([, f]) => f.why === "position").length, 1, "said once, not every 30 seconds");
   assert.doesNotMatch(JSON.stringify(said), /Secret|Sandstone|example|map-fiefs-/);
   rmSync(file);
-  assert.equal(later(), null, "a list taken away is not shown from memory");
-  assert.equal(fiefs.picture(FAKE_PICTURE_NAME), null);
+  assert.equal(await later(), null, "a list taken away is not shown from memory");
+  assert.equal(await fiefs.picture(FAKE_PICTURE_NAME), null);
   writeFakeFiefs(dir);
-  assert.equal(later().etag, good.etag, "and it comes back");
+  assert.equal((await later()).etag, good.etag, "and it comes back");
 });
 
-test("folder: a picture is read from the disk once while the list stays the same", (t) => {
+test("folder: a picture is read from the disk once while the list stays the same", async (t) => {
   const dir = writeFakeFiefs(tmp(t));
   const { fiefs } = reader(t, dir);
-  const first = fiefs.picture(FAKE_PICTURE_NAME);
+  const first = await fiefs.picture(FAKE_PICTURE_NAME);
   assert.ok(first);
-  assert.equal(fiefs.picture(FAKE_PICTURE_NAME), first, "the same bytes, not read again");
+  assert.equal(await fiefs.picture(FAKE_PICTURE_NAME), first, "the same bytes, not read again");
 });
 
-test("folder: not there (a drive that is not mounted), or a folder in the file's place: no list, no crash", (t) => {
+test("folder: not there (a drive that is not mounted), or a folder in the file's place: no list, no crash", async (t) => {
   const dir = tmp(t);
-  assert.equal(reader(t, join(dir, "gone")).fiefs.current(), null);
+  assert.equal(await reader(t, join(dir, "gone")).fiefs.current(), null);
   mkdirSync(join(dir, "fiefs.json"));
-  assert.equal(reader(t, dir).fiefs.current(), null);
+  assert.equal(await reader(t, dir).fiefs.current(), null);
 });
 
-test("folder: a picture is a named, regular, small WebP file inside the folder, and nothing else", (t) => {
+test("folder: a picture is a named, regular, small WebP file inside the folder, and nothing else", async (t) => {
   const dir = writeFakeFiefs(tmp(t));
   const file = join(dir, "pictures", FAKE_PICTURE_NAME);
   const { fiefs } = reader(t, dir);
-  for (const name of [undefined, "", "fiefs.json", "../fiefs.json", `..%2f${FAKE_PICTURE_NAME}`, `x/${FAKE_PICTURE_NAME}`, `${"f".repeat(32)}.webp`, [FAKE_PICTURE_NAME]]) assert.equal(fiefs.picture(name), null, String(name));
+  for (const name of [undefined, "", "fiefs.json", "../fiefs.json", `..%2f${FAKE_PICTURE_NAME}`, `x/${FAKE_PICTURE_NAME}`, `${"f".repeat(32)}.webp`, [FAKE_PICTURE_NAME]]) assert.equal(await fiefs.picture(name), null, String(name));
   for (const [what, bytes] of [["html", "<html><script>1</script></html>"], ["svg", "<svg xmlns='x'/>"], ["a wave file", Buffer.from("RIFF\0\0\0\0WAVEfmt ")], ["nothing", ""], ["too large", Buffer.concat([FAKE_PICTURE, Buffer.alloc(MAX_PICTURE_BYTES)])]]) {
     writeFileSync(file, bytes);
-    assert.equal(fiefs.picture(FAKE_PICTURE_NAME), null, what);
+    assert.equal(await reader(t, dir).fiefs.picture(FAKE_PICTURE_NAME), null, what);
   }
   rmSync(file);
-  assert.equal(fiefs.picture(FAKE_PICTURE_NAME), null, "missing");
+  assert.equal(await reader(t, dir).fiefs.picture(FAKE_PICTURE_NAME), null, "missing");
   mkdirSync(file);
-  assert.equal(fiefs.picture(FAKE_PICTURE_NAME), null, "a folder");
+  assert.equal(await reader(t, dir).fiefs.picture(FAKE_PICTURE_NAME), null, "a folder");
   assert.equal(isWebp(FAKE_PICTURE), true);
 });
 
-test("folder: links are not followed, for the list, a picture, or the pictures folder", { skip: process.platform === "win32" }, (t) => {
+test("folder: links are not followed, for the list, a picture, or the pictures folder", { skip: process.platform === "win32" }, async (t) => {
   const outside = writeFakeFiefs(tmp(t));
   const picture = join("pictures", FAKE_PICTURE_NAME);
   const a = tmp(t);
   symlinkSync(join(outside, "fiefs.json"), join(a, "fiefs.json"));
-  assert.equal(reader(t, a).fiefs.current(), null, "the list");
+  assert.equal(await reader(t, a).fiefs.current(), null, "the list");
   const b = writeFakeFiefs(tmp(t));
   rmSync(join(b, picture)); symlinkSync(join(outside, picture), join(b, picture));
-  assert.equal(reader(t, b).fiefs.picture(FAKE_PICTURE_NAME), null, "a picture");
+  assert.equal(await reader(t, b).fiefs.picture(FAKE_PICTURE_NAME), null, "a picture");
   const c = writeFakeFiefs(tmp(t));
   rmSync(join(c, "pictures"), { recursive: true }); symlinkSync(join(outside, "pictures"), join(c, "pictures"));
-  assert.equal(reader(t, c).fiefs.picture(FAKE_PICTURE_NAME), null, "the folder of the pictures");
+  assert.equal(await reader(t, c).fiefs.picture(FAKE_PICTURE_NAME), null, "the folder of the pictures");
+});
+
+// A folder whose reads the test answers: `reads` holds what was asked, in order.
+function slowReader(t, answer, readMs = 20) {
+  const reads = [];
+  const clock = { t: 0 };
+  const said = [];
+  const read = (_root, path) => { const name = path.split(/[\\/]/).at(-1); reads.push(name); return answer(name, reads.length); };
+  return { reads, clock, said, fiefs: createFiefs("anywhere", { mapKeys: KEYS, now: () => clock.t, log: (event, fields) => said.push([event, fields]), read, readMs }) };
+}
+const listBytes = () => Buffer.from(JSON.stringify(fakeFiefs()));
+
+test("folder: a drive that hangs is given up, keeps the last good list, and never holds more than two of Node's four file threads", async (t) => {
+  let hang = false;
+  const { fiefs, reads, clock, said } = slowReader(t, (name) => (hang ? new Promise(() => {}) : Promise.resolve(name === "fiefs.json" ? listBytes() : FAKE_PICTURE)));
+  const good = await fiefs.current();
+  hang = true;
+  assert.equal(await fiefs.picture(FAKE_PICTURE_NAME), null, "the picture is given up, the request is answered");
+  for (let i = 0; i < MAX_READS + 3; i++) { clock.t += CHECK_MS; assert.equal(await fiefs.current(), good, "the last good list stays"); }
+  assert.equal(reads.length, 1 + MAX_READS, "no read is started while that many hang");
+  assert.ok(MAX_READS < 4, "threads are left for the page's own files");
+  assert.deepEqual([...new Set(said.filter(([e]) => e === "map.fiefs_refused").map(([, f]) => f.why))], ["slow"]);
+});
+
+test("folder: a read that was given up does not count against the picture: the next ask reads it", async (t) => {
+  const { fiefs } = slowReader(t, (name, n) => (name === "fiefs.json" ? Promise.resolve(listBytes()) : n === 2 ? new Promise((yes) => { setTimeout(() => yes(FAKE_PICTURE), 60); }) : Promise.resolve(FAKE_PICTURE)));
+  assert.equal(await fiefs.picture(FAKE_PICTURE_NAME), null);
+  assert.deepEqual((await fiefs.picture(FAKE_PICTURE_NAME)).bytes, FAKE_PICTURE);
+});
+
+test("folder: more pictures asked for at once than are read at once all come, each after its turn", async (t) => {
+  const names = Array.from({ length: 9 }, (_, i) => `${String(i).repeat(32)}.webp`);
+  const list = Buffer.from(JSON.stringify(fakeFiefs({ fiefs: names.map((picture, i) => ({ id: `n${i}`, name: "Example Hold", x: 0, y: 0, picture })) })));
+  let now = 0;
+  let most = 0;
+  const { fiefs } = slowReader(t, async (name) => {
+    if (name === "fiefs.json") return list;
+    most = Math.max(most, ++now);
+    await new Promise((yes) => { setTimeout(yes, 2); });
+    now -= 1;
+    return FAKE_PICTURE;
+  }, 5000);
+  const got = await Promise.all(names.map((n) => fiefs.picture(n)));
+  assert.equal(got.filter(Boolean).length, 9);
+  assert.equal(most, MAX_READS);
+});
+
+test("folder: many asks for a picture at once are one read, and a picture that is not usable is not read again until the next look", async (t) => {
+  let body = Buffer.from("<html>");
+  const list = listBytes();
+  const { fiefs, reads, clock } = slowReader(t, (name) => Promise.resolve(name === "fiefs.json" ? list : body));
+  assert.deepEqual(await Promise.all(Array.from({ length: 20 }, () => fiefs.picture(FAKE_PICTURE_NAME))), Array(20).fill(null));
+  await fiefs.picture(FAKE_PICTURE_NAME);
+  assert.equal(reads.filter((n) => n === FAKE_PICTURE_NAME).length, 1);
+  body = FAKE_PICTURE; // put right under the same list
+  clock.t += CHECK_MS;
+  assert.deepEqual((await fiefs.picture(FAKE_PICTURE_NAME)).bytes, FAKE_PICTURE);
+});
+
+test("folder: the tag of a picture is made from its bytes, so another picture under the same name is fetched anew once the list changes", async (t) => {
+  let body = FAKE_PICTURE;
+  let list = listBytes();
+  const { fiefs, clock } = slowReader(t, (name) => Promise.resolve(name === "fiefs.json" ? list : body));
+  const first = (await fiefs.picture(FAKE_PICTURE_NAME)).etag;
+  body = Buffer.concat([FAKE_PICTURE, Buffer.from("x")]);
+  list = Buffer.concat([list, Buffer.from(" ")]);
+  clock.t += CHECK_MS;
+  assert.notEqual((await fiefs.picture(FAKE_PICTURE_NAME)).etag, first);
 });
 
 // ---- the setting ----------------------------------------------------------------------------------------------------------------------

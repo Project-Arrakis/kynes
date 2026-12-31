@@ -149,6 +149,7 @@ The folder (`KYNES_FIEFS_DIR`) holds `fiefs.json` and a folder `pictures`:
 - `id` is 1 to 40 letters, digits, `-` or `_`, each used once. It is in the page link of an open card, so do not make it from a name.
 - `x` and `y` are world units, as the card's "Show world coordinates" shows them. `member` and `picture` may be left out.
 - A picture is a WebP file in `pictures`, named by 32 hexadecimal digits, at most 1 MiB. Make the name from the file's contents (the start of its SHA-256), so a new picture has a new name. Make pictures again from their pixels before you put them here: a photo or a screenshot can carry data about its maker.
+- The folder may be on a network drive. A read is given up after 5 seconds and at most two are under way, so a drive that hangs costs viewers the sub-fiefs, never the map; the last good list stays.
 - At most 2000 sub-fiefs and 1 MiB for the list. The list is checked whole: one bad entry and the last good list stays, with one line in the log that says what kind of thing was wrong (`map.fiefs_refused`), never a name.
 - To change the list, write the new one beside it and rename it over `fiefs.json`. No restart: the service looks every 30 seconds and an open page asks every five minutes. An entry that is gone leaves the map, and its picture is no longer served, also not from a browser's own copy. Deleting `fiefs.json` takes everything off.
 

@@ -237,7 +237,7 @@ test("approved while the panel is open, and the member's own list can't be read 
   const own = () => service.calls.filter((c) => c.route === "mine").length;
   const before = own();
   service.decide("a1", true);
-  service.fail("mine", { error: "busy", retryAfter: 1 });
+  service.fail("mine", "lost");
   await nextList(page);
   await expect.poll(own).toBe(before + 1);
   await expect(state(page, "Example Camp")).toContainText("Picture waiting for approval.");

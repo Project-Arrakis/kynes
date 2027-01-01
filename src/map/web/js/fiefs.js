@@ -10,6 +10,9 @@
 import { at } from "./base.js";
 import { cleanText } from "./hostLayers.js";
 
+// Each step runs, whatever happened to the one before (#503): one that fails must not keep a member's name on the page.
+export function eachOf(...steps) { for (const step of steps) { try { step(); } catch (error) { console.error(error); } } }
+
 export const MAX_FIEFS = 2000;
 export const MAX_AXIS = 2_000_000; // world units: beyond every map of the game. Not the picture's own frame, which a better picture may move
 export const FIEF_KIND = "fief-member"; // the row of the filter panel, and the icon

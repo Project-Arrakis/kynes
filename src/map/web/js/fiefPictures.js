@@ -17,7 +17,7 @@ const EMPTY = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' widt
 export function createFiefPictures({ image, now = () => Date.now(), random = Math.random }) {
   const kept = new Map(); // name -> Blob, the one used last at the end
   const jobs = new Map(); // name -> { name, imgs, card, at, times, tries, stop }
-  const barred = new Set(); // the names of pictures that were refused without a reason: everything goes off the page then, so none is asked for again until the member opens its card or the panel (#503)
+  let shut = false; // one was refused without a reason, and everything went off the page for it: no small one is asked for by itself until the member opens the panel or a card whose picture comes, or somebody signs in (#503)
   let rest = 0; // until then no picture is asked for
   let full = 0; // how often in a row that was said. Counted for all pictures together: a card that is opened meanwhile does not begin with a short wait again
 
@@ -51,11 +51,11 @@ export function createFiefPictures({ image, now = () => Date.now(), random = Mat
       const blob = await image(job.name, { signal: job.stop.signal });
       if (jobs.get(job.name) !== job) return;
       jobs.delete(job.name);
-      full = 0;
+      full = 0; shut = false;
       keep(job.name, blob);
       for (const img of job.imgs) show(img, blob);
     } catch (error) {
-      if (error.refused) barred.add(job.name);
+      if (error.refused) shut = true;
       const crowded = FULL.includes(error.code);
       if (crowded && rest <= now() + 20) full++; // those that were under way together count once
       const wait = waitAfter(error, crowded ? full : job.times + 1, random);
@@ -76,8 +76,7 @@ export function createFiefPictures({ image, now = () => Date.now(), random = Mat
     picture(item, cls) {
       const name = item.picture || "";
       if (!PICTURE_NAME.test(name)) return null;
-      if (cls === "dossier-pic") barred.delete(name);
-      if (barred.has(name)) return null;
+      if (shut && cls !== "dossier-pic") return null; // a card the member opens asks for its own one
       const img = h("img", { class: cls, src: EMPTY, alt: `Picture of ${item.title}`, decoding: "async", draggable: "false", "data-member": "" });
       const blob = kept.get(name);
       if (blob) { keep(name, blob); show(img, blob); return img; }
@@ -91,7 +90,7 @@ export function createFiefPictures({ image, now = () => Date.now(), random = Mat
       return img;
     },
     look: () => soon(), // a card was closed
-    retry: () => barred.clear(), // the member opens the panel
+    retry: () => { shut = false; }, // the member opens the panel, or somebody has signed in
     // Nobody may see them any more. A picture that is on the page stays there when its address is gone, so it is taken out itself.
     clear(page = document) {
       const old = [...jobs.values()];

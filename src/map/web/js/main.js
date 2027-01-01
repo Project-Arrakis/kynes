@@ -20,7 +20,7 @@ import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
 import { afterStop, afterRefused, defaultPartition, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, mapChoices, resolveStart, shownWords } from "./sietch.js";
 import { setupNotes } from "./notes.js";
-import { FIEF_KIND, FIEF_NOTES, sameName } from "./fiefs.js";
+import { eachOf, FIEF_KIND, FIEF_NOTES, sameName } from "./fiefs.js";
 import { signInWith, takeToken, watchTokens } from "./fiefToken.js";
 import { createMapPicker } from "./mapPicker.js";
 import { connectHost } from "./hostLayers.js";
@@ -806,6 +806,7 @@ function newToken(token) {
 function clearFiefs() {
   eachOf(
     store.dropFiefs, // the places, the search results and the open card, by way of "static"
+    () => { for (const row of $("results").querySelectorAll("[data-fief]")) row.remove(); }, // and when the results could not be drawn anew
     () => { if (view.selectedUid?.startsWith("m:")) app.select(null); },
     () => fiefPictures.clear(),
     dropOwnPictures,
@@ -818,8 +819,6 @@ function clearFiefs() {
     scheduleHash // the link does not go on naming the one that was open
   );
 }
-// Each step runs, whatever happened to the one before (#503): one that fails must not keep a member's name on the page.
-function eachOf(...steps) { for (const step of steps) { try { step(); } catch (error) { console.error(error); } } }
 const copiesFor = (key, sietch) => {
   const copies = key === store.s.mapKey ? sietchList() : instancesOf(store.s.config, key);
   return { copies, copy: sietch ? copies.find((c) => sameName(c.name, sietch)) : null };
@@ -851,7 +850,7 @@ async function startRegister() {
   let tries = 0;
   const load = async () => {
     const { createRegister } = await (tries++ ? import(`./fiefRegister.js?try=${tries}`) : import("./fiefRegister.js")); // a browser may remember that a file did not come: the next try has another address
-    return createRegister({ signIn, maps: () => (store.s.config?.maps || []).map((m) => m.key), onMine: store.settleFiefs, onState: (code, error) => eachOf(() => fiefFeed.heard(code), () => app.fiefs.heard(code, error)), onStray: () => void fiefFeed.ask() });
+    return createRegister({ signIn, maps: () => (store.s.config?.maps || []).map((m) => m.key), onMine: store.settleFiefs, onState: (code, error) => eachOf(() => fiefFeed.heard(code), () => app.fiefs.heard(code, error)), onStray: () => void fiefFeed.ask(), onSignIn: () => fiefPictures.retry() });
   };
   let loaded = null; // one client for the page: the token signs in once, so a second one would be signed out
   const client = () => (loaded ??= load().catch((error) => { loaded = null; throw error; }));

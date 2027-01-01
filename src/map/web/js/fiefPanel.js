@@ -5,7 +5,7 @@
 // is lost by an error or by closing the panel: the entries stay in this tab's storage until they are saved, all but the picture. Never the token, the session or
 // who is signed in.
 
-import { FIEF_MAPS } from "./fiefs.js"; // where the button is. The service says on which of them it takes new ones; the member's list is on both
+import { eachOf, FIEF_MAPS } from "./fiefs.js"; // where the button is. The service says on which of them it takes new ones; the member's list is on both
 import { fiefCard, fiefPicture, h, keepPicture } from "./panels.js";
 
 const STEPS = ["character", "details", "pin", "check"];
@@ -174,7 +174,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   function dropShot() { shot = letGo(shot); }
   function dropSwap() { swap = letGo(swap); }
   const shown = () => (screen === "replace" ? swap : shot); // the one this screen is about
-  function dropEntry() { entry = null; twin = ""; asking = true; picker.stop(); dropShot(); keep(); }
+  function dropEntry() { entry = null; twin = ""; asking = true; eachOf(() => picker.stop(), dropShot, keep); }
   // What is entered now that is something else than what was sent, in words: "name", "character and place", "picture" when that alone is, or "".
   function changed() {
     const { asked } = entry.sent;
@@ -253,8 +253,8 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   }
   // What is the member's leaves the screen and the memory. The entries stay, all but the picture: only the same member gets them back.
   function letAllGo() {
-    mine = null; chosen = null; saved = null; picker.stop(); dropShot(); dropSwap();
-    if (!open) for (const part of [who, body, told, live]) part.replaceChildren(); // closed, it still has the last screen in it
+    mine = null; chosen = null; saved = null;
+    eachOf(() => picker.stop(), dropShot, dropSwap, ...(open ? [] : [who, body, told, live]).map((part) => () => part.replaceChildren())); // closed, it still has the last screen in it
   }
   // Nothing of the member may be shown any more. `came`: what came of what was being saved.
   function end(error, came = "") {
@@ -308,7 +308,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   }
   // Somebody else is signed in by now: what was entered is not theirs.
   async function otherMember(error) {
-    dropEntry(); dropSwap(); mine = null; chosen = null; note = ""; unsure = "";
+    dropEntry(); letAllGo(); note = ""; unsure = "";
     missed = { text: textOf(error) };
     go("loading");
     await begin();

@@ -69,7 +69,7 @@ export function createFiefFeed({ client, load, clear, onNote, onFault = () => {}
       if (!isHidden() && !(out && !register?.can())) { // signed out: there is nothing to ask with before the next token
         loading = true; asked = now();
         do { if (again === "at once" && !held?.asked) held = null; again = false; await load(); } while (again);
-      }
+      } else again = false; // the next one is an ordinary one again
     } catch (error) { onFault(error); } finally { loading = false; plan(); } // an error of the page itself: the next list is read all the same, as it may say that a member is blocked
   }
 

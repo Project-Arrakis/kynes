@@ -185,8 +185,8 @@ async function readPicture(blob) {
 // another member than before. `onState` hears "in" after each sign-in, and the moment nothing of the member before may be shown any more "session" (the service
 // said that it has ended), "over" (its time is over), "blocked", "denied" (a 401 or a 403 that does not say why) or "other-member", with the error that says it. After
 // "denied" the session is kept to ask again with, and the first good answer says "in". `onStray` hears that a save was refused with a 401 or a 403 that does not say
-// why: whether the member may still see anything is for a call that reads to find out.
-export function createRegister({ signIn, maps, onMine = () => {}, onState = () => {}, onStray = () => {}, now = () => Date.now(), fetchImpl = (...a) => fetch(...a), XHR = globalThis.XMLHttpRequest, isOnline = () => globalThis.navigator?.onLine !== false, callMs = CALL_MS, uploadMs = UPLOAD_MS }) {
+// why: whether the member may still see anything is for a call that reads to find out. `onSignIn` hears each sign-in, and unlike "in" nothing else.
+export function createRegister({ signIn, maps, onMine = () => {}, onState = () => {}, onStray = () => {}, onSignIn = () => {}, now = () => Date.now(), fetchImpl = (...a) => fetch(...a), XHR = globalThis.XMLHttpRequest, isOnline = () => globalThis.navigator?.onLine !== false, callMs = CALL_MS, uploadMs = UPLOAD_MS }) {
   let session = null; // { key, member, ends, blocked }. A block does not end it: the service goes on saying why it refuses, until an unblock ends it
   let member = null; // the key of the last one who signed in: it outlives the session
   let refusal = null; // why the last token was not taken: said again until there is a new one
@@ -302,6 +302,7 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
     denied = false;
     setClock();
     const own = heard(mine, asked, another);
+    onSignIn();
     onState("in");
     // Somebody else than before: whatever was asked for, the member before asked for it. Said once; from now on it is the new one who asks.
     if (another) throw fault("other-member");
@@ -387,8 +388,9 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
     return { draft, picture };
   }
 
+  const saving = async (call) => { try { return await signedIn(call); } catch (error) { if (error.stray) onStray(); throw error; } };
   const write = async (call, body, read) => {
-    try { return read(await signedIn((key) => ask(call, { key, body, write: true }))); } catch (error) { if (error.stray) onStray(); throw mayBeDone(error, call); }
+    try { return read(await saving((key) => ask(call, { key, body, write: true }))); } catch (error) { throw mayBeDone(error, call); }
   };
 
   return {
@@ -436,7 +438,7 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
     },
     // Sends a picture file. Resolves to { draft, picture }: the word to claim with, and the finished picture as other members will see it. `onProgress` is told how much
     // has been sent, 0 to 1; `signal` cancels.
-    picture: (file, { onProgress, signal } = {}) => signedIn((key) => sendPicture(file, key, { onProgress, signal })),
+    picture: (file, { onProgress, signal } = {}) => saving((key) => sendPicture(file, key, { onProgress, signal })),
     // Resolve to { fief, published }; `published` false: it is saved, and the map's list follows in a few minutes. The same call with the same draft makes nothing new.
     claim: ({ character, name, map, x, y, draft }) => write("claim", { character, name, map, x: Math.round(x), y: Math.round(y), draft }, readDone({ map })),
     replace: ({ id, draft }) => write("replace", { id, draft }, readDone({ id })),

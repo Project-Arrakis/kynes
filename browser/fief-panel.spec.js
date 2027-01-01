@@ -861,7 +861,8 @@ test("removed by an admin while the panel says that it is saved: the list does n
   const service = await open(page);
   service.holdList();
   await toPreview(page);
-  await confirm(page);
+  await press(page, "Confirm");
+  await heading(page, "Your sub-fief is saved");
   service.remove(service.list().fiefs[0].id);
   await press(page, "Done");
   await heading(page, "You have no sub-fiefs yet");
@@ -1071,8 +1072,8 @@ test("on a phone an error takes room, and the pin, the heading and the words sta
     const box = await panel(page).boundingBox();
     const bar = await page.locator("#bar").boundingBox();
     if (pin) {
-      const [[, y1], [, y2]] = [await under(180, 180), await under(180, 220)];
-      const tip = 180 + ((pin.y - y1) / (y2 - y1)) * 40;
+      const [[, y1], [, y2]] = [await under(60, 112), await under(60, 136)];
+      const tip = 112 + ((pin.y - y1) / (y2 - y1)) * 24;
       expect(tip, `${screen}: the tip of the pin`).toBeLessThan(box.y - 4);
       expect(tip, `${screen}: the head of the pin`).toBeGreaterThan(bar.y + bar.height + 40);
     }

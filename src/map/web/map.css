@@ -329,7 +329,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .fiefs-told .fiefs-trouble { margin: 6px 0 10px; }
 .fiefs-trouble p { margin: 0; }
 .fiefs-fault, .fiefs-trouble { padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--card-2); font-size: 0.8125rem; font-weight: 600; }
-.fiefs-trouble p + .link { display: block; margin: 8px 0 4px; }
+.fiefs-trouble p + .link { display: block; margin: 8px 0 4px; color: var(--ink); } /* the accent is under 4.5:1 on this box in one look */
 .fiefs-field .fiefs-fault { margin: 6px 0; }
 .fiefs-label { display: block; margin-bottom: 5px; font-size: 0.75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
 .fiefs-field .fiefs-hint { margin: 5px 0 0; font-size: 0.75rem; }
@@ -533,7 +533,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   /* My sub-fiefs: a sheet as the others, and the button for it is in the dock */
   .fiefs-open { display: none; }
   .rail > .fiefs { --room: calc(100vh - var(--bar-h) - var(--dock-h) - var(--strip-h) - 16px); max-height: min(72vh, var(--room)); overflow: hidden; }
-  .rail > .fiefs[data-screen="pin"] { max-height: min(46vh, var(--room)); }
+  .rail > .fiefs[data-screen="pin"] { max-height: min(max(46vh, 300px), var(--room)); } /* and on the smallest phones room for an error and the heading */
   .rail > .fiefs:is([data-screen="check"], [data-screen="saved"]) { max-height: min(72vh, calc(var(--room) - 48px)); } /* the pin stays in sight above it */
   body.sheet-fiefs .fiefs { transform: none; visibility: visible; transition: transform .25s ease, visibility 0s; }
   body.sheet-fiefs .maptools { visibility: hidden; }

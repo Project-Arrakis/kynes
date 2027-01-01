@@ -160,7 +160,7 @@ test("pin: a panel that grows over it does not hide it, and leaves it alone othe
   cam.panBy(0, 2000);
   const away = offset();
   picker.cover(() => cam.setSheet(300));
-  assert.ok(offset()[1] - away[1] > 0 && offset()[1] > 1000, "the member moved it out of sight: that is left alone");
+  assert.deepEqual(offset(), [0, away[1] - 85], "the member moved it out of sight: that is left alone");
   picker.goToPin(); picker.tick(); picker.hold();
   picker.cover(() => cam.setSheet(420));
   assert.deepEqual(offset(), [0, 22], "at the preview it is always in the middle");

@@ -4,6 +4,9 @@
 // Three steps: the character, the name and the picture, the pin. Then the card as other members will see it, and only Confirm publishes. Nothing that was entered
 // is lost by an error or by closing the panel: the entries stay in this tab's storage until they are saved, all but the picture. Never the token, the session or
 // who is signed in.
+//
+// Where the service has pictures approved first (#509), a sub-fief is on the map at once and its new picture is not. Only this panel shows the owner a picture that
+// waits, and says so beside it. The card on the map shows them what other members see.
 
 import { eachOf, FIEF_MAPS } from "./fiefs.js"; // where the button is. The service says on which of them it takes new ones; the member's list is on both
 import { fiefCard, fiefPicture, h, keepPicture } from "./panels.js";
@@ -44,9 +47,18 @@ const sameBase = (a, b) => a.name === b.name && samePlace(a, b);
 // The sub-fief of a claim whose answer was lost, if the service saved it: one that was not there before, with the very name and place that were asked for. The name
 // or the place alone is not enough: the member may have added another one from another device.
 export const findClaimed = (fiefs, before, asked) => fiefs.find((f) => !before.includes(f.id) && sameBase(f, asked)) ?? null;
+// What its owner reads of the newest picture of a sub-fief: [what it is, what that means], or null when it is the one that everybody sees.
+export function pictureState({ picture, waiting, refused }) {
+  const what = picture ? "New picture" : "Picture";
+  if (waiting) return [`${what} waiting for approval`, picture ? "The old one stays on the map until then." : "It isn't on the map yet."];
+  return refused ? [`${what} not approved`, picture ? "The old one is still on the map. You can choose another one." : "You can choose another one."] : null;
+}
+// Whether the list has a new picture of this sub-fief: one that `one`, the sub-fief as it was before, did not have. A waiting one keeps its name when it is approved.
+// One that was not approved has no name any more, so the list cannot say which one that was.
+export const hasNewPicture = (now, one) => [now.waiting, now.picture].some((name) => Boolean(name) && name !== one.waiting && name !== one.picture);
 // Whether two lists say the same of the same sub-fiefs, in any order.
 const sameList = (a, b) => {
-  const told = (list) => JSON.stringify(list.map((f) => [f.id, f.name, f.map, f.x, f.y, f.picture ?? ""]).sort((one, other) => (one[0] < other[0] ? -1 : 1)));
+  const told = (list) => JSON.stringify(list.map((f) => [f.id, f.name, f.map, f.x, f.y, f.picture ?? "", f.waiting ?? "", Boolean(f.refused)]).sort((one, other) => (one[0] < other[0] ? -1 : 1)));
   return told(a) === told(b);
 };
 
@@ -84,7 +96,8 @@ const unsaved = (name) => `${name} was already saved, without your latest change
 const DONE = { claim: "Your sub-fief was saved.", replace: "Your new picture was saved.", remove: "Your sub-fief was removed." };
 const NOT_DONE = { claim: "Your sub-fief wasn't saved.", replace: "Your new picture wasn't saved.", remove: "Your sub-fief wasn't removed." };
 const UNCLEAR = { claim: "It isn't clear whether your sub-fief was saved.", replace: "It isn't clear whether your new picture was saved.", remove: "It isn't clear whether your sub-fief was removed." };
-const putRight = (other) => (other === "picture" ? "To change its picture, use Replace picture." : `To change its ${other}, remove it and add it again.`);
+const swapWords = (fief) => (fief.picture || fief.waiting ? "Replace picture" : "Add a picture");
+const putRight = (other, fief) => (other === "picture" ? `To change its picture, use ${swapWords(fief)}.` : `To change its ${other}, remove it and add it again.`);
 const ABOVE = 4; const BELOW = 14; // what scrolls has this much empty room at its start and its end (.fiefs-body)
 
 // `client()` resolves to the register's client, and rejects when its file cannot be loaded. `map` is the page's map: key(), label(key), show(map, sietch), shows(map,
@@ -193,7 +206,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     const there = !busy && entry?.sent && findClaimed(mine.fiefs, entry.sent.before, entry.sent.asked);
     if (!there) return "";
     const other = changed();
-    const words = other ? `${unsaved(there.name)} ${putRight(other)}` : `${there.name} was saved.`;
+    const words = other ? `${unsaved(there.name)} ${putRight(other, there)}` : `${there.name} was saved.`;
     dropEntry();
     return words;
   }
@@ -517,7 +530,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       parts.fill = h("i");
       parts.share = h("span", {});
       const words = { none: [icon(40)], failed: [icon(40)], ready: [] }[state] ?? [parts.share, parts.bar = h("span", { class: "fiefs-bar", "aria-hidden": "true" }, parts.fill), parts.long = h("span", { class: "fiefs-hint" })];
-      parts.frame.replaceChildren(...(state === "ready" ? [h("img", { src: one.url, alt: "Your picture, as other members will see it" })] : words));
+      parts.frame.replaceChildren(...(state === "ready" ? [h("img", { src: one.url, alt: mine.approval ? "Your picture" : "Your picture, as other members will see it" })] : words));
       parts.frame.classList.toggle("has", state === "ready");
       parts.frame.classList.toggle("failed", state === "failed");
       parts.choose.textContent = state === "none" ? "Choose a picture" : "Choose another picture";
@@ -525,7 +538,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       parts.cancel.hidden = !under;
       parts.again.hidden = !(state === "failed" && AGAIN.includes(one.error.code));
       parts.shotFault.textContent = state === "failed" ? textOf(one.error) : "";
-      parts.shotHint.textContent = state === "ready" ? "This is how other members will see it." : `JPEG, PNG or WebP, ${Math.floor(mine.limits.pictureBytes / (1024 * 1024))} MB or smaller.`;
+      parts.shotHint.textContent = state === "ready" ? (mine.approval ? "When it's approved, other members will see it like this." : "This is how other members will see it.") : `JPEG, PNG or WebP, ${Math.floor(mine.limits.pictureBytes / (1024 * 1024))} MB or smaller.`;
       layout();
     }
     if (under) {
@@ -575,7 +588,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     if (cut("Your sub-fief was already saved, without your latest changes.")) { dropEntry(); return; }
     away(unsaved(fief.name));
     dropEntry();
-    toList(`${unsaved(fief.name)} ${putRight(other)}`);
+    toList(`${unsaved(fief.name)} ${putRight(other, fief)}`);
   }
   async function claimFailed(error, name, own, job) {
     if (error.code === "other-member") { await otherMember(error); return; } // before anything is said: a line would name it
@@ -613,13 +626,19 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   function finish(fief, published, fresh, picture) {
     unsure = "";
     if (cut(DONE[fresh])) { if (fresh === "claim") dropEntry(); return; } // the picture goes with the rest
-    if (picture?.url && !picture.stop.signal.aborted) { picture.used = true; keepPicture(`m:${fief.id}`, fief.picture ?? "", picture.url); }
+    // #509: one that waits is kept for the panel alone, and one that was not approved is not shown on. Where pictures are approved first, an approved one is read from
+    // the service like everybody's, so that it is gone when it is taken off the map.
+    if (picture?.url && !picture.stop.signal.aborted && !fief.refused && (fief.waiting || !mine.approval)) {
+      const { uid, picture: name } = faceOf(fief);
+      picture.used = true;
+      keepPicture(uid, name ?? "", picture.url);
+    }
     reads++; // an answer that was asked for before this does not know of it
     mine.fiefs = [...mine.fiefs.filter((f) => f.id !== fief.id), fief];
     if (fresh === "claim") dropEntry(); else if (swap === picture) dropSwap(); // a new picture for one leaves the entries of another alone
     chosen = null;
     map.showFief(fief);
-    if (!open) { toast(fresh === "claim" ? `${fief.name} was saved.` : `The new picture of ${fief.name} was saved.`); return; } // the member looks at something else by now: the map and the search stay as they are
+    if (!open) { toast(savedWords(fief, fresh)); return; } // the member looks at something else by now: the map and the search stay as they are
     saved = { fief, published, fresh };
     const seen = map.shows(fief.map, fief.sietch); // or the member chose another map meanwhile, and that one stays as it is
     if (seen) map.reveal();
@@ -644,10 +663,10 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       if (on === "remove") { if (job.here()) setTrouble({ text: `${now.name} wasn't removed. Press Remove to try again.` }); else missed = { text: `${now.name} wasn't removed.` }; return; }
       doubt = false;
       // Every new picture has a name of its own. Whether this is the one that was sent, or one from another tab, the list does not say (#501).
-      const has = now.picture && now.picture !== one.picture;
-      if (has && picture?.draft === sentNew) { away(newPicture(now.name)); toList(newPicture(now.name)); }
-      else if (!job.here()) { if (!has) missed = { text: `The new picture of ${now.name} wasn't saved.` }; }
-      else if (has) { chosen = now; sentNew = null; setTrouble({ text: `${newPicture(now.name)} Press Save to use this one instead.` }); }
+      const has = hasNewPicture(now, one);
+      if (has && picture?.draft === sentNew) { away(newPicture(now)); toList(newPicture(now)); }
+      else if (!job.here()) { if (!has) missed = { text: now.refused ? `${now.name} doesn't have your new picture.` : `The new picture of ${now.name} wasn't saved.` }; } // it may have been saved, and then not approved
+      else if (has) { chosen = now; sentNew = null; setTrouble({ text: `${newPicture(now)} Press Save to use this one instead.` }); }
       else setTrouble({ text: "This sub-fief doesn't have your new picture. Press Save to try again." });
     });
   }
@@ -673,7 +692,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       } catch (error) {
         const said = {
           unclear: `It isn't clear whether the new picture of ${one.name} was saved.`, not: `The new picture of ${one.name} wasn't saved.`, on: "replace",
-          done() { const now = mine.fiefs.find((f) => f.id === one.id); return now?.picture && now.picture !== one.picture ? newPicture(one.name) : ""; }
+          done() { const now = mine.fiefs.find((f) => f.id === one.id); return now && hasNewPicture(now, one) ? newPicture(now) : ""; }
         };
         if (!(await refusedFor(one, error, said, job))) return;
         if (stepOf(error.code ?? "") === "details") { dropSwap(); paintShot(); parts.shotFault.textContent = textOf(error); } else failed(error);
@@ -695,7 +714,11 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     });
   }
   const failed = (error) => fail({ ...troubleOf(error), check: doubt });
-  const newPicture = (name) => `${name} has a new picture now.`;
+  const newPicture = ({ name, waiting }) => `${name} has a new picture now.${waiting ? " It's waiting for approval." : ""}`;
+  function savedWords({ name, waiting, refused }, fresh) {
+    if (fresh === "claim") return `${name} was saved.${waiting ? " Its picture is waiting for approval." : refused ? " Its picture wasn't approved." : ""}`;
+    return refused ? `The new picture of ${name} wasn't approved.` : `The new picture of ${name} was saved.${waiting ? " It's waiting for approval." : ""}`;
+  }
   // What the service said of one sub-fief. Returns whether the screen it was asked from is still up and has to say it; otherwise it has been said, or the list says it
   // once it has been read. `said`: the words for it: `unclear` when no answer came, `not` when it was not done, done() as in `missed`; and `on`, what was asked.
   async function refusedFor(one, error, said, job) {
@@ -731,7 +754,10 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   function toList(words = "") { chosen = null; doubt = false; dropSwap(); trouble = null; note = words; go("list"); if (open) void begin(); }
 
   // ---- the screens ----
-  const cardOf = (fief, src) => fiefCard({ uid: fief.id ? `m:${fief.id}` : "", title: fief.name, member: fief.member, character: fief.character, ...(src ? { src } : {}) }, icon(28));
+  // The picture the owner sees here: the one that waits, or the approved one. One that waits is kept under a name of its own, where the map does not find it.
+  const faceOf = ({ id, picture, waiting }) => (waiting ? { uid: `waiting:${id}`, picture: waiting } : picture ? { uid: `m:${id}`, picture } : { uid: id ? `m:${id}` : "" });
+  const stateLine = (fief) => { const words = pictureState(fief); return words && h("p", { class: `fiefs-state${fief.waiting ? "" : " refused"}` }, h("b", {}, `${words[0]}.`), " ", words[1]); };
+  const cardOf = (fief, src) => fiefCard({ ...faceOf(fief), title: fief.name, member: fief.member, character: fief.character, ...(src ? { src } : {}) }, icon(28));
   const placeWords = (fief) => `${map.label(fief.map)}${fief.sietch ? `, ${fief.sietch}` : ""}`;
   const placedAt = ({ map: key, sietch }) => `${at(key)}${sietch ? `, ${sietch}` : ""}`;
   const canAddHere = () => openMaps().includes(map.key());
@@ -756,11 +782,12 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   function rowOf(fief) {
     const act = (text, more, run) => button(text, run, { "aria-label": `${text}${more}` });
     return h("li", {},
-      h("div", { class: "fiefs-item" }, h("span", { class: "fiefs-thumb" }, icon(28), fiefPicture({ uid: `m:${fief.id}`, title: fief.name, picture: fief.picture }, "")),
+      h("div", { class: "fiefs-item" }, h("span", { class: "fiefs-thumb" }, icon(28), fiefPicture({ ...faceOf(fief), title: fief.name }, "")),
         h("div", {}, h("b", {}, fief.name), h("span", { class: "muted" }, [fief.character, placeWords(fief)].filter(Boolean).join(" · ")))),
+      stateLine(fief),
       h("div", { class: "fiefs-row" },
         act("Show", ` ${fief.name} on the map`, () => { trouble = null; void toPlace(fief); }),
-        act(fief.picture ? "Replace picture" : "Add a picture", ` ${fief.picture ? "of" : "to"} ${fief.name}`, () => { chosen = fief; doubt = false; sentNew = null; dropSwap(); trouble = null; go("replace"); }),
+        act(swapWords(fief), ` ${fief.picture || fief.waiting ? "of" : "to"} ${fief.name}`, () => { chosen = fief; doubt = false; sentNew = null; dropSwap(); trouble = null; go("replace"); }),
         act("Remove", ` ${fief.name}`, () => { chosen = fief; doubt = false; trouble = null; go("remove"); })));
   }
   const SCREENS = {
@@ -812,23 +839,29 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       const place = whereOf(entry.pin.map);
       const fief = { name: entry.name, member: mine.member.name, ...(mine.list === 2 ? { character: mine.characters.find((c) => c.name === entry.character)?.label } : {}), map: entry.pin.map, sietch: place?.sietch };
       return { step: 4, heading: "Check your sub-fief", back: () => toStep("pin"), main: ["Confirm", confirm], kids: [
-        h("p", {}, mine.list === 2 ? "Every signed-in member will see this: your base, your character and Discord name, the place and the picture." : "Every signed-in member will see this: your base, your Discord name, the place and the picture."),
+        h("p", {}, `Every signed-in member will see this: your base, your ${mine.list === 2 ? "character and " : ""}Discord name${mine.approval ? ", and the place. They will see your picture when it's approved." : ", the place and the picture."}`),
         cardOf(fief, shot?.url), h("p", { class: "muted" }, `It will be ${placedAt(fief)}, at the pin.`),
         parts.calm = asking && !entry.sent ? h("p", { class: "fiefs-hint" }, "Nothing is published until you confirm.") : null] };
     },
     saved() {
       const { fief, published, fresh } = saved;
       const claim = fresh === "claim";
-      return { heading: !claim ? "Your new picture is saved" : published ? "Your sub-fief is on the map" : "Your sub-fief is saved", main: ["Done", () => toList()], kids: [
+      const state = stateLine(fief);
+      const it = state ? "your sub-fief" : "it";
+      return { heading: !claim ? (fief.refused ? "Your new picture wasn't approved" : "Your new picture is saved") : published ? "Your sub-fief is on the map" : "Your sub-fief is saved", main: ["Done", () => toList()], kids: [
         cardOf(mine.list === 2 ? fief : { ...fief, character: "" }),
-        h("p", {}, published ? "Other members will see it within about 5 minutes." : "It may take a few minutes before other members see it.")] };
+        state, (claim || !state) && h("p", {}, published ? `Other members will see ${it} within about 5 minutes.` : `It may take a few minutes before other members see ${it}.`)] };
     },
     replace() {
       const field = shotField();
       queueMicrotask(paintShot);
-      return { heading: [chosen.picture ? "Replace the picture of " : "Add a picture to ", named(chosen.name)], kids: [h("p", { class: "muted" }, "The pin and the name stay the same."), field], back: () => toList(), main: ["Save", replace] };
+      const waits = mine.approval && [
+        chosen.waiting && "The new picture replaces the one that is waiting for approval.",
+        chosen.picture ? "The picture on the map stays until the new one is approved. To take it off now, remove the sub-fief." : "It goes on the map when it's approved."
+      ].filter(Boolean).join(" ");
+      return { heading: [chosen.picture || chosen.waiting ? "Replace the picture of " : "Add a picture to ", named(chosen.name)], kids: [h("p", { class: "muted" }, "The pin and the name stay the same."), waits && h("p", {}, waits), field], back: () => toList(), main: ["Save", replace] };
     },
-    remove: () => ({ heading: ["Remove ", named(chosen.name), "?"], kids: [h("p", {}, "This removes the sub-fief and its picture. It can't be undone.")], back: () => toList(), main: ["Remove", remove, "danger"] })
+    remove: () => ({ heading: ["Remove ", named(chosen.name), "?"], kids: [h("p", {}, `This removes the sub-fief and its ${chosen.picture && chosen.waiting ? "pictures" : "picture"}. It can't be undone.`)], back: () => toList(), main: ["Remove", remove, "danger"] })
   };
 
   // ---- the pin ----

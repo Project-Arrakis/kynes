@@ -32,7 +32,7 @@ test("the token leaves the address before the map writes its link, and is nowher
   await ready(page);
   await expect(page.locator("#dossier h3")).toHaveText("Example Tower"); // the rest of the link still counts
   await page.locator("#dossier").getByRole("button", { name: "Copy link" }).click();
-  expect(service.calls.map((c) => c.route)).toEqual(["session", "list"]); // soon after the page loads: a token does not live long
+  await expect.poll(() => service.calls.map((c) => c.route)).toEqual(["session", "list"]); // soon after the page loads: a token does not live long
   const written = await page.evaluate(() => window.written);
   expect(written[0]).toBe(`${ORIGIN}/#map=HaggaBasin&x=-95000&y=-70000&z=6&sel=m%3Ar1`);
   expect(written.join()).not.toContain("fief-token");
@@ -83,7 +83,7 @@ test("in a frame of a site, whose own address is not local, the token signs in",
   const answered = page.waitForResponse(`${SITE}/api/fief-register/session`);
   await page.goto(`${SITE}/host.html`);
   expect((await answered).status()).toBe(200);
-  expect(service.calls[0].route).toBe("session");
+  await expect.poll(() => service.calls.map((c) => c.route)).toEqual(["session", "list"]); // and nothing else
   expect(page.frames()[1].url()).not.toContain("fief-token");
   await page.unrouteAll({ behavior: "wait" });
 });

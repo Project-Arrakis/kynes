@@ -130,6 +130,7 @@ test("every retry waits what the service asks for and a few seconds more, by cha
   assert.deepEqual([0, 0.5, 1].map((r) => waitAfter({ retryAfter: 10 }, 1, () => r)), [10_000, 12_500, 15_000]);
   assert.deepEqual([1, 2, 3, 4, 9].map((n) => waitAfter({}, n, () => 0)), [5_000, 15_000, 30_000, 60_000, 60_000]);
   assert.equal(waitAfter({ retryAfter: 10 }, 4, () => 0), 60_000);
+  assert.ok(waitAfter({ retryAfter: 1e9 }, 1, () => 1) < 2 ** 31, "a timer takes no longer time: it would ring at once, again and again");
 });
 
 test("a hidden page asks nothing; looked at again it asks at once, and when the session has ended meanwhile everything goes first", async (t) => {

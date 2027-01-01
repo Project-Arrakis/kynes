@@ -21,7 +21,7 @@ test("Thumper: cave, sietch, testing station and wreck site each have a ring sig
 });
 
 test("Survey has no such rings: the colours tell its places apart (the wreck site's went with #484)", () => {
-  for (const kk of ["poi-cave", "poi-sietch", "poi-station", "poi-wreck"]) assert.equal(paintPlan(kk, "survey").frame, null, kk);
+  for (const kk of ["poi-cave", "poi-sietch", "poi-station", "poi-wreck"]) for (const skin of ["survey", "survey-dark"]) assert.equal(paintPlan(kk, skin).frame, null, `${kk} ${skin}`);
 });
 
 test("the rings are the phosphor colour that already passes contrast, and a danger still wins over a cue", () => {

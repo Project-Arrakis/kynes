@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { createCamera } from "../src/map/web/js/camera.js";
 import { createPointPicker } from "../src/map/web/js/pointPicker.js";
 import { findClaimed, readEntry, resumeStep, shrinkPicture, stepOf } from "../src/map/web/js/fiefPanel.js";
+import { keepPicture } from "../src/map/web/js/panels.js";
 import { readName, REGISTER_CODES } from "../src/map/web/js/fiefRegister.js";
 import { cleanName, NAME_FAULTS } from "../scripts/fake-register.js";
 
@@ -186,6 +187,16 @@ test("a small picture is sent as it is, and so is a large one that cannot be mad
   const small = new Blob([new Uint8Array(10)]); const large = new Blob([new Uint8Array(3 * 1024 * 1024 + 1)]);
   assert.equal(await shrinkPicture(small), small);
   assert.equal(await shrinkPicture(large), large); // here there is nothing that could draw it
+});
+
+test("a member's own picture that is replaced again lets go of the one before", (t) => {
+  const gone = [];
+  t.mock.method(URL, "revokeObjectURL", (url) => gone.push(url));
+  keepPicture("m:a1", "one.webp", "blob:one");
+  keepPicture("m:a2", "other.webp", "blob:other");
+  assert.deepEqual(gone, []);
+  keepPicture("m:a1", "two.webp", "blob:two");
+  assert.deepEqual(gone, ["blob:one"]);
 });
 
 // ---- the name -------------------------------------------------------------------------------------------------------------------------

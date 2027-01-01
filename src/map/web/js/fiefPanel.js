@@ -1,7 +1,7 @@
 // fiefPanel.js -- "My sub-fiefs" (#482): where a member puts a sub-fief on the map, gives it a new picture, or removes it. Only on a page with a register; the
 // calls are fiefRegister.js's, the pin is pointPicker.js's, and main.js hands both in with the map itself.
 //
-// Three steps: the character, the name and the picture, the pin. Then the card as other people will see it, and only Confirm publishes. Nothing that was entered
+// Three steps: the character, the name and the picture, the pin. Then the card as other members will see it, and only Confirm publishes. Nothing that was entered
 // is lost by an error or by closing the panel: the entries stay in this tab's storage until they are saved, all but the picture. Never the token, the session or
 // who is signed in.
 
@@ -451,7 +451,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       parts.fill = h("i");
       parts.share = h("span", {});
       const words = { none: [icon(40)], failed: [icon(40)], ready: [] }[state] ?? [parts.share, parts.bar = h("span", { class: "fiefs-bar", "aria-hidden": "true" }, parts.fill), parts.long = h("span", { class: "fiefs-hint" })];
-      parts.frame.replaceChildren(...(state === "ready" ? [h("img", { src: one.url, alt: "Your picture, as other people will see it" })] : words));
+      parts.frame.replaceChildren(...(state === "ready" ? [h("img", { src: one.url, alt: "Your picture, as other members will see it" })] : words));
       parts.frame.classList.toggle("has", state === "ready");
       parts.frame.classList.toggle("failed", state === "failed");
       parts.choose.textContent = state === "none" ? "Choose a picture" : "Choose another picture";
@@ -459,7 +459,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       parts.cancel.hidden = !under;
       parts.again.hidden = !(state === "failed" && AGAIN.includes(one.error.code));
       parts.shotFault.textContent = state === "failed" ? textOf(one.error) : "";
-      parts.shotHint.textContent = state === "ready" ? "This is how other people will see it." : `JPEG, PNG or WebP, ${Math.floor(mine.limits.pictureBytes / (1024 * 1024))} MB or smaller.`;
+      parts.shotHint.textContent = state === "ready" ? "This is how other members will see it." : `JPEG, PNG or WebP, ${Math.floor(mine.limits.pictureBytes / (1024 * 1024))} MB or smaller.`;
       layout();
     }
     if (under) {
@@ -505,7 +505,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   function remember(sent, draft = null) { if (!entry) return; sentDraft = draft; if (sent) entry.sent = sent; else delete entry.sent; keep(); }
   // The list has the sub-fief of a claim whose answer was lost. `other`: what has been entered since (changed()), and the service does not have that.
   function found(fief, other, picture) {
-    if (!other) { finish(fief, false, "claim", picture); return; } // whether others see it yet is not known
+    if (!other) { finish(fief, false, "claim", picture); return; } // whether other members see it yet is not known
     away(unsaved(fief.name));
     dropEntry();
     toList(`${unsaved(fief.name)} ${putRight(other)}`);
@@ -640,7 +640,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     if (OVER.includes(error.code)) { shutOut(error); cutOff(said.cut); } else if (open) missed = { text: `${said.not} ${textOf(error)}` };
     return false;
   }
-  const removedWords = (name) => `${name} was removed. Other people may still see it for a few minutes.`;
+  const removedWords = (name) => `${name} was removed. Other members may still see it for a few minutes.`;
   function removed({ id, name }) {
     reads++;
     mine.fiefs = mine.fiefs.filter((f) => f.id !== id);
@@ -740,7 +740,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       const place = whereOf(entry.pin.map);
       const fief = { name: entry.name, member: mine.member.name, ...(mine.list === 2 ? { character: mine.characters.find((c) => c.name === entry.character)?.label } : {}), map: entry.pin.map, sietch: place?.sietch };
       return { step: 4, heading: "Check your sub-fief", back: () => toStep("pin"), main: ["Confirm", confirm], kids: [
-        h("p", {}, mine.list === 2 ? "Everyone who can open the map will see this: your base, your character and Discord name, the place and the picture." : "Everyone who can open the map will see this: your base, your Discord name, the place and the picture."),
+        h("p", {}, mine.list === 2 ? "Every signed-in member will see this: your base, your character and Discord name, the place and the picture." : "Every signed-in member will see this: your base, your Discord name, the place and the picture."),
         cardOf(fief, shot?.url), h("p", { class: "muted" }, `It will be ${placedAt(fief)}, at the pin.`),
         parts.calm = asking && !entry.sent ? h("p", { class: "fiefs-hint" }, "Nothing is published until you confirm.") : null] };
     },
@@ -749,7 +749,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       const claim = fresh === "claim";
       return { heading: !claim ? "Your new picture is saved" : published ? "Your sub-fief is on the map" : "Your sub-fief is saved", main: ["Done", () => toList()], kids: [
         cardOf(mine.list === 2 ? fief : { ...fief, character: "" }),
-        h("p", {}, published ? "Other people will see it within about 5 minutes." : "It may take a few minutes before other people see it.")] };
+        h("p", {}, published ? "Other members will see it within about 5 minutes." : "It may take a few minutes before other members see it.")] };
     },
     replace() {
       const field = shotField();

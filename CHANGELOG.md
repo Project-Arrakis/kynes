@@ -8,12 +8,13 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### For operators
 
-- **Members can put their own sub-fiefs on the map, off by default (#482).** On a page marked `data-fief-register="1"` a button "My sub-fiefs" on the maps of Hagga Basin and the Polar Sink opens a panel in the map's window. Three steps: the character, the base name with a picture, and the pin, set by mouse, by touch or with the keyboard. Then a preview of the card as other members will see it; nothing is published before Confirm. Members can also give a sub-fief a new picture or remove it. An error keeps what was entered. It needs a service of the site's own (see "A sub-fief register of your own" in `docs/embedding.md`); without the mark nothing changes and nothing more is loaded.
+- **Members can put their own sub-fiefs on the map, off by default (#482).** On a page marked `data-fief-register="1"` a button "My sub-fiefs" on the maps of Hagga Basin and the Polar Sink opens a panel in the map's window. Three steps: the character, the base name with a picture, and the pin, set by mouse, by touch or with the keyboard. Then a preview of the card as other members will see it; nothing is published before Confirm. Members can also give a sub-fief a new picture or remove it. An error keeps what was entered. Only signed-in members see the sub-fiefs: without a sign-in the filters say so, and everything goes at once when a session ends or a member is blocked (#501). It needs a service of the site's own (see "A sub-fief register of your own" in `docs/embedding.md`); without the mark nothing changes and nothing more is loaded.
 - **Upgrade path.** Nothing to do: no setting, format or default changes, and a page without the mark is as before, apart from what is listed under Fixed.
 
 #### For contributors
 
-- **Embedding contract:** the page knows the mark `data-fief-register="1"` and the calls under `/api/fief-register/`, answered by a service of the site's own; `docs/embedding.md` says what they need, that a new sign-in token needs the frame loaded anew, and how a site says where a character is registered (`data-fief-characters`). Nothing listed before was changed or removed (#482).
+- **Embedding contract:** the page knows the mark `data-fief-register="1"` and the calls under `/api/fief-register/`, answered by a service of the site's own; `docs/embedding.md` says what they need, how a site hands the open map a new sign-in token without loading it anew (#501), and how a site says where a character is registered (`data-fief-characters`). Nothing listed before was changed or removed (#482).
+- **The `browser` job runs one more file in Firefox and WebKit (#501).** Both come with the job's pinned container; nothing else changes in the job.
 
 ### Fixed
 
@@ -29,6 +30,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **Opened again, the panel says what came of it (#499).** Close it while a sub-fief, a new picture or a removal is being saved, and open it again: it says by name what was not saved or removed and why. If the session ended meanwhile, it says that too. If the answer was lost, the list settles it where it can, for example "Example Camp was removed."
 - **The loading screen always ends (#499).** When the map for the pin step takes too long, the panel says which map it waits for and goes on after about six seconds.
 - **The panel says who sees a sub-fief: every signed-in member (#499).** It said everyone who can open the map.
+- **A new picture is not called yours when the panel cannot know (#501).** After a lost answer it says "Example Camp has a new picture now.", because a second tab may have changed it. And when an earlier try may have worked, the panel no longer says "wasn't saved" or "wasn't removed" about the next one.
 - **Small things (#499).** Escape closes the panel while something is being saved, as the close button does. "Check my list" is no longer offered to a member who is signed out or blocked. Screen readers no longer find the last message of an earlier screen.
 
 ## [0.9.1] - 2026-12-31

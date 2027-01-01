@@ -5,9 +5,9 @@
 // is lost by an error or by closing the panel: the entries stay in this tab's storage until they are saved, all but the picture. Never the token, the session or
 // who is signed in.
 
+import { FIEF_MAPS } from "./fiefs.js"; // where the button is. The service says on which of them it takes new ones; the member's list is on both
 import { fiefCard, fiefPicture, h, keepPicture } from "./panels.js";
 
-export const FIEF_MAPS = ["HaggaBasin", "PolarCap"]; // where the button is. The service says on which of them it takes new ones; the member's list is on both
 const STEPS = ["character", "details", "pin", "check"];
 const ASIDE = ["replace", "remove", "saved"]; // screens about a sub-fief that is in the list already
 const ENTRY_KEY = "kynes.fief-entry";
@@ -71,7 +71,7 @@ export async function shrinkPicture(file) {
 
 const SIGNED_OUT = ["no-token", "sign-in", "session"];
 const OVER = [...SIGNED_OUT, "blocked"]; // nothing can be saved from here any more
-const AGAIN = ["offline", "timeout", "down", "answer", "busy", "storage", "slow-down", "upload-slow"]; // worth sending the same picture again
+const AGAIN = ["offline", "timeout", "down", "answer", "busy", "storage", "slow-down", "too-many", "upload-slow"]; // worth sending the same picture again
 const COULD_NOT_LOAD = "This panel couldn't be loaded. Check your internet connection, then try again.";
 const BROKEN = "Something went wrong. Try again in a few minutes.";
 const KEPT = "What you entered is kept, except the picture.";
@@ -100,7 +100,8 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   let busy = "";
   let trouble = null; // { text, check, over, pin }: what went wrong on this screen. `over`: nothing can be saved any more. `pin`: a pin puts it right
   let missed = null; // the same, for what went wrong while the panel was closed: said when the list has been read again. `claim`: it is about the entries.
-  // `done()`: the answer was lost; what to say when the list shows that it was done all the same. `over`: the session ended, so it has no name in it
+  // `done()`: an answer was lost, this one or one before; what to say when the list shows that it was done all the same. `over`: the session ended, so it has no name in it
+  let doubt = false; // an earlier answer about `chosen` was lost, and no list has settled it: then nothing may be called not done (#501)
   let stored = false; // the entries are in the tab's storage, so they outlive this page
   let sentNew = null; // the picture of the last Save of a new picture, until the list is known to have it or not
   let sentDraft = null; // the picture that went with entry.sent. After the page is loaded anew it is not known: then every picture is another one
@@ -110,6 +111,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   let moving = 0; // how many times the panel itself is changing the map right now
   let turned = false; // the member chose another map while something was being saved
   let reads = 0;
+  let reading = 0; // how many of them are under way
   // What is waited for may come when the member has gone on. So whatever goes on after a wait asks first: is it still the same screen (stay()), the same opening
   // of the panel and the same member (the job of during())? And it holds on to the sub-fief, the picture and the entries it began with (#497).
   let screens = 0;
@@ -199,6 +201,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   async function read() {
     const turn = ++reads;
     let next;
+    reading++;
     try {
       register ??= await loadClient();
       next = await register.mine();
@@ -206,7 +209,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       if (turn !== reads && error.code !== "other-member") return false;
       shutOut(error);
       throw error;
-    }
+    } finally { reading--; }
     if (turn !== reads) return false;
     mine = next;
     if (entry?.character && !mine.characters.some((c) => c.name === entry.character)) dropEntry();
@@ -226,7 +229,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       const over = OVER.includes(error.code) && !busy; // while something is saved, that says what came of it
       if (!open || (screen !== "loading" && !over)) return;
       trouble = { text: [over && missed?.over && missed.text, textOf(error)].filter(Boolean).join(" "), code: error.code };
-      if (over) { mine = null; chosen = null; missed = null; picker.stop(); dropShot(); dropSwap(); }
+      if (over) { missed = null; letAllGo(); }
       go("fault");
       return;
     }
@@ -240,6 +243,24 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       paint();
       if (held) parts.heading.focus({ preventScroll: true }); // what had the keyboard is gone
     }
+  }
+  // What is the member's leaves the screen and the memory. The entries stay, all but the picture: only the same member gets them back.
+  function letAllGo() {
+    mine = null; chosen = null; saved = null; picker.stop(); dropShot(); dropSwap();
+    if (!open) for (const part of [who, body, told, live]) part.replaceChildren(); // closed, it still has the last screen in it
+  }
+  // What the client says of who is signed in, as it happens (#501). While something is being saved its own answer tells the member what came of it.
+  function heard(code, error) {
+    if (code === "in") { if (open && screen === "fault" && !busy) { trouble = null; go("loading"); void begin(); } return; } // the site around the map has signed them in again
+    if (code === "other-member") {
+      if (busy) return; // the call is refused with this, and so is a list that is being read
+      if (!open) { dropEntry(); letAllGo(); } else if (!reading) void otherMember(error);
+      return;
+    }
+    shutOut(error);
+    if (busy || (open && (screen === "loading" || screen === "fault"))) return;
+    letAllGo();
+    if (open) { trouble = { text: textOf(error), code: error.code }; go("fault"); }
   }
   // The first screen: where the entries go on, or the list. With it comes what went wrong while nobody could see it.
   function start() {
@@ -309,12 +330,12 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   }
   // One thing at a time: while it runs its button says so, and a second press does nothing. The panel can be closed and opened again meanwhile. Then it says what it is
   // doing and nothing else can be begun, and when that is over the list is read as at any opening. `work` gets the job: here() is whether the member still is where
-  // they pressed the button, ours() whether it still is the same member.
+  // they pressed the button. That it still is the same member is the client's to know: it refuses what somebody before them asked for with "other-member" (#501).
   async function during(words, work) {
     if (busy) return;
     busy = words; turned = false;
-    const visit = visits; const key = mine?.member.key;
-    const job = { here: () => open && visits === visit, ours: () => mine?.member.key === key };
+    const visit = visits;
+    const job = { here: () => open && visits === visit };
     const main = parts.main; const before = main?.textContent;
     if (main) { main.textContent = words; main.setAttribute("aria-disabled", "true"); }
     tell(words);
@@ -496,7 +517,6 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
         remember(sentOf(mine.fiefs.map((f) => f.id), asked), picture.draft); // before it is sent: the page may be closed before the answer comes
         try {
           const { fief, published } = await register.claim(asked);
-          if (!job.ours()) return;
           if (other && !sameBase(fief, asked)) found(fief, other, picture); else finish(fief, published, "claim", picture); // the same picture is claimed once: the answer is the earlier sub-fief
         } catch (error) { if (!unclear(error) && entry === own) remember(null); throw error; }
       } catch (error) { await claimFailed(error, asked.name, own, job); }
@@ -511,8 +531,8 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     toList(`${unsaved(fief.name)} ${putRight(other)}`);
   }
   async function claimFailed(error, name, own, job) {
-    if (error.code !== "other-member" && !job.ours()) return;
-    away(unclear(error) ? `It isn't clear whether ${name} was saved. Open My sub-fiefs to check.` : `${name} wasn't saved. Open My sub-fiefs to see why.`);
+    const before = Boolean(own.sent); // an earlier answer about it was lost, and the list could not settle that: this refusal says nothing of it
+    away(unclear(error) || before ? `It isn't clear whether ${name} was saved. Open My sub-fiefs to check.` : `${name} wasn't saved. Open My sub-fiefs to see why.`);
     if (error.code === "other-member") { await otherMember(error); return; }
     const step = stepOf(error.code ?? "");
     let words = troubleOf(error);
@@ -520,14 +540,14 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       if (next.code === "other-member") { await otherMember(next); return; }
       if (OVER.includes(next.code)) words = troubleOf(next);
     }
-    if (words.over && !job.here()) { shutOut(words); cutOff("Your sub-fief wasn't saved.", Boolean(entry)); return; }
+    if (words.over && !job.here()) { shutOut(words); if (!before) cutOff("Your sub-fief wasn't saved.", Boolean(entry)); return; }
     if (entry && entry === own) {
       if (step === "pin") { entry.pin = null; picker.stop(); }
       if (step === "details" && error.code !== "name") dropShot();
       if (step !== "check") { entry.step = step; keep(); }
     }
     if (!job.here()) {
-      const text = words.check ? `It isn't clear whether ${name} was saved. Check your list before you try again.` : `${name} wasn't saved. ${words.text}`;
+      const text = words.check ? `It isn't clear whether ${name} was saved. Check your list before you try again.` : `${name} wasn't saved. ${words.text}`; // said after settle() has looked for it in the new list
       missed = { text, check: words.check, claim: Boolean(entry) };
       return;
     }
@@ -575,10 +595,12 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       const now = mine.fiefs.find((f) => f.id === one.id);
       if (!now) { if (on === "remove") removed(one); else lost(one); return; }
       if (on === "remove") { if (job.here()) setTrouble({ text: `${now.name} wasn't removed. Press Remove to try again.` }); else missed = { text: `${now.name} wasn't removed.` }; return; }
-      const has = now.picture && now.picture !== one.picture; // every new picture has a name of its own
-      if (has && picture?.draft === sentNew) finish(now, false, "replace", picture);
+      doubt = false;
+      // Every new picture has a name of its own. Whether this is the one that was sent, or one from another tab, the list does not say (#501).
+      const has = now.picture && now.picture !== one.picture;
+      if (has && picture?.draft === sentNew) { away(newPicture(now.name)); toList(newPicture(now.name)); }
       else if (!job.here()) { if (!has) missed = { text: `The new picture of ${now.name} wasn't saved.` }; }
-      else if (has) { chosen = now; sentNew = null; setTrouble({ text: `${now.name} has the picture you sent before. Press Save to use this one instead.` }); }
+      else if (has) { chosen = now; sentNew = null; setTrouble({ text: `${newPicture(now.name)} Press Save to use this one instead.` }); }
       else setTrouble({ text: "This sub-fief doesn't have your new picture. Press Save to try again." });
     });
   }
@@ -596,17 +618,18 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
           if (!now) { lost(one); return; }
           if (chosen === one) chosen = now;
           one = now;
+          doubt = false;
         }
         sentNew = picture.draft;
         const { fief, published } = await register.replace({ id: one.id, draft: picture.draft });
-        if (job.ours()) finish(fief, published, "replace", picture);
+        finish(fief, published, "replace", picture);
       } catch (error) {
         const said = {
           unclear: `It isn't clear whether the new picture of ${one.name} was saved.`, not: `The new picture of ${one.name} wasn't saved.`, cut: "Your new picture wasn't saved.",
-          done() { const now = mine.fiefs.find((f) => f.id === one.id); return now?.picture && now.picture !== one.picture ? `The new picture of ${one.name} was saved.` : ""; }
+          done() { const now = mine.fiefs.find((f) => f.id === one.id); return now?.picture && now.picture !== one.picture ? newPicture(one.name) : ""; }
         };
         if (!(await refusedFor(one, error, said, job))) return;
-        if (stepOf(error.code ?? "") === "details") { dropSwap(); paintShot(); parts.shotFault.textContent = textOf(error); } else fail(troubleOf(error));
+        if (stepOf(error.code ?? "") === "details") { dropSwap(); paintShot(); parts.shotFault.textContent = textOf(error); } else failed(error);
       }
     });
   }
@@ -618,26 +641,26 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
           unclear: `It isn't clear whether ${one.name} was removed.`, not: `${one.name} wasn't removed.`, cut: "Your sub-fief wasn't removed.",
           done() { if (mine.fiefs.some((f) => f.id === one.id)) return ""; map.hideFief(one.id); return removedWords(one.name); }
         };
-        if (await refusedFor(one, error, said, job)) fail(troubleOf(error));
+        if (await refusedFor(one, error, said, job)) failed(error);
         return;
       }
-      if (job.ours()) removed(one);
+      removed(one);
     });
   }
+  const failed = (error) => fail({ ...troubleOf(error), check: doubt });
+  const newPicture = (name) => `${name} has a new picture now.`;
   // What the service said of one sub-fief. Returns whether the screen it was asked from is still up and has to say it; otherwise it has been said, or the list says it
   // once it has been read. `said`: the words for it: `unclear` when no answer came, `not` and, without a name, `cut` when it was not done, done() as in `missed`.
   async function refusedFor(one, error, said, job) {
     if (error.code === "other-member") { await otherMember(error); return false; }
-    if (!job.ours()) return false;
     if (error.code === "fief") { await gone(one, job); return false; }
+    const before = doubt; // the one before may have done it, and this refusal says nothing of that
+    doubt ||= unclear(error);
     if (job.here()) return true;
-    if (unclear(error)) {
-      away(`${said.unclear} Open My sub-fiefs to check.`);
-      missed = { text: `${said.unclear} Check your list.`, done: said.done };
-      return false;
-    }
-    away(said.not);
-    if (OVER.includes(error.code)) { shutOut(error); cutOff(said.cut); } else if (open) missed = { text: `${said.not} ${textOf(error)}` };
+    away(doubt ? `${said.unclear} Open My sub-fiefs to check.` : said.not);
+    if (OVER.includes(error.code)) { shutOut(error); if (!before) cutOff(said.cut); return false; }
+    if (unclear(error)) missed = { text: `${said.unclear} Check your list.`, done: said.done };
+    else if (open) missed = { text: `${said.not} ${textOf(error)}`, done: said.done }; // the new list has the last word
     return false;
   }
   const removedWords = (name) => `${name} was removed. Other members may still see it for a few minutes.`;
@@ -656,7 +679,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     if (job.here()) setTrouble({ text }); else if (open) missed = { text }; else away(text);
   }
   function lost({ id, name }) { map.hideFief(id); away(`${name} was already removed.`); toList(`${name} was already removed.`); }
-  function toList(words = "") { chosen = null; dropSwap(); trouble = null; note = words; go("list"); if (open) void begin(); }
+  function toList(words = "") { chosen = null; doubt = false; dropSwap(); trouble = null; note = words; go("list"); if (open) void begin(); }
 
   // ---- the screens ----
   const cardOf = (fief, src) => fiefCard({ uid: fief.id ? `m:${fief.id}` : "", title: fief.name, member: fief.member, character: fief.character, ...(src ? { src } : {}) }, icon(28));
@@ -688,8 +711,8 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
         h("div", {}, h("b", {}, fief.name), h("span", { class: "muted" }, [fief.character, placeWords(fief)].filter(Boolean).join(" · ")))),
       h("div", { class: "fiefs-row" },
         act("Show", ` ${fief.name} on the map`, () => { trouble = null; void toPlace(fief); }),
-        act(fief.picture ? "Replace picture" : "Add a picture", ` ${fief.picture ? "of" : "to"} ${fief.name}`, () => { chosen = fief; sentNew = null; dropSwap(); trouble = null; go("replace"); }),
-        act("Remove", ` ${fief.name}`, () => { chosen = fief; trouble = null; go("remove"); })));
+        act(fief.picture ? "Replace picture" : "Add a picture", ` ${fief.picture ? "of" : "to"} ${fief.name}`, () => { chosen = fief; doubt = false; sentNew = null; dropSwap(); trouble = null; go("replace"); }),
+        act("Remove", ` ${fief.name}`, () => { chosen = fief; doubt = false; trouble = null; go("remove"); })));
   }
   const SCREENS = {
     loading: () => ({ heading: busy || LOADING, kids: [h("div", { class: "fiefs-wait", "aria-hidden": "true" }, h("i"), h("i"), h("i"))] }),
@@ -716,7 +739,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       parts.name = h("input", { type: "text", autocomplete: "off", spellcheck: "false", enterkeyhint: "next", "aria-label": "Base name" });
       parts.name.value = entry.name;
       parts.nameFault = h("p", { class: "fiefs-fault", role: "alert" });
-      const judge = () => { const fault = entry.name.trim() === "" ? "" : register.name(entry.name).fault ?? ""; parts.nameFault.textContent = fault; parts.name.setAttribute("aria-invalid", String(fault !== "")); };
+      const judge = () => { if (!entry) return; const fault = entry.name.trim() === "" ? "" : register.name(entry.name).fault ?? ""; parts.nameFault.textContent = fault; parts.name.setAttribute("aria-invalid", String(fault !== "")); };
       parts.name.addEventListener("input", () => { entry.name = parts.name.value; keep(); if (parts.nameFault.textContent) judge(); });
       parts.name.addEventListener("change", judge);
       parts.name.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); toPinIfReady(); } });
@@ -875,6 +898,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     },
     // at the start, with a token that does not live long: what it says is there when the panel is opened
     warm: () => read().catch(() => {}),
+    heard,
     forget: dropEntry // the page was opened signed out
   };
 }

@@ -18,7 +18,7 @@ import { breachLabel } from "./breach.js";
 import { roamWords } from "./roam.js";
 import { plantsThinnedText } from "./resources.js";
 import { NOT_PER_SIETCH, feedNotes } from "./sietch.js";
-import { fiefOwner, picturePath } from "./fiefs.js";
+import { FIEF_MAPS, fiefOwner, picturePath } from "./fiefs.js";
 import { areasOf, rowCounts } from "./hazards.js";
 
 export function h(tag, props = {}, ...kids) {
@@ -38,6 +38,13 @@ const $ = (id) => document.getElementById(id);
 
 // #482: the pictures this member has just sent, by the place they belong to. The list names a new picture only minutes later, and until then the map serves none.
 const ownPictures = new Map(); // the place's uid -> { name, src }; another name means that the picture was changed again, elsewhere
+// #501: on a page with a register, what fetches the members' pictures for who is signed in (fiefPictures.js). No picture is asked for at its own address then.
+let signedInPictures = null;
+export function usePictures(pictures) { signedInPictures = pictures; }
+export function dropOwnPictures() {
+  for (const { src } of ownPictures.values()) URL.revokeObjectURL(src);
+  ownPictures.clear();
+}
 export function keepPicture(uid, name, src) {
   const before = ownPictures.get(uid);
   if (before) URL.revokeObjectURL(before.src);
@@ -49,9 +56,11 @@ function ownPicture(item) {
 }
 // #449: a member's picture, or null. The address is the map's own and is made from a checked name (fiefs.js); one that cannot be shown is taken out.
 export function fiefPicture(item, cls) {
-  const src = item.src ?? ownPicture(item) ?? picturePath(item);
+  const own = item.src ?? ownPicture(item);
+  if (!own && signedInPictures) return signedInPictures.picture(item, cls);
+  const src = own ?? picturePath(item);
   if (!src) return null;
-  const img = h("img", { class: cls, src, alt: `Picture of ${item.title}`, decoding: "async", draggable: "false", referrerpolicy: "no-referrer" });
+  const img = h("img", { class: cls, src, alt: `Picture of ${item.title}`, decoding: "async", draggable: "false", referrerpolicy: "no-referrer", "data-member": signedInPictures ? "" : null });
   img.addEventListener("error", () => img.remove());
   return img;
 }
@@ -241,6 +250,7 @@ export function createPanels(app) {
   const FEED_LAYER_KINDS = ["field", "ship", "roam"];
   const feedLayers = () => (s.config?.kinds || []).some((k) => FEED_LAYER_KINDS.includes(k));
   const notes = () => feedNotes({ mapKey: mapKey(), feedStale: s.feedStale, feedTagged: s.feedTagged, logQuiet: s.logQuiet, untaggedHere: s.untaggedHere, multi: s.multi, resourcesHere: s.resourcesHere, feedLayers: feedLayers() });
+  const fiefNote = () => (view.fiefNote && FIEF_MAPS.includes(mapKey()) ? view.fiefNote : ""); // #501
   const notPerSietch = () => notes().live === NOT_PER_SIETCH;
   // #208: the dynamics Prescience leaves out: the ones the deployment switched off, and the ones whose row this visitor switched off
   const dynamicsOff = () => new Set([...switchedOff(s.config), ...hiddenByRows(view.off)]);
@@ -290,12 +300,12 @@ export function createPanels(app) {
     const areas = areasOf(s.config, mapKey(), s.mapDef?.bounds);
     icons().setAreas(areas ? rowCounts(areas).keys() : []); // #460: before a row is built
     if ($("layers").style) $("layers").style.minHeight = "";
-    tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config), areas: areasOf(s.config, mapKey(), s.mapDef?.bounds), covered: s.covered });
+    tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config), areas: areasOf(s.config, mapKey(), s.mapDef?.bounds), covered: s.covered, fiefNote: fiefNote() });
     view.allKinds = allKinds(tree); // what the page link may name (filters.js encodeFilters)
     if (view.pendingOnly && s.loadedStaticOnce) {
       view.off = offFromOnly(view.pendingOnly, view.allKinds); view.pendingOnly = null;
       saveRemembered(storage, mapKey(), { off: view.off, opts: view.layers }, view.open);
-      tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config), areas: areasOf(s.config, mapKey(), s.mapDef?.bounds), covered: s.covered });
+      tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config), areas: areasOf(s.config, mapKey(), s.mapDef?.bounds), covered: s.covered, fiefNote: fiefNote() });
       app.filtersChanged();
     }
     const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.note, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, notes().live, notes().resources, notes().log]);
@@ -337,7 +347,7 @@ export function createPanels(app) {
     for (const g of tree.groups) {
       const keys = g.rows.filter((r) => !r.option).map((r) => r.key); // an option box (Inactive fields) is not switched by its group's switch
       const open = view.open.has(g.key);
-      const count = shownText(g.v, g.n, g.key === "resource" ? "none yet" : "none");
+      const count = shownText(g.v, g.n, g.key === "resource" ? "none yet" : g.key === "fief" ? g.emptyWords : "none");
       const thinned = g.key === "resource" ? plantsThinnedText(s.resourcesOmitted) : ""; // the plant layer is thinned on purpose: said in the count's tooltip (issue 81)
       // a group of one kind is drawn flat: it wears that kind's picture when it has one, and the catch-all Other says which kind it is
       // (#207: the Polar Sink's Heat Sources read "Other" by a grey dot)
@@ -472,6 +482,7 @@ export function createPanels(app) {
   const refreshFief = (item) => { if (item !== fiefShown) showDossier(item); };
   function showDossier(item) {
     fiefShown = item?.cat === "fief" ? item : null;
+    signedInPictures?.look(); // the card before is gone
     const box = $("dossier");
     let showWorld = false;
     clearInterval(dossierTimer);

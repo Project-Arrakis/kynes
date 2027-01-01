@@ -1,6 +1,7 @@
 # Real-browser checks
 
-The `browser` job of CI opens the page in Chromium, served against the fake Console, on every pull request.
+The `browser` job of CI opens the page in Chromium, served against the fake Console, on every pull request. One file, `fief-renewal.spec.js`, also runs in Firefox
+and WebKit, because what it checks is up to the browser. All three come with the job's container.
 
 | File | What it checks |
 |---|---|
@@ -9,6 +10,8 @@ The `browser` job of CI opens the page in Chromium, served against the fake Cons
 | `screens.spec.js` | A screenshot of each look at 390, 1024 and 1440 px, with a fixed clock, reduced motion and a frozen world |
 | `fiefs.spec.js` | Members' sub-fiefs from an invented folder (`KYNES_FIEFS_DIR`): hover card, details card, search, switch, an entry that is taken away, and a version 2 list with characters on two maps |
 | `fief-register.spec.js` | The client of a sub-fief register, against a stand-in of the service in memory: the sign-in token leaves the address before the map writes its link, on an unmarked page too; it is used only in a frame or on a local address; and every call works under the page's own policy |
+| `fief-signed-in.spec.js` | Only signed-in members see the sub-fiefs of a register: a visitor who is signed out, a blocked member, a page that stays open past the session, a service that cannot be reached and another member's token; and a page without a register is as it was |
+| `fief-renewal.spec.js` | A new sign-in token for a map that is open, with the site around it, the map and a hostile page on three invented sites: no reload, no history entry, the view and what is typed stay, and the hostile page is refused. In Chromium, Firefox and WebKit |
 | `fief-panel.spec.js` | "My sub-fiefs", against the same stand-in (`register.js` puts it beside the page): a claim by mouse, by touch and by keyboard alone on both maps, the place that is sent at screen scales 1 to 3, each refusal with the entries kept, a lost answer, a new picture, removal, and every step in four looks and six window sizes with axe. Its page's server has no map pictures |
 | `hazards.spec.js` | Hazard areas from an invented places file: the rows and their counts, the name under the pointer, the switch, the pixels in both themes, and the time a frame takes with 600 areas |
 | `start.spec.js` | A config refused at the start: the page says so, asks again and opens by itself, or says what to do after the last try |
@@ -19,7 +22,7 @@ The `browser` job of CI opens the page in Chromium, served against the fake Cons
 ## Running them
 
 The checks need a browser, so `npm test` does not run them. In the container CI uses (the image named in
-`.github/workflows/ci.yml`): `npm ci && cd browser && npm ci && npx playwright test`. Elsewhere, after `npx playwright install chromium`,
+`.github/workflows/ci.yml`): `npm ci && cd browser && npm ci && npx playwright test`. Elsewhere, after `npx playwright install chromium firefox webkit`,
 every check but the screenshots compares like for like; the screenshots do not, because fonts differ between systems.
 
 The checks have their own `package.json` and lock file in this folder. The map's own package files hold only what the

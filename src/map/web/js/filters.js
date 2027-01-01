@@ -11,6 +11,7 @@ import { DYNAMICS, dynamicOfCat } from "./dynamics.js";
 import { BETA_HIDDEN, CANONICAL, CAVE_SIZES, CAVE_SIZE_KEYS, canonicalFor, DEFAULT_OFF, EMPTY_WORDS, GROUPS, INACTIVE_ROW, KIND_KEY, LIVE_LAYERS, SIZE_LABEL, SPICE_SIZES, STATE_ONLY, spiceSizeKey, CHART_KEYS } from "./kinds.js";
 import { ultraLootNote } from "./kinds.js";
 import { rowCounts } from "./hazards.js";
+import { FIEF_KIND } from "./fiefs.js";
 
 export const OPT_DEFAULTS = Object.freeze({ grid: true, trails: true, rings: true, labels: false, iceShelf: true, picture: true, hover: false, stormArea: true, lightning: false, counts: false });
 export const OPT_KEYS = Object.freeze(Object.keys(OPT_DEFAULTS));
@@ -26,8 +27,8 @@ export const offKeys = (item, off) => [item.sz, item.cs, item.kk && !STATE_ONLY.
 
 // ---- the tree -------------------------------------------------------------------------------------------------
 // items: the static places; live: the live objects (any array of items). Returns the live layers and the category groups.
-// `areas`: the map's hazard areas (#460), or null.
-export function buildTree({ items = [], pending = [], live = [], off = new Set(), mapKey = null, switchedOff = new Set(), covered = null, areas = null }) {
+// `areas`: the map's hazard areas (#460), or null. `fiefNote`: why no member's sub-fief is shown (#501): their row is there then, and says it.
+export function buildTree({ items = [], pending = [], live = [], off = new Set(), mapKey = null, switchedOff = new Set(), covered = null, areas = null, fiefNote = "" }) {
   const rows = new Map(); // key -> row
   const groups = new Map(GROUPS.map((g) => [g.key, { ...g, rows: new Map() }]));
   const addRow = (groupKey, key, label, sample) => {
@@ -59,6 +60,7 @@ export function buildTree({ items = [], pending = [], live = [], off = new Set()
       if (!offKeys(item, off).length) box.v += 1;
     }
   }
+  if (fiefNote) addRow("fief", FIEF_KIND, "Member sub-fief", null);
   // #346: kinds the server counted and the page does not hold yet: listed and counted like the rest, so the rows are right before the nodes are in
   for (const { item, n } of pending) {
     if (!item.kk || BETA_HIDDEN.has(item.cat)) continue;
@@ -100,7 +102,7 @@ export function buildTree({ items = [], pending = [], live = [], off = new Set()
     const n = counted.reduce((a, r) => a + r.n, 0);
     const v = counted.reduce((a, r) => a + r.v, 0);
     const sp = counted.reduce((a, r) => a + r.sp, 0);
-    out.push({ key: g.key, label: g.label, color: g.color, rows: list, n, v, sp, emptyWords: EMPTY_WORDS[g.key] || "none", note: g.key === "poi" && items.some((i) => i.ul) ? ultraLootNote(items.some((i) => i.cs === "cave-large")) : "" });
+    out.push({ key: g.key, label: g.label, color: g.color, rows: list, n, v, sp, emptyWords: g.key === "fief" && fiefNote ? "not shown" : EMPTY_WORDS[g.key] || "none", note: g.key === "fief" ? fiefNote : g.key === "poi" && items.some((i) => i.ul) ? ultraLootNote(items.some((i) => i.cs === "cave-large")) : "" });
   }
   return { groups: out, live: CHART_KEYS.has(mapKey) ? [] : liveLayers.filter((l) => (l.key !== "ships" || MAP_HAS_SHIPS[mapKey] !== false) && (l.key !== "creatures" || MAP_HAS_WORMS[mapKey] !== false)) }; // a chart has no live layers (#326)
 }

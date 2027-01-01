@@ -815,7 +815,7 @@ test("another member's token: all of the one before is stopped and gone first, t
   let time = 1_000_000;
   const { draft } = await register.picture(file());
   const calls = [fails(register.claim(claimOf(draft))), fails(register.image(CAMP.picture)), fails(register.mine()), fails(register.list().then(() => register.image(CAMP.picture)))];
-  await new Promise((done) => { setTimeout(done, 5); });
+  for (let i = 0; i < 1000 && silent.length < 4; i++) await new Promise((done) => { setTimeout(done, 1); });
   assert.equal(silent.length, 4);
   time += 90 * MINUTE;
   await register.renew(service.token("two"));

@@ -83,7 +83,7 @@ test("in a frame of a site, whose own address is not local, the token signs in",
   const answered = page.waitForResponse(`${SITE}/api/fief-register/session`);
   await page.goto(`${SITE}/host.html`);
   expect((await answered).status()).toBe(200);
-  await expect.poll(() => service.calls.map((c) => c.route)).toEqual(["session", "list"]); // and nothing else
+  await expect.poll(() => service.calls.map((c) => c.route)).toEqual(["session", "list"]);
   expect(page.frames()[1].url()).not.toContain("fief-token");
   await page.unrouteAll({ behavior: "wait" });
 });

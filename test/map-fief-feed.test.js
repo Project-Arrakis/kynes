@@ -96,6 +96,20 @@ test("the service cannot be reached: what is shown stays until the session ends,
   assert.deepEqual([p.notes.at(-1), p.routes().length], [FIEF_NOTES.down, asked]);
 });
 
+test("the time is over while a list is on its way, after failures: the line that was said stays", async (t) => {
+  const p = await page(t);
+  for (let i = 0; i < 119; i++) await p.after(MINUTE);
+  await p.after(40_000);
+  p.service.fail("list", "page");
+  p.feed.wake();
+  await settled();
+  p.service.fail("list", "silent");
+  await p.after(8_000); // the next try is on its way, and has not been answered when the two hours are over
+  assert.deepEqual(p.shown, ["Example Camp"]);
+  await p.after(12_000);
+  assert.deepEqual([p.shown, p.notes.at(-1)], [null, FIEF_NOTES.down]);
+});
+
 test("the session ended on the service's side after some failures: it has answered, so it is not called down", async (t) => {
   const p = await page(t);
   p.service.fail("list", "page");

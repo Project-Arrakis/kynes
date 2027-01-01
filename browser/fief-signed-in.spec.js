@@ -4,6 +4,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, hideHint, ready } from "./fixtures.js";
 import { withRegister } from "./register.js";
+import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
 
 const ORIGIN = "http://127.0.0.1:8083"; // the fourth server of playwright.config.js: it has an open list of its own, which a page with a register must never ask
 const PICTURE = `${"a".repeat(32)}.webp`;
@@ -188,6 +189,58 @@ test("another member's token while the first one's session still runs: everythin
   await expect.poll(() => routes().filter((r) => r === "session").length).toBe(2);
   await shown(page);
   expect(errors).toEqual([]);
+});
+
+test("another member's token while the first one's session has time left is dropped like any other: the site has to take the frame away", async ({ page }) => {
+  const { service, routes } = await open(page);
+  await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
+  await expect(panel(page)).toContainText("Signed in as example-one");
+  await hand(page, service.token("two"));
+  await expect.poll(() => page.url()).not.toContain("fief-token");
+  await page.waitForTimeout(500);
+  await expect(panel(page)).toContainText("Signed in as example-one");
+  expect(routes().filter((r) => r === "session")).toHaveLength(1);
+});
+
+for (const [what, how] of [["whose answer was lost", "lost"], ["that was refused", { error: "busy", retryAfter: 30 }]]) {
+  test(`closed after a removal ${what}, and another member signs in: the panel tells them nothing of it`, async ({ page }) => {
+    const { service } = await open(page, { lasts: 30 * MINUTE, slow: { relinquish: 400 } });
+    await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
+    await panel(page).getByRole("button", { name: "Remove Example Camp" }).click();
+    service.fail("relinquish", how);
+    await panel(page).getByRole("button", { name: "Remove", exact: true }).click();
+    await panel(page).getByRole("button", { name: "Close my sub-fiefs" }).click();
+    await expect(page.locator("#toast")).toContainText("Example Camp");
+    await hand(page, service.token("two"));
+    await expect.poll(() => service.calls.filter((c) => c.route === "session").length).toBe(2);
+    await expect(page.locator("#toast")).not.toContainText("Example Camp");
+    await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
+    await expect(panel(page)).toContainText("Signed in as example-two");
+    await expect(panel(page)).toContainText("Example Tower");
+    await expect(panel(page)).not.toContainText("Example Camp");
+  });
+}
+test("another member signs in while a claim of the first is being saved and the panel is closed: no line names it", async ({ page }) => {
+  const { service } = await open(page, { lasts: 30 * MINUTE, slow: { claim: 1500 } });
+  await page.evaluate(() => { window.said = []; new MutationObserver(() => said.push(document.getElementById("toast").textContent)).observe(document.getElementById("toast"), { childList: true, characterData: true, subtree: true }); });
+  await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
+  await panel(page).getByRole("button", { name: "Add a sub-fief" }).click();
+  await panel(page).getByRole("button", { name: "Next" }).click();
+  await panel(page).getByLabel("Base name").fill("Example Hold");
+  await panel(page).locator('input[type="file"]').setInputFiles({ name: "example.webp", mimeType: "image/webp", buffer: FAKE_PICTURE });
+  await expect(panel(page).getByText("This is how other members will see it.")).toBeAttached();
+  await panel(page).getByRole("button", { name: "Next" }).click();
+  await expect(panel(page).getByRole("heading", { level: 3 })).toHaveText("Show where your base is");
+  await page.locator("#table").focus();
+  await page.keyboard.press("Enter");
+  await expect(panel(page).getByText(/^Pin set\./)).toBeVisible();
+  await panel(page).getByRole("button", { name: "Next" }).click();
+  await panel(page).getByRole("button", { name: "Confirm" }).click();
+  await panel(page).getByRole("button", { name: "Close my sub-fiefs" }).click();
+  await hand(page, service.token("two"));
+  await expect.poll(() => service.calls.filter((c) => c.route === "session").length).toBe(2);
+  await page.waitForTimeout(2000); // longer than the claim takes
+  expect(await page.evaluate(() => window.said.join())).not.toContain("Example Hold");
 });
 
 test("a page without the mark is as it was: the open list, its picture by its address, and nothing of a register", async ({ page }) => {

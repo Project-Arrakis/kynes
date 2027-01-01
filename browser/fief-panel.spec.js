@@ -442,6 +442,17 @@ test("the answer to Confirm is lost and the page is loaded anew: the list says t
   await expect(panel(page).getByRole("button", { name: "Add a sub-fief" })).toBeVisible();
   expect(claims(service)).toHaveLength(1);
 });
+test("closed and opened again while the list is checked: a sub-fief that was saved is not called lost", async ({ page }) => {
+  const service = await open(page, { slow: { mine: 1500 } });
+  await toPreview(page);
+  service.fail("claim", "lost");
+  await press(page, "Confirm");
+  await press(page, "Check my list");
+  await press(page, "Close my sub-fiefs");
+  await openPanel(page);
+  await heading(page, "Your sub-fief is on the map");
+  expect(claims(service)).toHaveLength(1);
+});
 test("refused after the panel was closed: a click on the map is a click on the map, and sets no pin", async ({ page }) => {
   const service = await open(page, { slow: { claim: 1500 } });
   await toPreview(page);

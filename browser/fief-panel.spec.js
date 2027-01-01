@@ -731,6 +731,10 @@ test("saved, but not in the list that others get yet: it does not say that it is
   await press(page, "Confirm");
   await heading(page, "Your sub-fief is saved");
   await expect(panel(page).getByText("It may take a few minutes before other members see it.")).toBeVisible();
+  await press(page, "Done");
+  await press(page, "Remove Example Camp");
+  await press(page, "Remove");
+  await expect(panel(page).getByText("Example Camp was removed. Other members may still see it for a few minutes.")).toBeVisible(); // the list is not written yet either
 });
 
 // ---- closed while something is under way ----------------------------------------------------------------------------------------------
@@ -1077,7 +1081,7 @@ test("the list: shown on its map, a new picture, and removed after a question", 
   expect(service.list().fiefs).toHaveLength(2);
   await press(page, "Remove Example Camp");
   await press(page, "Remove");
-  await expect(panel(page).getByText("Example Camp was removed. Other members may still see it for a few minutes.")).toBeVisible();
+  await expect(panel(page).getByText("Example Camp was removed. Other members may still see it for about a minute.")).toBeVisible();
   await heading(page, "1 of 30 sub-fiefs");
   expect(service.list().fiefs.map((f) => f.id)).toEqual(["a2"]);
 });
@@ -1100,7 +1104,7 @@ for (const [what, how] of [["was done", "lost"], ["was not done", "page"]]) {
     await press(page, "Check my list");
     if (!done) { await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Example Camp wasn't removed. Press Remove to try again."); await press(page, "Remove"); }
     await heading(page, "1 of 30 sub-fiefs");
-    await expect(panel(page).getByText("Example Camp was removed. Other members may still see it for a few minutes.")).toBeVisible();
+    await expect(panel(page).getByText(`Example Camp was removed. Other members may still see it for ${done ? "a few minutes" : "about a minute"}.`)).toBeVisible();
   });
 }
 // Every picture the service took, by its draft, in the order they came.
@@ -1241,7 +1245,7 @@ test("closed and opened again while one is removed: another one is not open to c
   await heading(page, "Removing…");
   await expect(panel(page).getByRole("button", { name: /picture/ })).toHaveCount(0);
   await heading(page, "1 of 30 sub-fiefs");
-  await expect(panel(page).getByText("Example Camp was removed. Other members may still see it for a few minutes.")).toBeVisible();
+  await expect(panel(page).getByText("Example Camp was removed. Other members may still see it for about a minute.")).toBeVisible();
   await press(page, "Add a picture to Example Ice Camp");
   await choose(page);
   await expect(panel(page).getByRole("img", { name: PICTURE_ALT })).toBeVisible();

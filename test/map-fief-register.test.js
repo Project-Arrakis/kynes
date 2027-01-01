@@ -197,8 +197,9 @@ const SENTENCES = {
   cancelled: "The upload was cancelled. Choose a picture to start again."
 };
 
+const SAID = Object.keys(CODES).filter((code) => code !== "approver"); // that one answers the calls of an approver, and the page makes none yet (#509)
 test("sentences: every code of the service has one, with a next step", () => {
-  assert.deepEqual([...REGISTER_CODES.refused].sort(), Object.keys(CODES).sort());
+  assert.deepEqual([...REGISTER_CODES.refused].sort(), SAID.sort());
   assert.deepEqual([...REGISTER_CODES.name].sort(), [...NAME_FAULTS].sort());
   assert.deepEqual(Object.keys(SENTENCES).sort(), [...REGISTER_CODES.refused, ...REGISTER_CODES.found].sort());
   const limits = { fiefs: 30, pictureBytes: 20 * 1024 * 1024 };
@@ -241,7 +242,7 @@ test("sentences: when the member's own list cannot be read, nothing is said of s
 });
 
 test("sentences: each refusal of the service reaches the member as its own sentence", async () => {
-  for (const code of Object.keys(CODES).filter((c) => c !== "session" && c !== "sign-in")) {
+  for (const code of SAID.filter((c) => c !== "session" && c !== "sign-in")) {
     const { service, register } = pair();
     await register.mine();
     service.fail("claim", { error: code });
@@ -310,10 +311,11 @@ test("approved first: the member reads that their picture waits, then that it is
 test("approved first: a waiting picture is given to its owner and to an approver, and to nobody else", async () => {
   const service = createFakeRegister({ approval: true, approvers: ["three"], members: { one: { name: "example-one", characters: [] }, two: { name: "example-two", characters: [] }, three: { name: "example-three", characters: [] } } });
   service.add("one", { ...CAMP, picture: undefined, waiting: WAITS });
+  const sessions = {}; // one sign-in each: more than ten in a minute are too many
   const ask = async (who, route, body) => {
     const exchange = (method, path, headers, json) => service.exchange({ method, path: `/api/fief-register/${path}`, headers: { "content-type": "application/json", origin: "http://127.0.0.1", "content-length": String(json?.length ?? 0), ...headers }, body: json });
-    const { session } = JSON.parse(Buffer.from((await exchange("POST", "session", {}, JSON.stringify({ token: service.token(who) }))).body).toString());
-    const got = await exchange(body ? "POST" : "GET", route, { authorization: `Bearer ${session}` }, body && JSON.stringify(body));
+    sessions[who] ??= JSON.parse(Buffer.from((await exchange("POST", "session", {}, JSON.stringify({ token: service.token(who) }))).body).toString()).session;
+    const got = await exchange(body ? "POST" : "GET", route, { authorization: `Bearer ${sessions[who]}` }, body && JSON.stringify(body));
     return [got.status, route.startsWith("picture/") && got.status === 200 ? null : JSON.parse(Buffer.from(got.body).toString())];
   };
   const picture = `picture/${"a".repeat(32)}`;

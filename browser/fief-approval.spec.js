@@ -7,7 +7,7 @@ import { withRegister } from "./register.js";
 import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
 
 const ORIGIN = "http://127.0.0.1:8081";
-const SIETCH = "Sietch Tabr";
+const SIETCH = "Sietch Tabr"; // the second one of its Hagga Basin, and the one that is shown
 const FILE = { name: "example.webp", mimeType: "image/webp", buffer: FAKE_PICTURE };
 const LOOKS = [["survey", "light"], ["survey", "dark"], ["thumper", "light"], ["thumper", "dark"]];
 const named = (c) => `${c.repeat(32)}.webp`;
@@ -24,7 +24,7 @@ async function open(page, { prepare = () => {}, who = "one", approval = true, ..
   const service = await withRegister(page, { origin: ORIGIN, sietch: SIETCH, approval, ...options });
   prepare(service);
   await hideHint(page);
-  await page.goto(`${ORIGIN}/#map=HaggaBasin&fief-token=${service.token(who)}`);
+  await page.goto(`${ORIGIN}/#map=HaggaBasin-1&fief-token=${service.token(who)}`);
   await ready(page);
   await toastGone(page);
   return service;

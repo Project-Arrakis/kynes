@@ -131,3 +131,21 @@ test("#420: on a narrow window each row of the top bar holds its 44 px buttons, 
   assert.match(phoneCss(), /\.bar \{[^}]*grid-template-rows: minmax\(max\(2\.75rem, 44px\), 1fr\) minmax\(max\(2\.75rem, 44px\), 1fr\);/);
   assert.match(phoneCss(), /:root \{ --bar-h: max\(6\.25rem, 101px\); \}/); // 2 x 44, a 4 px gap, 8 px of padding and the 1 px rule
 });
+
+// ---- #421: two texts of light Survey ---------------------------------------------------------------------------------
+const ruleOf = (selector) => css().split("\n").find((l) => l.startsWith(`${selector} {`)) || "";
+const survey = (name) => [...css().split("\n.skin-survey {")[1].split("\n}")[0].matchAll(/(--[a-z0-9-]+): (#[0-9a-f]{6})/g)].find((m) => m[1] === name)[2];
+const luminance = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
+
+test("#421: the style's name on the open Map style button is not faded, so it keeps 4.5:1", () => {
+  assert.match(ruleOf('.look-btn[aria-expanded="true"] .look-btn-now'), /opacity: 1;/);
+  assert.ok(contrast(survey("--accent-ink"), survey("--accent")) >= 4.5);
+});
+
+test("#421: a place under the pointer in a details card is 4.5:1 on light Survey's sheet, and the dark look keeps its colour", () => {
+  const ink = /color: (#[0-9a-f]{6});/.exec(ruleOf(".skin-survey .dossier li button:hover"))?.[1];
+  assert.ok(ink, "light Survey has its own colour for it");
+  assert.ok(contrast(ink, survey("--solid")) >= 4.5);
+  assert.match(css(), /^[^\n]*\.skin-survey\.lk-dark \.dossier li button:hover[^\n]*\{ color: var\(--accent\); \}/m);
+});

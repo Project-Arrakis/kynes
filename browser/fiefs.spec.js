@@ -34,6 +34,8 @@ test("pointing shows the picture, the name and the member; a click opens the car
   const card = page.locator("#dossier");
   await expect(card.locator("h3")).toHaveText("Sandstone Hold");
   await expect(card).toContainText("example-one");
+  await expect(card.locator("dt", { hasText: "Member" })).toHaveCount(1);
+  await expect(card.locator("dt", { hasText: "Character" })).toHaveCount(0); // the list names none: no empty row
   await expect.poll(() => card.locator("img").evaluate((i) => i.naturalWidth)).toBe(320);
   await expect(tip).toBeHidden();
   await card.getByRole("button", { name: "Copy link" }).click(); // the page writes its link then
@@ -108,7 +110,7 @@ test("version 2: the card and the search show the character, and each map shows 
 
 test("version 2: the longest names, with no space in them, stay inside the cards on a narrow window", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  const long = { v: 2, fiefs: [{ id: "1", map: "HaggaBasin", name: "W".repeat(64), member: "M".repeat(64), character: "Q".repeat(64), x: -95000, y: -70000 }] };
+  const long = { v: 2, fiefs: [{ id: "1", map: "HaggaBasin", name: "W".repeat(64), member: "M".repeat(64), character: "Q".repeat(64), x: -95000, y: -70000 }, { id: "2", map: "HaggaBasin", name: "Example Hold", x: -94000, y: -70000 }] };
   await page.route("**/api/map/fiefs", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(long) }));
   await open(page, "&sel=m%3A1");
   const card = page.locator("#dossier");
@@ -116,4 +118,13 @@ test("version 2: the longest names, with no space in them, stay inside the cards
   expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   const close = await card.getByRole("button", { name: "Close dossier" }).boundingBox();
   expect(close.x + close.width).toBeLessThanOrEqual(320);
+
+  await page.goto("about:blank"); // the card of the one beside it, which lists the long name as the nearest destination
+  await open(page, "&sel=m%3A2");
+  await expect(card.locator("h3")).toHaveText("Example Hold");
+  const near = card.locator("li button", { hasText: "W".repeat(64) });
+  await expect(near).toHaveCount(1);
+  expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  const distance = near.locator(".muted");
+  expect(await distance.evaluate((el) => el.getClientRects().length && el.scrollHeight <= 1.5 * parseFloat(getComputedStyle(el).fontSize) * 1.5)).toBe(true); // on one line
 });

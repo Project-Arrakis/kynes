@@ -389,7 +389,7 @@ test("setting: off when unset; an absolute folder of its own; the message names 
   assert.equal(loadMapConfig(env).fiefsDir, "");
   assert.equal(loadMapConfig({ ...env, KYNES_FIEFS_DIR: dir }).fiefsDir, dir);
   assert.equal(fiefsWarning({ fiefsDir: "" }), null);
-  assert.match(fiefsWarning({ fiefsDir: dir }), /everybody who can open this map/);
+  assert.match(fiefsWarning({ fiefsDir: dir }), /everybody who can open this map.*names, characters, positions and pictures/);
   assert.ok(!fiefsWarning({ fiefsDir: dir }).includes(dir));
 });
 
@@ -609,6 +609,20 @@ test("page: version 2: a later list that is broken, or a busy service, changes n
   answer = () => new Response("{}", { status: 404 });
   await p.store.loadFiefs();
   assert.deepEqual(p.mine(), []);
+});
+
+test("page: version 2 comes to a service that reads version 1 only: an open page keeps what it shows until the service is restarted, then shows none", async (t) => {
+  let answer = () => json(listOf(), { etag: "old" });
+  const p = await page(t, { list: () => answer() });
+  await p.store.openMap("HaggaBasin");
+  await p.store.loadFiefs();
+  answer = () => new Response(null, { status: 304 }); // it refused the new file and still answers with its last good list
+  await p.store.loadFiefs();
+  assert.deepEqual(p.mine(), ["Example Hold"]);
+  answer = () => new Response(JSON.stringify({ error: "no sub-fiefs" }), { status: 404 }); // restarted: it has no good list any more
+  await p.store.loadFiefs();
+  assert.deepEqual(p.mine(), []);
+  assert.equal(p.store.s.byUid.has("m:1"), false);
 });
 
 test("page: an entry taken out goes; a failed read or a list it cannot read changes nothing; a list that is gone clears", async (t) => {

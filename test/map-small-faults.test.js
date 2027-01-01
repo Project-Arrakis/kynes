@@ -149,3 +149,9 @@ test("#421: a place under the pointer in a details card is 4.5:1 on light Survey
   assert.ok(contrast(ink, survey("--solid")) >= 4.5);
   assert.match(css(), /^[^\n]*\.skin-survey\.lk-dark \.dossier li button:hover[^\n]*\{ color: var\(--accent\); \}/m);
 });
+
+const html = () => read("src/map/web/index.html");
+
+test("#423: the Help text is a named region that takes the keyboard, so it can be scrolled", () => {
+  assert.match(html(), /<div class="dlg-body" tabindex="0" role="region" aria-labelledby="help-title">/);
+});

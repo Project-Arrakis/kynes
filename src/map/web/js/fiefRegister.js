@@ -74,14 +74,14 @@ const REFUSED = {
   "picture-slow": () => "This picture took too long to process. Choose a smaller one.",
   "upload-slow": () => "Your picture took too long to send. Choose a smaller one, or try again on a faster connection.",
   "slow-down": ({ retryAfter }) => `You're doing that too often. Wait ${wait(retryAfter)}, then try again.`,
-  busy: ({ retryAfter }) => `The sub-fief service is busy right now. Wait ${wait(retryAfter)}, then try again.`,
-  storage: () => "The sub-fief service can't save anything right now. Try again in a few minutes."
+  busy: ({ retryAfter }) => `Too many people are saving sub-fiefs right now. Try again in ${wait(retryAfter)}.`,
+  storage: () => "Sub-fiefs can't be saved right now. Try again in a few minutes."
 };
-// The calls that got no good answer, in the words that come first.
+// The calls that got no good answer and may have been done all the same, in the words that come first.
 const LOST = {
   offline: "You're offline.",
   timeout: "The sub-fief service took too long to answer.",
-  down: "The sub-fief service isn't available right now.",
+  down: "Something went wrong.",
   answer: "Something went wrong."
 };
 // What the page finds out by itself. "The website this map belongs to": the map may have a sign-in of its own, which is another one.
@@ -90,7 +90,7 @@ const FOUND = {
   "other-member": () => "You're now signed in as a different member. Check your list, then try again.",
   offline: () => `${LOST.offline} Check your internet connection, then try again.`,
   timeout: () => `${LOST.timeout} Try again in a few minutes.`,
-  down: () => `${LOST.down} Try again in a few minutes.`,
+  down: () => "Sub-fiefs can't be saved or loaded right now. Try again in a few minutes.",
   answer: () => `${LOST.answer} Try again in a few minutes.`,
   cancelled: () => "The upload was cancelled. Choose a picture to start again."
 };

@@ -325,6 +325,9 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .fiefs-note { padding: 8px 12px; border-left: 3px solid var(--accent); border-radius: 4px 8px 8px 4px; background: var(--chip); font-size: 0.8125rem; }
 .fiefs-hint { font-size: 0.8125rem; color: var(--ink-2); }
 .fiefs-fault:empty, .fiefs-trouble:empty { display: none; }
+.fiefs-told { max-height: 40%; overflow-y: auto; }
+.fiefs-told .fiefs-trouble { margin: 6px 0 10px; }
+.fiefs-trouble p { margin: 0; }
 .fiefs-fault, .fiefs-trouble { padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--card-2); font-size: 0.8125rem; font-weight: 600; }
 .fiefs-trouble p + .link { display: block; margin: 8px 0 4px; }
 .fiefs-field .fiefs-fault { margin: 6px 0; }
@@ -346,6 +349,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .fiefs .fief-card { border: 1px solid var(--accent); border-radius: 8px; background: var(--card-2); overflow: hidden; }
 .fiefs .fief-pic { width: 100%; height: auto; aspect-ratio: 16 / 9; }
 .fiefs .fief-words .ico { width: 28px; height: 28px; }
+.fiefs .fief-words b { display: block; }
 .fiefs-pinned { font-weight: 600; }
 .fiefs-list { list-style: none; margin: 0; padding: 0; }
 .fiefs-list li { padding: 10px 0; border-top: 1px solid var(--line); }
@@ -360,7 +364,13 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .fiefs-wait i { display: block; height: 41px; border-radius: 8px; background: var(--chip); border: 1px solid var(--line); }
 .fiefs .fiefs-foot { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--card-2); }
 .fiefs-foot .btn { flex: 0 1 auto; }
-.fiefs-foot .btn.primary { flex: 1 1 auto; font-weight: 700; }
+.fiefs-foot .btn:is(.primary, .danger) { flex: 1 1 auto; font-weight: 700; }
+/* To remove is no "Confirm": the colour each look has for a danger (icons.js), and no filled button. */
+.skin-survey { --danger: #7d2410; }
+.skin-survey.lk-dark { --danger: #ff9a6c; }
+.skin-thumper { --danger: #ffb347; }
+.skin-thumper.lk-light { --danger: #9a4406; }
+.fiefs-foot .btn.danger { border: 2px solid var(--danger); background: none; color: var(--danger); }
 .fiefs-foot .btn[aria-disabled="true"] { cursor: progress; opacity: .85; }
 
 /* ---- Alerts: the soonest spice field about to erupt, over the map, under the panels (#175) ---- */
@@ -420,7 +430,7 @@ body.atlas-shut .strip { left: 0; }
 .fief-pic { display: block; width: 258px; height: 145px; object-fit: cover; background: var(--chip); }
 .fief-words { display: flex; align-items: center; gap: 8px; padding: 7px 10px 8px; }
 .fief-words > div { min-width: 0; overflow-wrap: anywhere; }
-.fief-words b { display: block; font-size: 0.9375rem; line-height: 1.2; }
+.fief-words b { font-size: 0.9375rem; line-height: 1.2; }
 .fief-words .muted { display: block; font-size: 0.75rem; }
 .dossier .dossier-pic { display: block; width: 100%; height: auto; max-height: 46vh; object-fit: contain; border-radius: 8px; background: var(--chip); }
 .toast { position: fixed; z-index: 9; left: 50%; bottom: calc(var(--dock-h) + var(--strip-h) + 24px); transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow); max-width: calc(100vw - 24px); text-align: center; }

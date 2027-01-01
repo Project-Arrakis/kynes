@@ -30,9 +30,12 @@ export function createPointPicker({ cam, reduced = () => false, onChange = () =>
 
   function show() { if (pin && !(fine() && inView())) goToPin(); }
 
+  // The pin in the middle of what is free of panels, at the zoom the view has. It stands on its place, so the middle of it is a little higher.
+  function centre() { if (pin) cam.flyTo(pin.x, pin.y - HALF / cam.restZoom(), cam.restZoom(), { reduced: reduced() }); }
+
   // "outside", "flying" (the view goes in, to see the place exactly) or "set"
   function set(wx, wy) {
-    if (wx < bounds.minX || wx > bounds.maxX || wy < bounds.minY || wy > bounds.maxY) return "outside";
+    if (!(wx >= bounds.minX && wx <= bounds.maxX && wy >= bounds.minY && wy <= bounds.maxY)) return "outside"; // and so is what is no number
     exact = fine() && !cam.anim;
     pin = { x: whole(wx, bounds.minX, bounds.maxX), y: whole(wy, bounds.minY, bounds.maxY) };
     if (!exact) goToPin();
@@ -53,8 +56,14 @@ export function createPointPicker({ cam, reduced = () => false, onChange = () =>
     },
     show, // the pin comes into sight, close up, unless it is
     hold() { if (state === "picking") { state = "held"; mark = false; } },
-    // The pin in the middle of what is free of panels, at the zoom the view has. It stands on its place, so the middle of it is a little higher.
-    centre() { if (pin) cam.flyTo(pin.x, pin.y - HALF / cam.restZoom(), cam.restZoom(), { reduced: reduced() }); },
+    centre,
+    // `change` tells the camera what covers the map now. A panel that grew must not hide a pin that was in sight: the words of an error take room.
+    cover(change) {
+      const before = [cam.sheet, cam.side];
+      const seen = Boolean(pin) && !cam.anim && inView();
+      change();
+      if (pin && state === "held" ? cam.sheet !== before[0] || cam.side !== before[1] : seen && !inView()) centre();
+    },
     stop() { state = "off"; pin = null; exact = false; mark = false; },
     goToPin() { if (pin) goToPin(); },
     tap(sx, sy) { mark = false; return set(...cam.toWorld(sx, sy)); },

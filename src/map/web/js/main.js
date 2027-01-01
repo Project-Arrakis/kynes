@@ -577,8 +577,11 @@ function syncSheetInset() {
   const own = app.fiefs?.box();
   const beside = own && (!PHONE.matches || own.offsetWidth < window.innerWidth * 0.8); // #482: at the right edge, on a wide window and on a phone held wide
   const el = PHONE.matches && !beside ? visibleSheet() : null;
-  cam.setSheet(!el ? 0 : el === own ? cam.h - cam.inset.b - el.offsetTop : el.offsetHeight); // #482: the pin has to be in what this sheet leaves free, so it is measured exactly
-  cam.setSide(beside && app.fiefs.placing() ? window.innerWidth - own.getBoundingClientRect().left - cam.inset.r : 0);
+  const cover = () => {
+    cam.setSheet(!el ? 0 : el === own ? cam.h - cam.inset.b - el.offsetTop : el.offsetHeight); // #482: the pin has to be in what this sheet leaves free, so it is measured exactly
+    cam.setSide(beside && app.fiefs.placing() ? window.innerWidth - own.getBoundingClientRect().left - cam.inset.r : 0);
+  };
+  if (view.pick) view.pick.cover(cover); else cover();
   dirty = true;
 }
 function syncNav() {
@@ -804,7 +807,7 @@ async function startRegister() {
   let tabStorage = null;
   try { tabStorage = window.sessionStorage; } catch { /* blocked: the entries are kept while the page is open */ }
   app.fiefs = createFiefPanel({
-    rail: $("rail"), nav: $("mobile-nav"), canvas, icon: (size) => icons().node(FIEF_KIND, size), client, picker, storage: tabStorage, toast: app.toast,
+    rail: $("rail"), nav: $("mobile-nav"), canvas, icon: (size) => icons().node(FIEF_KIND, size), client, picker, storage: tabStorage, toast: app.toast, registerHint: document.documentElement.dataset.fiefCharacters,
     map: {
       key: () => store.s.mapKey, label: (key) => store.s.config.maps.find((m) => m.key === key)?.label || key, show: showFor, narrow: () => PHONE.matches,
       flyTo: (fief) => app.flyTo(fief.x, fief.y, null), showFief: store.showFief, hideFief: store.hideFief,
@@ -817,6 +820,7 @@ async function startRegister() {
   view.pick = picker; // from here on the map's clicks and keys ask it, and the panel is there to answer
   new ResizeObserver(syncSheetInset).observe($("rail").querySelector(".fiefs"));
   if (fiefToken) void app.fiefs.warm(); // a token does not live long, so it is used now; what went wrong is said when the panel is opened
+  else app.fiefs.forget(); // opened signed out: what a member typed before in this tab is not for the next one
 }
 
 // ---- boot -------------------------------------------------------------------------------------------------------------

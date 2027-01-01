@@ -257,6 +257,16 @@ test("a save that is refused without a reason while a list is on its way: that o
   come();
   await settled();
   assert.equal(lists(p), 3);
+
+  p.held = new Promise((done) => { come = done; }); // and when that one fails, the page's own wait after it does not hold this up
+  await p.after(EVERY_MS + SPREAD_MS);
+  p.held = null;
+  p.service.fail("claim", { status: 403, body: "<html>" });
+  await p.register.claim(SAVE).catch(() => {});
+  p.service.fail("list", "page");
+  come();
+  await settled();
+  assert.equal(lists(p), 4, "after one that failed");
 });
 
 test("a hidden page asks nothing; looked at again it asks at once, and when the session has ended meanwhile everything goes first", async (t) => {

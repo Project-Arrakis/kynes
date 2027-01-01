@@ -608,6 +608,8 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .map-notes > .hint { min-height: 0; overflow-y: auto; } /* narrowed by a notch at a large text size, the first-visit card scrolls rather than run out of the window (#155) */
 }
 
+/* a small phone held upright: a tighter row of buttons, so that an error leaves room for the words above it (#482) */
+@media (max-width: 900px) and (max-height: 600px) { .fiefs .fiefs-foot { padding-top: 5px; padding-bottom: 5px; } }
 /* A short window: a phone held wide, or with its keyboard up. The bars and a sheet do not fit together, so the panel lies over the bars, and while the pin is being set
    it is a column at the right edge, so the map is there to be tapped (#482). */
 @media (max-width: 900px) and (max-height: 30em), (max-width: 56.25em) and (max-height: 30em) {

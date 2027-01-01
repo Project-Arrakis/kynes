@@ -270,10 +270,9 @@ export function paintPlan(kk, skin, look = "desert", area = false) {
   if (hostile) frame = { color: P.hostile, w: 5, double: false, scale: 0.84 };
   else if (kk === "poi-sietch" && P.mono) frame = { color: P.ring, w: 2.5, double: true, scale: 0.84 };
   // In Thumper every place is one phosphor colour, so each point-of-interest group has a ring signature of its own (#15): the cave none, the Sietch two rings, a testing station one
-  // solid ring (and the wreck site, below, a dashed one). Survey keeps its group colours.
+  // solid ring, the wreck site a dashed one. Survey keeps its group colours and needs none: a wreck site is a green badge there, a fallen ship ink on a disc (#484).
   else if (P.mono && kk === "poi-station") frame = { color: P.ring, w: 2.5, double: false, scale: 0.84 };
-  // A fixed wreck is a wreck site, not a fallen ship: a dashed ring round the shipwreck picture, in both skins (#13).
-  else if (kk === "poi-wreck") frame = { color: P.ring, w: 2.5, double: false, dash: [5, 4], scale: 0.84 };
+  else if (P.mono && kk === "poi-wreck") frame = { color: P.ring, w: 2.5, double: false, dash: [5, 4], scale: 0.84 };
   return { file, style, backing: null, ring: null, ringW: 0, frame, lo: P.backing, hi, levels: true, recolour: P.mono };
 }
 

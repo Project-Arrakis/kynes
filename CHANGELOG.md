@@ -21,6 +21,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 #### For operators
 
 - **A long name without spaces stays inside the details card (#475).** A sub-fief or member name of up to 64 characters with no space made the card scroll sideways on a narrow window; it now goes on to the next line.
+- **Wreck sites have no dashed ring in Survey (#484).** The ring looked like a state of the wreck and meant nothing. Green tells a wreck site from a fallen ship, which has no colour of its own. In Thumper, where every place has one colour, the ring stays.
 
 ## [0.8.1] - 2026-12-31
 

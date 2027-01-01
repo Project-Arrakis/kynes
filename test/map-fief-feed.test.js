@@ -22,7 +22,7 @@ async function page(t, { signed = true, random = () => 0.5, hidden = () => false
   const register = createRegister({ signIn: signInWith(signed ? service.token() : null), maps: () => ["HaggaBasin", "PolarCap"], fetchImpl: service.fetchImpl, isOnline: () => true, onState: (code) => p.feed.heard(code) });
   p.feed = createFiefFeed({
     client: async () => register, random, isHidden: hidden,
-    load: () => p.feed.read(p.tag).then((got) => { if (!got.notModified) { p.shown = got.list.fiefs.map((f) => f.name); p.tag = got.etag; } }, () => {}),
+    load: () => p.fault ? Promise.reject(p.fault) : p.feed.read(p.tag).then((got) => { if (!got.notModified) { p.shown = got.list.fiefs.map((f) => f.name); p.tag = got.etag; } }, () => {}),
     clear: () => { p.cleared += 1; p.shown = null; p.tag = null; },
     onNote: (words) => p.notes.push(words)
   });
@@ -166,6 +166,18 @@ test("the session ended on the service's side after some failures: it has answer
   p.service.endSessions();
   await p.after(8_000);
   assert.deepEqual([p.shown, p.notes.at(-1)], [null, FIEF_NOTES.ended]);
+});
+
+test("an error of the page itself while it shows a list: it goes to the console, and the list is read on, so that a block is still heard", async (t) => {
+  const p = await page(t);
+  const logged = t.mock.method(console, "error", () => {});
+  p.fault = new Error("drawing");
+  await p.after(66_000);
+  assert.deepEqual(logged.mock.calls.map((c) => c.arguments), [[p.fault]]);
+  p.fault = null;
+  p.service.block("one");
+  await p.after(66_000);
+  assert.deepEqual([p.shown, p.notes.at(-1)], [null, FIEF_NOTES.blocked]);
 });
 
 test("a first list that fails is said, and comes by itself", async (t) => {

@@ -935,6 +935,43 @@ test("the answer to a new picture is lost, and an admin took the sub-fief or its
   await expect(panel(page).getByText("Example Camp was already removed.")).toBeVisible();
   await heading(page, "1 of 30 sub-fiefs");
 });
+test("the answer to a new picture is lost, and another one is chosen: the first is not shown as the second", async ({ page }) => {
+  const service = await open(page, { prepare: ownTwo });
+  const again = async () => { await choose(page); await expect(panel(page).getByText("This is how other people will see it.")).toBeVisible(); };
+  const lose = async (how) => { service.fail("replace", how); await press(page, "Save"); await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible(); };
+  const says = (words) => expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText(words);
+  await openPanel(page);
+  await press(page, "Add a picture to Example Camp");
+  await again();
+  await lose("lost"); // saved, but the page does not know
+  await again();
+  await press(page, "Check my list");
+  await says("Example Camp has the picture you sent before. Press Save to use this one instead.");
+  await lose("page"); // this one is not saved, and the list has the first one
+  await press(page, "Check my list");
+  await says("This sub-fief doesn't have your new picture. Press Save to try again.");
+  await lose("lost");
+  await again();
+  await lose("page"); // without a look at the list in between
+  await press(page, "Check my list");
+  await says("This sub-fief doesn't have your new picture. Press Save to try again.");
+  await press(page, "Save");
+  await heading(page, "Your new picture is saved");
+});
+test("a link to a place, and the panel is opened before the places are there: it stays open", async ({ page }) => {
+  let send;
+  const held = new Promise((done) => { send = done; });
+  await page.route("**/api/map/data?*", async (route) => { await held; await route.continue().catch(() => {}); });
+  const service = await withRegister(page, { origin: ORIGIN, sietch: SIETCH });
+  await hideHint(page);
+  await page.goto(`${ORIGIN}/#map=HaggaBasin&fief-token=${service.token()}&sel=s%3Apoi%3Apoi-0`);
+  await openPanel(page);
+  await heading(page, "You have no sub-fiefs yet");
+  send();
+  await ready(page);
+  await page.waitForTimeout(500);
+  await expect(panel(page)).toBeVisible();
+});
 test("the answer to Confirm is lost, and an admin changed or removed the sub-fief: what the panel says is still true", async ({ page }) => {
   const service = await open(page);
   await toPreview(page);

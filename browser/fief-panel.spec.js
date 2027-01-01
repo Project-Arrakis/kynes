@@ -31,6 +31,12 @@ const choose = (page, file = PICTURE) => panel(page).locator('input[type="file"]
 const claims = (service) => service.calls.filter((c) => c.route === "claim").map((c) => JSON.parse(Buffer.from(c.body).toString("utf8")));
 const routes = (service) => service.calls.map((c) => c.route);
 
+// Another map, chosen with the map button.
+async function goTo(page, map) {
+  await page.locator("#map-btn").click();
+  await page.locator(`#map-list [data-map="${map}"]`).first().click();
+  await expect.poll(() => page.url()).toContain(`map=${map}`);
+}
 async function toDetails(page) {
   await openPanel(page);
   await press(page, "Add a sub-fief");
@@ -83,9 +89,7 @@ test("the button is on the Hagga Basin and the Polar Sink, and on no other map",
   const button = page.getByRole("button", { name: "My sub-fiefs", exact: true });
   await expect(button).toBeVisible();
   for (const [map, there] of [["DeepDesert", false], ["PolarCap", true], ["Overmap", false], ["HaggaBasin", true]]) {
-    await page.locator("#map-btn").click();
-    await page.locator(`#map-list [data-map="${map}"]`).first().click();
-    await expect(page).toHaveURL(new RegExp(`map=${map}`));
+    await goTo(page, map);
     await expect(button).toBeVisible({ visible: there });
     await expect(page.locator('#mobile-nav [data-sheet="fiefs"]')).toHaveJSProperty("hidden", !there);
   }
@@ -322,16 +326,15 @@ test("another map in the middle: the entries are kept and the pin is asked for a
   await open(page);
   await toPin(page);
   await setPin(page);
-  const go = async (map) => { await page.locator("#map-btn").click(); await page.locator(`#map-list [data-map="${map}"]`).first().click(); await expect(page).toHaveURL(new RegExp(`map=${map}`)); };
-  await go("PolarCap");
+  await goTo(page, "PolarCap");
   await expect(panel(page).getByText("You changed the map, so set your pin again on Polar Sink.")).toBeVisible();
   await expect(panel(page).getByText("Your sub-fief will be on Polar Sink.")).toBeVisible();
   await press(page, "Next");
   await expect(panel(page).getByRole("alert")).toHaveText("Set the pin on the map first.");
-  await go("DeepDesert");
+  await goTo(page, "DeepDesert");
   await expect(panel(page)).toBeHidden();
   await expect(page.locator("#toast")).toHaveText("Your entries are kept. Open Hagga Basin or Polar Sink to continue.");
-  await go("HaggaBasin");
+  await goTo(page, "HaggaBasin");
   await openPanel(page);
   await setPin(page);
   await press(page, "Next");

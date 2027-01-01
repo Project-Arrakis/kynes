@@ -183,15 +183,20 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     let answered = true;
     const turn = ++fiefsAsked;
     try {
-      const r = readFiefList ? await readFiefList(fiefsTag) : await getJson(at("/api/map/fiefs"), fiefsTag ? { "if-none-match": fiefsTag } : undefined);
+      // An error of the page itself is not the service's, so it goes to the console, and what is shown stays (#503). The register's client gives every error of a call a code.
+      const own = (e) => { if (readFiefList && !e?.code) console.error(e); throw e; };
+      const r = readFiefList ? await readFiefList(fiefsTag).catch(own) : await getJson(at("/api/map/fiefs"), fiefsTag ? { "if-none-match": fiefsTag } : undefined);
       if (turn < fiefsRead) return;
       fiefsRead = turn;
       if (r.notModified) return;
-      const list = r.list ?? readFiefs(r.body, (s.config?.maps || []).map((m) => m.key)).list;
-      if (!list) return; // not understood: what is shown stays
-      fiefsTag = r.etag;
-      s.fiefs = list;
-      fiefPlaces = list.fiefs.map(fiefItem);
+      try {
+        const list = r.list ?? readFiefs(r.body, (s.config?.maps || []).map((m) => m.key)).list;
+        if (!list) return; // not understood: what is shown stays
+        const places = list.fiefs.map(fiefItem); // before anything is changed: when this fails the next read brings the whole list again
+        fiefsTag = r.etag;
+        s.fiefs = list;
+        fiefPlaces = places;
+      } catch (e) { console.error(e); answered = false; }
     } catch (e) {
       if (e?.status !== 404) { answered = false; return; } // the network, or a busy service: what is shown stays
       if (turn < fiefsRead) return;

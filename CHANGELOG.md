@@ -31,6 +31,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **The loading screen always ends (#499).** When the map for the pin step takes too long, the panel says which map it waits for and goes on after about six seconds.
 - **The panel says who sees a sub-fief: every signed-in member (#499).** It said everyone who can open the map.
 - **A new picture is not called yours when the panel cannot know (#501).** After a lost answer it says "Example Camp has a new picture now.", because a second tab may have changed it. And when an earlier try may have worked, the panel no longer says "wasn't saved" or "wasn't removed" about the next one.
+- **Advice that keeps what was typed (#503).** When a session has ended or a sign-in was refused, the filters and the panel now give the same advice: make sure you're signed in on the website, then open the map again. They said to reload the page, and for a member who was signed out of the website too, that deleted what they had entered.
+- **The sub-fiefs no longer come and go (#503).** When only the member's own list or one picture is refused, the page asks for it again when the member does, and not by itself once a minute. And when a save is refused without a reason, the page checks at once whether the member may still see the sub-fiefs.
+- **A lost answer is not forgotten (#503).** When the session ends after it, the panel still says that it isn't clear whether the sub-fief was saved.
+- **An error of the page itself does less harm (#503).** When a session ends, everything of the members leaves the page even if one part of that fails, and the error is in the browser's console.
 - **Small things (#499).** Escape closes the panel while something is being saved, as the close button does. "Check my list" is no longer offered to a member who is signed out or blocked. Screen readers no longer find the last message of an earlier screen.
 
 ## [0.9.1] - 2026-12-31

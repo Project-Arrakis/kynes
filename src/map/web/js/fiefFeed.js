@@ -25,7 +25,7 @@ export function createFiefFeed({ client, load, clear, onNote, onFault = () => {}
   let denials = 0; // how often a read was refused without a reason, each within ten minutes of the one before: one good answer in between does not start anew
   let deniedAt = -Infinity;
   let asked = -Infinity; // when the list was last asked for
-  let held = null; // { until, error }: nothing is asked before that time
+  let held = null; // { until, error, asked }: nothing is asked before that time. `asked`: the service asked for the wait
   let timer = null;
   let loading = false;
   let again = false;
@@ -42,7 +42,7 @@ export function createFiefFeed({ client, load, clear, onNote, onFault = () => {}
     }
     if (error.code === "other-member") { again = true; return; } // the new member is signed in by now
     times++;
-    held = { until: now() + waitAfter(error, times, random), error };
+    held = { until: now() + waitAfter(error, times, random), error, asked: Boolean(error.retryAfter) };
     if (state === "loading") say("down");
   }
   const get = async () => (register ??= await client());
@@ -81,6 +81,13 @@ export function createFiefFeed({ client, load, clear, onNote, onFault = () => {}
       register?.check();
       if (now() - asked >= apart) await run();
     },
+    // A save was refused by something that does not say why (fiefRegister.js, onStray). The list shows whether the member may still see it: it is read at once, and once
+    // more when one is on its way, unless the service asked for a wait.
+    async ask() {
+      if (loading) { again = true; return; }
+      if (held && !held.asked) held = null;
+      await run();
+    },
     // what the client says of who is signed in (fiefRegister.js, onState)
     heard(code) {
       if (code === "in") {
@@ -92,7 +99,7 @@ export function createFiefFeed({ client, load, clear, onNote, onFault = () => {}
         denials = now() - deniedAt > QUIET_MS ? 1 : denials + 1; deniedAt = now();
         shut("down");
         times = denials;
-        held = { until: now() + waitAfter({}, times, random), error: new Error(code) };
+        held = { until: now() + waitAfter({}, times, random), error: Object.assign(new Error(code), { code }), asked: false };
         plan();
       }
       else shut(SHUT[code]);

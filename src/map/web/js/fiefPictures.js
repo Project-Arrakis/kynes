@@ -17,7 +17,7 @@ const EMPTY = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' widt
 export function createFiefPictures({ image, now = () => Date.now(), random = Math.random }) {
   const kept = new Map(); // name -> Blob, the one used last at the end
   const jobs = new Map(); // name -> { name, imgs, card, at, times, stop }
-
+  const barred = new Set(); // the names of pictures that were refused without a reason: everything goes off the page then, so none is asked for again until the member opens its card or the panel (#503)
   let rest = 0; // until then no picture is asked for
 
   // The address of a blob is made for one <img> and is gone as soon as that has it.
@@ -53,6 +53,7 @@ export function createFiefPictures({ image, now = () => Date.now(), random = Mat
       keep(job.name, blob);
       for (const img of job.imgs) show(img, blob);
     } catch (error) {
+      if (error.refused) barred.add(job.name);
       if (jobs.get(job.name) !== job) return; // given up
       job.stop = null;
       job.times++;
@@ -70,6 +71,8 @@ export function createFiefPictures({ image, now = () => Date.now(), random = Mat
     picture(item, cls) {
       const name = item.picture || "";
       if (!PICTURE_NAME.test(name)) return null;
+      if (cls === "dossier-pic") barred.delete(name);
+      if (barred.has(name)) return null;
       const img = h("img", { class: cls, src: EMPTY, alt: `Picture of ${item.title}`, decoding: "async", draggable: "false", "data-member": "" });
       const blob = kept.get(name);
       if (blob) { keep(name, blob); show(img, blob); return img; }
@@ -83,6 +86,7 @@ export function createFiefPictures({ image, now = () => Date.now(), random = Mat
       return img;
     },
     look: () => soon(), // a card was closed
+    retry: () => barred.clear(), // the member opens the panel
     // Nobody may see them any more. A picture that is on the page stays there when its address is gone, so it is taken out itself.
     clear(page = document) {
       const old = [...jobs.values()];

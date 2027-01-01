@@ -804,18 +804,21 @@ function newToken(token) {
 }
 // Nobody who may see them is signed in any more: the members' sub-fiefs, their pictures and every word about one leave the page together.
 function clearFiefs() {
-  store.dropFiefs(); // the places, the search results and the open card, by way of "static"
-  fiefPictures.clear();
-  dropOwnPictures();
-  hideTip();
-  tip.replaceChildren(); // what is hidden has their names in it all the same
-  if ($("dossier").hidden) $("dossier").replaceChildren();
-  $("toast").hidden = true; $("toast").textContent = "";
-  view.hoverUid = null;
-  say("");
-  dirty = true;
-  scheduleHash(); // the link does not go on naming the one that was open
+  eachOf(
+    store.dropFiefs, // the places, the search results and the open card, by way of "static"
+    () => { if (view.selectedUid?.startsWith("m:")) app.select(null); },
+    () => fiefPictures.clear(),
+    dropOwnPictures,
+    hideTip,
+    () => tip.replaceChildren(), // what is hidden has their names in it all the same
+    () => { if ($("dossier").hidden) $("dossier").replaceChildren(); },
+    () => { $("toast").hidden = true; $("toast").textContent = ""; },
+    () => { view.hoverUid = null; say(""); dirty = true; },
+    scheduleHash // the link does not go on naming the one that was open
+  );
 }
+// Each step runs, whatever happened to the one before (#503): one that fails must not keep a member's name on the page.
+function eachOf(...steps) { for (const step of steps) { try { step(); } catch (error) { console.error(error); } } }
 const copiesFor = (key, sietch) => {
   const copies = key === store.s.mapKey ? sietchList() : instancesOf(store.s.config, key);
   return { copies, copy: sietch ? copies.find((c) => sameName(c.name, sietch)) : null };
@@ -847,7 +850,7 @@ async function startRegister() {
   let tries = 0;
   const load = async () => {
     const { createRegister } = await (tries++ ? import(`./fiefRegister.js?try=${tries}`) : import("./fiefRegister.js")); // a browser may remember that a file did not come: the next try has another address
-    return createRegister({ signIn, maps: () => (store.s.config?.maps || []).map((m) => m.key), onMine: store.settleFiefs, onState: (code, error) => { fiefFeed.heard(code); app.fiefs.heard(code, error); } });
+    return createRegister({ signIn, maps: () => (store.s.config?.maps || []).map((m) => m.key), onMine: store.settleFiefs, onState: (code, error) => eachOf(() => fiefFeed.heard(code), () => app.fiefs.heard(code, error)), onStray: () => void fiefFeed.ask() });
   };
   let loaded = null; // one client for the page: the token signs in once, so a second one would be signed out
   const client = () => (loaded ??= load().catch((error) => { loaded = null; throw error; }));
@@ -865,7 +868,7 @@ async function startRegister() {
       // the member must see what was just saved: its kind is switched on, and a search that would hide it is cleared
       reveal() { if (view.query) { $("q").value = ""; setQuery(""); } if (view.off.delete(FIEF_KIND)) app.filtersChanged(); panels.refreshLayers(); }
     },
-    beforeOpen() { view.host?.cancelPick(); hideHint(); setLookOpen(false); closeSheets(); pendingSel = null; if (view.selectedUid) app.select(null); },
+    beforeOpen() { fiefPictures.retry(); view.host?.cancelPick(); hideHint(); setLookOpen(false); closeSheets(); pendingSel = null; if (view.selectedUid) app.select(null); },
     onLayout() { canvas.classList.toggle("picking", Boolean(view.host?.picking() || picker.active())); syncNav(); syncSheetInset(); }
   });
   view.pick = picker; // from here on the map's clicks and keys ask it, and the panel is there to answer

@@ -84,12 +84,15 @@ export function fiefItem(f) {
 }
 // Whose it is, in words: "Example Pilot (example-one)", the one of the two that is known, or "".
 export const fiefOwner = ({ character, member }) => (character && member ? `${character} (${member})` : character || member || "");
+// What a member does when a session has ended or a sign-in was refused. A new token comes only from the site around the map, when that opens the map for somebody who is
+// signed in there. In this order, as a map that is opened signed out deletes what was entered (#503). The panel says the same (fiefRegister.js).
+export const OPEN_AGAIN = "Make sure you're signed in on the website this map belongs to, then open the map again.";
 // What the filter panel says under the row of the members' sub-fiefs on a page with a register, while there are none to show (#501). They are for signed-in members.
 export const FIEF_NOTES = Object.freeze({
   loading: "Loading…",
   out: "To see members' sub-fiefs, sign in on the website this map belongs to.",
-  refused: "You couldn't be signed in, so members' sub-fiefs are hidden. Reload the page to try again.",
-  ended: "Your session has ended, so members' sub-fiefs are hidden. Reload the page, then sign in again if you need to.",
+  refused: `You couldn't be signed in, so members' sub-fiefs are hidden. Wait a minute. ${OPEN_AGAIN}`,
+  ended: `Your session has ended, so members' sub-fiefs are hidden. ${OPEN_AGAIN}`,
   blocked: "You can't see members' sub-fiefs. If you think this is a mistake, contact an admin.",
   down: "Members' sub-fiefs can't be loaded right now."
 });

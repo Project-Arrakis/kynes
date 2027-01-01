@@ -578,12 +578,28 @@ test("the stand-in keeps the rules the client is written against", async () => {
   assert.equal((await fails(register.claim(claimOf(draft)))).code, "draft");
   for (let i = 0; i < 10; i++) await register.picture(file());
   const slow = await fails(register.picture(file()));
-  assert.deepEqual([slow.text, slow.retryAfter], ["You're doing that too often. Wait 10 minutes, then try again.", 600]);
+  assert.deepEqual([slow.text, slow.retryAfter], ["Your uploads in the last ten minutes took too long, or there were too many. Try again in 10 minutes.", 600]);
   time += 2 * 3_600_000;
   assert.equal((await fails(register.mine())).code, "session");
   assert.equal(service.answer({ method: "POST", path: "/api/fief-register/claim", headers: { origin: "https://example.org" } }).status, 403);
   assert.equal(service.answer({ method: "GET", path: "/api/fief-register/claim", headers: {} }).status, 405);
   assert.equal(service.answer({ method: "GET", path: "/api/fief-register/other", headers: {} }).status, 404);
+});
+
+test("uploads on a slow line: after three minutes of them in ten the next one is refused, and the sentence says why and until when", async () => {
+  let time = 1_000_000;
+  const { service, register } = pair({ now: () => time });
+  await register.mine();
+  service.arrival(50_000);
+  for (let i = 0; i < 3; i++) { await register.picture(file()); time += 60_000; }
+  service.arrival(61_000); // too late, and it counts for its minute
+  assert.equal((await fails(register.picture(file()))).code, "upload-slow");
+  service.arrival(0);
+  const slow = await fails(register.picture(file()));
+  assert.deepEqual([slow.code, slow.text], ["slow-down", "Your uploads in the last ten minutes took too long, or there were too many. Try again in 7 minutes."]);
+  assert.equal((await register.mine()).member.name, "example-one", "only uploads wait");
+  time += slow.retryAfter * 1000;
+  assert.match((await register.picture(file())).draft, /^[0-9a-f]{32}$/);
 });
 
 test("the stand-in: a token lives ten minutes; the proxy before it takes ten sign-ins a minute and one upload at a time", async () => {

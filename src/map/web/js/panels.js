@@ -38,7 +38,11 @@ const $ = (id) => document.getElementById(id);
 
 // #482: the pictures this member has just sent, by the place they belong to. The list names a new picture only minutes later, and until then the map serves none.
 const ownPictures = new Map(); // the place's uid -> { name, src }; another name means that the picture was changed again, elsewhere
-export const keepPicture = (uid, name, src) => { ownPictures.set(uid, { name, src }); };
+export function keepPicture(uid, name, src) {
+  const before = ownPictures.get(uid);
+  if (before) URL.revokeObjectURL(before.src);
+  ownPictures.set(uid, { name, src });
+}
 function ownPicture(item) {
   const own = ownPictures.get(item.uid);
   return own && (!item.picture || item.picture === own.name) ? own.src : null;

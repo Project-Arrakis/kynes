@@ -32,6 +32,7 @@ export function createFiefFeed({ client, load, clear, onNote, isHidden = () => f
     let why = SHUT[error.code];
     if (why) {
       if (why === "refused" && known) why = "ended";
+      if (out && state === "down" && error.code === "session") return; // a list that was on its way when the time was over: that has been said
       if (!out || state !== why) shut(why); else { times = 0; held = null; }
       return;
     }

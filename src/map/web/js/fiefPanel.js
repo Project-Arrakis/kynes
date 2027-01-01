@@ -254,7 +254,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     if (code === "in") { if (open && screen === "fault" && !busy) { trouble = null; go("loading"); void begin(); } return; } // the site around the map has signed them in again
     if (code === "other-member") {
       if (busy) return; // the call is refused with this, and so is a list that is being read
-      if (!open) { dropEntry(); letAllGo(); } else if (!reading) void otherMember(error);
+      if (!open) { dropEntry(); letAllGo(); missed = null; note = ""; } else if (!reading) void otherMember(error);
       return;
     }
     shutOut(error);
@@ -280,7 +280,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   }
   // Somebody else is signed in by now: what was entered is not theirs.
   async function otherMember(error) {
-    dropEntry(); dropSwap(); mine = null; chosen = null;
+    dropEntry(); dropSwap(); mine = null; chosen = null; note = "";
     missed = { text: textOf(error) };
     go("loading");
     await begin();
@@ -531,9 +531,9 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     toList(`${unsaved(fief.name)} ${putRight(other)}`);
   }
   async function claimFailed(error, name, own, job) {
+    if (error.code === "other-member") { await otherMember(error); return; } // before anything is said: a line would name it
     const before = Boolean(own.sent); // an earlier answer about it was lost, and the list could not settle that: this refusal says nothing of it
     away(unclear(error) || before ? `It isn't clear whether ${name} was saved. Open My sub-fiefs to check.` : `${name} wasn't saved. Open My sub-fiefs to see why.`);
-    if (error.code === "other-member") { await otherMember(error); return; }
     const step = stepOf(error.code ?? "");
     let words = troubleOf(error);
     if (step === "character") try { await readNewest(); } catch (next) { // the list of characters has changed; if it cannot be read, the refusal still says what to do

@@ -809,6 +809,7 @@ function clearFiefs() {
   hideTip();
   tip.replaceChildren(); // what is hidden has their names in it all the same
   if ($("dossier").hidden) $("dossier").replaceChildren();
+  $("toast").hidden = true; $("toast").textContent = "";
   view.hoverUid = null;
   say("");
   dirty = true;
@@ -939,7 +940,7 @@ async function boot() {
     await switchMap(type, { keepView: true, partition: back.partition });
   });
   setInterval(() => { panels.refreshPrescience(); }, 1000);
-  startRegister().catch((error) => { view.fiefNote = FIEF_NOTES.down; panels.refreshLayers(); console.error(error); }); // the map works without it
+  startRegister().catch((error) => { view.fiefNote = FIEF_NOTES.down; store.dropFiefs(); panels.refreshLayers(); console.error(error); }); // the map works without it
 
   requestAnimationFrame(frame);
   initSignIn();

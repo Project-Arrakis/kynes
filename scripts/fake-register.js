@@ -20,6 +20,7 @@ const SESSION_MS = 2 * 3_600_000;
 const DRAFT_MS = 1_800_000;
 const TOKEN_MS = 600_000;
 const ARRIVAL_MS = 60_000; // a picture has this long to arrive
+const ARRIVALS_MS = 180_000; // and all of a member's in ten minutes this long together
 const LIMITS = { fiefs: 30, pictureBytes: 20 * 1024 * 1024 };
 const BOUNDS = {
   HaggaBasin: { minX: -469392, maxX: 367792, minY: -469392, maxY: 367792 },
@@ -65,6 +66,7 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
   const calls = []; // every request that reached it: { method, route, headers, body }
   let published = true;
   let arrival = 0; // how long an upload takes to arrive
+  const arrivals = new Map(); // who -> [{ at, ms }]: how long their last ones took, however each one ended
   let signIns = []; // the times of the last ones, as the proxy before the service counts them
   let uploading = false;
 
@@ -115,8 +117,15 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
     },
     mine: ({ who }) => [200, mine(who)],
     pictures({ who, body }) {
-      if (arrival > ARRIVAL_MS) throw new Refused("upload-slow");
       count(who, "uploads", 10);
+      const took = (arrivals.get(who) || []).filter((a) => now() - a.at < WINDOW_MS);
+      let spent = took.reduce((sum, a) => sum + a.ms, 0);
+      if (spent >= ARRIVALS_MS) { // until so many of them are ten minutes old that the rest is under it
+        const last = took.find((a) => (spent -= a.ms) < ARRIVALS_MS);
+        throw new Refused("slow-down", { retryAfter: Math.ceil((WINDOW_MS - (now() - last.at)) / 1000) });
+      }
+      arrivals.set(who, [...took, { at: now(), ms: Math.min(arrival, ARRIVAL_MS) }]);
+      if (arrival > ARRIVAL_MS) throw new Refused("upload-slow");
       if (!isPicture(body)) throw new Refused("picture-type");
       const own = [...drafts].filter(([, d]) => d.who === who);
       if (own.length >= 3) drafts.delete(own[0][0]);

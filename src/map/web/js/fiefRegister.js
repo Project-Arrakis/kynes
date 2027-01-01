@@ -73,7 +73,8 @@ const REFUSED = {
   "picture-size": () => "This picture is too large or too small. Choose one with up to 36 million pixels and at least 16 on each side.",
   "picture-slow": () => "This picture took too long to process. Choose a smaller one.",
   "upload-slow": () => "Your picture took too long to send. Choose a smaller one, or try again on a faster connection.",
-  "slow-down": ({ retryAfter }) => `You're doing that too often. Wait ${wait(retryAfter)}, then try again.`,
+  // for pictures the service counts both, how many there were and how long they took to arrive, and does not say which of them it was
+  "slow-down": ({ retryAfter, route }) => route === "pictures" ? `Your uploads in the last ten minutes took too long, or there were too many. Try again in ${wait(retryAfter)}.` : `You're doing that too often. Wait ${wait(retryAfter)}, then try again.`,
   busy: ({ retryAfter, route }) => route === "pictures" ? `Another picture is being uploaded right now, maybe by you in another tab. Try again in ${wait(retryAfter)}.` : `Too many people are saving sub-fiefs right now. Try again in ${wait(retryAfter)}.`,
   storage: () => "Sub-fiefs can't be saved right now. Try again in a few minutes."
 };

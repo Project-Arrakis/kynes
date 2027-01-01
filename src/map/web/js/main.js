@@ -254,7 +254,9 @@ function prefetchSoon() {
 }
 
 let openedMap = null; // the map the page showed before this call (null: none yet, so a link that carries a search term keeps it)
+let switches = 0; // how many times the map was switched: who waits for one sees that another came after it (#497)
 async function switchMap(key, { keepView = false, partition = null } = {}) {
+  switches++;
   const def = store.s.config.maps.find((m) => m.key === key) || store.s.config.maps[0];
   // A search term does not follow the visitor to another map (#9): it would hide every mark there. A sietch switch inside one map keeps it.
   if (openedMap !== null && openedMap !== def.key && view.query) { $("q").value = ""; setQuery(""); }
@@ -787,13 +789,28 @@ function initHost(cfg) {
 }
 
 // ---- a sub-fief register of the site's own (#479, #482): only on a page that is marked for one ---------------------------------------------
-// Shows a map, and the sietch of this name while it runs. `moved`: another one was shown before. `missing`: no sietch of this name runs now.
-async function showFor(key, sietch) {
+const copiesFor = (key, sietch) => {
   const copies = key === store.s.mapKey ? sietchList() : instancesOf(store.s.config, key);
-  const copy = sietch ? copies.find((c) => sameName(c.name, sietch)) : null;
-  const here = key === store.s.mapKey && (!copy || copies.length < 2 || copy.partition === currentSietch());
-  if (!here) await pickMap(key, copies.length < 2 ? null : copy?.partition ?? defaultPartition(store.s.config, key));
-  return { moved: !here, missing: Boolean(sietch) && !copy };
+  return { copies, copy: sietch ? copies.find((c) => sameName(c.name, sietch)) : null };
+};
+// Whether this map is on the screen, and the sietch of this name if it is one of several that run.
+function showsNow(key, sietch) {
+  const { copies, copy } = copiesFor(key, sietch);
+  return key === store.s.mapKey && (!copy || copies.length < 2 || copy.partition === currentSietch());
+}
+// Shows a map, and the sietch of this name while it runs. `moved`: another one was shown before. `missing`: no sietch of this name runs now.
+// `left`: another map or sietch was chosen while this one opened, and that is what is shown.
+async function showFor(key, sietch) {
+  const { copies, copy } = copiesFor(key, sietch);
+  const here = showsNow(key, sietch);
+  let left = false;
+  if (!here) {
+    const opening = pickMap(key, copies.length < 2 ? null : copy?.partition ?? defaultPartition(store.s.config, key));
+    const own = switches; // pickMap has begun the switch by now
+    await opening;
+    left = switches !== own && !showsNow(key, sietch);
+  }
+  return { moved: !here, missing: Boolean(sietch) && !copy, left };
 }
 async function startRegister() {
   if (document.documentElement.dataset.fiefRegister !== "1") return; // neither the panel nor the client is even loaded
@@ -810,7 +827,7 @@ async function startRegister() {
   app.fiefs = createFiefPanel({
     rail: $("rail"), nav: $("mobile-nav"), canvas, icon: (size) => icons().node(FIEF_KIND, size), client, picker, storage: tabStorage, toast: app.toast, registerHint: document.documentElement.dataset.fiefCharacters,
     map: {
-      key: () => store.s.mapKey, label: (key) => store.s.config.maps.find((m) => m.key === key)?.label || key, show: showFor, narrow: () => PHONE.matches,
+      key: () => store.s.mapKey, label: (key) => store.s.config.maps.find((m) => m.key === key)?.label || key, show: showFor, shows: showsNow, narrow: () => PHONE.matches,
       flyTo: (fief) => app.flyTo(fief.x, fief.y, null), showFief: store.showFief, hideFief: store.hideFief,
       // the member must see what was just saved: its kind is switched on, and a search that would hide it is cleared
       reveal() { if (view.query) { $("q").value = ""; setQuery(""); } if (view.off.delete(FIEF_KIND)) app.filtersChanged(); panels.refreshLayers(); }

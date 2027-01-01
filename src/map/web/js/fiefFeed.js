@@ -15,8 +15,8 @@ export const waitAfter = (error, times, random) => Math.max(Math.min((error.retr
 const SHUT = { "no-token": "out", "sign-in": "refused", session: "ended", over: "ended", blocked: "blocked" };
 
 // `client()` resolves to the register's client. `load()` makes the store read the list, which it does with read(). `clear()` takes everything of the members off the
-// page. `onNote` gets the line for the filter panel, "" while the sub-fiefs are shown.
-export function createFiefFeed({ client, load, clear, onNote, isHidden = () => false, now = () => Date.now(), random = Math.random }) {
+// page. `onNote` gets the line for the filter panel, "" while the sub-fiefs are shown. `onFault` gets an error of the page itself.
+export function createFiefFeed({ client, load, clear, onNote, onFault = () => {}, isHidden = () => false, now = () => Date.now(), random = Math.random }) {
   let register = null; // the client, once its file is here
   let state = "loading"; // a key of FIEF_NOTES, or "shown"
   let out = false; // nobody who may see them is signed in
@@ -70,7 +70,7 @@ export function createFiefFeed({ client, load, clear, onNote, isHidden = () => f
         loading = true; asked = now();
         do { again = false; await load(); } while (again);
       }
-    } catch (error) { console.error(error); } finally { loading = false; plan(); } // an error of the page itself: the next list is read all the same, as it may say that a member is blocked
+    } catch (error) { onFault(error); } finally { loading = false; plan(); } // an error of the page itself: the next list is read all the same, as it may say that a member is blocked
   }
 
   return {

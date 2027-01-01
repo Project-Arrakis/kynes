@@ -853,7 +853,7 @@ async function startRegister() {
   const client = () => (loaded ??= load().catch((error) => { loaded = null; throw error; }));
   fiefPictures = createFiefPictures({ image: async (name, options) => (await client()).image(name, options) });
   usePictures(fiefPictures);
-  fiefFeed = createFiefFeed({ client, load: store.loadFiefs, clear: clearFiefs, isHidden: () => document.hidden, onNote: (words) => { view.fiefNote = words; panels.refreshLayers(); } });
+  fiefFeed = createFiefFeed({ client, load: store.loadFiefs, clear: clearFiefs, isHidden: () => document.hidden, onNote: (words) => { view.fiefNote = words; panels.refreshLayers(); }, onFault: (error) => console.error(error) });
   const picker = createPointPicker({ cam, reduced: () => view.reduced, onChange: () => { app.fiefs.pinChanged(); dirty = true; } });
   let tabStorage = null;
   try { tabStorage = window.sessionStorage; } catch { /* blocked: the entries are kept while the page is open */ }

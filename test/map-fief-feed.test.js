@@ -18,13 +18,13 @@ async function page(t, { signed = true, random = () => 0.5, hidden = () => false
   const service = createFakeRegister(options);
   service.add("two", { id: "a1", map: "HaggaBasin", name: "Example Camp", x: 1, y: 2 });
   prepare(service);
-  const p = { service, shown: null, notes: [], cleared: 0, tag: null };
+  const p = { service, shown: null, notes: [], faults: [], cleared: 0, tag: null };
   const register = createRegister({ signIn: signInWith(signed ? service.token() : null), maps: () => ["HaggaBasin", "PolarCap"], fetchImpl: service.fetchImpl, isOnline: () => true, onState: (code) => p.feed.heard(code) });
   p.feed = createFiefFeed({
     client: async () => register, random, isHidden: hidden,
     load: () => p.fault ? Promise.reject(p.fault) : p.feed.read(p.tag).then((got) => { if (!got.notModified) { p.shown = got.list.fiefs.map((f) => f.name); p.tag = got.etag; } }, () => {}),
     clear: () => { p.cleared += 1; p.shown = null; p.tag = null; },
-    onNote: (words) => p.notes.push(words)
+    onNote: (words) => p.notes.push(words), onFault: (error) => p.faults.push(error)
   });
   p.routes = () => service.calls.map((c) => c.route);
   p.after = async (ms) => { t.mock.timers.tick(ms); await settled(); return p.routes().length; };
@@ -168,12 +168,11 @@ test("the session ended on the service's side after some failures: it has answer
   assert.deepEqual([p.shown, p.notes.at(-1)], [null, FIEF_NOTES.ended]);
 });
 
-test("an error of the page itself while it shows a list: it goes to the console, and the list is read on, so that a block is still heard", async (t) => {
+test("an error of the page itself while it shows a list: it is handed on, and the list is read on, so that a block is still heard", async (t) => {
   const p = await page(t);
-  const logged = t.mock.method(console, "error", () => {});
   p.fault = new Error("drawing");
   await p.after(66_000);
-  assert.deepEqual(logged.mock.calls.map((c) => c.arguments), [[p.fault]]);
+  assert.deepEqual(p.faults, [p.fault]);
   p.fault = null;
   p.service.block("one");
   await p.after(66_000);

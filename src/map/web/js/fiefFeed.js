@@ -9,6 +9,7 @@ const AGAIN_MS = [5_000, 15_000, 30_000, 60_000]; // after a failure, when the s
 const APART_MS = 5_000; // and a little more, by chance, so that all who were refused do not come back at once
 const QUIET_MS = 600_000; // refused again within this time, the page waits longer than before
 const LONGEST_MS = 86_400_000; // a timer cannot wait longer than some 24 days
+const LIST_MS = 300_000; // the list never waits longer, whoever asked for it: only the list says that a member is blocked, and a copy of the service's words looks like them (#505)
 // What the page waits after a call that failed: never less than the service asked for, up to a day.
 export const waitAfter = (error, times, random) => Math.max(Math.min((error.retryAfter ?? 0) * 1000, LONGEST_MS), AGAIN_MS[Math.min(times, AGAIN_MS.length) - 1]) + random() * APART_MS;
 
@@ -42,7 +43,7 @@ export function createFiefFeed({ client, load, clear, onNote, onFault = () => {}
     }
     if (error.code === "other-member") { again = true; return; } // the new member is signed in by now
     times++;
-    held = { until: now() + waitAfter(error, times, random), error, asked: Boolean(error.retryAfter) };
+    held = { until: now() + Math.min(waitAfter(error, times, random), LIST_MS), error, asked: Boolean(error.retryAfter) };
     if (state === "loading") say("down");
   }
   const get = async () => (register ??= await client());

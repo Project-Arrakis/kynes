@@ -38,6 +38,7 @@ let earlyToken = null; // one that came before the register's files were here
 let fiefFeed = null; // #501: on a page with a register the members' sub-fiefs are read through it, and only for who is signed in: startRegister()
 const store = createStore({ liveMs: liveInterval(document.documentElement.dataset.live), fiefs: hasRegister || document.documentElement.dataset.fiefs === "1", readFiefList: hasRegister ? (tag) => fiefFeed.read(tag) : null, isHidden: () => document.hidden }); // #384: a page behind a shared cache says data-live="poll"
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { store.wake(); void fiefFeed?.wake(); } }); // a shared picture is not asked for while hidden
+if (hasRegister) for (const back of ["pageshow", "focus"]) window.addEventListener(back, () => void fiefFeed?.wake(5000)); // after Back, and after sleep: nothing was hidden then
 const cam = createCamera();
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };

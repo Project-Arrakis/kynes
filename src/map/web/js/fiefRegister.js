@@ -8,7 +8,8 @@
 // in, the session into a header of the other calls. What the service answers is checked before it is used.
 //
 // Only a signed-in member sees anything of a register (#501). When the session is over, a member is blocked or somebody else signs in, the client says so at once
-// (`onState`), and whatever it was still reading for them is stopped and never handed on.
+// (`onState`), and whatever it was still reading for them is stopped and never handed on. It says so too when a call that reads is refused with a 401 or a 403 and
+// no reason the page knows: nobody can tell then whether the member may still see them.
 
 import { at } from "./base.js";
 import { readFiefs } from "./fiefs.js";
@@ -18,6 +19,7 @@ const address = (route) => at(`/api/fief-register/${route}`);
 const MAX_PICTURE = 1024 * 1024; // a finished picture, as the map serves it
 export const CALL_MS = 20_000;
 export const SPARE_MS = 35 * 60_000; // a new token is used only when the session has no more than this left: the site around the map brings one every 30 minutes
+const SESSION_S = 7200; // no session counts for longer, whatever its answer says
 export const UPLOAD_MS = 100_000; // the service gives a picture 60 seconds to arrive, and its answer may take about 20 more: this is for a line that went dead
 
 // ---- what to say ----------------------------------------------------------------------------------------------------------------------
@@ -50,8 +52,14 @@ export function readName(raw) {
   return /[\p{L}\p{Nd}]/u.test(name) ? { name } : { why: "letters" };
 }
 
-// A new token comes only from the site around the map: to load this page again brings none, and loses the picture. So these do not say "reload".
-const ENDED = "Your session has ended. Sign in again on the website this map belongs to, then open the map again.";
+// A new token comes only from the site around the map. A browser's Reload loads that site with the map in it, and a member who is still signed in there is signed in
+// here again; anybody else has to sign in there first. The filters say the same (FIEF_NOTES in fiefs.js).
+const ENDED = "Your session has ended. Reload the page, then sign in again if you need to.";
+
+// What only reads says nothing of saving. The sign-in comes before both.
+const WRITES = ["pictures", "claim", "replace", "relinquish"];
+const reads = (route) => route !== undefined && !WRITES.includes(route);
+const notNow = (route, when = "a few minutes") => `${reads(route) && route !== "session" ? "Your sub-fiefs can't be loaded" : "Sub-fiefs can't be saved or loaded"} right now. Try again in ${when}.`;
 
 // One for each code of the service: what happened, and what to do next.
 const REFUSED = {
@@ -62,7 +70,7 @@ const REFUSED = {
   "sign-in": () => "You couldn't be signed in. Wait a minute, then open the map again from the website it belongs to. If that doesn't help, sign in there again.", // the token was too old, or from before the service was restored
   session: () => ENDED,
   origin: () => "Sub-fiefs can't be changed from this web address. Open the map from its usual website and try again.",
-  blocked: () => "You're not allowed to add or change sub-fiefs. If you think this is a mistake, contact an admin.",
+  blocked: () => "You can't see members' sub-fiefs, and you can't add or change your own. If you think this is a mistake, contact an admin.",
   fief: () => "This sub-fief doesn't exist any more. Check your list.",
   picture: () => "This picture isn't there any more.",
   draft: () => "The picture you uploaded is no longer available. Choose it again.",
@@ -81,8 +89,8 @@ const REFUSED = {
   // for pictures the service counts both, how many there were and how long they took to arrive, and does not say which of them it was
   "slow-down": ({ retryAfter, route }) => route === "pictures" ? `Your uploads in the last ten minutes took too long, or there were too many. Try again in ${wait(retryAfter)}.` : `You're doing that too often. Wait ${wait(retryAfter)}, then try again.`,
   "too-many": ({ retryAfter }) => `Too many requests from your network right now. Try again in ${wait(retryAfter)}.`, // the proxy's: it counts all who share an address
-  busy: ({ retryAfter, route }) => route === "pictures" ? `Another picture is being uploaded right now, maybe by you in another tab. Try again in ${wait(retryAfter)}.` : `Too many people are saving sub-fiefs right now. Try again in ${wait(retryAfter)}.`,
-  storage: () => "Sub-fiefs can't be saved right now. Try again in a few minutes."
+  busy: ({ retryAfter, route }) => reads(route) ? notNow(route, wait(retryAfter)) : route === "pictures" ? `Another picture is being uploaded right now, maybe by you in another tab. Try again in ${wait(retryAfter)}.` : `Too many people are saving sub-fiefs right now. Try again in ${wait(retryAfter)}.`,
+  storage: ({ route }) => (reads(route) ? notNow(route) : "Sub-fiefs can't be saved right now. Try again in a few minutes.")
 };
 // The calls that got no good answer and may have been done all the same, in the words that come first.
 const LOST = {
@@ -97,7 +105,8 @@ const FOUND = {
   "other-member": () => "You're now signed in as a different member. Check your list, then try again.",
   offline: () => `${LOST.offline} Check your internet connection, then try again.`,
   timeout: () => `${LOST.timeout} Try again in a few minutes.`,
-  down: () => "Sub-fiefs can't be saved or loaded right now. Try again in a few minutes.",
+  down: ({ route }) => notNow(route),
+  denied: () => notNow("list"),
   answer: () => `${LOST.answer} Try again in a few minutes.`,
   cancelled: () => "The upload was cancelled. Choose a picture to start again."
 };
@@ -176,7 +185,8 @@ async function readPicture(blob) {
 // `signIn()` resolves to a token, or to null when nobody is signed in. `maps()` is the keys of this page's maps. Every call resolves to its checked answer or
 // rejects with a RegisterError. `onMine` hears each list of the member's own sub-fiefs, the time it was asked for, and whether it is the first one of
 // another member than before. `onState` hears "in" after each sign-in, and the moment nothing of the member before may be shown any more "session" (the service
-// said that it has ended), "over" (its time is over), "blocked" or "other-member", with the error that says it.
+// said that it has ended), "over" (its time is over), "blocked", "denied" (a 401 or a 403 that does not say why) or "other-member", with the error that says it. After
+// "denied" the session is kept to ask again with, and the first good answer says "in".
 export function createRegister({ signIn, maps, onMine = () => {}, onState = () => {}, now = () => Date.now(), fetchImpl = (...a) => fetch(...a), XHR = globalThis.XMLHttpRequest, isOnline = () => globalThis.navigator?.onLine !== false, callMs = CALL_MS, uploadMs = UPLOAD_MS }) {
   let session = null; // { key, member, ends, blocked }. A block does not end it: the service goes on saying why it refuses, until an unblock ends it
   let member = null; // the key of the last one who signed in: it outlives the session
@@ -185,6 +195,7 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
   let token = null; // one the service has not answered for yet: a sign-in that did not get through is tried again with it
   let limits = null;
   let clock = null; // rings when the session is over
+  let denied = false; // the last answer to a call that reads was a 401 or a 403 without a reason
   const running = new Set(); // the calls under way: { stop(code), write }
 
   const fault = (code, more) => new RegisterError(code, { limits, ...more });
@@ -195,6 +206,7 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
     for (const call of [...running]) if (!call.write || code === "other-member") call.stop(code);
     onState(state, fault(code));
   }
+  function deny() { if (session?.blocked) return; denied = true; shut("denied"); }
   // The time is over. The service decides, and the page does not wait to hear it: it may be the very thing that cannot be reached.
   function check() {
     if (session === null || now() < session.ends) return;
@@ -210,10 +222,14 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
 
   // An answer that is not a good one. What is not JSON did not come from the service but from what stands before it.
   function refused(route, status, body) {
-    const sent = status < 400 || status >= 500; // a 4xx was refused: nothing was done
-    if (body === undefined) return fault(status === 413 ? (route === "pictures" ? "too-large" : "answer") : status === 429 ? "too-many" : "down", { sent });
-    const known = isObject(body) && typeof body.error === "string" && Object.hasOwn(REFUSED, body.error);
-    return known ? fault(body.error, { why: body.why, retryAfter: body.retryAfter, route }) : fault("answer", { sent });
+    const code = isObject(body) && typeof body.error === "string" && Object.hasOwn(REFUSED, body.error) ? body.error : null;
+    const closed = status === 401 || status === 403;
+    const reason = route === "session" ? ["sign-in", "blocked"] : ["session", "blocked"];
+    if (closed && reads(route) && !reason.includes(code)) return fault("denied");
+    // Any other 4xx was refused: nothing was done. A 401 or a 403 that is not in the service's words is somebody else's, and nobody knows what the service has done.
+    const sent = status < 400 || status >= 500 || (closed && code === null);
+    if (body === undefined) return fault(status === 413 ? (route === "pictures" ? "too-large" : "answer") : status === 429 ? "too-many" : "down", { sent, route });
+    return code ? fault(code, { why: body.why, retryAfter: body.retryAfter, route }) : fault("answer", { sent });
   }
 
   // `tag`: of the answer the page has already; then { notModified } when it is still the same. `as` "picture": the answer is one, and not JSON. `write`: it changes
@@ -239,13 +255,17 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
       etag = response.headers.get("etag");
       if (as === "picture" && status === 200) blob = await response.blob(); else text = await response.text();
     } catch {
-      throw fault(why ?? (isOnline() ? "down" : "offline"), { sent });
+      throw fault(why ?? (isOnline() ? "down" : "offline"), { sent, route });
     } finally { clearTimeout(timer); signal?.removeEventListener("abort", cancel); running.delete(call); }
     if (why) throw fault(why, { sent });
     if (tag && status === 304) return { notModified: true };
     if (blob) return blob;
     const answer = parsed(text);
-    if (status < 200 || status > 299 || answer === undefined) throw refused(route, status, answer);
+    if (status < 200 || status > 299 || answer === undefined) {
+      const error = refused(route, status, answer);
+      if (error.code === "denied") deny();
+      throw error;
+    }
     return route === "list" ? { answer, etag } : answer;
   }
 
@@ -261,6 +281,7 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
     try { answer = await ask("session", { body: { token } }); } catch (error) {
       if (error.code === "sign-in" || error.code === "blocked" || error.code === "answer") { token = null; if (!going) refusal = error.code === "blocked" ? "blocked" : "sign-in"; }
       if (error.code === "blocked") block(session);
+      if (error.code === "sign-in" && valid()) deny(); // the session that still runs has to show that it is good
       error.sent = false; // the call this sign-in was for has not been made
       throw error;
     }
@@ -273,7 +294,8 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
     const another = before !== null && before !== mine.member.key;
     if (another) { session = null; shut("other-member"); } // all of the one before goes first
     member = mine.member.key;
-    session = { key: answer.session, member, ends: now() + answer.expiresIn * 1000, blocked: false };
+    session = { key: answer.session, member, ends: now() + Math.min(answer.expiresIn, SESSION_S) * 1000, blocked: false };
+    denied = false;
     setClock();
     const own = heard(mine, asked, another);
     onState("in");
@@ -310,6 +332,13 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
       if (next.member !== first.member) throw fault("other-member"); // another call has signed in meanwhile
       return await run(next);
     }
+  }
+
+  // The same for a call that reads: the first good answer after "denied" shows that the member may see them.
+  async function seen(call) {
+    const answer = await signedIn(call);
+    if (denied) { denied = false; onState("in"); }
+    return answer;
   }
 
   // `asked`: what the sub-fief in the answer must have as it was asked for, its id or its map
@@ -379,7 +408,7 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
     },
     // Everybody's sub-fiefs, as the map shows them: { list, etag }, or { notModified } when it is still the one with this `tag`.
     async list(tag = null) {
-      const got = await signedIn((key) => ask("list", { key, tag }));
+      const got = await seen((key) => ask("list", { key, tag }));
       if (got.notModified) return got;
       const { list } = readFiefs(got.answer, maps());
       if (!list) throw fault("answer");
@@ -387,7 +416,7 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
     },
     // The picture of a sub-fief in the list, by its name there.
     async image(name, { signal } = {}) {
-      const picture = await readPicture(await signedIn((key) => ask(`picture/${name.replace(/\.webp$/, "")}`, { key, as: "picture", signal })));
+      const picture = await readPicture(await seen((key) => ask(`picture/${name.replace(/\.webp$/, "")}`, { key, as: "picture", signal })));
       if (signal?.aborted) throw fault("cancelled");
       if (!picture) throw fault("answer");
       return picture;
@@ -397,7 +426,7 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
       check();
       if (!session) return (await start()).mine;
       const asked = now();
-      const mine = readMine(await signedIn((key) => ask("mine", { key })), maps());
+      const mine = readMine(await seen((key) => ask("mine", { key })), maps());
       if (!mine || mine.member.key !== member) throw fault("answer");
       return heard(mine, asked);
     },

@@ -7,6 +7,7 @@ export const EVERY_MS = 60_000; // also how long a block may take to reach an op
 export const SPREAD_MS = 10_000; // pages that were opened together do not ask together
 const AGAIN_MS = [5_000, 15_000, 30_000, 60_000]; // after a failure, when the service does not say how long to wait
 const APART_MS = 5_000; // and a little more, by chance, so that all who were refused do not come back at once
+const QUIET_MS = 600_000; // refused again within this time, the page waits longer than before
 const LONGEST_MS = 86_400_000; // a timer cannot wait longer than some 24 days
 // What the page waits after a call that failed: never less than the service asked for, up to a day.
 export const waitAfter = (error, times, random) => Math.max(Math.min((error.retryAfter ?? 0) * 1000, LONGEST_MS), AGAIN_MS[Math.min(times, AGAIN_MS.length) - 1]) + random() * APART_MS;
@@ -21,6 +22,9 @@ export function createFiefFeed({ client, load, clear, onNote, isHidden = () => f
   let out = false; // nobody who may see them is signed in
   let known = false; // somebody was signed in on this page
   let times = 0; // failures in a row
+  let denials = 0; // how often a read was refused without a reason, each within ten minutes of the one before: one good answer in between does not start anew
+  let deniedAt = -Infinity;
+  let asked = -Infinity; // when the list was last asked for
   let held = null; // { until, error }: nothing is asked before that time
   let timer = null;
   let loading = false;
@@ -29,6 +33,7 @@ export function createFiefFeed({ client, load, clear, onNote, isHidden = () => f
   const say = (next) => { state = next; onNote(FIEF_NOTES[next] ?? ""); };
   function shut(next) { out = next !== "loading"; times = 0; held = null; clear(); say(next); } // what was to be asked again is asked no more
   function failed(error) {
+    if (error.code === "denied") return; // heard() has done it
     let why = SHUT[error.code];
     if (why) {
       if (why === "refused" && known) why = "ended";
@@ -62,7 +67,7 @@ export function createFiefFeed({ client, load, clear, onNote, isHidden = () => f
     if (loading) return;
     register?.check();
     if (!isHidden() && !(out && !register?.can())) { // signed out: there is nothing to ask with before the next token
-      loading = true;
+      loading = true; asked = now();
       try { do { again = false; await load(); } while (again); } finally { loading = false; }
     }
     plan();
@@ -71,7 +76,11 @@ export function createFiefFeed({ client, load, clear, onNote, isHidden = () => f
   return {
     read,
     start: () => run(),
-    wake: () => run(), // the page is looked at again
+    // The page is looked at again. A browser may say so in more than one way: `apart` leaves the list alone when it was asked for less than so many milliseconds ago.
+    async wake(apart = 0) {
+      register?.check();
+      if (now() - asked >= apart) await run();
+    },
     // what the client says of who is signed in (fiefRegister.js, onState)
     heard(code) {
       if (code === "in") {
@@ -79,6 +88,13 @@ export function createFiefFeed({ client, load, clear, onNote, isHidden = () => f
         if (state !== "shown") say("loading");
         if (!loading) void run();
       } else if (code === "other-member") shut("loading");
+      else if (code === "denied") {
+        denials = now() - deniedAt > QUIET_MS ? 1 : denials + 1; deniedAt = now();
+        shut("down");
+        times = denials;
+        held = { until: now() + waitAfter({}, times, random), error: new Error(code) };
+        plan();
+      }
       else shut(code === "over" && times > 0 ? "down" : SHUT[code]); // the service could not be reached when the time was over: to sign in again would not help
     },
     async renew(token) {

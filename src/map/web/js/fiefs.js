@@ -87,9 +87,9 @@ export const fiefOwner = ({ character, member }) => (character && member ? `${ch
 // What the filter panel says under the row of the members' sub-fiefs on a page with a register, while there are none to show (#501). They are for signed-in members.
 export const FIEF_NOTES = Object.freeze({
   loading: "Loading…",
-  out: "Sign in on the website this map belongs to, to see members' sub-fiefs.",
+  out: "To see members' sub-fiefs, sign in on the website this map belongs to.",
   refused: "You couldn't be signed in, so members' sub-fiefs are hidden. Reload the page to try again.",
-  ended: "Your sign-in has ended, so members' sub-fiefs are hidden. Reload the page to see them again.",
+  ended: "Your session has ended, so members' sub-fiefs are hidden. Reload the page, then sign in again if you need to.",
   blocked: "You can't see members' sub-fiefs. If you think this is a mistake, contact an admin.",
   down: "Members' sub-fiefs can't be loaded right now."
 });

@@ -242,7 +242,7 @@ test("review: on a phone the sheets stand above the status bar too, so it never 
   assert.match(phone, /\.panel, \.rail > \.panel \{[^}]*bottom: calc\(var\(--dock-h\) \+ var\(--strip-h\)\)/);
   assert.match(phone, /\.rail > \.presc \{[^}]*100vh - var\(--bar-h\) - var\(--dock-h\) - var\(--strip-h\) - 16px/);
   assert.match(phone, /\.rail > \.dossier \{[^}]*100vh - var\(--bar-h\) - var\(--dock-h\) - var\(--strip-h\) - 16px/);
-  assert.match(phone, /\.toast \{ bottom: calc\(var\(--dock-h\) \+ var\(--strip-h\) \+ 16px\)/);
+  assert.match(phone, /\.toast \{ bottom: calc\(var\(--dock-h\) \+ var\(--strip-h\) \+ var\(--tools-h\) \+ 18px\)/); // and the map tools (#482)
 });
 
 test("review: the Cursor cell is wide enough for the longest text the Deep Desert can give, in a monospace skin too; it is reset when the pointer leaves the map", () => {

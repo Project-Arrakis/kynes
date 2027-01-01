@@ -938,7 +938,7 @@ test("the panel is closed while a new picture is saved: it is saved for its sub-
 async function hold(page, map) {
   let come;
   const held = new Promise((done) => { come = done; });
-  await page.route(new RegExp(`/api/map/data\\?map=${map}`), async (route) => { await held; await route.continue().catch(() => {}); });
+  await page.route((url) => url.pathname === "/api/map/data" && url.searchParams.get("map") === map, async (route) => { await held; await route.continue().catch(() => {}); });
   return come;
 }
 for (const [map, shown] of [["DeepDesert", false], ["HaggaBasin", true]]) {

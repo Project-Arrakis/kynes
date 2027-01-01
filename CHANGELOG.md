@@ -22,6 +22,11 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **On a phone, a short message no longer lies over the zoom buttons (#482).** It now stands above them, and it is as wide as its words.
 - **The Map button fills its row on a phone (#496).** With a sietch name it stopped short of the right edge.
 
+#### My sub-fiefs (only on a page marked for a register)
+
+- **What comes late no longer lands on the wrong screen (#497).** Close the panel, show another map, sign out or go on to another sub-fief while something is still running: no pin of an earlier member appears, a picture and a message stay with their own sub-fief, and the map does not jump away from what was chosen last. Opened again, the panel shows nothing of a member until the service has said who is signed in and, if it does not answer, says so. When the service says that a member is blocked, what they entered is deleted at once.
+- **Clearer words (#497).** A member whose uploads were too many or took too long reads so, and when to try again. After a claim whose answer was lost, the advice names what was really changed.
+
 ## [0.9.1] - 2026-12-31
 
 ### Fixed

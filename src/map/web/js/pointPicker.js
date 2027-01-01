@@ -21,8 +21,14 @@ export function createPointPicker({ cam, reduced = () => false, onChange = () =>
   let mark = false; // the centre mark, for the keyboard
 
   const fine = () => cam.zoom >= Math.min(FINE, cam.maxZoom) * 0.999; // a small window cannot always show 2 metres to a pixel: then its closest view is exact enough
-  const inView = () => { const [sx, sy] = cam.toScreen(pin.x, pin.y); return sx >= 0 && sy >= 0 && sx <= cam.w && sy <= cam.h; };
+  // In sight is what no panel covers: the area the camera's middle is the middle of (camera.js, layout).
+  const inView = () => {
+    const [sx, sy] = cam.toScreen(pin.x, pin.y);
+    return Math.abs(sx - cam.ox) <= Math.max(40, cam.fw - cam.side) / 2 && Math.abs(sy - cam.oy) <= Math.max(40, cam.fh - cam.sheet) / 2;
+  };
   function goToPin() { cam.flyTo(pin.x, pin.y, Math.max(cam.restZoom(), CLOSE), { reduced: reduced() }); }
+
+  function show() { if (pin && !(fine() && inView())) goToPin(); }
 
   // "outside", "flying" (the view goes in, to see the place exactly) or "set"
   function set(wx, wy) {
@@ -43,8 +49,9 @@ export function createPointPicker({ cam, reduced = () => false, onChange = () =>
     start(where, from = null, keyboard = false) {
       state = "picking"; bounds = where; mark = keyboard; exact = false;
       pin = from && { x: from.x, y: from.y };
-      if (pin && !(fine() && inView())) goToPin();
+      show();
     },
+    show, // the pin comes into sight, close up, unless it is
     hold() { if (state === "picking") { state = "held"; mark = false; } },
     // The pin in the middle of what is free of panels, at the zoom the view has. It stands on its place, so the middle of it is a little higher.
     centre() { if (pin) cam.flyTo(pin.x, pin.y - HALF / cam.restZoom(), cam.restZoom(), { reduced: reduced() }); },

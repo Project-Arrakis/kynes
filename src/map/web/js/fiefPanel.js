@@ -235,6 +235,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     else if (place.sietch && moved) note = `The map now shows ${place.sietch}, because sub-fiefs on ${label(target)} belong there.`;
     picker.start(place.bounds, entry.pin, byKey);
     go("pin");
+    picker.show(); // the panel may cover the pin only now that it has this step's size
   }
   function toCheck() {
     if (!entry.pin) { setTrouble({ text: "Set the pin on the map first." }); return; }

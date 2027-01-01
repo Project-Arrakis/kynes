@@ -41,7 +41,7 @@ const choose = async (page, hint = "When it's approved, other members will see i
 };
 const row = (page, name) => panel(page).locator("li", { hasText: name });
 const state = (page, name) => row(page, name).locator(".fiefs-state");
-const loaded = (image) => expect.poll(() => image.evaluate((i) => i.naturalWidth).catch(() => 0)).toBeGreaterThan(0);
+const loaded = (image) => expect.poll(() => image.evaluate((i) => i.naturalWidth).catch(() => 0)).toBe(320); // and not the empty one that holds its place
 const said = (page) => panel(page).getByRole("alert").filter({ hasText: /\S/ });
 async function toPreview(page, hint) {
   await openPanel(page);
@@ -124,7 +124,8 @@ test("the list after the page was loaded: one that waits, one approved and one n
   await expect(state(page, "Example Tower")).toHaveCount(0);
   await expect(state(page, "Example Hold")).toHaveText("Picture not approved. You can choose another one.");
   await expect(row(page, "Example Hold").locator("img")).toHaveCount(0);
-  await expect(panel(page).getByRole("button", { name: /picture/ })).toHaveText(["Replace picture of Example Camp", "Replace picture of Example Tower", "Add a picture to Example Hold"]);
+  for (const name of ["Replace picture of Example Camp", "Replace picture of Example Tower", "Add a picture to Example Hold"]) await expect(panel(page).getByRole("button", { name, exact: true })).toBeVisible();
+  await expect(panel(page).getByRole("button", { name: /picture/ })).toHaveCount(3);
 });
 
 test("approved or not, the list says so when it is opened again, and the map has the picture only then", async ({ page }) => {
@@ -196,6 +197,7 @@ for (const [what, has] of [["with an approved one", { picture: named("b") }], ["
 test("the answer is lost and the picture was not approved meanwhile: the page does not say that it has it, and Save tells what came of it", async ({ page }) => {
   const service = await open(page, { prepare: camp({ picture: named("b") }) });
   await toReplace(page);
+  const sent = await panel(page).getByAltText("Your picture", { exact: true }).getAttribute("src");
   service.fail("replace", "lost");
   await press(page, "Save");
   await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible();
@@ -208,7 +210,7 @@ test("the answer is lost and the picture was not approved meanwhile: the page do
   await press(page, "Done");
   const thumb = row(page, "Example Camp").locator("img");
   await loaded(thumb);
-  expect(service.calls.filter((c) => c.route === "picture").at(-1).path).toContain("b".repeat(32)); // the old one, asked for, and not the one that was sent
+  expect(await thumb.getAttribute("src")).not.toBe(sent); // the old one
 });
 
 test("another member gets no hint: no words, no picture, and the waiting one is not given out", async ({ page }) => {

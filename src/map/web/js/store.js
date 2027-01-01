@@ -139,11 +139,12 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   // #449: the members' sub-fiefs of the map and sietch on the screen. A list, or each of its sub-fiefs, may name a sietch; until the page knows the name of the one shown, none of those is drawn.
   let fiefPlaces = []; // every sub-fief of the list as a place, made once for a list: an open card compares them by identity
   let fiefsShown = { of: null, places: [] }; // the ones of the map and sietch named in `of`; the same array as long as they are the same ones, which fitFiefs() goes by
-  // #479: the member's own changes, until the list has them: id -> { fief (null: removed), place, until }
+  // #479: the member's own changes, until the list has them: id -> { fief (null: removed), place, until, at }
   const ownFiefs = new Map();
+  const sameFief = (a, b) => ["name", "picture", "x", "y"].every((k) => a[k] === b[k]);
   const listHas = (id, { fief }) => {
     const listed = s.fiefs?.fiefs.find((f) => f.id === id);
-    return fief ? Boolean(listed) && ["name", "picture", "x", "y"].every((k) => listed[k] === fief[k]) : !listed;
+    return fief ? Boolean(listed) && sameFief(listed, fief) : !listed;
   };
   function settleOwn() {
     // a removed one stays noted for the whole time: an older list may still be on its way, and an id is never used again
@@ -214,7 +215,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   let catching = null;
   let change = 0;
   function ownChange(id, fief) {
-    ownFiefs.set(id, { fief, place: fief && fiefItem({ ...fief, picture: undefined }), until: now() + OWN_FIEF_MS });
+    ownFiefs.set(id, { fief, place: fief && fiefItem({ ...fief, picture: undefined }), until: now() + OWN_FIEF_MS, at: now() });
     settleOwn();
     fitFiefs();
     clearTimeout(catching);
@@ -228,6 +229,19 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   }
   const showFief = (fief) => ownChange(fief.id, fief);
   const hideFief = (id) => ownChange(id, null);
+  // What the register says is the member's, asked for at `asked`: it is newer than their own changes before that, which may have been undone on another device.
+  // `another`: a different member is signed in now, and this list says nothing about the changes of the one before.
+  function settleFiefs(fiefs, asked, another = false) {
+    if (another) ownFiefs.clear();
+    for (const [id, own] of ownFiefs) {
+      if (own.at >= asked) continue;
+      const fief = fiefs.find((f) => f.id === id) ?? null;
+      if (fief && !own.fief) ownFiefs.delete(id); // it is there after all: the list has it
+      else if (own.fief && (!fief || !sameFief(own.fief, fief))) ownFiefs.set(id, { ...own, fief, place: fief && fiefItem({ ...fief, picture: undefined }) });
+    }
+    settleOwn();
+    fitFiefs();
+  }
 
   // the places and, when they are in, the nodes: one list for the chart, the filters and the search
   function compose() {
@@ -761,5 +775,5 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
 
   const wake = () => s.es?.wake?.(); // the page is looked at again
 
-  return { wake, s, on, serverNow, breachAge, startFiefs, loadFiefs, showFief, hideFief, loadConfig, openMap, prefetch, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen), ensureNodes, setWantsNodes, rowOf, shownUid };
+  return { wake, s, on, serverNow, breachAge, startFiefs, loadFiefs, showFief, hideFief, settleFiefs, loadConfig, openMap, prefetch, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen), ensureNodes, setWantsNodes, rowOf, shownUid };
 }

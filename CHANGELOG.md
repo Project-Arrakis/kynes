@@ -14,7 +14,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 #### For contributors
 
 - **Embedding contract:** the page reads a version 1 or a version 2 list at `/api/map/fiefs`, and the service answers in the version of the file. Nothing listed before was changed or removed (#475).
-- **The client of a sub-fief register, without a screen (#479).** `fiefRegister.js` signs in to a service where members put their own sub-fiefs on the map, and makes its calls: read, send a picture, claim, replace, remove. Each refusal and each failure has a plain sentence with a next step. A member's own change shows at once. Nothing uses it yet: only a page marked `data-fief-register="1"` takes a sign-in token out of its address, and no page is marked.
+- **The client of a sub-fief register, without a screen (#479).** `fiefRegister.js` signs in to a service where members put their own sub-fiefs on the map, and makes its calls: read, send a picture, claim, replace, remove. Each refusal and each failure has a plain sentence with a next step. A member's own change shows at once. Nothing uses it yet: only a page marked `data-fief-register="1"` loads it, and no page is marked. A sign-in token (`fief-token`) is taken out of the address of every page, and is used only in a frame or on a local address.
 
 ### Fixed
 

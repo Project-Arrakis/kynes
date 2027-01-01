@@ -68,6 +68,7 @@ export function createFakeRegister({ approval = false, approvers = [], now = () 
   const blocked = new Set();
   const fiefs = []; // { who, fief, waiting, since, refused }. `fief` is what everybody gets, and its picture an approved one; the rest is for its owner and the approvers
   const mayApprove = new Set(approval ? approvers : []);
+  const lostFiles = new Set();
   const planned = []; // { route, how }: failures asked for by a test
   const calls = []; // every request that reached it: { method, route, headers, body }
   let published = true;
@@ -147,7 +148,7 @@ export function createFakeRegister({ approval = false, approvers = [], now = () 
     picture({ who, path }) {
       const name = `${path.split("/").pop()}.webp`;
       const theirs = fiefs.some((f) => f.waiting === name && (f.who === who || (mayApprove.has(who) && !blocked.has(f.who))));
-      if (!theirs && !listed().fiefs.some((f) => f.picture === name)) throw new Refused("picture"); // only one that a sub-fief of the list has now
+      if (lostFiles.has(name) || (!theirs && !listed().fiefs.some((f) => f.picture === name))) throw new Refused("picture"); // only one that a sub-fief of the list has now
       return [200, FAKE_PICTURE, { "content-type": "image/webp" }];
     },
     pictures({ who, body }) {
@@ -208,14 +209,14 @@ export function createFakeRegister({ approval = false, approvers = [], now = () 
     waiting({ who }) {
       approver(who);
       const all = toCheck();
-      return [200, { total: all.length, pictures: all.slice(0, 20).map(({ fief: { id, name, member, character, map }, waiting, since }) => ({ picture: waiting, id, name, member, character, map, since })) }];
+      return [200, { total: all.length, pictures: all.slice(0, 20).map(({ fief: { id, name, member, character, map }, waiting, since }) => ({ picture: waiting, id, name, ...(member ? { member } : {}), ...(character ? { character } : {}), map, since })) }];
     },
     decide({ who, headers, body }) {
       approver(who);
       const ask = fields(headers, body, { picture: "string", approve: "boolean" });
       count(who, "decisions", 60, "too-many");
       const one = toCheck().find((f) => f.waiting === ask.picture);
-      if (!one) throw new Refused("picture");
+      if (!one || (ask.approve && lostFiles.has(ask.picture))) throw new Refused("picture");
       settle(one, ask.approve);
       return [200, { toCheck: toCheck().length }];
     }
@@ -311,10 +312,12 @@ export function createFakeRegister({ approval = false, approvers = [], now = () 
     block: (who) => { blocked.add(who); }, // the session stays: whatever it asks for from now on is refused with the reason
     unblock: (who) => { blocked.delete(who); for (const [key, one] of sessions) if (one.who === who) sessions.delete(key); }, // none from before comes back to life
     decide: (id, approve) => { settle(fiefs.find((f) => f.fief.id === id), approve); }, // the picture of this sub-fief that waits, as by an approver
+    approvers: mayApprove, // who may approve: the setting of the host
+    loseFile: (name) => { lostFiles.add(name); }, // a picture that waits still does, but its file is gone: it can't be read or approved, only deleted
     change: (id, fields) => { const found = fiefs.find((f) => f.fief.id === id); found.fief = { ...found.fief, ...fields }; }, // as an admin does
     remove: (id) => { const at = fiefs.findIndex((f) => f.fief.id === id); if (at >= 0) fiefs.splice(at, 1); },
     arrival: (ms) => { arrival = ms; }, // from now on a picture takes this long to arrive
-    add: (who, { waiting, refused, ...fief }) => { fiefs.push({ who, fief: { member: members[who].name, ...fief }, waiting, refused, since: now() }); }, // one from before the register: it may have no character and no picture
+    add: (who, { waiting, refused, since = now(), ...fief }) => { fiefs.push({ who, fief: { member: members[who].name, ...fief }, waiting, refused, since }); }, // one from before the register: it may have no character and no picture
     holdList: () => { published = false; held = listNow(); }, // what is saved from now on is not in the list yet
     list: listNow
   };

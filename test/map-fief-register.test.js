@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 
 import { FIEF_NOTES } from "../src/map/web/js/fiefs.js";
 import { setBase } from "../src/map/web/js/base.js";
-import { SPARE_MS, UPLOAD_MS, createRegister, readMine, REGISTER_CODES, RegisterError } from "../src/map/web/js/fiefRegister.js";
+import { SPARE_MS, UPLOAD_MS, createRegister, readMine, readWaiting, REGISTER_CODES, RegisterError } from "../src/map/web/js/fiefRegister.js";
 import { signInWith, takeToken, watchTokens } from "../src/map/web/js/fiefToken.js";
 import { CODES, createFakeRegister, NAME_FAULTS } from "../scripts/fake-register.js";
 import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
@@ -168,6 +168,7 @@ const SENTENCES = {
   session: "Your session has ended. Make sure you're signed in on the website this map belongs to, then open the map again.",
   origin: "Sub-fiefs can't be changed from this web address. Open the map from its usual website and try again.",
   blocked: "You can't see members' sub-fiefs, and you can't add or change your own. If you think this is a mistake, contact an admin.",
+  approver: "You can't approve pictures any more.",
   fief: "This sub-fief doesn't exist any more. Check your list.",
   picture: "This picture isn't there any more.",
   draft: "The picture you uploaded is no longer available. Choose it again.",
@@ -197,7 +198,7 @@ const SENTENCES = {
   cancelled: "The upload was cancelled. Choose a picture to start again."
 };
 
-const SAID = Object.keys(CODES).filter((code) => code !== "approver"); // that one answers the calls of an approver, and the page makes none yet (#509)
+const SAID = Object.keys(CODES);
 test("sentences: every code of the service has one, with a next step", () => {
   assert.deepEqual([...REGISTER_CODES.refused].sort(), SAID.sort());
   assert.deepEqual([...REGISTER_CODES.name].sort(), [...NAME_FAULTS].sort());
@@ -343,7 +344,56 @@ test("approved first: what is said of a picture is checked, and a service that s
   assert.equal(mine({ waiting: WAITS }).fiefs[0].waiting, WAITS);
   assert.equal(mine({ refused: true }).fiefs[0].refused, true);
   assert.equal("refused" in mine({ waiting: WAITS, refused: true }).fiefs[0], false, "never both");
-  assert.deepEqual(Object.keys(mine({}, { toCheck: 3 })).includes("toCheck"), false);
+  assert.equal("toCheck" in mine({}), false, "only who may approve has it");
+  for (const toCheck of [0, 3]) assert.equal(mine({}, { toCheck }).toCheck, toCheck);
+  for (const toCheck of [null, -1, 1.5, "3", true]) assert.equal(mine({}, { toCheck }), null, `toCheck ${toCheck}`);
+});
+
+const waits = (more = {}) => ({ picture: WAITS, id: "a1", name: "Example Camp", member: "example-two", character: "Example Trader", map: "HaggaBasin", since: 1000, ...more });
+test("pictures to check: what the service says of them is checked, and a member or a character that is not known may be left out", () => {
+  assert.deepEqual(readWaiting({ total: 0, pictures: [] }), { total: 0, pictures: [] });
+  assert.deepEqual(readWaiting({ total: 30, pictures: [waits({ name: " Example\u202e Camp " })] }), { total: 30, pictures: [{ picture: WAITS, name: "Example Camp", member: "example-two", character: "Example Trader", map: "HaggaBasin", since: 1000 }] });
+  const { member, character, ...bare } = waits();
+  const [one] = readWaiting({ total: 1, pictures: [bare] }).pictures;
+  assert.deepEqual([one.member, one.character], ["", ""]);
+  for (const bad of [null, [], {}, { total: 1 }, { total: -1, pictures: [] }, { total: 0, pictures: [waits()] }, { total: 2, pictures: [] }, { total: 1, pictures: {} },
+    ...[{ picture: "../x.webp" }, { picture: undefined }, { name: 5 }, { name: "" }, { member: 5 }, { character: null }, { map: undefined }, { since: "1000" }, { since: undefined }].map((more) => ({ total: 1, pictures: [waits(more)] }))]) {
+    assert.equal(readWaiting(bad), null, JSON.stringify(bad));
+  }
+});
+
+test("pictures to check: who may approve reads what waits and decides, by the name of the picture", async () => {
+  const { service, register } = pair({ approval: true, approvers: ["one"] });
+  service.add("two", { ...CAMP, picture: undefined, waiting: WAITS });
+  service.add("two", { ...CAMP, id: "a2", picture: undefined, waiting: `${"b".repeat(32)}.webp` });
+  assert.equal((await register.mine()).toCheck, 2);
+  const { total, pictures } = await register.waiting();
+  assert.deepEqual([total, pictures.map((p) => p.picture)], [2, [WAITS, `${"b".repeat(32)}.webp`]]);
+  assert.deepEqual(await register.decide({ picture: WAITS, approve: true }), { toCheck: 1 });
+  assert.equal((await fails(register.decide({ picture: WAITS, approve: false }))).code, "picture");
+  assert.equal(service.list().fiefs[0].picture, WAITS, "and it stays approved");
+  service.approvers.delete("one");
+  for (const call of [register.waiting(), register.decide({ picture: pictures[1].picture, approve: true })]) {
+    const error = await fails(call);
+    assert.deepEqual([error.code, error.perhaps], ["approver", false]);
+  }
+  assert.equal("toCheck" in (await register.mine()), false, "and nothing else is refused");
+});
+
+test("pictures to check: what went wrong is said of the pictures, not of sub-fiefs, and a lost answer leaves the decision open", async () => {
+  const { service, register } = pair({ approval: true, approvers: ["one"] });
+  service.add("two", { ...CAMP, picture: undefined, waiting: WAITS });
+  await register.mine();
+  const text = async (route, how, call) => { service.fail(route, how); const { text: words, perhaps } = await fails(call()); return [words, perhaps]; };
+  const decide = () => register.decide({ picture: WAITS, approve: true });
+  assert.deepEqual(await text("waiting", { error: "storage" }, () => register.waiting()), ["The pictures to check can't be loaded right now. Try again in a few minutes.", false]);
+  assert.deepEqual(await text("picture", { error: "busy", retryAfter: 30 }, () => register.image(WAITS)), ["This picture can't be loaded right now. Try again in 30 seconds.", false]);
+  assert.deepEqual(await text("decide", { error: "storage" }, decide), ["Your decision can't be saved right now. Try again in a few minutes.", false]);
+  assert.deepEqual(await text("decide", { error: "too-many", retryAfter: 90 }, decide), ["Too many requests right now. Try again in 2 minutes.", false]);
+  const [words, perhaps] = await text("decide", "lost", decide);
+  assert.equal(perhaps, true);
+  assert.match(words, /Your decision may already be saved, so check before you decide again\.$/);
+  assert.equal(service.calls.filter((c) => c.route === "decide").length, 1, "a decision is never sent twice by itself");
 });
 
 test("calls made at the same time sign in once", async () => {

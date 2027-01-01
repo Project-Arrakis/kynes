@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 
 import { createCamera } from "../src/map/web/js/camera.js";
 import { createPointPicker } from "../src/map/web/js/pointPicker.js";
-import { findClaimed, hasNewPicture, pictureState, readEntry, resumeStep, shrinkPicture, stepOf } from "../src/map/web/js/fiefPanel.js";
+import { findClaimed, hasNewPicture, pictureState, readEntry, resumeStep, shrinkPicture, stepOf, waitWords } from "../src/map/web/js/fiefPanel.js";
 import { PAINT } from "../src/map/web/js/icons.js";
 import { keepPicture } from "../src/map/web/js/panels.js";
 import { readName, REGISTER_CODES } from "../src/map/web/js/fiefRegister.js";
@@ -293,6 +293,13 @@ test("the panel writes text only, and keeps nothing but the entries", () => {
 });
 
 // ---- a picture that is approved first (#509) -------------------------------------------------------------------------------------------
+
+test("how long a picture has waited, in words: never less than nothing, whatever the clock of the page says", () => {
+  const MINUTE = 60_000; const HOUR = 60 * MINUTE;
+  for (const [ms, words] of [[-HOUR, "less than a minute"], [0, "less than a minute"], [59_999, "less than a minute"], [MINUTE, "1 minute"], [59 * MINUTE, "59 minutes"], [HOUR, "1 hour"], [47 * HOUR, "47 hours"], [48 * HOUR, "2 days"], [100 * 24 * HOUR, "100 days"]]) {
+    assert.equal(waitWords(ms), `Waiting for ${words}`, String(ms));
+  }
+});
 
 test("what the owner reads of their picture: that it waits or was not approved, and what is on the map meanwhile", () => {
   assert.equal(pictureState({}), null);

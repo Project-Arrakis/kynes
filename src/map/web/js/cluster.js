@@ -81,15 +81,18 @@ export function cellWorld(px, zoom, prev = 0) {
 // A group stands on one of its own places, never between them (#513): `anchorOf` is that place. The cell is cut in four, again and again, and the
 // part with the most places is followed until one place is left (of parts with as many, the first in a fixed order). The grids of the zoom steps are
 // nested, so the place found for a cell is the place of one of the groups it splits into: from step to step a marker stays where it is or goes into a bigger one.
-// It depends on the places of the cell alone, not on their order or on what else is on the map. `items` has one place or more.
+// Where it is depends on the places of the cell alone, not on their order or on what else is on the map. `items` has one place or more.
 export function anchorOf(items, cell) {
   let list = items;
   for (let half = cell / 2; list.length > 1 && half >= 0.5; half /= 2) {
     const part = (i) => (Math.floor(i.x / half) & 1) * 2 + (Math.floor(i.y / half) & 1);
-    const n = [0, 0, 0, 0];
-    for (const i of list) n[part(i)] += 1;
-    const most = n.indexOf(Math.max(...n));
-    if (n[most] < list.length) list = list.filter((i) => part(i) === most);
+    let a = 0; let b = 0; let c = 0; // no array: this runs some ten times for each group
+    for (let i = 0; i < list.length; i += 1) { const p = part(list[i]); if (p === 0) a += 1; else if (p === 1) b += 1; else if (p === 2) c += 1; }
+    const d = list.length - a - b - c;
+    const n = Math.max(a, b, c, d);
+    if (n === list.length) continue;
+    const most = n === a ? 0 : n === b ? 1 : n === c ? 2 : 3;
+    list = list.filter((i) => part(i) === most);
   }
   return list[0];
 }
@@ -97,6 +100,7 @@ export function anchorOf(items, cell) {
 // Sets pictures apart that lie on one another on the screen (#513). `marks` are { sx, sy, px } (the middle and the width of a picture), the one that stays
 // first; `placed` are others that stay. Two that are nearer than half a picture are brought to half a picture apart: the later one gives way, straight away
 // from the other where that is enough, else to the first free side, or the freest in a crowd, by half its own width at the most. Where there is room nothing moves. Changes sx and sy.
+// Nothing depends on where the view is when the coordinates do not: give them with one fixed origin.
 const TURNS = [0, 2, -2, 4, -4, 6, 1, -1, 3, -3, 5, -5].map((k) => (k * Math.PI) / 6);
 export function setApart(marks, placed = []) {
   const grid = new Map();
@@ -168,8 +172,7 @@ export const MAX_MARKERS = 350;
 // so the markers of one resource are the same whichever other resources are switched on (the cell holds one group per kind anyway),
 // and what does not fit of the rest (the smallest groups, spice first kept) is folded into ONE plate that says "+N". The plate stands where the
 // largest group it holds would stand.
-// Returns { marks, markers }: the groups to draw (the folded plates are { fold: true, kk: "fold", n, sp, kinds, x, y }), in the order in which they keep
-// their place when two pictures lie on one another (setApart): dangers and landmarks, the other places, the `own` kinds, the plates.
+// Returns { marks, markers }: the groups to draw (the folded plates are { fold: true, kk: "fold", n, sp, kinds, x, y }), each with its `rank` for inOrder().
 const cmpKey = (a, b) => { const x = `${a.kk}|${a.sub}|${a.big ? 1 : 0}`; const y = `${b.kk}|${b.sub}|${b.big ? 1 : 0}`; return x < y ? -1 : x > y ? 1 : 0; };
 export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, own = () => false, priority = () => 1 } = {}) {
   const byCell = new Map();
@@ -199,9 +202,12 @@ export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, own 
     for (const g of owned) { g.rank = 2; marks.push(g); }
     if (fold) { fold.rank = 3; marks.push(fold); }
   }
-  marks.sort((a, b) => a.rank - b.rank || (a.gk === b.gk ? a.x - b.x || a.y - b.y : a.gk < b.gk ? -1 : 1));
   return { marks, markers: marks.length };
 }
+
+// The order in which groups keep their place when two pictures lie on one another (setApart): dangers and landmarks, the other places, the `own` kinds, the plates.
+// Only what is drawn is put in order: a map has thousands of groups, a view a few hundred.
+export const inOrder = (marks) => marks.sort((a, b) => a.rank - b.rank || (a.gk === b.gk ? a.x - b.x || a.y - b.y : a.gk < b.gk ? -1 : 1));
 
 // How many markers layoutCells would give at this cell width, counted without building the groups: one pass, no group objects, so the
 // view can decide how coarse a cell it needs before it pays for building one.

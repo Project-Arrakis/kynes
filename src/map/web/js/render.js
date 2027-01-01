@@ -13,7 +13,7 @@ import { FIEF_KIND } from "./fiefs.js";
 import { at } from "./base.js";
 import { PAINT, PLATE_PAINT, badgeText, dotPaint, isHostile, isLandmark, markLift } from "./icons.js";
 import { icons } from "./iconPaint.js";
-import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, LARGE_CAVE_PLUS, anchorOf, bigCave, createClusterCache, fieldPx, groupMark, groupPx, levelIndexFor, setApart } from "./cluster.js";
+import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, LARGE_CAVE_PLUS, anchorOf, bigCave, createClusterCache, fieldPx, groupMark, groupPx, inOrder, levelIndexFor, setApart } from "./cluster.js";
 import { itemShown } from "./filters.js";
 import { SECTOR_GRID } from "./place.js";
 import { sectorLines, sectorNames } from "./gridLabels.js";
@@ -1059,7 +1059,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       let entry = clusterCache.get(list, lists.sig, cell, fixedCell, lists.fixed);
       // The budget above is an estimate for an even spread. When the nodes are crowded into a few places the groups in view can still be too many: widen the cell
       // until they fit, so the cap holds however the nodes lie (only the resource marks that fall in view are counted: spice fields and other fixed markers never coarsen them).
-      const inView = (e) => { let n = 0; for (const g of e.marks) { if (!g.kk.startsWith("res-")) continue; const px = (g.x - cx) * zoom + ox; const py = (g.y - cy) * zoom + oy; if (px >= rect.l && py >= rect.t && px <= rect.r && py <= rect.b) n += 1; } return n; };
+      const inView = (e) => { let n = 0; for (const g of e.marks) { if (!g.kk.startsWith("res-")) continue; const px = (g.at.x - cx) * zoom + ox; const py = (g.at.y - cy) * zoom + oy; if (px >= rect.l && py >= rect.t && px <= rect.r && py <= rect.b) n += 1; } return n; };
       for (let more = 0; more < 10 && cell < mapSpan * 2 && inView(entry) > MAX_MARKERS; more += 1) { cell *= 2; entry = clusterCache.get(list, lists.sig, cell, fixedCell, lists.fixed); }
       drawnCell = cell;
       const pickedCell = picked && picked.kk.startsWith("res-") ? cell : fixedCell; // the grid the picked place is on
@@ -1067,8 +1067,11 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       for (const k of buckets) k.length = 0;
       // Every group is drawn on its place; only where two pictures lie on one another one of them gives way, by half its width at the most (#513). Among the fixed
       // places that is settled with every row on, so switching one moves no other (#407); a resource gives way to what is shown. A spice field stays where it is.
-      const toScreen = (g) => { g.sx = (g.x - cx) * zoom + ox; g.sy = (g.y - cy) * zoom + oy; return g.sx >= rect.l - 60 && g.sy >= rect.t - 60 && g.sx <= rect.r + 60 && g.sy <= rect.b + 60; };
-      const seats = (entry.seats || []).filter((g) => !isSpice(g.kk) && toScreen(g));
+      // Settled in pixels from the map's own origin, and with some room round the view, so moving the map changes nothing of it.
+      const dx = ox - cx * zoom; const dy = oy - cy * zoom;
+      const ROOM = 120;
+      const near = (g) => { g.sx = g.x * zoom; g.sy = g.y * zoom; const px = g.sx + dx; const py = g.sy + dy; return px >= rect.l - ROOM && py >= rect.t - ROOM && px <= rect.r + ROOM && py <= rect.b + ROOM; };
+      const seats = inOrder((entry.seats || []).filter((g) => !isSpice(g.kk) && near(g)));
       for (const g of seats) g.px = markPx(g, size, z);
       setApart(seats);
       const stay = []; const yieldTo = [];
@@ -1077,18 +1080,23 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         g.shown = g.n - (mine ? 1 : 0);
         if (g.shown < 1) continue;
         // the group of the place picked stands on another of its places while that one is drawn on its own
-        if (mine && g.at.uid === picked.uid && g.rest?.uid !== picked.uid) g.rest = { uid: picked.uid, at: anchorOf(g.items.filter((i) => i.uid !== picked.uid), g.kk.startsWith("res-") ? cell : fixedCell) };
-        const at = mine && g.at.uid === picked.uid ? g.rest.at : g.at;
+        const under = mine && g.at.x === picked.x && g.at.y === picked.y;
+        if (under && g.rest?.uid !== picked.uid) {
+          const others = g.items.filter((i) => i.x !== picked.x || i.y !== picked.y);
+          g.rest = { uid: picked.uid, at: others.length ? anchorOf(others, pickedCell) : g.at };
+        }
+        const at = under ? g.rest.at : g.at;
         g.x = at.x; g.y = at.y;
-        if (!toScreen(g)) continue;
+        if (!near(g)) continue;
         g.px = markPx(g, size, z);
-        if (g.seat && at === g.at && !isSpice(g.kk)) { g.sx = g.seat.sx; g.sy = g.seat.sy; }
-        (isSpice(g.kk) || (g.seat && at === g.at) ? stay : yieldTo).push(g);
+        if (g.seat && !under && !isSpice(g.kk)) { g.sx = g.seat.sx; g.sy = g.seat.sy; }
+        (isSpice(g.kk) || (g.seat && !under) ? stay : yieldTo).push(g);
       }
-      if (picked && visible(picked)) { const [sx, sy] = cam.toScreen(picked.x, picked.y); stay.push({ sx, sy, px: size }); }
-      setApart(yieldTo, stay);
+      if (picked && visible(picked)) stay.push({ sx: picked.x * zoom, sy: picked.y * zoom, px: size });
+      setApart(inOrder(yieldTo), stay);
       for (const g of [...stay, ...yieldTo]) {
         if (!g.kk) continue; // the place picked: drawn at the end
+        g.sx += dx; g.sy += dy;
         const { sx, sy } = g;
         if (!(sx >= rect.l && sy >= rect.t && sx <= rect.r && sy <= rect.b)) continue;
         const pass = g.fold ? 0 : isLandmark(g.kk) ? 2 : isHostile(g.kk) ? 1 : 0;
@@ -1112,15 +1120,15 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
             drawn.push({ cluster: true, fold: true, kk: "fold", topKk: g.topKk, topN: g.topN, topLabel: g.topItem ? (g.topItem.kindLabel || g.topItem.title) : "", n: g.n, kinds: g.kinds, label: `${g.kinds} more kinds`, items: [], sx, sy, r: Math.max(fr + 6, 14), x: g.x, y: g.y });
             continue;
           }
+          const on = g.n === 1 ? !spotlight || lit(first) : hoverHas(g.kk, first.sz);
+          let alpha = on ? 1 : 0.16;
+          alpha *= stormFade(g.x, g.y, storms);
           if (!level.dots && markLift(g.kk)) {
             // #457: a pointer that gave way keeps a line to its place
             const px = (g.x - cx) * zoom + ox; const py = (g.y - cy) * zoom + oy;
-            if (Math.hypot(sx - px, sy - py) > 2) leader(px, py, sx, sy, S);
+            if (Math.hypot(sx - px, sy - py) > 2) { ctx.globalAlpha = alpha; leader(px, py, sx, sy, S); }
           }
           if (g.n === 1) { single(first, sx, sy); continue; }
-          const on = hoverHas(g.kk, g.items?.[0]?.sz);
-          let alpha = on ? 1 : 0.16;
-          alpha *= stormFade(g.x, g.y, storms);
           if (g.sp === g.n && on) alpha *= SPENT_ALPHA;
           ctx.globalAlpha = alpha;
           // a group is drawn larger the more places it holds, at every zoom
@@ -1455,7 +1463,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       while (marks.length > MAX_MARKERS && cell < span) { cell *= 2; marks = groups(); }
       // groups first, so a lone mark is never under one; two that lie on one another are set apart
       for (const g of marks) { [g.sx, g.sy] = cam.toScreen(g.x, g.y); g.px = groupPx(size, g.n, z); }
-      setApart(marks);
+      setApart(inOrder(marks));
       for (const g of [...marks.filter((m) => m.n > 1), ...marks.filter((m) => m.n === 1)]) { const [px, py] = cam.toScreen(g.x, g.y); mark(g.items[0], g.n, g.x, g.y, g.sx - px, g.sy - py); }
     }
     if (picked && inView(picked.x, picked.y)) mark(picked, 1, picked.x, picked.y); // on top

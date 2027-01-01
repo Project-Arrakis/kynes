@@ -105,3 +105,15 @@ test("version 2: the card and the search show the character, and each map shows 
   await expect(results).toContainText("Nothing matches");
   expect(errors).toEqual([]);
 });
+
+test("version 2: the longest names, with no space in them, stay inside the cards on a narrow window", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const long = { v: 2, fiefs: [{ id: "1", map: "HaggaBasin", name: "W".repeat(64), member: "M".repeat(64), character: "Q".repeat(64), x: -95000, y: -70000 }] };
+  await page.route("**/api/map/fiefs", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(long) }));
+  await open(page, "&sel=m%3A1");
+  const card = page.locator("#dossier");
+  await expect(card.locator("h3")).toHaveText("W".repeat(64));
+  expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  const close = await card.getByRole("button", { name: "Close dossier" }).boundingBox();
+  expect(close.x + close.width).toBeLessThanOrEqual(320);
+});

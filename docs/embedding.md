@@ -161,7 +161,7 @@ From the map to the host:
 - `view` - `{ map, partition }`: the map (its key, such as `PolarCap`) and the copy shown, sent again whenever either changes. `partition` is null while the copy is not known, and on a chart
 - `select` - `{ layer, id }`: the visitor picked one of the host's marks: by a click or tap, from the search, or with the keyboard. Sent each time, also for the mark already picked
 - `point` - `{ map, partition, x, y }`: the one point the host asked for with `pick`; `x` and `y` are whole numbers inside the map's bounds. `pick` with `on: false` follows it
-- `pick` - `{ on: false }`: pick mode ended in the map: a point was sent, the visitor pressed Escape, the map or copy changed, or the request was refused
+- `pick` - `{ on: false }`: pick mode ended in the map: a point was sent, the visitor pressed Escape or opened My sub-fiefs, the map or copy changed, or the request was refused
 - `refused` - `{ reason }`: a message was dropped whole. The reason is one fixed word: `type`, `on`, `map`, `partition`, `readAt`, `paused`, `layers`, `too-many-layers`, `too-many-points`, `id`, `repeated-id`, `label`, `color`, `icon`, `point` or `outside`
 
 From the host to the map:

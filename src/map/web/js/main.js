@@ -815,7 +815,7 @@ async function startRegister() {
       // the member must see what was just saved: its kind is switched on, and a search that would hide it is cleared
       reveal() { if (view.query) { $("q").value = ""; setQuery(""); } if (view.off.delete(FIEF_KIND)) app.filtersChanged(); panels.refreshLayers(); }
     },
-    beforeOpen() { hideHint(); setLookOpen(false); closeSheets(); pendingSel = null; if (view.selectedUid) app.select(null); },
+    beforeOpen() { view.host?.cancelPick(); hideHint(); setLookOpen(false); closeSheets(); pendingSel = null; if (view.selectedUid) app.select(null); },
     onLayout() { canvas.classList.toggle("picking", Boolean(view.host?.picking() || picker.active())); syncNav(); syncSheetInset(); }
   });
   view.pick = picker; // from here on the map's clicks and keys ask it, and the panel is there to answer

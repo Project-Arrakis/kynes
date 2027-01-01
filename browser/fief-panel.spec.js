@@ -555,6 +555,18 @@ test("a service that is down: Try again reads the list", async ({ page }) => {
   await press(page, "Try again");
   await heading(page, "You have no sub-fiefs yet.");
 });
+test("closed and opened again while the first answer is still on its way: the list comes, and nothing breaks", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await open(page, { slow: { session: 4000 }, prepare: ownTwo });
+  await openPanel(page);
+  await heading(page, "Loading your sub-fiefs…");
+  await press(page, "Close my sub-fiefs");
+  await openPanel(page);
+  await heading(page, "Loading your sub-fiefs…");
+  await heading(page, "2 of 30 sub-fiefs");
+  expect(errors).toEqual([]);
+});
 test("the client's file does not come: it says so, and the next try gets it", async ({ page }) => {
   let refuse = true;
   await page.route("**/js/fiefRegister.js*", (route) => (refuse ? route.abort() : route.continue()));

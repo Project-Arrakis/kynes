@@ -32,7 +32,8 @@ Download the `browser-report` artifact of the failed run and look at the picture
 do not update the picture to make it pass.
 
 Save the new picture as a 256-colour palette PNG before committing it (`pngquant 256`, or Pillow's
-`quantize(colors=256, dither=NONE)`): the org's picture-size check refuses a full-colour PNG over 64 KB.
+`quantize(colors=256, method=MAXCOVERAGE, dither=NONE)`): the org's picture-size check refuses a full-colour PNG
+over 64 KB. Look at the saved file too: Pillow's default method takes the green out of the small markers.
 
 The pictures hold only this page and the fake Console's invented world. Never make one against a real server, and
 never with game map pictures installed (`KYNES_ASSETS_DIR`).

@@ -20,8 +20,8 @@ test("Thumper: cave, sietch, testing station and wreck site each have a ring sig
   assert.equal(signature("poi-station", "thumper"), "single", "a solid ring");
 });
 
-test("Survey is unchanged by this: its testing stations keep no ring (group colours tell them), only the wreck site's dashed ring from #13 is there", () => {
-  for (const kk of ["poi-cave", "poi-sietch", "poi-station"]) assert.equal(paintPlan(kk, "survey").frame, null, kk);
+test("Survey has no such rings: the colours tell its places apart (the wreck site's went with #484)", () => {
+  for (const kk of ["poi-cave", "poi-sietch", "poi-station", "poi-wreck"]) for (const skin of ["survey", "survey-dark"]) assert.equal(paintPlan(kk, skin).frame, null, `${kk} ${skin}`);
 });
 
 test("the rings are the phosphor colour that already passes contrast, and a danger still wins over a cue", () => {

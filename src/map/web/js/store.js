@@ -8,7 +8,7 @@ import { at } from "./base.js";
 import { apiMapKey, defaultPartition, instancesOf, offered } from "./sietch.js";
 import { dynamicOfCat, switchedOff } from "./dynamics.js";
 import { createLivePoller } from "./live.js";
-import { fiefItem, placesHere, readFiefs } from "./fiefs.js";
+import { fiefItem, fiefsBelong, placesHere, readFiefs } from "./fiefs.js";
 
 const HISTORY_KINDS = new Set(["worm", "storm", "coriolis", "breach"]);
 const FRAME_MS = 5000;
@@ -47,6 +47,8 @@ export const STORM_MOTION = Object.freeze({
 });
 
 const FIEFS_MS = 300_000; // how often the members' sub-fiefs are asked for again (#449)
+const OWN_FIEF_MS = 900_000; // the longest a member's own change is shown while the list says otherwise (#479)
+const CATCH_UP_MS = [2_000, 35_000, 60_000]; // after such a change the list is asked for sooner: a service looks at its file every 30 seconds
 
 // `fiefs`: whether this service has a list of members' sub-fiefs (#449).
 // `liveMs`: null to hold the live stream, or how often (ms) to ask for the shared live picture instead (#384, live.js).
@@ -137,14 +139,27 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   // #449: the members' sub-fiefs of the map and sietch on the screen. A list, or each of its sub-fiefs, may name a sietch; until the page knows the name of the one shown, none of those is drawn.
   let fiefPlaces = []; // every sub-fief of the list as a place, made once for a list: an open card compares them by identity
   let fiefsShown = { of: null, places: [] }; // the ones of the map and sietch named in `of`; the same array as long as they are the same ones, which fitFiefs() goes by
+  // #479: the member's own changes, until the list has them: id -> { fief (null: removed), place, until }
+  const ownFiefs = new Map();
+  const listHas = (id, { fief }) => {
+    const listed = s.fiefs?.fiefs.find((f) => f.id === id);
+    return fief ? Boolean(listed) && ["name", "picture", "x", "y"].every((k) => listed[k] === fief[k]) : !listed;
+  };
+  function settleOwn() {
+    // a removed one stays noted for the whole time: an older list may still be on its way, and an id is never used again
+    for (const [id, own] of ownFiefs) if (now() > own.until || (own.fief && listHas(id, own))) ownFiefs.delete(id);
+    fiefsShown = { of: null, places: fiefsShown.places };
+  }
   function fiefsHere() {
-    if (!s.fiefs) return [];
+    if (!s.fiefs && !ownFiefs.size) return [];
     const partition = s.instance ?? s.shown ?? s.placesOf ?? defaultPartition(s.config, s.mapKey);
     const copies = Array.isArray(s.instances) ? s.instances : instancesOf(s.config, s.mapKey);
     const name = copies.find((i) => i.partition === partition)?.name ?? null;
     const of = `${s.mapKey}|${name ?? ""}`;
     if (of !== fiefsShown.of) {
-      const places = placesHere(s.fiefs, fiefPlaces, s.mapKey, name);
+      const listed = s.fiefs ? placesHere(s.fiefs, fiefPlaces, s.mapKey, name) : [];
+      const own = [...ownFiefs.values()].filter((o) => o.fief && fiefsBelong(o.fief, s.mapKey, name)).map((o) => o.place);
+      const places = ownFiefs.size ? listed.filter((p) => !ownFiefs.has(p.uid.slice(2))).concat(own) : listed;
       const sameOnes = places.length === fiefsShown.places.length && places.every((p, i) => p === fiefsShown.places[i]);
       fiefsShown = { of, places: sameOnes ? fiefsShown.places : places };
     }
@@ -158,21 +173,28 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   }
   let fiefsTag = null;
   let fiefsTries = 3; // a link to a sub-fief waits for this many failed reads, no longer
+  let fiefsAsked = 0; // reads are numbered: the answer of one is not used after the answer of a later one (#479 asks more often)
+  let fiefsRead = 0;
   async function loadFiefs() {
     let answered = true;
+    const turn = ++fiefsAsked;
     try {
       const r = await getJson(at("/api/map/fiefs"), fiefsTag ? { "if-none-match": fiefsTag } : undefined);
+      if (turn < fiefsRead) return;
+      fiefsRead = turn;
       if (r.notModified) return;
       const { list } = readFiefs(r.body, (s.config?.maps || []).map((m) => m.key));
       if (!list) return; // not understood: what is shown stays
       fiefsTag = r.etag;
       s.fiefs = list;
       fiefPlaces = list.fiefs.map(fiefItem);
-      fiefsShown = { of: null, places: [] };
     } catch (e) {
       if (e?.status !== 404) { answered = false; return; } // the network, or a busy service: what is shown stays
+      if (turn < fiefsRead) return;
+      fiefsRead = turn;
       fiefsTag = null; s.fiefs = null; fiefPlaces = []; // there is no list any more
     } finally {
+      if (answered) settleOwn();
       fiefsTries = answered ? 0 : fiefsTries - 1;
       const first = s.fiefsAwaited && fiefsTries <= 0;
       if (first) s.fiefsAwaited = false;
@@ -186,6 +208,24 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     void soon(5000);
     setInterval(() => { if (!isHidden()) void loadFiefs(); }, FIEFS_MS)?.unref?.();
   }
+
+  // #479: a member has put a sub-fief on the map, changed it or removed it, and the register said so: it shows at once. `fief` is one of the register's checked
+  // answers. Its picture is not asked for before the list names it: the service does not serve it until then, and a refusal might be kept by a cache on the way.
+  let catching = null;
+  function ownChange(id, fief) {
+    ownFiefs.set(id, { fief, place: fief && fiefItem({ ...fief, picture: undefined }), until: now() + OWN_FIEF_MS });
+    settleOwn();
+    fitFiefs();
+    clearTimeout(catching);
+    const ask = (i) => {
+      if (!fiefs || i >= CATCH_UP_MS.length || [...ownFiefs].every(([k, own]) => listHas(k, own))) return;
+      catching = setTimeout(async () => { await loadFiefs(); ask(i + 1); }, CATCH_UP_MS[i]);
+      catching?.unref?.();
+    };
+    ask(0);
+  }
+  const showFief = (fief) => ownChange(fief.id, fief);
+  const hideFief = (id) => ownChange(id, null);
 
   // the places and, when they are in, the nodes: one list for the chart, the filters and the search
   function compose() {
@@ -719,5 +759,5 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
 
   const wake = () => s.es?.wake?.(); // the page is looked at again
 
-  return { wake, s, on, serverNow, breachAge, startFiefs, loadFiefs, loadConfig, openMap, prefetch, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen), ensureNodes, setWantsNodes, rowOf, shownUid };
+  return { wake, s, on, serverNow, breachAge, startFiefs, loadFiefs, showFief, hideFief, loadConfig, openMap, prefetch, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen), ensureNodes, setWantsNodes, rowOf, shownUid };
 }

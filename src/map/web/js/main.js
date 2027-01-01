@@ -19,6 +19,7 @@ import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
 import { afterStop, afterRefused, defaultPartition, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, mapChoices, resolveStart, shownWords } from "./sietch.js";
 import { setupNotes } from "./notes.js";
+import { createRegister, signInWith, takeToken } from "./fiefRegister.js";
 import { createMapPicker } from "./mapPicker.js";
 import { connectHost } from "./hostLayers.js";
 import { createHostPanel } from "./hostPanel.js";
@@ -28,6 +29,8 @@ import { areaRowKey, areasOf, dotShownBeside } from "./hazards.js";
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
 setBase(document.documentElement.dataset.base); // the path prefix the server put on <html> (KYNES_BASE_PATH), before anything asks for an address
+// #479: a page with a sub-fief register takes the sign-in token out of its address first, before anything below reads or writes the link
+const registerSignIn = document.documentElement.dataset.fiefRegister === "1" ? signInWith(takeToken(window)) : null;
 const store = createStore({ liveMs: liveInterval(document.documentElement.dataset.live), fiefs: document.documentElement.dataset.fiefs === "1", isHidden: () => document.hidden }); // #384: a page behind a shared cache says data-live="poll"
 document.addEventListener("visibilitychange", () => { if (!document.hidden) store.wake(); }); // a shared picture is not asked for while hidden
 const cam = createCamera();
@@ -58,6 +61,7 @@ let toastTimer = null;
 
 const app = {
   store, view, cam,
+  register: registerSignIn && createRegister({ signIn: registerSignIn, maps: () => (store.s.config?.maps || []).map((m) => m.key) }), // null without one
   invalidate() { dirty = true; },
   // The filters changed: draw again and put them in the page link.
   filtersChanged() { dirty = true; scheduleHash(); store.ensureNodes(); },

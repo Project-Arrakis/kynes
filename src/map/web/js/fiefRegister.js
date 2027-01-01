@@ -1,0 +1,307 @@
+// fiefRegister.js -- the page's client of a sub-fief register (#479): the sign-in, the six calls, and what to say when one of them fails. No DOM.
+//
+// A register is a small service of the operator's own beside the map, where members put their sub-fiefs on it. A page talks to one only when its <html> says
+// data-fief-register="1".
+//
+// The token and the session are kept in memory only: never in an address, in storage, in a log or in an error. The token goes into the one request that signs
+// in, the session into a header of the other calls. What the service answers is checked before it is used.
+
+import { at } from "./base.js";
+import { readFiefs } from "./fiefs.js";
+import { cleanText } from "./hostLayers.js";
+
+const ROOT = "/api/fief-register/";
+const TOKEN_KEY = "fief-token"; // in the address: #map=HaggaBasin&fief-token=...
+const MAX_TOKEN = 4096;
+const MAX_PICTURE = 1024 * 1024; // a finished picture, as the map serves it
+export const CALL_MS = 20_000;
+export const UPLOAD_MS = 90_000; // the service gives a picture 60 seconds to arrive and 10 to be made ready
+
+// ---- what to say ----------------------------------------------------------------------------------------------------------------------
+
+const OUT_OF_DATE = "This page may be out of date. Reload it and try again.";
+
+// "30 seconds", "1 minute", "5 minutes": never less than what was asked for
+function wait(seconds) {
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 3600) return "a few minutes";
+  const [n, unit] = seconds < 60 ? [seconds, "second"] : [Math.ceil(seconds / 60), "minute"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+}
+
+const NAME = {
+  short: "This base name is too short. Use at least 2 characters.",
+  long: "This base name is too long. Use 40 characters or fewer.",
+  characters: "A base name can only contain letters, digits, spaces and ' - . , & ! ( ). Remove any other characters.",
+  letters: "This base name has no letters or digits. Add at least one."
+};
+
+// One for each code of the service: what happened, and what to do next.
+const REFUSED = {
+  request: () => OUT_OF_DATE,
+  route: () => OUT_OF_DATE,
+  method: () => OUT_OF_DATE,
+  length: () => OUT_OF_DATE,
+  "sign-in": () => "Your sign-in has expired or wasn't accepted. Reload the page and try again.",
+  session: () => "Your session has ended. Reload the page to sign in again.",
+  origin: () => "Sub-fiefs can't be changed from this web address. Open the map from its usual website and try again.",
+  blocked: () => "You're not allowed to add or change sub-fiefs. If you think this is a mistake, contact an admin.",
+  fief: () => "This sub-fief doesn't exist any more. Reload the page to see your current list.",
+  draft: () => "The picture you uploaded is no longer available. Choose it again.",
+  character: () => "This character can't be used right now. Choose another one, or reload the page and try again.",
+  limit: ({ limits }) => `${limits ? `You've reached your limit of ${limits.fiefs} sub-fief${limits.fiefs === 1 ? "" : "s"}.` : "You've reached your limit of sub-fiefs."} Remove one before you add another.`,
+  full: () => "The map has no room for more sub-fiefs right now. Tell an admin, or try again later.",
+  "too-large": ({ limits }) => `This picture file is too large. Choose one that is ${Math.floor((limits?.pictureBytes ?? 20 * 1024 * 1024) / (1024 * 1024))} MB or smaller.`,
+  "picture-type": () => "This file isn't a picture that can be used. Choose a JPEG, PNG or WebP file.",
+  name: ({ why }) => (Object.hasOwn(NAME, why) ? NAME[why] : "This base name can't be used. Choose another one."),
+  map: () => "Sub-fiefs can't be added to this map. Choose another map and try again.",
+  place: () => "The pin is outside the map. Move it onto the map and try again.",
+  "picture-damaged": () => "This picture is damaged and can't be opened. Choose another one.",
+  "picture-size": () => "This picture has too few or too many pixels. Choose one that is at least 16 by 16 pixels and no more than 40 megapixels.",
+  "picture-slow": () => "This picture took too long to process. Choose a smaller one.",
+  "slow-down": ({ retryAfter }) => `You're doing that too often. Wait ${wait(retryAfter)}, then try again.`,
+  busy: ({ retryAfter }) => `The sub-fief service is busy right now. Wait ${wait(retryAfter)}, then try again.`,
+  storage: () => "The sub-fief service can't save anything right now. Try again in a few minutes."
+};
+// What the page finds out by itself.
+const FOUND = {
+  "no-token": () => "You're not signed in. Sign in to this website, then open the map again.",
+  "other-member": () => "You're now signed in as a different member. Check your list, then try again.",
+  offline: () => "You're offline. Check your internet connection, then try again.",
+  timeout: () => "The sub-fief service took too long to answer. Try again in a few minutes.",
+  down: () => "The sub-fief service isn't available right now. Try again in a few minutes.",
+  answer: () => "Something went wrong. Reload the page and try again.",
+  cancelled: () => "The upload was cancelled. Choose a picture to start again."
+};
+export const REGISTER_CODES = Object.freeze({ refused: Object.freeze(Object.keys(REFUSED)), found: Object.freeze(Object.keys(FOUND)), name: Object.freeze(Object.keys(NAME)) });
+
+// Said after the sentence when the service may have done what was asked and its answer was lost.
+const PERHAPS = {
+  claim: "Your sub-fief may already be saved, so check your list first.",
+  replace: "Your new picture may already be saved, so check your list first.",
+  relinquish: "Your sub-fief may already be removed, so check your list first."
+};
+const LOST = new Set(["offline", "timeout", "down", "answer"]);
+
+// `text` is what the member reads. `perhaps`: the service may have done it all the same. The message is the code alone, so nothing private reaches a log.
+export class RegisterError extends Error {
+  constructor(code, { why, retryAfter, limits = null, sent = false } = {}) {
+    super(code);
+    this.name = "RegisterError";
+    this.code = code;
+    this.retryAfter = Number.isInteger(retryAfter) && retryAfter > 0 ? retryAfter : null; // seconds
+    this.sent = sent; // the call went out, and nothing says that it was refused
+    this.perhaps = false;
+    this.text = (REFUSED[code] ?? FOUND[code])({ why, retryAfter, limits });
+  }
+}
+function mayBeDone(error, call) {
+  if (error instanceof RegisterError && error.sent && LOST.has(error.code)) {
+    error.perhaps = true;
+    error.text = `${error.text} ${PERHAPS[call]}`;
+  }
+  return error;
+}
+
+// ---- the token ------------------------------------------------------------------------------------------------------------------------
+
+// The token in the page's address, or null. It is taken out of the address, and out of this entry of the browser's history, at once; the rest of the link stays
+// as it is. Call this before anything else reads or writes the link.
+export function takeToken({ location, history }) {
+  const isToken = (part) => new URLSearchParams(part).has(TOKEN_KEY);
+  const parts = location.hash.replace(/^#/, "").split("&");
+  const found = parts.filter(isToken);
+  if (!found.length) return null;
+  const rest = parts.filter((part) => !isToken(part)).join("&");
+  history.replaceState(history.state, "", `${location.href.split("#")[0]}${rest ? `#${rest}` : ""}`);
+  const token = new URLSearchParams(found[0]).get(TOKEN_KEY);
+  return token && token.length <= MAX_TOKEN ? token : null;
+}
+
+// How the page gets a token: this one, once, then none. Another way to sign in later replaces this function and nothing else.
+export function signInWith(token) {
+  let left = token;
+  return async () => { const one = left; left = null; return one; };
+}
+
+// ---- the answers ----------------------------------------------------------------------------------------------------------------------
+
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const isText = (v) => typeof v === "string" && v.length >= 1 && v.length <= 1024;
+const isCount = (v) => Number.isSafeInteger(v) && v > 0;
+const isList = (v, each) => Array.isArray(v) && v.length <= 100 && v.every(each);
+const DRAFT = /^[0-9a-f]{32}$/;
+const SESSION = /^[A-Za-z0-9._~+/=-]{1,512}$/; // what may stand in an Authorization header
+const isBounds = (b) => isObject(b) && ["minX", "maxX", "minY", "maxY"].every((k) => Number.isFinite(b[k])) && b.minX < b.maxX && b.minY < b.maxY;
+const isCharacter = (c) => isObject(c) && isText(c.name) && typeof c.found === "boolean";
+const isOpenMap = (m) => isObject(m) && isText(m.map) && isBounds(m.bounds) && (m.sietch === null || (isText(m.sietch) && cleanText(m.sietch) !== ""));
+
+const readOwn = (raw, maps) => readFiefs({ v: 2, fiefs: raw }, maps).list?.fiefs ?? null; // by the same rules as the map's own list
+
+// What is the member's, checked whole; null for anything else. `name` of a character is what the service wants to hear again, `label` is what is shown.
+export function readMine(raw, maps) {
+  if (!isObject(raw) || !isObject(raw.member) || !isText(raw.member.name) || (raw.list !== 1 && raw.list !== 2)) return null;
+  if (!isList(raw.characters, isCharacter) || !isList(raw.maps, isOpenMap)) return null;
+  if (!isObject(raw.limits) || !isCount(raw.limits.fiefs) || !isCount(raw.limits.pictureBytes)) return null;
+  const fiefs = readOwn(raw.fiefs, maps);
+  if (!fiefs) return null;
+  return {
+    member: { name: cleanText(raw.member.name) || "Unnamed member" },
+    characters: raw.characters.map((c) => ({ name: c.name, label: cleanText(c.name) || "Unnamed character", slot: Number.isInteger(c.slot) ? c.slot : null, found: c.found })),
+    maps: raw.maps.filter((m) => maps.includes(m.map)).map(({ map, sietch, bounds: b }) => ({ map, sietch: sietch === null ? null : cleanText(sietch), bounds: { minX: b.minX, maxX: b.maxX, minY: b.minY, maxY: b.maxY } })),
+    limits: { fiefs: raw.limits.fiefs, pictureBytes: raw.limits.pictureBytes },
+    list: raw.list, // what other people see beside a sub-fief: the member's name only (1), or the character too (2)
+    fiefs
+  };
+}
+
+const parsed = (text) => { try { return JSON.parse(text); } catch { return undefined; } };
+
+// ---- the client -----------------------------------------------------------------------------------------------------------------------
+
+// `signIn()` resolves to a token, or to null when nobody is signed in. `maps()` is the keys of this page's maps. Every call resolves to its checked answer or
+// rejects with a RegisterError.
+export function createRegister({ signIn, maps, fetchImpl = (...a) => fetch(...a), XHR = globalThis.XMLHttpRequest, isOnline = () => globalThis.navigator?.onLine !== false, callMs = CALL_MS, uploadMs = UPLOAD_MS }) {
+  let session = null; // { key, member }
+  let wasSignedIn = false;
+  let signing = null; // the sign-in under way: calls made at the same time wait for the one
+  let token = null; // one the service has not answered for yet: a sign-in that did not get through is tried again with it
+  let limits = null;
+
+  const fault = (code, more) => new RegisterError(code, { limits, ...more });
+
+  // An answer that is not a good one. What is not JSON did not come from the service but from what stands before it.
+  function refused(status, body) {
+    const sent = status < 400 || status >= 500; // a 4xx was refused: nothing was done
+    if (body === undefined) return fault(status === 413 ? "too-large" : status === 429 ? "slow-down" : "down", { sent });
+    const known = isObject(body) && typeof body.error === "string" && Object.hasOwn(REFUSED, body.error);
+    return known ? fault(body.error, { why: body.why, retryAfter: body.retryAfter }) : fault("answer", { sent });
+  }
+
+  async function ask(route, { body, key }) {
+    const stop = new AbortController();
+    const sent = isOnline();
+    let late = false;
+    const timer = setTimeout(() => { late = true; stop.abort(); }, callMs);
+    let status, text;
+    try {
+      const response = await fetchImpl(at(ROOT + route), {
+        method: body === undefined ? "GET" : "POST", cache: "no-store", redirect: "error", signal: stop.signal,
+        headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) })
+      });
+      status = response.status;
+      text = await response.text();
+    } catch {
+      throw fault(late ? "timeout" : isOnline() ? "down" : "offline", { sent });
+    } finally { clearTimeout(timer); }
+    const answer = parsed(text);
+    if (status < 200 || status > 299 || answer === undefined) throw refused(status, answer);
+    return answer;
+  }
+
+  async function begin() {
+    if (!token) {
+      try { token = await signIn(); } catch { throw fault("down"); }
+      if (!token) throw fault(wasSignedIn ? "session" : "no-token");
+    }
+    let answer;
+    try { answer = await ask("session", { body: { token } }); } catch (error) {
+      if (error.code === "sign-in" || error.code === "answer") token = null;
+      error.sent = false; // the call this sign-in was for has not been made
+      throw error;
+    }
+    token = null; // it is good for one sign-in
+    const mine = readMine(answer, maps());
+    if (!mine || typeof answer.session !== "string" || !SESSION.test(answer.session) || !Number.isFinite(answer.expiresAt)) throw fault("answer");
+    limits = mine.limits;
+    wasSignedIn = true;
+    session = { key: answer.session, member: mine.member.name };
+    return { session, mine };
+  }
+  const start = () => { signing ??= begin().finally(() => { signing = null; }); return signing; };
+  const ready = async () => session ?? (await start()).session;
+
+  // Makes a call with the session. One that has ended is renewed once and the call is made once more: it was refused, so nothing was done.
+  async function signedIn(call, { anyMember = false } = {}) {
+    const run = async (one) => {
+      try { return await call(one.key); } catch (error) { if (error.code === "session" && session === one) session = null; throw error; }
+    };
+    const first = await ready();
+    try { return await run(first); } catch (error) {
+      if (error.code !== "session") throw error;
+      const next = await ready();
+      if (!anyMember && next.member !== first.member) throw fault("other-member"); // it was another member who asked for this
+      return await run(next);
+    }
+  }
+
+  function readDone(answer) {
+    const fief = isObject(answer) && typeof answer.published === "boolean" ? readOwn([answer.fief], maps())?.[0] : null;
+    if (!fief) throw fault("answer", { sent: true });
+    return { fief, published: answer.published };
+  }
+
+  // fetch() cannot say how much of a file has been sent, so this one call is an XMLHttpRequest.
+  function upload(file, key, { onProgress, signal }) {
+    return new Promise((yes, no) => {
+      if (signal?.aborted) { no(fault("cancelled")); return; }
+      const xhr = new XHR();
+      const cancel = () => xhr.abort();
+      const end = (settle, value) => { signal?.removeEventListener("abort", cancel); settle(value); };
+      xhr.open("POST", at(`${ROOT}pictures`));
+      xhr.responseType = "blob";
+      xhr.timeout = uploadMs;
+      xhr.setRequestHeader("authorization", `Bearer ${key}`);
+      xhr.setRequestHeader("content-type", "application/octet-stream"); // the service goes by the bytes, not by what a file is called
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable && e.total > 0) onProgress?.(Math.min(1, e.loaded / e.total)); };
+      xhr.onload = () => end(yes, { status: xhr.status, draft: xhr.getResponseHeader("x-fief-draft"), blob: xhr.response ?? new Blob([]) });
+      xhr.onerror = () => end(no, fault(isOnline() ? "down" : "offline"));
+      xhr.ontimeout = () => end(no, fault("timeout"));
+      xhr.onabort = () => end(no, fault("cancelled"));
+      signal?.addEventListener("abort", cancel, { once: true });
+      xhr.send(file);
+    });
+  }
+  async function sendPicture(file, key, options) {
+    if (file.size > limits.pictureBytes) throw fault("too-large"); // not sent only to be refused
+    const { status, draft, blob } = await upload(file, key, options);
+    if (status < 200 || status > 299) throw refused(status, parsed(await blob.slice(0, 8192).text()));
+    const head = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+    const word = (from) => String.fromCharCode(...head.slice(from, from + 4));
+    if (!DRAFT.test(draft ?? "") || blob.size > MAX_PICTURE || word(0) !== "RIFF" || word(8) !== "WEBP") throw fault("answer");
+    return { draft, picture: blob.slice(0, blob.size, "image/webp") }; // its type is said here, so it is never taken for anything else
+  }
+
+  const write = async (call, body, read) => {
+    try { return read(await signedIn((key) => ask(call, { key, body }))); } catch (error) { throw mayBeDone(error, call); }
+  };
+
+  return {
+    // What is the member's. Signs in first when there is no session yet.
+    async mine() {
+      if (!session) return (await start()).mine;
+      const mine = readMine(await signedIn((key) => ask("mine", { key }), { anyMember: true }), maps());
+      if (!mine) throw fault("answer");
+      limits = mine.limits;
+      return mine;
+    },
+    // Sends a picture file. Resolves to { draft, picture }: the word to claim with, and the finished picture as others will see it. `onProgress` is told how much
+    // has been sent, 0 to 1; `signal` cancels.
+    picture: (file, { onProgress, signal } = {}) => signedIn((key) => sendPicture(file, key, { onProgress, signal })),
+    // Resolve to { fief, published }; `published` false: it is saved, and the map's list follows in a few minutes. The same call with the same draft makes nothing new.
+    claim: ({ character, name, map, x, y, draft }) => write("claim", { character, name, map, x: Math.round(x), y: Math.round(y), draft }, readDone),
+    replace: ({ id, draft }) => write("replace", { id, draft }, readDone),
+    // Resolves to { removed, published }. One that was gone before is as good as removed.
+    async relinquish(id) {
+      try {
+        return await write("relinquish", { id }, (answer) => {
+          if (!isObject(answer) || answer.removed !== id || typeof answer.published !== "boolean") throw fault("answer", { sent: true });
+          return { removed: id, published: answer.published };
+        });
+      } catch (error) {
+        if (error.code === "fief") return { removed: id, published: true };
+        throw error;
+      }
+    }
+  };
+}

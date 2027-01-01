@@ -25,10 +25,10 @@ export function createFiefFeed({ client, load, clear, onNote, onFault = () => {}
   let denials = 0; // how often a read was refused without a reason, each within ten minutes of the one before: one good answer in between does not start anew
   let deniedAt = -Infinity;
   let asked = -Infinity; // when the list was last asked for
-  let held = null; // { until, error }: nothing is asked before that time
+  let held = null; // { until, error, asked }: nothing is asked before that time. `asked`: the service asked for the wait
   let timer = null;
   let loading = false;
-  let again = false;
+  let again = false; // the list is read once more when this one is over. "at once": also when the page would wait by itself, not when the service asked for that
 
   const say = (next) => { state = next; onNote(FIEF_NOTES[next] ?? ""); };
   function shut(next) { out = next !== "loading"; times = 0; held = null; clear(); say(next); } // what was to be asked again is asked no more
@@ -42,7 +42,7 @@ export function createFiefFeed({ client, load, clear, onNote, onFault = () => {}
     }
     if (error.code === "other-member") { again = true; return; } // the new member is signed in by now
     times++;
-    held = { until: now() + waitAfter(error, times, random), error };
+    held = { until: now() + waitAfter(error, times, random), error, asked: Boolean(error.retryAfter) };
     if (state === "loading") say("down");
   }
   const get = async () => (register ??= await client());
@@ -68,8 +68,8 @@ export function createFiefFeed({ client, load, clear, onNote, onFault = () => {}
       register?.check();
       if (!isHidden() && !(out && !register?.can())) { // signed out: there is nothing to ask with before the next token
         loading = true; asked = now();
-        do { again = false; await load(); } while (again);
-      }
+        do { if (again === "at once" && !held?.asked) held = null; again = false; await load(); } while (again);
+      } else again = false; // the next one is an ordinary one again
     } catch (error) { onFault(error); } finally { loading = false; plan(); } // an error of the page itself: the next list is read all the same, as it may say that a member is blocked
   }
 
@@ -80,6 +80,12 @@ export function createFiefFeed({ client, load, clear, onNote, onFault = () => {}
     async wake(apart = 0) {
       register?.check();
       if (now() - asked >= apart) await run();
+    },
+    // A save was refused by something that does not say why (fiefRegister.js, onStray). The list shows whether the member may still see it: it is read at once, and once
+    // more when one is on its way, unless the service asked for a wait.
+    async ask() {
+      again = "at once";
+      await run();
     },
     // what the client says of who is signed in (fiefRegister.js, onState)
     heard(code) {
@@ -92,7 +98,7 @@ export function createFiefFeed({ client, load, clear, onNote, onFault = () => {}
         denials = now() - deniedAt > QUIET_MS ? 1 : denials + 1; deniedAt = now();
         shut("down");
         times = denials;
-        held = { until: now() + waitAfter({}, times, random), error: new Error(code) };
+        held = { until: now() + waitAfter({}, times, random), error: Object.assign(new Error(code), { code }), asked: false };
         plan();
       }
       else shut(SHUT[code]);

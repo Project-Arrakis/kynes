@@ -196,7 +196,7 @@ export function createPanels(app) {
         else if (!c.on) { for (const k of offKeys(item, view.off)) view.off = turnOn(view.off, k); changed(); }
         app.selectItem(item, { fly: true });
       };
-      rows.push(h("li", { class: c.on ? "" : "off" }, h("button", { type: "button", [GO]: "1", title: c.on ? `${item.title}, ${item.kindLabel || item.kind}, ${where(item, c.x, c.y)}` : "Click to switch its kind on and go there", onclick: go },
+      rows.push(h("li", { class: c.on ? "" : "off", "data-fief": Boolean(item.uid?.startsWith("m:")) }, h("button", { type: "button", [GO]: "1", title: c.on ? `${item.title}, ${item.kindLabel || item.kind}, ${where(item, c.x, c.y)}` : "Click to switch its kind on and go there", onclick: go },
         item.host ? shapeNode(item.layer) : iconEl(item),
         h("span", { class: "txt" }, h("span", { class: "t" }, `${item.title}${c.on ? "" : " (off)"}`), h("span", { class: "s" }, `${isChart() ? item.kindLabel : item.kind}${fiefOwner(item) ? ` of ${fiefOwner(item)}` : ""} · ${whereShort(item, c.x, c.y)}`)),
         !isChart() && h("span", { class: "d" }, `${fmtDist(c.d)} ${bearing(c.x - ref.x, c.y - ref.y)}`))));

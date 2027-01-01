@@ -29,6 +29,8 @@ const narrow = (page) => page.viewportSize().width <= 900;
 const openPanel = (page) => page.getByRole("button", { name: narrow(page) ? "Sub-fiefs" : "My sub-fiefs", exact: true }).click();
 const choose = (page, file = PICTURE) => panel(page).locator('input[type="file"]').setInputFiles(file);
 const claims = (service) => service.calls.filter((c) => c.route === "claim").map((c) => JSON.parse(Buffer.from(c.body).toString("utf8")));
+const OPEN_AGAIN = "Make sure you're signed in on the website this map belongs to, then open the map again.";
+const KEPT = "What you entered is kept in this tab, except the picture.";
 const routes = (service) => service.calls.map((c) => c.route);
 
 // Another map, chosen with the map button.
@@ -809,7 +811,7 @@ const SAVES = {
   relinquish: { done: { status: 200, body: { removed: "a1", published: true } }, words: ["Your sub-fief was removed.", "Your sub-fief wasn't removed."], prepare: (s) => ownTwo(s), go: async (page) => { await openPanel(page); await press(page, "Remove Example Camp"); return "Remove"; } }
 };
 const ENDS = {
-  "the session ends": { end: (service) => service.endSessions(), title: "You're signed out", why: (kept) => `Your session has ended. ${kept ? "What you entered is kept, except the picture. " : ""}Reload the page, then sign in again if you need to.` },
+  "the session ends": { end: (service) => service.endSessions(), title: "You're signed out", why: (kept) => `Your session has ended. ${kept ? `${KEPT} ` : ""}${OPEN_AGAIN}` },
   "the member is blocked": { end: (service) => service.block("one"), title: "You can't add sub-fiefs", why: () => "You can't see members' sub-fiefs, and you can't add or change your own. If you think this is a mistake, contact an admin." }
 };
 const lookAgain = (page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
@@ -1537,9 +1539,97 @@ for (const [route, words] of [["replace", "Example Camp has a new picture now."]
     await press(page, "Close my sub-fiefs");
     await openPanel(page);
     await heading(page, "You're signed out");
-    await expect(said(page)).toHaveText(`It isn't clear whether your ${route === "replace" ? "new picture was saved" : "sub-fief was removed"}. Your session has ended. Reload the page, then sign in again if you need to.`);
+    await expect(said(page)).toHaveText(`It isn't clear whether your ${route === "replace" ? "new picture was saved" : "sub-fief was removed"}. Your session has ended. ${OPEN_AGAIN}`);
   });
 }
+// #503: and the session ends when the answer has been lost for a while: both are said.
+for (const [route, what] of [["claim", "sub-fief was saved"], ["replace", "new picture was saved"], ["relinquish", "sub-fief was removed"]]) {
+  test(`${route}: its answer is lost, and then the session ends: it says that, and still that the outcome isn't clear`, async ({ page }) => {
+    const service = await open(page, { prepare: route === "claim" ? () => {} : ownTwo });
+    if (route === "claim") await lostClaim(page, service); else { await openPanel(page); await first[route](page, service); }
+    service.endSessions();
+    await lookAgain(page);
+    await heading(page, "You're signed out");
+    await expect(said(page)).toHaveText(`It isn't clear whether your ${what}. Your session has ended. ${route === "claim" ? `${KEPT} ` : ""}${OPEN_AGAIN}`);
+    await nothingOf(page);
+  });
+}
+test("the answer to a claim is lost with the panel closed, and then the session ends: both are said when it is opened again", async ({ page }) => {
+  const service = await open(page, { slow: { claim: 1000 } });
+  await toPreview(page);
+  service.fail("claim", "lost");
+  await press(page, "Confirm");
+  await press(page, "Close my sub-fiefs");
+  await expect(page.locator("#toast")).toHaveText("It isn't clear whether Example Camp was saved. Open My sub-fiefs to check.");
+  service.endSessions();
+  await lookAgain(page);
+  await expect(page.locator("#toast")).toHaveText("It isn't clear whether your sub-fief was saved.");
+  await openPanel(page);
+  await heading(page, "You're signed out");
+  await expect(said(page)).toHaveText(`It isn't clear whether your sub-fief was saved. Your session has ended. ${KEPT} ${OPEN_AGAIN}`);
+  await nothingOf(page);
+});
+test("a lost answer that the list has settled is not brought up when the session ends", async ({ page }) => {
+  const service = await open(page, { prepare: ownTwo });
+  await openPanel(page);
+  await first.relinquish(page, service);
+  await press(page, "Check my list");
+  await heading(page, "1 of 30 sub-fiefs");
+  service.endSessions();
+  await lookAgain(page);
+  await heading(page, "You're signed out");
+  await expect(said(page)).toHaveText(`Your session has ended. ${OPEN_AGAIN}`);
+});
+test("a claim is refused with a 429 that is not in the service's words: it says that there were too many requests, and the next try saves it", async ({ page }) => {
+  const service = await open(page);
+  await toPreview(page);
+  service.fail("claim", { status: 429, body: { success: false } });
+  await press(page, "Confirm");
+  await expect(said(page)).toHaveText("Too many requests from your network right now. Try again in a few minutes.");
+  await expect(panel(page).getByRole("button", { name: "Check my list" })).toHaveCount(0); // nothing was done, so there is nothing to check
+  await confirm(page);
+  expect(service.list().fiefs).toHaveLength(1);
+});
+// The longest message of a screen that has little else, and as much again, as a wider font or a larger one may need more lines: none of it is cut, and the line above the button keeps its distance.
+for (const [width, height] of [[1440, 900], [375, 812], [1280, 560]]) {
+  test(`the message of a lost answer and an ended session has its room at ${width} x ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const service = await open(page);
+    await lostClaim(page, service);
+    service.endSessions();
+    await lookAgain(page);
+    await heading(page, "You're signed out");
+    await page.setViewportSize({ width, height });
+    await said(page).evaluate((box) => { box.append(` ${box.textContent}`); });
+    await expect.poll(() => panel(page).evaluate((box) => {
+      const part = (name) => box.querySelector(name).getBoundingClientRect();
+      const told = box.querySelector(".fiefs-told");
+      return { cut: told.scrollHeight - told.clientHeight, above: Math.round(part(".fiefs-foot").top - part(".fiefs-trouble").bottom), below: Math.round(box.getBoundingClientRect().bottom - part(".fiefs-foot").bottom) };
+    })).toEqual({ cut: 0, above: 10, below: 1 });
+  });
+}
+// #503: something before the service refuses a save. Whether the member may still see the sub-fiefs is for the list to say, and it is asked at once.
+test("a claim is refused with a 403 that gives no reason: the list is read right after it, and the member can check", async ({ page }) => {
+  const service = await open(page);
+  await toPreview(page);
+  const before = routes(service).filter((r) => r === "list").length;
+  service.fail("claim", { status: 403, body: "<html><body>Forbidden</body></html>" });
+  await press(page, "Confirm");
+  await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible();
+  await expect.poll(() => routes(service).filter((r) => r === "list").length).toBe(before + 1);
+  await page.waitForTimeout(500);
+  await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible(); // a good list takes nothing from the screen
+});
+test("a claim and then the list are refused with a 403 that gives no reason: everything goes, and it says what isn't clear", async ({ page }) => {
+  const service = await open(page);
+  await toPreview(page);
+  const no = { status: 403, body: "<html><body>Forbidden</body></html>" };
+  service.fail("claim", no); service.fail("list", no);
+  await press(page, "Confirm");
+  await heading(page, "Your sub-fiefs can't be shown");
+  await expect(said(page)).toHaveText("It isn't clear whether your sub-fief was saved. Your sub-fiefs can't be loaded right now. Try again in a few minutes.");
+  await nothingOf(page);
+});
 test("the answer to a new picture is lost, and another one is chosen: the first is not shown as the second", async ({ page }) => {
   const service = await open(page, { prepare: ownTwo });
   const again = async () => { await choose(page); await expect(panel(page).getByText("This is how other members will see it.")).toBeVisible(); };
@@ -1771,6 +1861,23 @@ test("a token that is refused: the panel shows nothing of what the tab's storage
   await again("two");
   await expect.poll(() => stored(page)).toBeNull();
 });
+test("the map is opened without a token: what was typed is deleted, and the same member does not get it back either", async ({ page }) => {
+  const service = await open(page);
+  await toPreview(page);
+  expect(await stored(page)).toContain("Example Camp");
+  const again = async (token) => { await page.goto("about:blank"); await page.goto(`${ORIGIN}/#map=HaggaBasin${token}`); await ready(page); };
+  await again("");
+  await expect.poll(() => stored(page)).toBeNull();
+  await openPanel(page);
+  await nothingOf(page);
+  await again(`&fief-token=${service.token("one")}`);
+  await openPanel(page);
+  await expect(panel(page)).toContainText("You have no sub-fiefs yet"); // the list, and not the step that was left
+  await expect(panel(page)).not.toContainText("Example Camp");
+  await panel(page).getByRole("button", { name: "Add a sub-fief" }).click();
+  await panel(page).getByRole("button", { name: "Next" }).click();
+  await expect(panel(page).getByLabel("Base name")).toHaveValue("");
+});
 test("blocked in the middle: it says so at once, nothing that was entered stays, and the next sign-in says the same", async ({ page }) => {
   const service = await open(page);
   await toPreview(page);
@@ -1811,17 +1918,32 @@ test("the session ends at the preview: nothing to confirm any more, and after th
   await toPreview(page);
   service.endSessions();
   await press(page, "Confirm");
-  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Your sub-fief wasn't saved. Your session has ended. What you entered is kept, except the picture. Reload the page, then sign in again if you need to.");
+  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText(`Your sub-fief wasn't saved. Your session has ended. ${KEPT} ${OPEN_AGAIN}`);
   await expect(panel(page).getByRole("button", { name: "Confirm" })).toHaveCount(0);
   await expect(panel(page).getByRole("heading", { level: 3 })).toBeFocused();
   await nothingOf(page);
   await press(page, "Close");
   await openPanel(page);
   await heading(page, "You're signed out");
-  await expect(panel(page).getByText(/What you entered is kept, except the picture\./)).toBeVisible();
+  await expect(panel(page).getByText(KEPT)).toBeVisible();
   await page.goto("about:blank");
   await page.goto(`${ORIGIN}/#map=HaggaBasin&fief-token=${service.token()}`);
   await ready(page);
+  await openPanel(page);
+  await filled(page);
+});
+// #503: the member does what the sentence says, in its order, and is signed out of the website too. The map that is opened before the sign-in there gets no token.
+test("the session ends, and the member does what the panel says: what it said is kept is there", async ({ page }) => {
+  const service = await open(page);
+  await toPreview(page);
+  service.endSessions();
+  await lookAgain(page);
+  await heading(page, "You're signed out");
+  const words = await said(page).textContent();
+  expect(words).toContain("What you entered is kept");
+  const go = async (token) => { await page.goto("about:blank"); await page.goto(`${ORIGIN}/#map=HaggaBasin${token}`); await ready(page); await page.waitForTimeout(500); };
+  if (words.search(/Reload|open the map/) < words.search(/sign(ed)? in/)) await go("");
+  await go(`&fief-token=${service.token()}`);
   await openPanel(page);
   await filled(page);
 });
@@ -1848,7 +1970,7 @@ test("a token that is refused, as after a restore: it says to wait and to open t
   await open(page, { prepare: (s) => s.fail("session", { error: "sign-in" }) });
   await openPanel(page);
   await heading(page, "You're signed out");
-  await expect(panel(page).getByText("You couldn't be signed in. Wait a minute, then open the map again from the website it belongs to. If that doesn't help, sign in there again.")).toBeVisible();
+  await expect(panel(page).getByText(`You couldn't be signed in. Wait a minute. ${OPEN_AGAIN}`)).toBeVisible();
 });
 test("a service that is down: Try again reads the list", async ({ page }) => {
   const service = await open(page);

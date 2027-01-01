@@ -164,8 +164,8 @@ test("token and session: each goes only where it belongs, and no error repeats t
 const OLD = "This page may be out of date. Reload it and try again.";
 const SENTENCES = {
   request: OLD, route: OLD, method: OLD, length: OLD,
-  "sign-in": "You couldn't be signed in. Wait a minute, then open the map again from the website it belongs to. If that doesn't help, sign in there again.",
-  session: "Your session has ended. Reload the page, then sign in again if you need to.",
+  "sign-in": "You couldn't be signed in. Wait a minute. Make sure you're signed in on the website this map belongs to, then open the map again.",
+  session: "Your session has ended. Make sure you're signed in on the website this map belongs to, then open the map again.",
   origin: "Sub-fiefs can't be changed from this web address. Open the map from its usual website and try again.",
   blocked: "You can't see members' sub-fiefs, and you can't add or change your own. If you think this is a mistake, contact an admin.",
   fief: "This sub-fief doesn't exist any more. Check your list.",
@@ -206,10 +206,14 @@ test("sentences: every code of the service has one, with a next step", () => {
   for (const [bytes, size] of [[1024 * 1024, "1 MB"], [3.9 * 1024 * 1024, "3 MB"], [1024 * 1024 - 1, "1023 KB"], [500 * 1024, "500 KB"], [100, "1 KB"]]) {
     assert.equal(new RegisterError("too-large", { limits: { ...limits, pictureBytes: bytes } }).text, `This picture file is too large. Choose one that is ${size} or smaller.`);
   }
-  for (const text of Object.values(SENTENCES)) if (text !== OLD && text !== SENTENCES.session) assert.doesNotMatch(text, /reload/i, "the picture is lost by it");
-  assert.ok(FIEF_NOTES.ended.endsWith(SENTENCES.session.replace("Your session has ended. ", "")), "the filters and the panel give the same advice");
+  for (const text of Object.values(SENTENCES)) if (text !== OLD) assert.doesNotMatch(text, /reload/i, "the picture is lost by it");
   assert.equal(new RegisterError("limit").text, "You've reached your limit of sub-fiefs. Remove one before you add another.");
   assert.equal(new RegisterError("limit", { limits: { ...limits, fiefs: 1 } }).text, "You've reached your limit of 1 sub-fief. Remove one before you add another.");
+});
+
+test("sentences: the filters and the panel stand side by side, and give one advice for a refused sign-in and for a session that has ended (#503)", () => {
+  const advice = (text) => text.slice(text.indexOf(". ") + 2);
+  for (const [note, code] of [["refused", "sign-in"], ["ended", "session"]]) assert.equal(advice(FIEF_NOTES[note]), advice(new RegisterError(code).text), note);
 });
 
 test("sentences: a name that is refused says why; a wait is said in words and is never shorter than asked", () => {
@@ -520,6 +524,40 @@ test("no answer, a page instead of one, and an answer that is not understood", a
       const error = await fails(call[route](register));
       assert.deepEqual([error.code, error.perhaps, error.text], [code, perhaps, perhaps ? `${first[code]} ${sentence[route]}` : SENTENCES[code]], `${route} ${JSON.stringify(how)}`);
     }
+  }
+});
+
+// #503: a 429 may come from something before the service, and then its body is not in the service's words.
+test("a 429 is too many requests, whatever its body is: nothing was done, nobody is signed out, and a number of seconds is said only when one was given", async () => {
+  const draft = "0".repeat(32);
+  const calls = {
+    list: (r) => r.list(), mine: (r) => r.mine(), picture: (r) => r.image(CAMP.picture), pictures: (r) => r.picture(file()),
+    claim: (r) => r.claim(claimOf(draft)), replace: (r) => r.replace({ id: "1", draft }), relinquish: (r) => r.relinquish("1")
+  };
+  const bodies = ["<html>", "", null, [], {}, { success: false }, { error: "new-word" }, { error: "session" }, { error: "blocked" }, { error: { code: 1 } }, { retryAfter: 90 }, { error: "new-word", retryAfter: 3600 }, ...["90", -1, 0, 1.5, 3601, null].map((retryAfter) => ({ retryAfter }))];
+  for (const [route, call] of Object.entries(calls)) for (const body of bodies) {
+    const { service, register, states } = visit();
+    await register.mine();
+    service.fail(route, { status: 429, body });
+    const error = await fails(call(register));
+    const given = { 90: "2 minutes", 3600: "60 minutes" }[typeof body?.retryAfter === "number" ? body.retryAfter : ""];
+    assert.deepEqual([error.code, error.perhaps, error.retryAfter, error.text, states], ["too-many", false, given ? body.retryAfter : null, `Too many requests from your network right now. Try again in ${given ?? "a few minutes"}.`, ["in"]], `${route} ${JSON.stringify(body)}`);
+  }
+  for (const error of ["slow-down", "too-many"]) { // the service's own words stay
+    const { service, register } = visit();
+    await register.mine();
+    service.fail("claim", { error, retryAfter: 7200 });
+    const got = await fails(register.claim(claimOf(draft)));
+    assert.deepEqual([got.code, got.retryAfter, got.text], [error, 7200, SENTENCES[error]]);
+  }
+});
+test("a 429 for the sign-in itself: the token is not used up, whatever the body is", async () => {
+  for (const body of ["<html>", {}, { error: "sign-in" }, { error: "blocked" }]) {
+    const { service, register, states } = visit();
+    service.fail("session", { status: 429, body });
+    assert.equal((await fails(register.list())).code, "too-many");
+    assert.equal((await register.list()).list.fiefs.length, 1, JSON.stringify(body));
+    assert.deepEqual(states, ["in"]);
   }
 });
 

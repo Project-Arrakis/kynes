@@ -12,7 +12,7 @@
 // no reason the page knows: nobody can tell then whether the member may still see them.
 
 import { at } from "./base.js";
-import { readFiefs } from "./fiefs.js";
+import { OPEN_AGAIN, readFiefs } from "./fiefs.js";
 import { cleanText } from "./hostLayers.js";
 
 const address = (route) => at(`/api/fief-register/${route}`);
@@ -52,10 +52,6 @@ export function readName(raw) {
   return /[\p{L}\p{Nd}]/u.test(name) ? { name } : { why: "letters" };
 }
 
-// A new token comes only from the site around the map. A browser's Reload loads that site with the map in it, and a member who is still signed in there is signed in
-// here again; anybody else has to sign in there first. The filters say the same (FIEF_NOTES in fiefs.js).
-const ENDED = "Your session has ended. Reload the page, then sign in again if you need to.";
-
 // What only reads says nothing of saving. The sign-in comes before both.
 const WRITES = ["pictures", "claim", "replace", "relinquish"];
 const reads = (route) => route !== undefined && !WRITES.includes(route);
@@ -67,8 +63,8 @@ const REFUSED = {
   route: () => OUT_OF_DATE,
   method: () => OUT_OF_DATE,
   length: () => OUT_OF_DATE,
-  "sign-in": () => "You couldn't be signed in. Wait a minute, then open the map again from the website it belongs to. If that doesn't help, sign in there again.", // the token was too old, or from before the service was restored
-  session: () => ENDED,
+  "sign-in": () => `You couldn't be signed in. Wait a minute. ${OPEN_AGAIN}`, // the token was too old, or from before the service was restored
+  session: () => `Your session has ended. ${OPEN_AGAIN}`,
   origin: () => "Sub-fiefs can't be changed from this web address. Open the map from its usual website and try again.",
   blocked: () => "You can't see members' sub-fiefs, and you can't add or change your own. If you think this is a mistake, contact an admin.",
   fief: () => "This sub-fief doesn't exist any more. Check your list.",
@@ -128,6 +124,8 @@ export class RegisterError extends Error {
     this.retryAfter = Number.isInteger(retryAfter) && retryAfter > 0 ? retryAfter : null; // seconds
     this.sent = sent; // the call went out, and nothing says that it was refused
     this.perhaps = false;
+    this.refused = null; // "denied": the route that was refused itself. Without it the call was only stopped, as another one was refused
+    this.stray = false; // refused with a 401 or a 403 by something that does not say why
     this.text = (REFUSED[code] ?? FOUND[code])({ why, retryAfter, route, limits });
   }
 }
@@ -186,8 +184,9 @@ async function readPicture(blob) {
 // rejects with a RegisterError. `onMine` hears each list of the member's own sub-fiefs, the time it was asked for, and whether it is the first one of
 // another member than before. `onState` hears "in" after each sign-in, and the moment nothing of the member before may be shown any more "session" (the service
 // said that it has ended), "over" (its time is over), "blocked", "denied" (a 401 or a 403 that does not say why) or "other-member", with the error that says it. After
-// "denied" the session is kept to ask again with, and the first good answer says "in".
-export function createRegister({ signIn, maps, onMine = () => {}, onState = () => {}, now = () => Date.now(), fetchImpl = (...a) => fetch(...a), XHR = globalThis.XMLHttpRequest, isOnline = () => globalThis.navigator?.onLine !== false, callMs = CALL_MS, uploadMs = UPLOAD_MS }) {
+// "denied" the session is kept to ask again with, and the first good answer says "in". `onStray` hears that a save was refused with a 401 or a 403 that does not say
+// why: whether the member may still see anything is for a call that reads to find out. `onSignIn` hears each sign-in, and unlike "in" nothing else.
+export function createRegister({ signIn, maps, onMine = () => {}, onState = () => {}, onStray = () => {}, onSignIn = () => {}, now = () => Date.now(), fetchImpl = (...a) => fetch(...a), XHR = globalThis.XMLHttpRequest, isOnline = () => globalThis.navigator?.onLine !== false, callMs = CALL_MS, uploadMs = UPLOAD_MS }) {
   let session = null; // { key, member, ends, blocked }. A block does not end it: the service goes on saying why it refuses, until an unblock ends it
   let member = null; // the key of the last one who signed in: it outlives the session
   let refusal = null; // why the last token was not taken: said again until there is a new one
@@ -202,11 +201,11 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
   const valid = () => session !== null && !session.blocked && now() < session.ends;
   // Nothing of this member may be shown from now on. What is being read for them is stopped. What is being saved is not, as only its answer says what came of it,
   // unless it is somebody else who would hear that.
-  function shut(code, state = code) {
+  function shut(code, state = code, error = fault(code)) {
     for (const call of [...running]) if (!call.write || code === "other-member") call.stop(code);
-    onState(state, fault(code));
+    onState(state, error);
   }
-  function deny() { if (session?.blocked) return; denied = true; shut("denied"); }
+  function deny(error) { if (session?.blocked) return; denied = true; shut("denied", "denied", error); }
   // The time is over. The service decides, and the page does not wait to hear it: it may be the very thing that cannot be reached.
   function check() {
     if (session === null || now() < session.ends) return;
@@ -220,16 +219,21 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
     clock?.unref?.();
   }
 
+  // How long a 429 that is not in the service's words asks to wait: whole seconds, an hour at most, or nothing.
+  const seconds429 = (seconds) => (Number.isInteger(seconds) && seconds > 0 && seconds <= 3600 ? seconds : undefined);
   // An answer that is not a good one. What is not JSON did not come from the service but from what stands before it.
   function refused(route, status, body) {
     const code = isObject(body) && typeof body.error === "string" && Object.hasOwn(REFUSED, body.error) ? body.error : null;
+    // A 429 says that there were too many requests, whatever comes with it: it may be from something before the service (#503). Nothing was done.
+    if (status === 429 && code !== "slow-down" && code !== "too-many") return fault("too-many", { retryAfter: seconds429(body?.retryAfter), route });
     const closed = status === 401 || status === 403;
     const reason = route === "session" ? ["sign-in", "blocked"] : ["session", "blocked"];
-    if (closed && reads(route) && !reason.includes(code)) return fault("denied");
+    if (closed && reads(route) && !reason.includes(code)) return Object.assign(fault("denied"), { refused: route });
     // Any other 4xx was refused: nothing was done. A 401 or a 403 that is not in the service's words is somebody else's, and nobody knows what the service has done.
     const sent = status < 400 || status >= 500 || (closed && code === null);
-    if (body === undefined) return fault(status === 413 ? (route === "pictures" ? "too-large" : "answer") : status === 429 ? "too-many" : "down", { sent, route });
-    return code ? fault(code, { why: body.why, retryAfter: body.retryAfter, route }) : fault("answer", { sent });
+    const mark = (error) => Object.assign(error, { stray: closed && code === null });
+    if (body === undefined) return mark(fault(status === 413 ? (route === "pictures" ? "too-large" : "answer") : "down", { sent, route }));
+    return code ? fault(code, { why: body.why, retryAfter: body.retryAfter, route }) : mark(fault("answer", { sent }));
   }
 
   // `tag`: of the answer the page has already; then { notModified } when it is still the same. `as` "picture": the answer is one, and not JSON. `write`: it changes
@@ -263,7 +267,7 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
     const answer = parsed(text);
     if (status < 200 || status > 299 || answer === undefined) {
       const error = refused(route, status, answer);
-      if (error.code === "denied") deny();
+      if (error.code === "denied") deny(error);
       throw error;
     }
     return route === "list" ? { answer, etag } : answer;
@@ -298,6 +302,7 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
     denied = false;
     setClock();
     const own = heard(mine, asked, another);
+    onSignIn();
     onState("in");
     // Somebody else than before: whatever was asked for, the member before asked for it. Said once; from now on it is the new one who asks.
     if (another) throw fault("other-member");
@@ -383,8 +388,9 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
     return { draft, picture };
   }
 
+  const saving = async (call) => { try { return await signedIn(call); } catch (error) { if (error.stray) onStray(); throw error; } };
   const write = async (call, body, read) => {
-    try { return read(await signedIn((key) => ask(call, { key, body, write: true }))); } catch (error) { throw mayBeDone(error, call); }
+    try { return read(await saving((key) => ask(call, { key, body, write: true }))); } catch (error) { throw mayBeDone(error, call); }
   };
 
   return {
@@ -432,7 +438,7 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
     },
     // Sends a picture file. Resolves to { draft, picture }: the word to claim with, and the finished picture as other members will see it. `onProgress` is told how much
     // has been sent, 0 to 1; `signal` cancels.
-    picture: (file, { onProgress, signal } = {}) => signedIn((key) => sendPicture(file, key, { onProgress, signal })),
+    picture: (file, { onProgress, signal } = {}) => saving((key) => sendPicture(file, key, { onProgress, signal })),
     // Resolve to { fief, published }; `published` false: it is saved, and the map's list follows in a few minutes. The same call with the same draft makes nothing new.
     claim: ({ character, name, map, x, y, draft }) => write("claim", { character, name, map, x: Math.round(x), y: Math.round(y), draft }, readDone({ map })),
     replace: ({ id, draft }) => write("replace", { id, draft }, readDone({ id })),

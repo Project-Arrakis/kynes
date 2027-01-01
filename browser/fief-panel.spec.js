@@ -379,6 +379,17 @@ test("another map in the middle: the entries are kept and the pin is asked for a
   await expect(panel(page).locator(".fief-card")).toContainText("Example Camp");
 });
 
+test("at the pin step, a map that takes no sub-fiefs: there is no pin to set, and the keyboard is at the heading, by the way out", async ({ page }) => {
+  await open(page, { list: 1, members: ONE });
+  await toPin(page);
+  await goTo(page, "PolarCap");
+  await expect(panel(page).getByText("Sub-fiefs can only be added in Hagga Basin right now.")).toBeVisible();
+  await expect(panel(page).getByRole("heading", { level: 3 })).toBeFocused();
+  await expect(page.locator("#table")).toHaveAttribute("aria-label", /Enter steps through the places/);
+  await press(page, "Go to Hagga Basin");
+  await expect(panel(page).getByText(/^Click or tap the map/)).toBeVisible();
+  await expect(page.locator("#table")).toBeFocused();
+});
 test("another map at an earlier step: the pin is gone, and a line says so", async ({ page }) => {
   await open(page);
   await toPin(page);

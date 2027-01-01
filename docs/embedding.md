@@ -121,6 +121,17 @@ The version chip and the version line in Help open a panel over the map with the
 - The dot is kept by the version the service reports, in the visitor's own browser storage (`arrakisSurvey.notes`). Where storage cannot be used it shows again on each load.
 - A frame with a `sandbox` attribute needs `allow-popups` for the full notes link.
 
+## A sub-fief register of your own
+
+A site whose members are signed in can let them put their own sub-fiefs on the map, without leaving it: a button "My sub-fiefs" on the Hagga Basin and the Polar Sink opens a panel with three steps (the character, the name and the picture, the pin). Off by default, and the map's own service has no part in it: the site runs a service that knows its members, keeps the list and writes the files the page reads at `/api/map/fiefs`. Without the mark below the page loads nothing of it and looks as before.
+
+- The site's `index.html` says `data-fief-register="1"` on `<html>`, next to `data-fiefs="1"` (see "Members' sub-fiefs" in [map.md](map.md)).
+- The page calls `/api/fief-register/` on its own origin, under the base path: `session`, `mine`, `pictures`, `claim`, `replace` and `relinquish`. The proxy passes them to the site's service and to nothing else. [fake-register.js](../scripts/fake-register.js) is a stand-in of such a service, for tests only: it shows what each call sends and gets, every code of a refusal and what is safe to repeat.
+- The site signs the member in with a one-time token in the part of the frame's address after `#`: `#map=HaggaBasin&fief-token=<token>`. The page takes it out of the address at once, spends it soon after it has loaded and keeps what it gets for it in memory only. It uses a token only when it is shown in a frame, or at a local address: a link from somewhere else cannot sign a reader in as somebody else. So let no other site frame the map.
+- **A token is read only when the map loads.** To hand over a new one (a session that ended, another member), load the frame anew with the new address. Changing only the part after `#` in a frame that is open does nothing.
+- What is typed stays in the tab's own storage (`kynes.fief-entry`) until it is saved or the member starts over: the step, the character's name, the base name and the pin. Never the picture, the token, the session or who is signed in.
+- Everything a member confirms is public to everybody who can open the map. The panel says so before the member confirms, and shows the card exactly as others will see it.
+
 ## Settings
 
 The settings a site that embeds the map sets. All of them are environment variables, described in [map.md](map.md) and listed in [.env.example](../.env.example).

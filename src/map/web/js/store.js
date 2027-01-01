@@ -212,13 +212,15 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   // #479: a member has put a sub-fief on the map, changed it or removed it, and the register said so: it shows at once. `fief` is one of the register's checked
   // answers. Its picture is not asked for before the list names it: the service does not serve it until then, and a refusal might be kept by a cache on the way.
   let catching = null;
+  let change = 0;
   function ownChange(id, fief) {
     ownFiefs.set(id, { fief, place: fief && fiefItem({ ...fief, picture: undefined }), until: now() + OWN_FIEF_MS });
     settleOwn();
     fitFiefs();
     clearTimeout(catching);
+    const mine = ++change; // a later change asks anew, also while a read for this one is still out
     const ask = (i) => {
-      if (!fiefs || i >= CATCH_UP_MS.length || [...ownFiefs].every(([k, own]) => listHas(k, own))) return;
+      if (!fiefs || mine !== change || i >= CATCH_UP_MS.length || [...ownFiefs].every(([k, own]) => listHas(k, own))) return;
       catching = setTimeout(async () => { await loadFiefs(); ask(i + 1); }, CATCH_UP_MS[i]);
       catching?.unref?.();
     };

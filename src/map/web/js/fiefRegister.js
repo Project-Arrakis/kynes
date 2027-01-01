@@ -10,7 +10,7 @@ import { at } from "./base.js";
 import { readFiefs } from "./fiefs.js";
 import { cleanText } from "./hostLayers.js";
 
-const ROOT = "/api/fief-register/";
+const address = (route) => at(`/api/fief-register/${route}`);
 const TOKEN_KEY = "fief-token"; // in the address: #map=HaggaBasin&fief-token=...
 const MAX_TOKEN = 4096;
 const MAX_PICTURE = 1024 * 1024; // a finished picture, as the map serves it
@@ -184,7 +184,7 @@ export function createRegister({ signIn, maps, fetchImpl = (...a) => fetch(...a)
     const timer = setTimeout(() => { late = true; stop.abort(); }, callMs);
     let status, text;
     try {
-      const response = await fetchImpl(at(ROOT + route), {
+      const response = await fetchImpl(address(route), {
         method: body === undefined ? "GET" : "POST", cache: "no-store", redirect: "error", signal: stop.signal,
         headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) })
@@ -200,6 +200,7 @@ export function createRegister({ signIn, maps, fetchImpl = (...a) => fetch(...a)
   }
 
   async function begin() {
+    if (!maps().length) throw fault("down"); // the answer could not be checked yet, and the token would be used up for nothing
     if (!token) {
       try { token = await signIn(); } catch { throw fault("down"); }
       if (!token) throw fault(wasSignedIn ? "session" : "no-token");
@@ -248,7 +249,7 @@ export function createRegister({ signIn, maps, fetchImpl = (...a) => fetch(...a)
       const xhr = new XHR();
       const cancel = () => xhr.abort();
       const end = (settle, value) => { signal?.removeEventListener("abort", cancel); settle(value); };
-      xhr.open("POST", at(`${ROOT}pictures`));
+      xhr.open("POST", address("pictures"));
       xhr.responseType = "blob";
       xhr.timeout = uploadMs;
       xhr.setRequestHeader("authorization", `Bearer ${key}`);

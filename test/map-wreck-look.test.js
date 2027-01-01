@@ -31,8 +31,8 @@ test("Thumper: one colour for every place, so a fixed wreck keeps its dashed rin
   assert.notEqual(iconFile("poi-wreck"), iconFile("live-ship"), "two files");
 });
 
-test("only the wreck site is dashed among the places the wreck could be mistaken for (cave, sietch, station, hostile bases)", () => {
-  for (const skin of ["survey", "thumper"]) {
+test("no other place the wreck could be mistaken for has a dashed ring, in any look (cave, sietch, station, hostile bases)", () => {
+  for (const skin of ["survey", "survey-dark", "thumper", "thumper-light"]) {
     for (const kk of ["poi-cave", "poi-sietch", "poi-station", "enemy-enemycamp", "enemy-atreidesfortress", "res-scrapmetal"]) {
       const p = paintPlan(kk, skin);
       assert.ok(!p?.frame || !p.frame.dash, `${skin} ${kk} keeps its look`);

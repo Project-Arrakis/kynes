@@ -674,6 +674,33 @@ test("own change: an older list read after it does not take it away; the list th
   assert.deepEqual(p.mine(), [], "the list has taken over: one that is taken out of it goes");
 });
 
+test("own change: a picture that waits for approval is not on the map; the old one stays, and the list takes over when it is approved (#509)", async (t) => {
+  let list = { v: 2, fiefs: [OWN] };
+  const p = await page(t, { maps: V2_KEYS, list: () => json(list) });
+  const shown = () => p.store.s.byUid.get("m:own1").picture;
+  await p.store.openMap("HaggaBasin");
+  await p.store.loadFiefs();
+  p.store.showFief({ ...OWN, waiting: OTHER_PICTURE });
+  assert.equal(shown(), FAKE_PICTURE_NAME, "the old one, at once");
+  p.store.hideFief("own1");
+  list = { v: 2, fiefs: [] };
+  await p.store.loadFiefs();
+  const { picture, ...none } = OWN;
+  assert.ok(picture);
+  p.store.showFief({ ...none, id: "own2", waiting: OTHER_PICTURE });
+  assert.equal(p.store.s.byUid.get("m:own2").picture, "", "a first one waits");
+  list = { v: 2, fiefs: [{ ...none, id: "own2", picture: OTHER_PICTURE }] }; // approved before any list had the sub-fief
+  await p.store.loadFiefs();
+  assert.equal(p.store.s.byUid.get("m:own2").picture, OTHER_PICTURE);
+});
+
+test("the list: what a service says there of a waiting or refused picture by mistake goes nowhere (#509)", async (t) => {
+  const p = await page(t, { maps: V2_KEYS, list: () => json({ v: 2, fiefs: [{ ...OWN, picture: undefined, waiting: OTHER_PICTURE, refused: true }] }) });
+  await p.store.openMap("HaggaBasin");
+  await p.store.loadFiefs();
+  assert.doesNotMatch(JSON.stringify([p.store.s.fiefs, p.store.s.byUid.get("m:own1")]), /waiting|refused|ffff/);
+});
+
 test("own change: a removed one goes at once and does not come back with an older list; the others stay", async (t) => {
   let list = { v: 2, fiefs: [OWN, { ...OWN, id: "own2", name: "Example Hold" }] };
   const p = await page(t, { maps: V2_KEYS, list: () => json(list) });

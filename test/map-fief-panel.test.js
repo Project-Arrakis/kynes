@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 
 import { createCamera } from "../src/map/web/js/camera.js";
 import { createPointPicker } from "../src/map/web/js/pointPicker.js";
-import { findClaimed, readEntry, resumeStep, shrinkPicture, stepOf } from "../src/map/web/js/fiefPanel.js";
+import { findClaimed, hasNewPicture, pictureState, readEntry, resumeStep, shrinkPicture, stepOf } from "../src/map/web/js/fiefPanel.js";
 import { PAINT } from "../src/map/web/js/icons.js";
 import { keepPicture } from "../src/map/web/js/panels.js";
 import { readName, REGISTER_CODES } from "../src/map/web/js/fiefRegister.js";
@@ -290,4 +290,23 @@ test("the panel writes text only, and keeps nothing but the entries", () => {
   const panel = read("src/map/web/js/fiefPanel.js");
   assert.doesNotMatch(panel, /innerHTML|insertAdjacentHTML|outerHTML|localStorage|document\.cookie|console\./);
   assert.equal(panel.match(/setItem\(/g).length, 1);
+});
+
+// ---- a picture that is approved first (#509) -------------------------------------------------------------------------------------------
+
+test("what the owner reads of their picture: that it waits or was not approved, and what is on the map meanwhile", () => {
+  assert.equal(pictureState({}), null);
+  assert.equal(pictureState({ picture: "a" }), null);
+  assert.deepEqual(pictureState({ waiting: "b" }), ["Picture waiting for approval", "It isn't on the map yet."]);
+  assert.deepEqual(pictureState({ picture: "a", waiting: "b" }), ["New picture waiting for approval", "The old one stays on the map until then."]);
+  assert.deepEqual(pictureState({ refused: true }), ["Picture not approved", "You can choose another one."]);
+  assert.deepEqual(pictureState({ picture: "a", refused: true }), ["New picture not approved", "The old one is still on the map. You can choose another one."]);
+});
+
+test("a new picture after a lost answer: one that waits counts, one that was there before does not, also when it was approved meanwhile", () => {
+  for (const [now, before, has] of [
+    [{ waiting: "b" }, {}, true], [{ picture: "a", waiting: "b" }, { picture: "a" }, true], [{ waiting: "c" }, { waiting: "b" }, true], [{ picture: "b" }, { picture: "a" }, true],
+    [{}, {}, false], [{ picture: "a" }, { picture: "a" }, false], [{ waiting: "b" }, { waiting: "b" }, false], [{ picture: "b" }, { picture: "a", waiting: "b" }, false],
+    [{ picture: "a", refused: true }, { picture: "a" }, false], [{ refused: true }, {}, false]
+  ]) assert.equal(hasNewPicture(now, before), has, JSON.stringify([now, before]));
 });

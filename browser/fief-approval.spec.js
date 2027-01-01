@@ -1,0 +1,263 @@
+// A member's picture waits for approval (#509), the owner's side: the panel says so before and after it is saved, shows the member what became of it, and the map
+// shows them what everybody else sees. The service behind it is a stand-in in memory (register.js); every member, character and base is invented.
+
+import AxeBuilder from "@axe-core/playwright";
+import { asVisitor, test, expect, hideHint, ready, toastGone } from "./fixtures.js";
+import { withRegister } from "./register.js";
+import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
+
+const ORIGIN = "http://127.0.0.1:8081";
+const SIETCH = "Sietch Tabr";
+const FILE = { name: "example.webp", mimeType: "image/webp", buffer: FAKE_PICTURE };
+const LOOKS = [["survey", "light"], ["survey", "dark"], ["thumper", "light"], ["thumper", "dark"]];
+const named = (c) => `${c.repeat(32)}.webp`;
+const CAMP = { id: "a1", map: "HaggaBasin", sietch: SIETCH, name: "Example Camp", character: "Example Pilot", x: -120000, y: 60000 };
+const camp = (more) => (service) => service.add("one", { ...CAMP, ...more });
+const three = (service) => {
+  camp({ waiting: named("a") })(service);
+  service.add("one", { ...CAMP, id: "a2", name: "Example Tower", x: 60000, y: 40000, picture: named("b") });
+  service.add("one", { ...CAMP, id: "a3", name: "Example Hold", x: -60000, y: -90000, refused: true });
+};
+
+// `who`: the member who is signed in.
+async function open(page, { prepare = () => {}, who = "one", approval = true, ...options } = {}) {
+  const service = await withRegister(page, { origin: ORIGIN, sietch: SIETCH, approval, ...options });
+  prepare(service);
+  await hideHint(page);
+  await page.goto(`${ORIGIN}/#map=HaggaBasin&fief-token=${service.token(who)}`);
+  await ready(page);
+  await toastGone(page);
+  return service;
+}
+const panel = (page) => page.getByRole("region", { name: "My sub-fiefs" });
+const press = (page, name) => panel(page).getByRole("button", { name, exact: true }).click();
+const heading = (page, name) => expect(panel(page).getByRole("heading", { level: 3 })).toHaveText(name);
+const narrow = (page) => page.viewportSize().width <= 900;
+const openPanel = (page) => page.getByRole("button", { name: narrow(page) ? "Sub-fiefs" : "My sub-fiefs", exact: true }).click();
+const text = (page, words) => expect(panel(page).getByText(words, { exact: true })).toBeVisible();
+const choose = async (page, hint = "When it's approved, other members will see it like this.") => {
+  await panel(page).locator('input[type="file"]').setInputFiles(FILE);
+  await expect(panel(page).getByText(hint)).toBeAttached();
+};
+const row = (page, name) => panel(page).locator("li", { hasText: name });
+const state = (page, name) => row(page, name).locator(".fiefs-state");
+const loaded = (image) => expect.poll(() => image.evaluate((i) => i.naturalWidth).catch(() => 0)).toBeGreaterThan(0);
+const said = (page) => panel(page).getByRole("alert").filter({ hasText: /\S/ });
+async function toPreview(page, hint) {
+  await openPanel(page);
+  await press(page, "Add a sub-fief");
+  await press(page, "Next");
+  await panel(page).getByLabel("Base name").fill("Example Camp");
+  await choose(page, hint);
+  await press(page, "Next");
+  await heading(page, "Show where your base is");
+  const { width, height } = page.viewportSize();
+  const box = await panel(page).boundingBox();
+  await page.mouse.click(...(box.x > width * 0.3 ? [(narrow(page) ? box.x : 364 + box.x) / 2, height * 0.45] : [width / 2 + 10, box.y * 0.7]).map(Math.round));
+  await expect(panel(page).getByText(/^Pin set\./)).toBeVisible();
+  await press(page, "Next");
+  await heading(page, "Check your sub-fief");
+}
+async function toReplace(page, name = "Replace picture of Example Camp") {
+  await openPanel(page);
+  await press(page, name);
+  await choose(page);
+}
+async function saveAnother(page) {
+  await press(page, "Replace picture of Example Camp");
+  await choose(page);
+  await press(page, "Save");
+  await heading(page, "Your new picture is saved");
+}
+// The card of the map, by way of the search.
+async function mapCard(page, name = "Example Camp") {
+  await page.fill("#q", name);
+  await page.locator("#results button", { hasText: name }).click();
+  await expect(page.locator("#dossier h3")).toHaveText(name);
+  return page.locator("#dossier img[data-member]");
+}
+
+test("before it is saved: the picture is seen when it's approved, and the sub-fief at once", async ({ page }) => {
+  await open(page);
+  await toPreview(page);
+  await text(page, "Every signed-in member will see this: your base, your character and Discord name, and the place. They will see your picture when it's approved.");
+  await text(page, "Nothing is published until you confirm.");
+});
+
+test("saved: the sub-fief is on the map without its picture, and only the panel shows the one that waits", async ({ page }) => {
+  const service = await open(page);
+  await toPreview(page);
+  await press(page, "Confirm");
+  await heading(page, "Your sub-fief is on the map");
+  await expect(panel(page).locator(".fiefs-state")).toHaveText("Picture waiting for approval. It isn't on the map yet.");
+  await text(page, "Other members will see your sub-fief within about 5 minutes.");
+  await loaded(panel(page).locator(".fief-card img"));
+  const [fief] = service.list().fiefs;
+  expect(Object.keys(fief)).not.toContain("picture");
+  expect(Object.keys(fief)).not.toContain("waiting");
+  await press(page, "Done");
+  await expect(state(page, "Example Camp")).toHaveText("Picture waiting for approval. It isn't on the map yet.");
+  await loaded(row(page, "Example Camp").locator("img"));
+  await expect(row(page, "Example Camp").getByRole("button", { name: "Replace picture of Example Camp", exact: true })).toBeVisible();
+  await press(page, "Close my sub-fiefs");
+  await expect(await mapCard(page)).toHaveCount(0);
+});
+
+test("saved with the panel closed: the line says that the picture waits", async ({ page }) => {
+  await open(page, { slow: { claim: 1500, replace: 1500 } });
+  await toPreview(page);
+  await press(page, "Confirm");
+  await press(page, "Close my sub-fiefs");
+  await expect(page.locator("#toast")).toHaveText("Example Camp was saved. Its picture is waiting for approval.");
+  await toastGone(page);
+  await toReplace(page);
+  await press(page, "Save");
+  await press(page, "Close my sub-fiefs");
+  await expect(page.locator("#toast")).toHaveText("The new picture of Example Camp was saved. It's waiting for approval.");
+});
+
+test("the list after the page was loaded: one that waits, one approved and one not approved", async ({ page }) => {
+  await open(page, { prepare: three });
+  await openPanel(page);
+  await expect(state(page, "Example Camp")).toHaveText("Picture waiting for approval. It isn't on the map yet.");
+  await loaded(row(page, "Example Camp").locator("img"));
+  await expect(state(page, "Example Tower")).toHaveCount(0);
+  await expect(state(page, "Example Hold")).toHaveText("Picture not approved. You can choose another one.");
+  await expect(row(page, "Example Hold").locator("img")).toHaveCount(0);
+  await expect(panel(page).getByRole("button", { name: /picture/ })).toHaveText(["Replace picture of Example Camp", "Replace picture of Example Tower", "Add a picture to Example Hold"]);
+});
+
+test("approved or not, the list says so when it is opened again, and the map has the picture only then", async ({ page }) => {
+  const service = await open(page, { prepare: camp({ waiting: named("a") }) });
+  await openPanel(page);
+  await expect(state(page, "Example Camp")).toContainText("Picture waiting for approval.");
+  await press(page, "Close my sub-fiefs");
+  service.decide("a1", true);
+  await openPanel(page);
+  await heading(page, "1 of 30 sub-fiefs");
+  await expect(state(page, "Example Camp")).toHaveCount(0);
+  await loaded(row(page, "Example Camp").locator("img"));
+  await saveAnother(page);
+  await expect(panel(page).locator(".fiefs-state")).toHaveText("New picture waiting for approval. The old one stays on the map until then.");
+  await press(page, "Close my sub-fiefs");
+  service.decide("a1", false);
+  await openPanel(page);
+  await expect(state(page, "Example Camp")).toHaveText("New picture not approved. The old one is still on the map. You can choose another one.");
+});
+
+test("a new picture for an approved one: the old one stays on the map, and the page says how to take it off now", async ({ page }) => {
+  const service = await open(page, { prepare: camp({ picture: named("b") }) });
+  await openPanel(page);
+  await press(page, "Replace picture of Example Camp");
+  await text(page, "The picture on the map stays until the new one is approved. To take it off now, remove the sub-fief.");
+  await choose(page);
+  await press(page, "Save");
+  await heading(page, "Your new picture is saved");
+  await expect(panel(page).locator(".fiefs-state")).toHaveText("New picture waiting for approval. The old one stays on the map until then.");
+  await expect(panel(page).getByText(/Other members will see/)).toHaveCount(0);
+  await press(page, "Done");
+  await expect(state(page, "Example Camp")).toHaveText("New picture waiting for approval. The old one stays on the map until then.");
+  const mine = await row(page, "Example Camp").locator("img").getAttribute("src");
+  await press(page, "Close my sub-fiefs");
+  const shown = await mapCard(page);
+  await loaded(shown);
+  expect(await shown.getAttribute("src")).not.toBe(mine); // the old one, not the one that waits
+  expect(service.list().fiefs[0].picture).toBe(named("b"));
+});
+
+for (const [what, has, words, button] of [
+  ["that waits", { waiting: named("a") }, "The new picture replaces the one that is waiting for approval. It goes on the map when it's approved.", "Replace picture of Example Camp"],
+  ["that waits, beside an approved one", { picture: named("b"), waiting: named("a") }, "The new picture replaces the one that is waiting for approval. The picture on the map stays until the new one is approved. To take it off now, remove the sub-fief.", "Replace picture of Example Camp"],
+  ["that was not approved", { refused: true }, "It goes on the map when it's approved.", "Add a picture to Example Camp"]
+]) {
+  test(`another picture after one ${what}`, async ({ page }) => {
+    await open(page, { prepare: camp(has) });
+    await openPanel(page);
+    await press(page, button);
+    await text(page, words);
+    await press(page, "Back");
+    await press(page, "Remove Example Camp");
+    await text(page, `This removes the sub-fief and its ${has.picture ? "pictures" : "picture"}. It can't be undone.`);
+  });
+}
+
+for (const [what, has] of [["with an approved one", { picture: named("b") }], ["with none", {}], ["with one that waits", { waiting: named("a") }]]) {
+  test(`the answer to a new picture is lost, for a sub-fief ${what}: the list shows that it was saved`, async ({ page }) => {
+    const service = await open(page, { prepare: camp(has) });
+    await toReplace(page, has.picture || has.waiting ? undefined : "Add a picture to Example Camp");
+    service.fail("replace", "lost");
+    await press(page, "Save");
+    await press(page, "Check my list");
+    await heading(page, "1 of 30 sub-fiefs");
+    await text(page, "Example Camp has a new picture now. It's waiting for approval.");
+  });
+}
+
+test("the answer is lost and the picture was not approved meanwhile: the page does not say that it has it, and Save tells what came of it", async ({ page }) => {
+  const service = await open(page, { prepare: camp({ picture: named("b") }) });
+  await toReplace(page);
+  service.fail("replace", "lost");
+  await press(page, "Save");
+  await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible();
+  service.decide("a1", false);
+  await press(page, "Check my list");
+  await expect(said(page)).toHaveText("This sub-fief doesn't have your new picture. Press Save to try again.");
+  await press(page, "Save");
+  await heading(page, "Your new picture wasn't approved");
+  await expect(panel(page).locator(".fiefs-state")).toHaveText("New picture not approved. The old one is still on the map. You can choose another one.");
+  await press(page, "Done");
+  const thumb = row(page, "Example Camp").locator("img");
+  await loaded(thumb);
+  expect(service.calls.filter((c) => c.route === "picture").at(-1).path).toContain("b".repeat(32)); // the old one, asked for, and not the one that was sent
+});
+
+test("another member gets no hint: no words, no picture, and the waiting one is not given out", async ({ page }) => {
+  const service = await open(page, { who: "two", prepare: camp({ waiting: named("a") }) });
+  await expect(await mapCard(page)).toHaveCount(0);
+  expect(JSON.stringify(service.list())).not.toMatch(/waiting|refused|aaaa/);
+  expect(await page.evaluate(() => /approv|aaaaaaaa/i.test(document.querySelector("#dossier").outerHTML))).toBe(false);
+});
+
+test("a service that has no approval: the words of before, and the picture is there for everybody", async ({ page }) => {
+  const service = await open(page, { approval: false });
+  await toPreview(page, "This is how other members will see it.");
+  await text(page, "Every signed-in member will see this: your base, your character and Discord name, the place and the picture.");
+  await press(page, "Confirm");
+  await text(page, "Other members will see it within about 5 minutes.");
+  await press(page, "Done");
+  await press(page, "Replace picture of Example Camp");
+  await choose(page, "This is how other members will see it.");
+  await press(page, "Save");
+  await heading(page, "Your new picture is saved");
+  await expect(panel(page).getByText(/approv/i)).toHaveCount(0);
+  expect(service.list().fiefs[0].picture).toMatch(/^[0-9a-f]{32}\.webp$/);
+});
+
+for (const [skin, mode] of LOOKS) {
+  for (const [w, h] of [[320, 568], [375, 812], [1440, 900]]) {
+    test(`${skin} ${mode}, ${w} by ${h}: the lines on a picture fit, can be read, and axe finds nothing`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: w < 1000, reducedMotion: "reduce" });
+      const page = await context.newPage();
+      await asVisitor(page);
+      await page.addInitScript(([s, m]) => { localStorage.setItem("arrakisSurvey.skin", s); localStorage.setItem("arrakisSurvey.mode", m); }, [skin, mode]);
+      await open(page, { prepare: three });
+      const sound = async (screen) => {
+        expect(await panel(page).locator(".fiefs-body").evaluate((b) => b.scrollWidth - b.clientWidth), screen).toBeLessThanOrEqual(1);
+        await page.evaluate(() => { document.querySelector("#table").style.visibility = "hidden"; }); // axe cannot judge the contrast over a canvas
+        const { violations } = await new AxeBuilder({ page }).include(".fiefs").analyze();
+        await page.evaluate(() => { document.querySelector("#table").style.visibility = ""; });
+        expect(violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(" ")}: ${n.failureSummary}`)), screen).toEqual([]);
+      };
+      await openPanel(page);
+      await expect(panel(page).locator(".fiefs-state")).toHaveCount(2);
+      await sound("list");
+      await press(page, "Replace picture of Example Tower");
+      await choose(page);
+      await sound("replace");
+      await press(page, "Save");
+      await expect(panel(page).locator(".fiefs-state")).toBeVisible();
+      await sound("saved");
+      await context.close();
+    });
+  }
+}

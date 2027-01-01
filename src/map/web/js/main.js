@@ -776,10 +776,10 @@ async function startRegister() {
 // ---- boot -------------------------------------------------------------------------------------------------------------
 async function boot() {
   try {
-    await askAgain(() => store.loadConfig(), { onWait: () => { $("status").textContent = "The table is not lit yet. Trying again."; } });
+    await askAgain(() => store.loadConfig(), { onWait: () => { $("status").textContent = "The map can't be loaded right now. Trying again."; } });
     $("status").textContent = "Connecting";
   } catch {
-    $("status").textContent = "The table could not be lit. Try again shortly."; return;
+    $("status").textContent = "The map can't be loaded. Reload the page in a few minutes."; return;
   }
   const cfg = store.s.config;
   // the running version (#106) and its release notes (#465), from the chip and from Help: the narrowest phones have no chip

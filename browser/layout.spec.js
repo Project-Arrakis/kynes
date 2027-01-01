@@ -117,6 +117,11 @@ function barFit() {
   const tabs = q("#tabs");
   if (tabs && getComputedStyle(tabs).display !== "none") {
     const tr = tabs.getBoundingClientRect();
+    if (phone && bar) { // on a narrow window the map button has a row of its own and fills it, with a sietch name too (#496)
+      const s = getComputedStyle(bar); const br = bar.getBoundingClientRect(); const mr = q("#map-btn").getBoundingClientRect();
+      const [left, right] = [mr.left - br.left - parseFloat(s.paddingLeft), br.right - parseFloat(s.paddingRight) - mr.right];
+      if (left > 1.5 || right > 1.5) out.push(`the map button does not fill its row (${Math.round(left)} px free at the left, ${Math.round(right)} px at the right)`);
+    }
     if (q("#map-list")?.hidden !== false && tabs.scrollWidth > tabs.clientWidth + 1) out.push(`the map button is wider than its box by ${tabs.scrollWidth - tabs.clientWidth} px (a label is cut off or out of reach)`);
     for (const t of tabs.querySelectorAll("#map-btn")) {
       const r = t.getBoundingClientRect();

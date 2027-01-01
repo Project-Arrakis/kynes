@@ -20,6 +20,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 #### Look and feel
 
 - **On a phone, a short message no longer lies over the zoom buttons (#482).** It now stands above them, and it is as wide as its words.
+- **The Map button fills its row on a phone (#496).** With a sietch name it stopped short of the right edge.
 
 ## [0.9.1] - 2026-12-31
 

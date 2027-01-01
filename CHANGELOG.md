@@ -22,6 +22,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 #### Map
 
 - **Grouped icons stand on a real place and stay there while you zoom (#513).** A group used to stand in the middle of its places, which was often empty sand, and it moved with every zoom step. Now it stands on one of them. Zooming out, the biggest group keeps its place and the others go into it; zooming in, they split again at the same places. Two icons on one spot are moved apart by half an icon at the most, and only where one would cover the other.
+- **Spice and flour sand fields of a deleted copy are gone (#514).** After one of two Deep Deserts was deleted, its last fields were drawn as active on the one that still runs, so two large fields could be up at once. The same could happen with a deleted sietch. They now leave the map, also on a page that is open, at its next reading. Nothing changes with an older Console that does not say which copy a field is on.
 
 #### Look and feel
 

@@ -414,7 +414,7 @@ function hover(x, y, e) {
   const line = inside && sector ? sectorText(sector, sectorTable()) : "—";
   const cell = $("sector-read");
   if (cell.textContent !== line) { cell.textContent = line; cell.title = line === "—" ? "" : line; }
-  if (view.pick?.active()) { hideTip(); canvas.classList.remove("pick"); return; } // #482: nothing under the pointer is to be opened now
+  if (view.pick?.active()) { if (view.hoverUid) { view.hoverUid = null; dirty = true; } hideTip(); canvas.classList.remove("pick"); return; } // #482: nothing under the pointer is to be opened now
   const hit = renderer?.pick(x, y, e.pointerType === "touch" ? TOUCH_SLACK : 5);
   const uid = hit?.item?.uid || null;
   if (uid !== view.hoverUid) { view.hoverUid = uid; dirty = true; }

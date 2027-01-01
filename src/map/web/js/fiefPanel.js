@@ -115,12 +115,15 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   function dropEntry() { entry = null; doubt = null; picker.stop(); dropShot(); keep(); }
 
   // ---- reading what is mine ----
+  // One client for the page: the token signs in once, so a second one would be signed out. A file that did not come is asked for again next time.
+  let loading = null;
+  const loadClient = () => (loading ??= client().catch(() => { loading = null; throw Object.assign(new Error("load"), { code: "load", text: COULD_NOT_LOAD }); }));
   // Returns whether this was the newest reading: what an older one brings is passed over, its error too, unless it says that somebody else is signed in.
   async function read() {
     const turn = ++reads;
     let next;
     try {
-      register ??= await client().catch(() => { throw Object.assign(new Error("load"), { code: "load", text: COULD_NOT_LOAD }); });
+      register ??= await loadClient();
       next = await register.mine();
     } catch (error) { if (turn !== reads && error.code !== "other-member") return false; throw error; }
     if (turn !== reads) return false;
@@ -280,11 +283,10 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     paintShot();
   }
   // The field of the picture, built once for a screen and then changed in place, so the keyboard keeps its place.
-  function shotField(titleNow) {
+  function shotField() {
     const input = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", hidden: true });
     input.addEventListener("change", () => { const [file] = input.files; input.value = ""; if (file) void choose(file); });
     parts.frame = h("div", { class: "fiefs-frame" });
-    parts.shotTitle = titleNow;
     parts.choose = button("", () => input.click(), { class: "btn" });
     parts.again = button("Try again", () => { if (shot?.file) void choose(shot.file); });
     parts.cancel = button("Cancel", () => { dropShot(); paintShot(); parts.choose.focus(); });

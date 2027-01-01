@@ -1537,8 +1537,7 @@ for (const [route, words] of [["replace", "Example Camp has a new picture now."]
     await press(page, "Close my sub-fiefs");
     await openPanel(page);
     await heading(page, "You're signed out");
-    await expect(panel(page).getByText("Your session has ended.")).toBeVisible();
-    await expect(panel(page)).not.toContainText("wasn't");
+    await expect(said(page)).toHaveText(`It isn't clear whether your ${route === "replace" ? "new picture was saved" : "sub-fief was removed"}. Your session has ended. Reload the page, then sign in again if you need to.`);
   });
 }
 test("the answer to a new picture is lost, and another one is chosen: the first is not shown as the second", async ({ page }) => {
@@ -1657,6 +1656,27 @@ for (const [step, go] of [["the pin", async (page) => { await toPin(page); await
       expect(await stored(page)).toBe(before);
     });
   }
+}
+for (const [what, { end, title }] of Object.entries(ENDS)) {
+  test(`${what} while the pin's own map is still loading: it says so at once, and the pin does not come up`, async ({ page }) => {
+    const service = await open(page);
+    await toPin(page);
+    await setPin(page);
+    await press(page, "Close my sub-fiefs");
+    await goTo(page, "PolarCap");
+    const come = await hold(page, "HaggaBasin-1");
+    await openPanel(page);
+    await heading(page, "Loading Hagga Basin…"); // the member's list is there by now, and nothing of theirs is being read
+    end(service);
+    await lookAgain(page);
+    await expect(panel(page).getByRole("heading", { level: 3 })).toHaveText(title, { timeout: 2500 }); // the map is given up after some seconds, and the pin would come up then
+    await nothingOf(page);
+    come();
+    await page.waitForTimeout(1000);
+    await heading(page, title);
+    await nothingOf(page);
+    await expect(page.locator("#table")).not.toHaveClass(/picking/);
+  });
 }
 for (const [step, go] of [["the pin", async (page) => { await toPin(page); await setPin(page); }], ["the preview", toPreview]]) {
   test(`closed at ${step}, and the pin's own map does not load: after a few seconds it goes on, and says nothing that is not true`, async ({ page }) => {

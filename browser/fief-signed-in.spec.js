@@ -126,7 +126,7 @@ test("the service cannot be reached: what is shown stays, but not past the end o
   await page.clock.fastForward(118 * MINUTE);
   await expect(page.locator("#dossier h3")).toHaveText("Example Tower");
   await page.clock.fastForward(2 * MINUTE);
-  await expect(row(page)).toContainText(NOTES.down);
+  await expect(row(page)).toContainText(NOTES.ended);
   await nothingLeft(page);
 });
 

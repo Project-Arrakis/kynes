@@ -90,7 +90,7 @@ test("an answer that says the session lasts for ages: the page counts two hours,
   for (let i = 0; i < 119; i++) await p.after(MINUTE);
   assert.deepEqual(p.shown, ["Example Camp"]);
   await p.after(MINUTE);
-  assert.deepEqual([p.shown, p.notes.at(-1), p.feed.open()], [null, FIEF_NOTES.down, false]);
+  assert.deepEqual([p.shown, p.notes.at(-1), p.feed.open()], [null, FIEF_NOTES.ended, false]);
 });
 
 for (const [what, how] of [
@@ -133,19 +133,19 @@ test("refused again and again without a reason: each wait is longer than the one
   assert.deepEqual(p.shown, ["Example Camp"]);
 });
 
-test("the service cannot be reached: what is shown stays until the session ends, and then it says that, not that the member has to sign in", async (t) => {
+test("the service cannot be reached: what is shown stays until the session ends, and then it says so, as the panel does: nothing would change that line later", async (t) => {
   const p = await page(t);
   p.service.fail("list", "page", 1000);
   for (let i = 0; i < 119; i++) await p.after(MINUTE);
   assert.deepEqual([p.shown, p.notes], [["Example Camp"], [FIEF_NOTES.loading, ""]]);
   await p.after(MINUTE);
-  assert.deepEqual([p.shown, p.notes.at(-1)], [null, FIEF_NOTES.down]);
+  assert.deepEqual([p.shown, p.notes.at(-1)], [null, FIEF_NOTES.ended]);
   const asked = p.routes().length;
   await p.after(10 * MINUTE); // and no clock runs hot over what was to be asked again
-  assert.deepEqual([p.notes.at(-1), p.routes().length], [FIEF_NOTES.down, asked]);
+  assert.deepEqual([p.notes.at(-1), p.routes().length], [FIEF_NOTES.ended, asked]);
 });
 
-test("the time is over while a list is on its way, after failures: the line that was said stays", async (t) => {
+test("the time is over while a list is on its way, after failures: it says that the session has ended", async (t) => {
   const p = await page(t);
   for (let i = 0; i < 119; i++) await p.after(MINUTE);
   await p.after(40_000);
@@ -156,7 +156,7 @@ test("the time is over while a list is on its way, after failures: the line that
   await p.after(8_000); // the next try is on its way, and has not been answered when the two hours are over
   assert.deepEqual(p.shown, ["Example Camp"]);
   await p.after(12_000);
-  assert.deepEqual([p.shown, p.notes.at(-1)], [null, FIEF_NOTES.down]);
+  assert.deepEqual([p.shown, p.notes.at(-1)], [null, FIEF_NOTES.ended]);
 });
 
 test("the session ended on the service's side after some failures: it has answered, so it is not called down", async (t) => {

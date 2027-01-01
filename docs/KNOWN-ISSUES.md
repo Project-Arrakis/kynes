@@ -23,6 +23,7 @@ As of 2026-12-31 (version 0.9.0).
 - **The typefaces have been looked at on one phone only** (#391). Text uses the system's own sans serif, so it differs from one system to another.
 - **A far field that the live feed has not shown can be listed in the wrong place** (#382). This is on the outer parts of the Deep Desert, for a field with no field list; once the live feed shows the field, the page moves it to the true place until it is closed.
 - **Selecting a spice field can hide others of the same state nearby** (#379). This is at the zoom levels where markers are grouped; clearing the selection brings them back.
+- **With one of two grouped sub-fiefs selected, the other one's line starts between the two** (#492). Zoom in to see each on its own place.
 - **The Deep Desert field lists can miss Large fields** (#374). A Large field is listed only where it has been seen in game; with a list in use, one that is not listed shows only while it is up, marked as not listed.
 - **Two resource refreshes in ten failed once on a running server, and why is not known** (#343). Since 0.6.0 a failed read with no answer says whether it timed out or could not connect, so the next one can be told apart.
 - **The Overmap's picture is laid under its places by a fit that was checked by eye only** (#326). Its units are not distances on Arrakis, so the page shows no distance or sector there.
@@ -50,6 +51,7 @@ As of 2026-12-31 (version 0.9.0).
 
 ## Looks and storms
 
+- **A line of the Prescience card is hard to read under the pointer in light Survey** (#493). Its colour there is about 3.7:1.
 - **The hazard areas were compared with the game's own map in two parts of the Hagga Basin only** (#460). Edges matched there to about two pixels; the rest follows the same formula and the same game files. The fine ragged edge the game adds is not drawn. An area's name shows under a mouse pointer only, not by touch or from the keyboard.
 - **On a phone the drums do not show until you zoom in** (#460). The circles are too small for them in the whole-map view; the red areas do show.
 - **A tab left open across an update shows the newer release notes under the old version number** (#468). Reload the page.

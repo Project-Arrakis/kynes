@@ -35,6 +35,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **The sub-fiefs no longer come and go (#503).** When only the member's own list or one picture is refused, the page asks for it again when the member does, and not by itself once a minute. And when a save is refused without a reason, the page checks at once whether the member may still see the sub-fiefs.
 - **A lost answer is not forgotten (#503).** When the session ends after it, the panel still says that it isn't clear whether the sub-fief was saved.
 - **An error of the page itself does less harm (#503).** When a session ends, everything of the members leaves the page even if one part of that fails, and the error is in the browser's console.
+- **Too many requests, whoever says so (#503).** When something before the service refuses a call for that, in words the page does not know, the page waits and keeps what it shows, as it does when the service says it. A picture keeps its place for as long as that lasts, and comes afterwards.
+- **A long message is not cut (#503).** On the screen of a member who is signed out, the longest message lost a few pixels at its lower edge on a wide window.
 - **Small things (#499).** Escape closes the panel while something is being saved, as the close button does. "Check my list" is no longer offered to a member who is signed out or blocked. Screen readers no longer find the last message of an earlier screen.
 
 ## [0.9.1] - 2026-12-31

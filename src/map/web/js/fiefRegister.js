@@ -219,16 +219,20 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
     clock?.unref?.();
   }
 
+  // How long a 429 that is not in the service's words asks to wait: whole seconds, an hour at most, or nothing.
+  const seconds429 = (seconds) => (Number.isInteger(seconds) && seconds > 0 && seconds <= 3600 ? seconds : undefined);
   // An answer that is not a good one. What is not JSON did not come from the service but from what stands before it.
   function refused(route, status, body) {
     const code = isObject(body) && typeof body.error === "string" && Object.hasOwn(REFUSED, body.error) ? body.error : null;
+    // A 429 says that there were too many requests, whatever comes with it: it may be from something before the service (#503). Nothing was done.
+    if (status === 429 && code !== "slow-down" && code !== "too-many") return fault("too-many", { retryAfter: seconds429(body?.retryAfter), route });
     const closed = status === 401 || status === 403;
     const reason = route === "session" ? ["sign-in", "blocked"] : ["session", "blocked"];
     if (closed && reads(route) && !reason.includes(code)) return Object.assign(fault("denied"), { refused: route });
     // Any other 4xx was refused: nothing was done. A 401 or a 403 that is not in the service's words is somebody else's, and nobody knows what the service has done.
     const sent = status < 400 || status >= 500 || (closed && code === null);
     const mark = (error) => Object.assign(error, { stray: closed && code === null });
-    if (body === undefined) return mark(fault(status === 413 ? (route === "pictures" ? "too-large" : "answer") : status === 429 ? "too-many" : "down", { sent, route }));
+    if (body === undefined) return mark(fault(status === 413 ? (route === "pictures" ? "too-large" : "answer") : "down", { sent, route }));
     return code ? fault(code, { why: body.why, retryAfter: body.retryAfter, route }) : mark(fault("answer", { sent }));
   }
 

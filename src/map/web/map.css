@@ -331,6 +331,8 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .fiefs-hint { font-size: 0.8125rem; color: var(--ink-2); }
 .fiefs-fault:empty, .fiefs-trouble:empty { display: none; }
 .fiefs-told { max-height: 40%; overflow-y: auto; }
+.fiefs[data-screen="fault"] > .fiefs-told { max-height: none; flex-shrink: 1; } /* the message is all there is: it scrolls only when the window is too low, and then the heading and the button stay (#503) */
+.fiefs[data-screen="fault"] > .fiefs-body { flex-shrink: 0; }
 .fiefs-told .fiefs-trouble { margin: 6px 0 10px; }
 .fiefs-trouble p { margin: 0; }
 .fiefs-fault, .fiefs-trouble { padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--card-2); font-size: 0.8125rem; font-weight: 600; }

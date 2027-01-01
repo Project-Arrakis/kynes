@@ -702,7 +702,8 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   async function remove() {
     const one = chosen;
     await during("Removing…", async (job) => {
-      try { await register.relinquish(one.id); } catch (error) {
+      let published;
+      try { ({ published } = await register.relinquish(one.id)); } catch (error) {
         const said = {
           unclear: `It isn't clear whether ${one.name} was removed.`, not: `${one.name} wasn't removed.`, on: "remove",
           done() { if (mine.fiefs.some((f) => f.id === one.id)) return ""; map.hideFief(one.id); return removedWords(one.name); }
@@ -710,7 +711,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
         if (await refusedFor(one, error, said, job)) failed(error);
         return;
       }
-      removed(one);
+      removed(one, published);
     });
   }
   const failed = (error) => fail({ ...troubleOf(error), check: doubt });
@@ -733,14 +734,15 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     else if (open) missed = { text: `${said.not} ${textOf(error)}`, done: said.done }; // the new list has the last word
     return false;
   }
-  const removedWords = (name) => `${name} was removed. Other members may still see it for a few minutes.`;
-  function removed({ id, name }) {
+  // The page reads the list about once a minute; when the service could not write it yet, it takes longer.
+  const removedWords = (name, published = true) => `${name} was removed. Other members may still see it for ${published ? "about a minute" : "a few minutes"}.`;
+  function removed({ id, name }, published) {
     reads++; unsure = "";
     map.hideFief(id);
     if (cut(DONE.remove)) return;
     mine.fiefs = mine.fiefs.filter((f) => f.id !== id);
     away(`${name} was removed.`);
-    toList(removedWords(name));
+    toList(removedWords(name, published));
   }
   // The service does not have this sub-fief any more. The list is read again before anything is said.
   async function gone(one, job) {
@@ -850,7 +852,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       const it = state ? "your sub-fief" : "it";
       return { heading: !claim ? (fief.refused ? "Your new picture wasn't approved" : "Your new picture is saved") : published ? "Your sub-fief is on the map" : "Your sub-fief is saved", main: ["Done", () => toList()], kids: [
         cardOf(mine.list === 2 ? fief : { ...fief, character: "" }),
-        state, (claim || !state) && h("p", {}, published ? `Other members will see ${it} within about 5 minutes.` : `It may take a few minutes before other members see ${it}.`)] };
+        state, (claim || !state) && h("p", {}, published ? `Other members will see ${it} in about a minute.` : `It may take a few minutes before other members see ${it}.`)] };
     },
     replace() {
       const field = shotField();

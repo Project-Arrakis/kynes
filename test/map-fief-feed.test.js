@@ -19,7 +19,8 @@ async function page(t, { signed = true, random = () => 0.5, hidden = () => false
   service.add("two", { id: "a1", map: "HaggaBasin", name: "Example Camp", x: 1, y: 2 });
   prepare(service);
   const p = { service, shown: null, notes: [], faults: [], cleared: 0, tag: null };
-  const register = createRegister({ signIn: signInWith(signed ? service.token() : null), maps: () => ["HaggaBasin", "PolarCap"], fetchImpl: service.fetchImpl, isOnline: () => true, onState: (code) => p.feed.heard(code) });
+  const register = createRegister({ signIn: signInWith(signed ? service.token() : null), maps: () => ["HaggaBasin", "PolarCap"], fetchImpl: async (...call) => { await p.held; return service.fetchImpl(...call); }, isOnline: () => true, onState: (code) => p.feed.heard(code), onStray: () => void p.feed.ask() });
+  p.register = register;
   p.feed = createFiefFeed({
     client: async () => register, random, isHidden: hidden,
     load: () => p.fault ? Promise.reject(p.fault) : p.feed.read(p.tag).then((got) => { if (!got.notModified) { p.shown = got.list.fiefs.map((f) => f.name); p.tag = got.etag; } }, () => {}),
@@ -205,6 +206,57 @@ test("every retry waits what the service asks for and a few seconds more, by cha
   assert.deepEqual([1, 2, 3, 4, 9].map((n) => waitAfter({}, n, () => 0)), [5_000, 15_000, 30_000, 60_000, 60_000]);
   assert.equal(waitAfter({ retryAfter: 10 }, 4, () => 0), 60_000);
   assert.ok(waitAfter({ retryAfter: 1e9 }, 1, () => 1) < 2 ** 31, "a timer takes no longer time: it would ring at once, again and again");
+});
+
+// #503: something before the service refuses a save. That says nothing of who may see the sub-fiefs: the list does, and it is not waited for.
+const SAVE = { character: "Example Pilot", name: "Example Hold", map: "HaggaBasin", x: 1, y: 2, draft: "0".repeat(32) };
+const lists = (p) => p.routes().filter((r) => r === "list").length;
+test("a save that is refused with a 401 or a 403 without a reason: the list is read right after it, also during a wait of the page's own", async (t) => {
+  for (const status of [401, 403]) for (const [route, body] of [["claim", SAVE], ["replace", { id: "a1", draft: SAVE.draft }], ["relinquish", "a1"]]) {
+    const p = await page(t);
+    const save = async (how) => { p.service.fail(route, how); await p.register[route](body).then(() => assert.fail("it was not refused"), () => {}); await settled(); };
+    await save({ status, body: "<html>" });
+    assert.equal(lists(p), 2, `${route} ${status}`);
+    p.service.fail("list", "page");
+    await p.after(EVERY_MS + SPREAD_MS); // the next one fails, and the page waits for a few seconds
+    assert.equal(lists(p), 2);
+    await save({ status, body: {} });
+    assert.equal(lists(p), 3, `${route} ${status} during a wait`);
+    await save({ error: "busy", retryAfter: 30 });
+    await save({ error: "origin" });
+    assert.equal(lists(p), 3, "a refusal that gives its reason leaves nothing to find out");
+    p.service.fail("list", { status: 403, body: "<html>" });
+    await save({ status, body: "<html>" });
+    assert.deepEqual([p.shown, p.notes.at(-1)], [null, FIEF_NOTES.down], "and a list that is refused too takes everything away at once");
+    t.mock.timers.reset();
+  }
+});
+test("a save that is refused without a reason does not cut short a wait the service asked for", async (t) => {
+  const p = await page(t);
+  p.service.fail("list", { error: "too-many", retryAfter: 300 });
+  await p.after(EVERY_MS + SPREAD_MS);
+  p.service.fail("claim", { status: 403, body: "<html>" });
+  await p.register.claim(SAVE).catch(() => {});
+  await settled();
+  assert.equal(lists(p), 1);
+  await p.after(299_000);
+  assert.equal(lists(p), 1);
+  await p.after(7_000);
+  assert.equal(lists(p), 2);
+});
+test("a save that is refused without a reason while a list is on its way: that one may be from before, so it is read once more", async (t) => {
+  const p = await page(t);
+  let come;
+  p.held = new Promise((done) => { come = done; });
+  await p.after(EVERY_MS + SPREAD_MS);
+  p.held = null;
+  p.service.fail("claim", { status: 403, body: "<html>" });
+  await p.register.claim(SAVE).catch(() => {});
+  await settled();
+  assert.equal(lists(p), 1);
+  come();
+  await settled();
+  assert.equal(lists(p), 3);
 });
 
 test("a hidden page asks nothing; looked at again it asks at once, and when the session has ended meanwhile everything goes first", async (t) => {

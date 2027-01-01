@@ -164,8 +164,8 @@ test("token and session: each goes only where it belongs, and no error repeats t
 const OLD = "This page may be out of date. Reload it and try again.";
 const SENTENCES = {
   request: OLD, route: OLD, method: OLD, length: OLD,
-  "sign-in": "You couldn't be signed in. Wait a minute, then open the map again from the website it belongs to. If that doesn't help, sign in there again.",
-  session: "Your session has ended. Reload the page, then sign in again if you need to.",
+  "sign-in": "You couldn't be signed in. Wait a minute. Make sure you're signed in on the website this map belongs to, then open the map again.",
+  session: "Your session has ended. Make sure you're signed in on the website this map belongs to, then open the map again.",
   origin: "Sub-fiefs can't be changed from this web address. Open the map from its usual website and try again.",
   blocked: "You can't see members' sub-fiefs, and you can't add or change your own. If you think this is a mistake, contact an admin.",
   fief: "This sub-fief doesn't exist any more. Check your list.",
@@ -206,10 +206,14 @@ test("sentences: every code of the service has one, with a next step", () => {
   for (const [bytes, size] of [[1024 * 1024, "1 MB"], [3.9 * 1024 * 1024, "3 MB"], [1024 * 1024 - 1, "1023 KB"], [500 * 1024, "500 KB"], [100, "1 KB"]]) {
     assert.equal(new RegisterError("too-large", { limits: { ...limits, pictureBytes: bytes } }).text, `This picture file is too large. Choose one that is ${size} or smaller.`);
   }
-  for (const text of Object.values(SENTENCES)) if (text !== OLD && text !== SENTENCES.session) assert.doesNotMatch(text, /reload/i, "the picture is lost by it");
-  assert.ok(FIEF_NOTES.ended.endsWith(SENTENCES.session.replace("Your session has ended. ", "")), "the filters and the panel give the same advice");
+  for (const text of Object.values(SENTENCES)) if (text !== OLD) assert.doesNotMatch(text, /reload/i, "the picture is lost by it");
   assert.equal(new RegisterError("limit").text, "You've reached your limit of sub-fiefs. Remove one before you add another.");
   assert.equal(new RegisterError("limit", { limits: { ...limits, fiefs: 1 } }).text, "You've reached your limit of 1 sub-fief. Remove one before you add another.");
+});
+
+test("sentences: the filters and the panel stand side by side, and give one advice for a refused sign-in and for a session that has ended (#503)", () => {
+  const advice = (text) => text.slice(text.indexOf(". ") + 2);
+  for (const [note, code] of [["refused", "sign-in"], ["ended", "session"]]) assert.equal(advice(FIEF_NOTES[note]), advice(new RegisterError(code).text), note);
 });
 
 test("sentences: a name that is refused says why; a wait is said in words and is never shorter than asked", () => {

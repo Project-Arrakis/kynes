@@ -792,6 +792,33 @@ test("register: the list is read by it alone; the open address is never asked, a
   assert.ok(!p.asked.some(([u]) => /fiefs/.test(u)));
 });
 
+test("register: an error of the page itself while it puts a good list together is in the console; what is shown stays, and the next list counts (#503)", async (t) => {
+  const told = t.mock.method(console, "error", () => {});
+  const tags = [];
+  const answers = [{ list: { v: 2, fiefs: [OWN] }, etag: "1" }, { list: { v: 2, fiefs: [OWN, null] }, etag: "2" }, { list: { v: 2, fiefs: [{ ...OWN, name: "Example Hold" }] }, etag: "3" }];
+  const p = await page(t, { maps: V2_KEYS, readFiefList: async (tag) => { tags.push(tag); return answers.shift(); } });
+  await p.store.openMap("HaggaBasin");
+  await p.store.loadFiefs();
+  await p.store.loadFiefs();
+  assert.equal(told.mock.callCount(), 1);
+  assert.ok(told.mock.calls[0].arguments[0] instanceof TypeError);
+  assert.deepEqual(p.mine(), ["Example Camp"]);
+  await p.store.loadFiefs();
+  assert.deepEqual([tags, p.mine()], [[null, "1", "1"], ["Example Hold"]], "the one that failed is not taken for read");
+});
+
+test("register: an error while the list is read is in the console when it is the page's own, and not when a call failed (#503)", async (t) => {
+  const told = t.mock.method(console, "error", () => {});
+  let error = Object.assign(new Error("x"), { code: "down" });
+  const p = await page(t, { maps: V2_KEYS, readFiefList: async () => { throw error; } });
+  await p.store.openMap("HaggaBasin");
+  await p.store.loadFiefs();
+  assert.equal(told.mock.callCount(), 0);
+  error = new TypeError("example fault");
+  await p.store.loadFiefs();
+  assert.deepEqual(told.mock.calls.map((c) => c.arguments[0]), [error]);
+});
+
 test("register: signed out, everything goes at once: the list, the member's own changes, and a list that is still on its way", async (t) => {
   let late = null;
   const p = await page(t, { maps: V2_KEYS, readFiefList: () => (late === null ? Promise.resolve({ list: { v: 2, fiefs: [OWN] }, etag: "1" }) : new Promise((done) => { late = done; })) });

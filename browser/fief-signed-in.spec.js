@@ -8,9 +8,10 @@ import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
 
 const ORIGIN = "http://127.0.0.1:8083"; // the fourth server of playwright.config.js: it has an open list of its own, which a page with a register must never ask
 const PICTURE = `${"a".repeat(32)}.webp`;
+const OPEN_AGAIN = "Make sure you're signed in on the website this map belongs to, then open the map again.";
 const NOTES = {
   out: "To see members' sub-fiefs, sign in on the website this map belongs to.",
-  ended: "Your session has ended, so members' sub-fiefs are hidden. Reload the page, then sign in again if you need to.",
+  ended: `Your session has ended, so members' sub-fiefs are hidden. ${OPEN_AGAIN}`,
   blocked: "You can't see members' sub-fiefs. If you think this is a mistake, contact an admin.",
   down: "Members' sub-fiefs can't be loaded right now."
 };
@@ -174,6 +175,93 @@ test("the list is refused with a page that gives no reason: everything goes at o
   await expect(panel(page)).toContainText("Signed in as example-one");
   await expect(panel(page)).toContainText("Example Camp");
 });
+
+// #503: the list is allowed, and something else is refused for as long as it is asked for. Every refusal takes all sub-fiefs off the page, so the page asks for the same
+// thing again only when the member does.
+// `refuses(what)`: from now on it is refused, until the function it gives back is called.
+async function refuses(page, what) {
+  let on = true;
+  await page.route(`**/api/fief-register/${what}`, (route) => (on ? route.fulfill({ status: 403, contentType: "text/html", body: "<html><body>Forbidden</body></html>" }) : route.fallback()));
+  return () => { on = false; };
+}
+const count = (asked, what) => asked.filter((url) => url.includes(`/api/fief-register/${what}`)).length;
+// Three minutes, list after list: what is shown stays.
+async function stays(page) {
+  for (let i = 0; i < 3; i++) {
+    await page.clock.fastForward(70_000);
+    await page.waitForTimeout(400);
+    await expect(page.locator("#results button")).toHaveCount(2, { timeout: 1 });
+  }
+}
+test("the member's own list is refused again and again: everybody's sub-fiefs come back and stay, and Try again asks once more", async ({ page }) => {
+  const { asked } = await open(page, { clock: true });
+  await shown(page);
+  const allow = await refuses(page, "mine");
+  await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
+  const title = panel(page).getByRole("heading", { level: 3 });
+  await expect(title).toHaveText("Your sub-fiefs can't be shown");
+  await nothingLeft(page);
+  await page.clock.fastForward(10_100);
+  await expect(page.locator("#results button")).toHaveCount(2);
+  await stays(page);
+  expect(count(asked, "mine")).toBe(1);
+  await expect(title).toHaveText("Your sub-fiefs can't be shown");
+  const again = panel(page).getByRole("button", { name: "Try again" });
+  await again.click();
+  await expect.poll(() => count(asked, "mine")).toBe(2);
+  await expect(title).toHaveText("Your sub-fiefs can't be shown");
+  allow();
+  await again.click();
+  await expect(panel(page)).toContainText("Example Camp");
+});
+test("one picture is refused again and again: the sub-fiefs come back and stay, and it is asked for again when the member opens the panel or its card", async ({ page }) => {
+  const { asked } = await open(page, { clock: true });
+  await shown(page);
+  const allow = await refuses(page, "picture/*");
+  await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
+  await expect(row(page)).toContainText(NOTES.down);
+  await nothingLeft(page);
+  await page.clock.fastForward(10_100);
+  await expect(page.locator("#results button")).toHaveCount(2);
+  await expect(panel(page)).toContainText("Example Camp");
+  await stays(page);
+  await expect(panel(page)).toContainText("Example Camp");
+  expect(count(asked, "picture")).toBe(1);
+  await panel(page).getByRole("button", { name: "Close my sub-fiefs" }).click();
+  await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
+  await expect.poll(() => count(asked, "picture")).toBe(2);
+  await nothingLeft(page);
+  await page.clock.fastForward(21_000); // the second time it waits longer
+  await expect(page.locator("#results button")).toHaveCount(2);
+  allow();
+  await openCard(page);
+  expect(count(asked, "picture")).toBe(3);
+});
+
+// #503: what takes the members' sub-fiefs off the page goes on when one part of it fails. The fault is put in from outside, as no way is known to get one.
+const FAULTS = {
+  "the search results": { look: openCard, put: () => { document.getElementById("results").replaceChildren = () => { throw new Error("example fault"); }; } },
+  "the pictures": {
+    look: async (page) => { await shown(page); await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click(); await expect(panel(page)).toContainText("Example Camp"); },
+    put: () => { const all = document.querySelectorAll; document.querySelectorAll = (what) => { if (what.startsWith("img[")) throw new Error("example fault"); return all.call(document, what); }; }
+  }
+};
+for (const [what, { look, put }] of Object.entries(FAULTS)) {
+  test(`the session ends, and taking ${what} off the page fails: the rest goes all the same, and the error is in the console`, async ({ page }) => {
+    const errors = [];
+    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+    const { service } = await open(page);
+    await look(page);
+    await page.evaluate(put);
+    service.endSessions();
+    await lookAgain(page);
+    await expect(page.locator("#dossier")).toBeHidden();
+    await expect.poll(() => page.evaluate(() => /Example (Tower|Camp)|example-(one|two)/.test([...document.querySelectorAll("#dossier, .fiefs, #tip, #toast")].map((e) => e.outerHTML).join()))).toBe(false);
+    await expect(page.locator("img[data-member]")).toHaveCount(0);
+    await expect(row(page)).toContainText(NOTES.ended);
+    await expect.poll(() => errors.join()).toContain("example fault");
+  });
+}
 
 for (const back of ["focus", "pageshow"]) {
   test(`the page is looked at again (${back}): a session that ended meanwhile is noticed at once, and a wait is not cut short`, async ({ page }) => {

@@ -6,12 +6,12 @@ import { createHash, randomBytes } from "node:crypto";
 import { FAKE_PICTURE } from "./fake-fiefs.js";
 
 const ROOT = "/api/fief-register/";
-const METHODS = { session: "POST", mine: "GET", list: "GET", picture: "GET", pictures: "POST", claim: "POST", replace: "POST", relinquish: "POST" };
+const METHODS = { session: "POST", mine: "GET", list: "GET", picture: "GET", pictures: "POST", claim: "POST", replace: "POST", relinquish: "POST", waiting: "GET", decide: "POST" };
 // The name of a route. A picture's address goes on with the name of the picture, without an ending: an ending would make a cache on the way take it for a file.
 export const routeOf = (path) => path.slice(path.indexOf(ROOT) + ROOT.length).replace(/^picture\/[0-9a-f]{32}$/, "picture");
 // Every code a register may answer with, and the status each one comes with.
 export const CODES = Object.freeze({
-  request: 400, "sign-in": 401, session: 401, origin: 403, blocked: 403, fief: 404, draft: 404, picture: 404, route: 404, method: 405, length: 411, character: 409, limit: 409,
+  request: 400, "sign-in": 401, session: 401, origin: 403, blocked: 403, approver: 403, fief: 404, draft: 404, picture: 404, route: 404, method: 405, length: 411, character: 409, limit: 409,
   full: 409, "too-large": 413, "picture-type": 415, name: 422, map: 422, place: 422, "picture-damaged": 422, "picture-size": 422, "picture-slow": 422, "upload-slow": 422,
   "slow-down": 429, "too-many": 429, busy: 503, storage: 503
 });
@@ -57,15 +57,17 @@ export function cleanName(raw) {
   return name;
 }
 
-// `list`: the version of the list it writes now (1 or 2). `origin`: the one a POST must name.
-export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMBERS, list = 2, sietch = "Sietch Example", origin = "http://127.0.0.1", lasts = SESSION_MS } = {}) {
+// `list`: the version of the list it writes now (1 or 2). `origin`: the one a POST must name. `approval`: a picture is approved before other members get it (#509).
+// Without it this is a service from before that: none of the fields and routes for it are there. `approvers`: who may approve.
+export function createFakeRegister({ approval = false, approvers = [], now = () => Date.now(), members = FAKE_MEMBERS, list = 2, sietch = "Sietch Example", origin = "http://127.0.0.1", lasts = SESSION_MS } = {}) {
   const tokens = new Map(); // token -> { who, until }; gone once used
   const sessions = new Map(); // session -> { who, until }
   const drafts = new Map(); // draft -> { who, at }
-  const used = new Map(); // draft -> { who, how, answer }: what makes a claim or a replace safe to repeat
+  const used = new Map(); // draft -> { who, how, id, published }: what makes a claim or a replace safe to repeat
   const counts = new Map(); // `${who}|uploads` -> the times of the last ones
   const blocked = new Set();
-  const fiefs = []; // { who, fief }
+  const fiefs = []; // { who, fief, waiting, since, refused }. `fief` is what everybody gets, and its picture an approved one; the rest is for its owner and the approvers
+  const mayApprove = new Set(approval ? approvers : []);
   const planned = []; // { route, how }: failures asked for by a test
   const calls = []; // every request that reached it: { method, route, headers, body }
   let published = true;
@@ -77,15 +79,26 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
 
   const listNow = () => ({ v: 2, fiefs: fiefs.map((f) => f.fief) });
   const listed = () => { const all = held ?? listNow(); return list === 1 ? { v: 1, map: "HaggaBasin", sietch, fiefs: all.fiefs } : all; };
-  const fiefsOf = (who) => fiefs.filter((f) => f.who === who).map((f) => f.fief);
+  const own = ({ fief, waiting, refused }) => ({ ...fief, ...(waiting ? { waiting } : refused ? { refused: true } : {}) });
+  const fiefsOf = (who) => fiefs.filter((f) => f.who === who).map(own);
+  const toCheck = () => fiefs.filter((f) => f.waiting && !blocked.has(f.who)).sort((a, b) => a.since - b.since);
+  // a new picture for a sub-fief: it waits, or it is there for everybody at once
+  function give(one) {
+    const picture = `${hex(16)}.webp`;
+    if (approval) Object.assign(one, { waiting: picture, since: now(), refused: false }); else one.fief = { ...one.fief, picture };
+  }
+  function settle(one, approve) {
+    if (approve) one.fief = { ...one.fief, picture: one.waiting };
+    Object.assign(one, { waiting: undefined, refused: !approve });
+  }
   const mine = (who) => ({
     member: { name: members[who].name, key: keyOf(who) }, characters: members[who].characters,
     maps: [{ map: "HaggaBasin", sietch, bounds: BOUNDS.HaggaBasin }, ...(list === 2 ? [{ map: "PolarCap", sietch: null, bounds: BOUNDS.PolarCap }] : [])],
-    limits: LIMITS, fiefs: fiefsOf(who), list
+    limits: LIMITS, fiefs: fiefsOf(who), list, ...(approval ? { approval } : {}), ...(mayApprove.has(who) ? { toCheck: toCheck().length } : {})
   });
-  function count(who, what, most) {
+  function count(who, what, most, code = "slow-down") {
     const times = (counts.get(`${who}|${what}`) || []).filter((t) => now() - t < WINDOW_MS);
-    if (times.length >= most) throw new Refused("slow-down", { retryAfter: Math.ceil((WINDOW_MS - (now() - times[0])) / 1000) });
+    if (times.length >= most) throw new Refused(code, { retryAfter: Math.ceil((WINDOW_MS - (now() - times[0])) / 1000) });
     counts.set(`${who}|${what}`, [...times, now()]);
   }
   // a JSON body with exactly these fields, each of its type
@@ -99,17 +112,18 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
   }
   function takeDraft(who, draft, how) {
     const before = used.get(draft);
-    if (before?.who === who && before.how === how && fiefs.some((f) => f.fief.id === before.answer.fief.id)) return before.answer;
+    const one = before?.who === who && before.how === how && fiefs.find((f) => f.fief.id === before.id);
+    if (one) return { fief: own(one), published: before.published }; // as it is now
     const found = drafts.get(draft);
     if (!found || found.who !== who || now() - found.at > DRAFT_MS) throw new Refused("draft");
     return null;
   }
-  function done(who, draft, how, fief) {
-    const answer = { fief: { ...fief }, published };
+  function done(who, draft, how, one) {
     drafts.delete(draft);
-    used.set(draft, { who, how, answer });
-    return answer;
+    used.set(draft, { who, how, id: one.fief.id, published });
+    return { fief: own(one), published };
   }
+  function approver(who) { if (!mayApprove.has(who)) throw new Refused("approver"); } // before anything is looked up
 
   const routes = {
     session({ headers, body }) {
@@ -130,9 +144,10 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
       const plain = (t) => t.trim().replace(/^W\//, ""); // a proxy that packs the answer makes the tag a weak one
       return (headers["if-none-match"] || "").split(",").map(plain).includes(tag) ? [304, new Uint8Array(), { etag: `W/${tag}` }] : [200, all, { etag: `W/${tag}` }];
     },
-    picture({ path }) {
+    picture({ who, path }) {
       const name = `${path.split("/").pop()}.webp`;
-      if (!listed().fiefs.some((f) => f.picture === name)) throw new Refused("picture"); // only one that a sub-fief of the list has now
+      const theirs = fiefs.some((f) => f.waiting === name && (f.who === who || (mayApprove.has(who) && !blocked.has(f.who))));
+      if (!theirs && !listed().fiefs.some((f) => f.picture === name)) throw new Refused("picture"); // only one that a sub-fief of the list has now
       return [200, FAKE_PICTURE, { "content-type": "image/webp" }];
     },
     pictures({ who, body }) {
@@ -165,9 +180,11 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
       const { bounds: b } = open;
       if (ask.x < b.minX || ask.x > b.maxX || ask.y < b.minY || ask.y > b.maxY) throw new Refused("place");
       if (fiefsOf(who).length >= LIMITS.fiefs) throw new Refused("limit");
-      const fief = { id: hex(8), map: ask.map, ...(open.sietch ? { sietch: open.sietch } : {}), name, member: members[who].name, character: ask.character, x: Math.round(ask.x), y: Math.round(ask.y), picture: `${hex(16)}.webp` };
-      fiefs.push({ who, fief });
-      return [201, done(who, ask.draft, how, fief)];
+      const fief = { id: hex(8), map: ask.map, ...(open.sietch ? { sietch: open.sietch } : {}), name, member: members[who].name, character: ask.character, x: Math.round(ask.x), y: Math.round(ask.y) };
+      const one = { who, fief };
+      give(one);
+      fiefs.push(one);
+      return [201, done(who, ask.draft, how, one)];
     },
     replace({ who, headers, body }) {
       const ask = fields(headers, body, { id: "string", draft: "string" });
@@ -177,8 +194,8 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
       count(who, "writes", 20);
       const found = fiefs.find((f) => f.who === who && f.fief.id === ask.id);
       if (!found) throw new Refused("fief");
-      found.fief = { ...found.fief, picture: `${hex(16)}.webp` };
-      return [200, done(who, ask.draft, how, found.fief)];
+      give(found); // one that still waited is gone
+      return [200, done(who, ask.draft, how, found)];
     },
     relinquish({ who, headers, body }) {
       const { id } = fields(headers, body, { id: "string" });
@@ -187,6 +204,20 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
       if (at < 0) throw new Refused("fief");
       fiefs.splice(at, 1);
       return [200, { removed: id, published }];
+    },
+    waiting({ who }) {
+      approver(who);
+      const all = toCheck();
+      return [200, { total: all.length, pictures: all.slice(0, 20).map(({ fief: { id, name, member, character, map }, waiting, since }) => ({ picture: waiting, id, name, member, character, map, since })) }];
+    },
+    decide({ who, headers, body }) {
+      approver(who);
+      const ask = fields(headers, body, { picture: "string", approve: "boolean" });
+      count(who, "decisions", 60, "too-many");
+      const one = toCheck().find((f) => f.waiting === ask.picture);
+      if (!one) throw new Refused("picture");
+      settle(one, ask.approve);
+      return [200, { toCheck: toCheck().length }];
     }
   };
 
@@ -204,7 +235,7 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
         if (signIns.length >= 10) return tooMany();
         signIns.push(now());
       }
-      if (!path.includes(ROOT) || !Object.hasOwn(METHODS, route) || (route === "picture" && path.endsWith("/picture"))) throw new Refused("route");
+      if (!path.includes(ROOT) || !Object.hasOwn(METHODS, route) || (!approval && (route === "waiting" || route === "decide")) || (route === "picture" && path.endsWith("/picture"))) throw new Refused("route");
       calls.push({ method, route, headers, body });
       if (METHODS[route] !== method) throw new Refused("method");
       if (headers.origin !== origin && !(method === "GET" && headers.origin === undefined)) throw new Refused("origin");
@@ -279,10 +310,11 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
     endSessions: () => sessions.clear(),
     block: (who) => { blocked.add(who); }, // the session stays: whatever it asks for from now on is refused with the reason
     unblock: (who) => { blocked.delete(who); for (const [key, one] of sessions) if (one.who === who) sessions.delete(key); }, // none from before comes back to life
+    decide: (id, approve) => { settle(fiefs.find((f) => f.fief.id === id), approve); }, // the picture of this sub-fief that waits, as by an approver
     change: (id, fields) => { const found = fiefs.find((f) => f.fief.id === id); found.fief = { ...found.fief, ...fields }; }, // as an admin does
     remove: (id) => { const at = fiefs.findIndex((f) => f.fief.id === id); if (at >= 0) fiefs.splice(at, 1); },
     arrival: (ms) => { arrival = ms; }, // from now on a picture takes this long to arrive
-    add: (who, fief) => { fiefs.push({ who, fief: { member: members[who].name, ...fief } }); }, // one from before the register: it may have no character and no picture
+    add: (who, { waiting, refused, ...fief }) => { fiefs.push({ who, fief: { member: members[who].name, ...fief }, waiting, refused, since: now() }); }, // one from before the register: it may have no character and no picture
     holdList: () => { published = false; held = listNow(); }, // what is saved from now on is not in the list yet
     list: listNow
   };

@@ -147,7 +147,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   const sameFief = (a, b) => ["name", "picture", "x", "y"].every((k) => a[k] === b[k]);
   const listHas = (id, { fief }) => {
     const listed = s.fiefs?.fiefs.find((f) => f.id === id);
-    return fief ? Boolean(listed) && sameFief(listed, fief) : !listed;
+    return fief ? Boolean(listed) && (sameFief(listed, fief) || (Boolean(fief.waiting) && sameFief(listed, { ...fief, picture: fief.waiting }))) : !listed; // its picture may have been approved meanwhile (#509)
   };
   function settleOwn() {
     // a removed one stays noted for the whole time: an older list may still be on its way, and an id is never used again

@@ -12,7 +12,7 @@
 // no reason the page knows: nobody can tell then whether the member may still see them.
 
 import { at } from "./base.js";
-import { OPEN_AGAIN, readFiefs } from "./fiefs.js";
+import { OPEN_AGAIN, PICTURE_NAME, readFiefs } from "./fiefs.js";
 import { cleanText } from "./hostLayers.js";
 
 const address = (route) => at(`/api/fief-register/${route}`);
@@ -151,13 +151,22 @@ const isBounds = (b) => isObject(b) && ["minX", "maxX", "minY", "maxY"].every((k
 const isCharacter = (c) => isObject(c) && isText(c.name) && typeof c.found === "boolean";
 const isOpenMap = (m) => isObject(m) && isText(m.map) && isBounds(m.bounds) && (m.sietch === null || (isText(m.sietch) && cleanText(m.sietch) !== ""));
 
-const readOwn = (raw, maps) => readFiefs({ v: 2, fiefs: raw }, maps).list?.fiefs ?? null; // by the same rules as the map's own list
+// By the same rules as the map's own list, and with what only the owner is told of a picture (#509): `waiting`, the name of the one that is not approved yet, or
+// `refused`. A `picture` is always an approved one.
+function readOwn(raw, maps) {
+  const fiefs = readFiefs({ v: 2, fiefs: raw }, maps).list?.fiefs;
+  const sound = ({ waiting, refused }) => (waiting === undefined || (typeof waiting === "string" && PICTURE_NAME.test(waiting))) && (refused === undefined || typeof refused === "boolean");
+  if (!fiefs || !raw.every(sound)) return null;
+  const told = new Map(raw.map((f) => [f.id, f.waiting ? { waiting: f.waiting } : f.refused ? { refused: true } : {}]));
+  return fiefs.map((f) => ({ ...f, ...told.get(f.id) }));
+}
 
 // What is the member's, checked whole; null for anything else. `key` tells one member from another and is not handed on: not shown, not kept. `name` of a character is what the service wants to hear again, `label` is what is shown.
 export function readMine(raw, maps) {
   if (!isObject(raw) || !isObject(raw.member) || !isText(raw.member.name) || typeof raw.member.key !== "string" || !MEMBER_KEY.test(raw.member.key) || (raw.list !== 1 && raw.list !== 2)) return null;
   if (!isList(raw.characters, isCharacter) || !isList(raw.maps, isOpenMap)) return null;
   if (!isObject(raw.limits) || !isCount(raw.limits.fiefs) || !isCount(raw.limits.pictureBytes)) return null;
+  if (raw.approval !== undefined && typeof raw.approval !== "boolean") return null;
   const fiefs = readOwn(raw.fiefs, maps);
   if (!fiefs) return null;
   return {
@@ -166,6 +175,7 @@ export function readMine(raw, maps) {
     maps: raw.maps.filter((m) => maps.includes(m.map)).map(({ map, sietch, bounds: b }) => ({ map, sietch: sietch === null ? null : cleanText(sietch), bounds: { minX: b.minX, maxX: b.maxX, minY: b.minY, maxY: b.maxY } })),
     limits: { fiefs: raw.limits.fiefs, pictureBytes: raw.limits.pictureBytes },
     list: raw.list, // what other members see beside a sub-fief: the member's name only (1), or the character too (2)
+    approval: raw.approval === true, // other members see a picture only when it has been approved (#509)
     fiefs
   };
 }

@@ -12,6 +12,7 @@ const flour = (id, x, more) => ({ id, type: "flour_sand", name: "Flour Sand", x,
 const RUNNING = { partition_id: 8 };
 const DELETED = { partition_id: null };
 const ROWS = [spice("s-running", 10_000, RUNNING), spice("s-deleted", 20_000, DELETED), spice("s-unsaid", 30_000), flour("f-running", 10_000, RUNNING), flour("f-deleted", 20_000, DELETED), flour("f-unsaid", 30_000)];
+const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
 const ofFields = (rows) => rows.filter((r) => r.type === "spice_active" || r.type === "flour_sand").map((r) => r.id).sort();
 
 function storeOf(answers, { places = [], ...more } = {}) {
@@ -38,6 +39,25 @@ test("a field of the week's list is drawn as not active when only a deleted copy
   const list = [{ size: "Large", x: 10_000, y: 20_000 }, { size: "Large", x: 20_000, y: 20_000 }];
   const got = await storeOf(() => [spice("s-running", 10_000, RUNNING), spice("s-deleted", 20_000, DELETED)], { layout: () => 3, spiceFields: () => ({ "03": list }) }).get("DeepDesert", { partition: 8, untagged: true });
   assert.deepEqual(got.rows.filter((r) => /^spice/.test(r.type)).map((r) => [r.type, r.x]).sort(), [["spice", 20_000], ["spice_active", 10_000]]);
+});
+
+test("rows that are left out are said in the log once for a map, with their number, and again only after there were none", async () => {
+  let clock = 1_000_000;
+  let rows = ROWS;
+  const said = [];
+  const store = storeOf(() => rows, { now: () => clock, log: (event, more) => said.push([event, more]) });
+  const read = async (map) => { clock += 16_000; await store.get(map, { partition: 8, untagged: true }); await wait(5); };
+  const line = (map) => ["map.fields.no_copy", { map, count: 2 }];
+  await read("DeepDesert"); await read("DeepDesert"); await read("DeepDesert");
+  assert.deepEqual(said, [line("DeepDesert")]);
+  await read("HaggaBasin");
+  assert.deepEqual(said, [line("DeepDesert"), line("HaggaBasin")]);
+  rows = ROWS.filter((r) => r.partition_id !== null);
+  await read("DeepDesert");
+  assert.equal(said.length, 2, "nothing is left out");
+  rows = ROWS;
+  await read("DeepDesert");
+  assert.deepEqual(said.slice(2), [line("DeepDesert")]);
 });
 
 test("a fixed place belongs to every copy, whatever is said of a copy in its row", async () => {
@@ -68,7 +88,7 @@ test("a page that is open while a copy is deleted loses its fields at the next r
     here = { partition: 8, untagged: true, multi: false };
     clock += 16_000;
     await page.refreshStatic(); // the page's own reading, every 15 seconds: the service answers with what it has and reads anew
-    await new Promise((done) => { setTimeout(done, 20); });
+    await wait(20);
     await page.refreshStatic();
     assert.deepEqual(fields(), ["s-running"]);
   } finally { clearInterval(page.s.poll); clearInterval(page.s.framer); }

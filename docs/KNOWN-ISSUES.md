@@ -54,7 +54,6 @@ As of 2026-12-31 (version 0.9.0).
 - **The hazard areas were compared with the game's own map in two parts of the Hagga Basin only** (#460). Edges matched there to about two pixels; the rest follows the same formula and the same game files. The fine ragged edge the game adds is not drawn. An area's name shows under a mouse pointer only, not by touch or from the keyboard.
 - **On a phone the drums do not show until you zoom in** (#460). The circles are too small for them in the whole-map view; the red areas do show.
 - **A tab left open across an update shows the newer release notes under the old version number** (#468). Reload the page.
-- **A map without a picture shows large faint rings in Survey that look like a radar** (#488). They mean nothing. A page with map pictures does not show them.
 - **The sub-fief register part of the page has been tried against an invented service only** (#479). No page uses it yet, and it has no screen.
 - **After a release that adds a map, a page with a version 2 sub-fief list can miss that map's sub-fiefs until the list changes or the page is reloaded** (#480). No release adds a map today.
 - **The point of a sub-fief's pointer is not on its place where markers are spread out** (#457). This is at the zoom levels where markers that share a spot are moved apart; zoom in to see the place.

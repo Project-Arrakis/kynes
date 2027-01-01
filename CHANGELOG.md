@@ -4,6 +4,11 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+
+### Fixed
+
+- **A map without a picture has no rings in Survey (#488).** The large faint rings looked like a radar's and meant nothing. Thumper, the radar, keeps them.
+
 ## [0.9.0] - 2026-12-31
 
 ### Added

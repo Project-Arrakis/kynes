@@ -583,14 +583,15 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     ctx.restore();
   }
 
-  // No picture installed for this map (or none charted yet): a plain chart with contour-like rings and a plain caption.
+  // No picture installed for this map (or none charted yet): a plain chart and a plain caption. Only Thumper draws rings on it: in Survey they look like
+  // the range rings of a radar and mean nothing (#488).
   function drawNoArt(S, x0, y0, x1, y1) {
     ctx.save();
     ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
     ctx.fillStyle = S.mapBack; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     ctx.strokeStyle = S.gridLine; ctx.lineWidth = 1;
     const cx = (x0 + x1) / 2; const cy = (y0 + y1) / 2; const R = Math.hypot(x1 - x0, y1 - y0) / 2;
-    for (let i = 1; i <= 12; i += 1) {
+    for (let i = 1; view.skin === "thumper" && i <= 12; i += 1) {
       ctx.beginPath(); ctx.ellipse(cx, cy, (R * i) / 12, (R * i * 0.86) / 12, 0.4, 0, TAU); ctx.stroke();
     }
     ctx.restore();

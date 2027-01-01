@@ -4,6 +4,23 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+#### For operators
+
+- **Sub-fiefs on more than one map, with the character that holds them (#475).** The list of members' sub-fiefs (`KYNES_FIEFS_DIR`) may now be version 2: each sub-fief names its own map, and may name its sietch and its character. The cards show the character with the member, and the search finds both. An entry for a map the page does not have is passed over and counted in the log. A version 1 list works exactly as before, and nothing is shown unless the setting is on.
+- **Upgrade path.** Nothing to do. Kynes 0.8.0 and older refuse a version 2 list, so change to version 2 only after every copy of the page has been updated, and put a version 1 list back before you go back to an older Kynes (see "Members' sub-fiefs" in `docs/map.md`).
+
+#### For contributors
+
+- **Embedding contract:** the page reads a version 1 or a version 2 list at `/api/map/fiefs`, and the service answers in the version of the file. Nothing listed before was changed or removed (#475).
+
+### Fixed
+
+#### For operators
+
+- **A long name without spaces stays inside the details card (#475).** A sub-fief or member name of up to 64 characters with no space made the card scroll sideways on a narrow window; it now goes on to the next line.
+
 ## [0.8.0] - 2026-12-31
 
 ### Added

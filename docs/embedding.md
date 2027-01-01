@@ -94,7 +94,7 @@ The page calls these, under the base path if one is set. They answer `GET` unles
 - `GET /api/map/owned` - the signed-in player's own bases and vehicles
 - `GET /api/map/stream` - the live stream (server-sent events)
 - `GET /api/map/live` - the live stream's current picture, for a page marked `data-live="poll"` behind a shared cache (see "The shared live picture" in docs/map.md). A proxy that forwards only listed routes must add it before it sets the mark
-- `GET /api/map/fiefs` - the operator's list of members' sub-fiefs, only when `KYNES_FIEFS_DIR` is set; the page asks for it only when `<html>` says `data-fiefs="1"` (see "Members' sub-fiefs" in docs/map.md)
+- `GET /api/map/fiefs` - the operator's list of members' sub-fiefs, only when `KYNES_FIEFS_DIR` is set; the page asks for it only when `<html>` says `data-fiefs="1"`. The page reads a list of version 1 or 2 (see "Members' sub-fiefs" in docs/map.md)
 - `GET /api/map/fiefs/:name` - a picture that list names
 - `GET /assets/:name` - a map picture (a file of the assets folder)
 - `GET /healthz` - the health check, for a proxy or a monitor

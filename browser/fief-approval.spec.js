@@ -168,7 +168,7 @@ test("a new picture for an approved one: the old one stays on the map, and the p
 });
 
 for (const [what, has, words, button] of [
-  ["that waits", { waiting: named("a") }, "The new picture replaces the one that is waiting for approval. It goes on the map when it's approved.", "Replace picture of Example Camp"],
+  ["that waits", { waiting: named("a") }, "The new picture replaces the one that is waiting for approval. Your new picture goes on the map when it's approved.", "Replace picture of Example Camp"],
   ["that waits, beside an approved one", { picture: named("b"), waiting: named("a") }, "The new picture replaces the one that is waiting for approval. The picture on the map stays until the new one is approved. To take it off now, remove the sub-fief.", "Replace picture of Example Camp"],
   ["that was not approved", { refused: true }, "Your new picture goes on the map when it's approved.", "Add a picture to Example Camp"]
 ]) {

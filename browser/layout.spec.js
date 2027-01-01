@@ -36,11 +36,6 @@ const PRESC_NAME_MAX_LINES = 3.2;
 const PRESC_ICON_COLUMN_PX = 20; // the first column of a row is the icon; the name starts to its right
 const PHONE_QUERY = "(max-width: 900px), (max-width: 56.25em)";
 
-// A known defect with an open issue: on a narrow window at 100 % text the Map button overlaps the two buttons of the row
-// above it by 2 px (#420). Exactly these findings are expected there, and the check fails when they stop happening,
-// so the entry goes when the defect does.
-const KNOWN_420 = /^bar: tabs over (lookbtn|help) by \d+x2$/;
-
 // ---- run in the page ----------------------------------------------------------------------------------------------
 
 function readInsets() {
@@ -327,27 +322,19 @@ async function findings(page, { w, h, state, acts, inset }) {
     if (k === "filters") continue;
     if (r[0] < -1 || r[1] < -1 || r[2] > w + 1 || r[3] > h + 1) bad.push(`${k} leaves the window`);
   }
-  return { bad, narrow };
+  return bad;
 }
 
 for (const [name, w, h, notch] of SIZES) {
   for (const [state, acts] of STATES) {
-    test(`${name} ${state}`, async ({ page }, testInfo) => {
+    test(`${name} ${state}`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
       const inset = notch ? NOTCH : null;
       if (inset) await (await page.context().newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: inset });
       if (!acts.includes("hint")) await hideHint(page); // it appears on a timer: present or not would depend on the runner's speed
       await page.goto(acts.includes("longname") ? TWO_SIETCHES : "#map=DeepDesert");
       await ready(page);
-      const result = await findings(page, { w, h, state, acts, inset });
-      const expected = testInfo.project.metadata.text === 16 && result.narrow;
-      let bad = result.bad;
-      if (expected) {
-        // with a sietch's name on the button (the long name states) the overlap shows at some sizes only: allowed, not required
-        if (!acts.includes("longname")) expect(bad.filter((m) => KNOWN_420.test(m)), "#420 no longer happens here: remove KNOWN_420").not.toEqual([]);
-        bad = bad.filter((m) => !KNOWN_420.test(m));
-      }
-      expect(bad).toEqual([]);
+      expect(await findings(page, { w, h, state, acts, inset })).toEqual([]);
     });
   }
 }

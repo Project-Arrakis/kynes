@@ -77,7 +77,7 @@ test("#35 text size: the bars grow with the text (heights in rem), so a larger s
   const css = web("map.css");
   assert.match(css, /:root \{ --bar-h: 3\.25rem; --dock-h: 0px; --strip-h: 1\.75rem;/);
   assert.match(phoneBlock(css), /#status \{[^}]*white-space: normal/, "the status pill wraps instead of being cut");
-  assert.match(phoneBlock(css), /:root \{ --bar-h: 6\.25rem; --dock-h: calc\(3\.5rem/);
+  assert.match(phoneBlock(css), /:root \{ --bar-h: max\(6\.25rem, 101px\); --dock-h: calc\(3\.5rem/);
 });
 test("#31 grid names (#130): a square's name is its letter then its number, A is the bottom row", () => {
   const g = web("js/gridLabels.js");

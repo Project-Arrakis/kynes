@@ -79,39 +79,39 @@ test("picker: one button and one list whatever the number of maps and copies, an
 test("picker: the button reads Map, then the map and the sietch shown; the list reads the same, with the tick on the current entry only", () => {
   const { show, button, options } = mount();
   show("HaggaBasin", 38, { HaggaBasin: TWO });
-  assert.equal(button.textContent, `MapHagga Basin${SEP}Sietch Jacurutu`);
-  assert.equal(button.getAttribute("aria-label"), "Map: Hagga Basin, Sietch Jacurutu. Change");
+  assert.equal(button.textContent, `Map Hagga Basin ${SEP}Sietch Jacurutu`);
+  assert.equal(button.getAttribute("aria-label"), "Map: Hagga Basin \u00b7 Sietch Jacurutu. Change");
   assert.deepEqual(options().slice(0, 3).map((o) => o.textContent), ["Deep DesertLayout 3", `\u2713Hagga Basin${SEP}Sietch Jacurutu`, `Hagga Basin${SEP}Sietch Tabr`]);
   assert.deepEqual(options().map((o) => o.getAttribute("aria-current")), ["false", "true", "false", "false", "false"]);
   show("DeepDesert", null, { HaggaBasin: TWO });
-  assert.equal(button.textContent, "MapDeep DesertLayout 3");
+  assert.equal(button.textContent, "Map Deep Desert Layout 3");
   assert.equal(button.getAttribute("aria-label"), "Map: Deep Desert Layout 3. Change");
   show("PolarCap", 55);
-  assert.equal(button.textContent, "MapPolar Sink", "a map with one copy shows just its name, whatever copy the server says it shows");
+  assert.equal(button.textContent, "Map Polar Sink", "a map with one copy shows just its name, whatever copy the server says it shows");
   assert.deepEqual(ticks(options()), ["", "", "", "\u2713"]);
 });
 
 test("picker: with no copy named yet the server's default one is current", () => {
   const { show, button, options } = mount();
   show("HaggaBasin", null, { HaggaBasin: [{ partition: 5, name: "Sietch Gara", default: false }, ...TWO] });
-  assert.equal(button.textContent, `MapHagga Basin${SEP}Sietch Tabr`);
+  assert.equal(button.textContent, `Map Hagga Basin ${SEP}Sietch Tabr`);
   assert.deepEqual(options().filter((o) => o.getAttribute("aria-current") === "true").map((o) => o.getAttribute("id")), ["tab-HaggaBasin-37"]);
 });
 
 test("picker: a held copy says it is not running; a shown copy that left the list is named as such and nothing is ticked", () => {
   const { show, button, options } = mount();
   show("HaggaBasin", 37, { HaggaBasin: [{ partition: 37, name: "Sietch Tabr", default: true, running: false }, TWO[1]] });
-  assert.equal(button.textContent, `MapHagga Basin${SEP}Sietch Tabr (not running)`);
+  assert.equal(button.textContent, `Map Hagga Basin ${SEP}Sietch Tabr (not running)`);
   assert.equal(options().find((o) => o.getAttribute("id") === "tab-HaggaBasin-37").textContent, `\u2713Hagga Basin${SEP}Sietch Tabr (not running)`);
   show("HaggaBasin", 99, { HaggaBasin: TWO });
-  assert.equal(button.textContent, `MapHagga Basin${SEP}This sietch is not running`);
+  assert.equal(button.textContent, `Map Hagga Basin ${SEP}This sietch is not running`);
   assert.equal(options().filter((o) => o.getAttribute("aria-current") === "true").length, 0);
 });
 
 test("picker: a copy with no name of its own is not said twice (Hagga Basin 2, not Hagga Basin \u00b7 Hagga Basin 2)", () => {
   const { show, button, options } = mount();
   show("HaggaBasin", 38, { HaggaBasin: [{ partition: 37, name: "Hagga Basin 1", default: true }, { partition: 38, name: "Hagga Basin 2" }], DeepDesert: [{ partition: 8, name: "Deep Desert 1", default: true }, { partition: 9, name: "Deep Desert 2" }] });
-  assert.equal(button.textContent, "MapHagga Basin 2");
+  assert.equal(button.textContent, "Map Hagga Basin 2");
   assert.equal(button.getAttribute("aria-label"), "Map: Hagga Basin 2. Change");
   assert.equal(options().find((o) => o.getAttribute("id") === "tab-DeepDesert-9").textContent, "Deep Desert 2Layout 3");
 });
@@ -242,4 +242,14 @@ test("style: the open list is as wide as its longest name on a wide screen, and 
   const check = readFileSync(new URL("../scripts/map-layout-check.py", import.meta.url), "utf8");
   assert.match(check, /wraps in the list on a wide screen/);
   assert.match(check, /\("map-open-long-name", \["longname", "map"\]\)/, "with a name longer than the fake Console's");
+});
+
+// #422: WCAG 2.5.3. The words on the button are words of its spoken name, in order; a space stands between the parts (a flex box draws none).
+test("#422: the Map button's spoken name holds the words it shows", () => {
+  const plain = (s) => s.replace(/[:,.]/g, "").replace(/\s+/g, " ").trim();
+  const { show, button } = mount();
+  for (const [key, partition, lists] of [["PolarCap", null, {}], ["DeepDesert", null, {}], ["HaggaBasin", 37, { HaggaBasin: TWO }]]) {
+    show(key, partition, lists);
+    assert.ok(plain(button.getAttribute("aria-label")).startsWith(plain(button.textContent)), `${button.getAttribute("aria-label")} | ${button.textContent}`);
+  }
 });

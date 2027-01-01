@@ -29,7 +29,7 @@
   </div>
 </header>
 
-<div class="look" id="look" role="group" aria-label="Map style" hidden>
+<div class="look" id="look" role="region" aria-label="Map style" hidden>
   <div class="look-head"><span class="look-title">Map style</span><button type="button" class="sheet-close" id="look-close" aria-label="Close the map style choices">&times;</button></div>
   <div class="look-row">
     <span class="look-label" id="look-mode-label">Mode</span>
@@ -111,6 +111,7 @@
 </div>
 </div>
 
+<section aria-label="Zoom and status">
 <div class="maptools" id="maptools" role="group" aria-label="Zoom">
   <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
   <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
@@ -123,6 +124,7 @@
   <span class="sg"><span id="zoom-read" title="How large the map's picture is drawn against its own size: 100% is one screen pixel for one picture pixel">—</span></span>
   <span class="sg" id="scale" title="The length of the bar on the map"><i class="scale-bar" aria-hidden="true"></i><span class="scale-label">—</span></span>
 </div>
+</section>
 
 <footer class="dock" id="dock">
   <div class="mobile-nav" id="mobile-nav">
@@ -139,7 +141,7 @@
     <h2 id="help-title">How to read the table</h2>
     <form method="dialog"><button class="dlg-x" aria-label="Close help">&times;</button></form>
   </div>
-  <div class="dlg-body">
+  <div class="dlg-body" tabindex="0" role="region" aria-labelledby="help-title">
     <h3>Look around</h3>
     <ul>
       <li><b>Drag</b> to move the map. <b>Scroll</b> or <b>pinch</b> to zoom. Use the + and &minus; buttons if you prefer.</li>

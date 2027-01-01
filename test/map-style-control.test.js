@@ -41,7 +41,7 @@ test("main.js fills the button's style from the paint every time the look is app
 
 test("the sheet it opens carries the same name", () => {
   const html = web("index.html");
-  assert.match(html, /<div class="look" id="look" role="group" aria-label="Map style" hidden>/);
+  assert.match(html, /<div class="look" id="look" role="region" aria-label="Map style" hidden>/);
   assert.match(html, /<span class="look-title">Map style<\/span>/);
   assert.match(html, /id="look-close" aria-label="Close the map style choices"/);
   assert.doesNotMatch(html, /Appearance/);

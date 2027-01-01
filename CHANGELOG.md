@@ -4,6 +4,17 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+- **A map without a picture has no rings in Survey (#488).** The large faint rings looked like a radar's and meant nothing. Thumper, the radar, keeps them.
+- **A page refused at the start tries again by itself (#471).** The page said it could not start and stayed so until reloaded. It now says "The map can't be loaded right now. Trying again.", waits, asks again up to five times over about a minute and a half, and opens when the answer comes. After the last try it says "The map can't be loaded. Reload the page in a few minutes."
+- **A sub-fief's pointer keeps hold of its place (#457).** Where markers that share a spot are moved apart, a line now runs from the tip of a group's pointer to the middle of the group.
+- **The top bar buttons no longer overlap on a narrow window (#420).** At the default text size the bar is a little taller on a phone or a narrow window, so both rows hold their buttons.
+- **Two texts in the light looks are easier to read (#421).** The style's name on the open Map style button, and a place under the pointer in a details card in light Survey.
+- **The Map button's spoken name holds the words it shows (#422).** A visitor who uses speech input can say what they see.
+- **The Help text can be scrolled from the keyboard on a phone (#423).**
+- **Screen readers find every part of the page (#424).** The zoom card and the status bar, and the Map style panel, are inside landmarks, and the headings of a details card step by one level.
+
 ## [0.9.0] - 2026-12-31
 
 ### Added

@@ -583,14 +583,15 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     ctx.restore();
   }
 
-  // No picture installed for this map (or none charted yet): a plain chart with contour-like rings and a plain caption.
+  // No picture installed for this map (or none charted yet): a plain chart and a plain caption. Only Thumper draws rings on it: in Survey they look like
+  // the range rings of a radar and mean nothing (#488).
   function drawNoArt(S, x0, y0, x1, y1) {
     ctx.save();
     ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
     ctx.fillStyle = S.mapBack; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     ctx.strokeStyle = S.gridLine; ctx.lineWidth = 1;
     const cx = (x0 + x1) / 2; const cy = (y0 + y1) / 2; const R = Math.hypot(x1 - x0, y1 - y0) / 2;
-    for (let i = 1; i <= 12; i += 1) {
+    for (let i = 1; view.skin === "thumper" && i <= 12; i += 1) {
       ctx.beginPath(); ctx.ellipse(cx, cy, (R * i) / 12, (R * i * 0.86) / 12, 0.4, 0, TAU); ctx.stroke();
     }
     ctx.restore();
@@ -1103,7 +1104,12 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
           ctx.globalAlpha = alpha;
           // a group is drawn larger the more places it holds, at every zoom
           const msize = g.px;
-          if (!level.dots) sy -= markLift(g.kk) * msize;
+          if (!level.dots && markLift(g.kk)) {
+            // #457: a pointer the ring has moved off its place keeps a line to it
+            const px = (g.x - cx) * zoom + ox; const py = (g.y - cy) * zoom + oy;
+            if (Math.hypot(sx - px, sy - py) > 2) leader(px, py, sx, sy, S);
+            sy -= markLift(g.kk) * msize;
+          }
           const r = drawMark(g.kk, sx, sy, msize, level.dots);
           if (on && view.hoverKind && entry.markers <= 400) halo(sx, sy, Math.max(r, 7) * 2.4, CATEGORIES[first.cat].color, perf, reduced);
           ctx.globalAlpha = 1;
@@ -1124,6 +1130,17 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const [fx, fy] = at ? [at.sx, at.sy] : cam.toScreen(view.focus.x, view.focus.y);
       ring(fx, fy, Math.max(21, (at?.r || 15) + 5), S); // clear of the picture, however big the group
     }
+  }
+
+  // From a place to the end of a pointer that stands beside it: a dot on the place and a line, edged to show on any ground.
+  function leader(px, py, tx, ty, S) {
+    ctx.save();
+    ctx.lineCap = "round";
+    for (const [width, colour] of [[4, S.base], [2, S.accent]]) {
+      ctx.lineWidth = width; ctx.strokeStyle = colour; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke();
+    }
+    ctx.fillStyle = S.accent; ctx.beginPath(); ctx.arc(px, py, 2.5, 0, TAU); ctx.fill();
+    ctx.restore();
   }
 
   function ring(sx, sy, r, S) {

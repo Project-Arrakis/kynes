@@ -26,6 +26,9 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **What comes late no longer lands on the wrong screen (#497).** Close the panel, show another map, sign out or go on to another sub-fief while something is still running: no pin of an earlier member appears, a picture and a message stay with their own sub-fief, and the map does not jump away from what was chosen last. Opened again, the panel shows nothing of a member until the service has said who is signed in and, if it does not answer, says so. When the service says that a member is blocked, what they entered is deleted at once.
 - **Clearer words (#497).** A member whose uploads were too many or took too long reads so, and when to try again. After a claim whose answer was lost, the advice names what was really changed.
+- **Opened again, the panel says what came of it (#499).** Close it while a sub-fief, a new picture or a removal is being saved, and open it again: it says by name what was not saved or removed and why. If the session ended meanwhile, it says that too. If the answer was lost, the list settles it where it can, for example "Example Camp was removed."
+- **The loading screen always ends (#499).** When the map for the pin step takes too long, the panel says which map it waits for and goes on after about six seconds.
+- **Small things (#499).** Escape closes the panel while something is being saved, as the close button does. "Check my list" is no longer offered to a member who is signed out or blocked. Screen readers no longer find the last message of an earlier screen.
 
 ## [0.9.1] - 2026-12-31
 

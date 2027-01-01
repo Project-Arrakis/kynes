@@ -1,7 +1,7 @@
 // main.js -- boots the survey table and wires input, camera, panels and store.
 
 import { at, setBase } from "./base.js";
-import { createStore } from "./store.js";
+import { createStore, LOAD_LIMIT_MS } from "./store.js";
 import { askAgain } from "./startConfig.js";
 import { liveInterval } from "./live.js";
 import { createCamera } from "./camera.js";
@@ -800,6 +800,7 @@ function showsNow(key, sietch) {
 }
 // Shows a map, and the sietch of this name while it runs. `moved`: another one was shown before. `missing`: no sietch of this name runs now.
 // `left`: another map or sietch was chosen while this one opened, and that is what is shown.
+// It waits no longer than the map itself does: what is late by then arrives when it does, and the map says that it is still loading (#499).
 async function showFor(key, sietch) {
   const { copies, copy } = copiesFor(key, sietch);
   const here = showsNow(key, sietch);
@@ -807,7 +808,7 @@ async function showFor(key, sietch) {
   if (!here) {
     const opening = pickMap(key, copies.length < 2 ? null : copy?.partition ?? defaultPartition(store.s.config, key));
     const own = switches; // pickMap has begun the switch by now
-    await opening;
+    await Promise.race([opening, new Promise((done) => { setTimeout(done, LOAD_LIMIT_MS); })]);
     left = switches !== own && !showsNow(key, sietch);
   }
   return { moved: !here, missing: Boolean(sietch) && !copy, left };

@@ -6,14 +6,14 @@ import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
 
 const ORIGIN = "http://127.0.0.1:8083"; // the fourth server of playwright.config.js: it has a list of sub-fiefs
 
-// The page as a site with a register serves it: marked, and with the service beside it.
-async function withRegister(page) {
+// The page as a site with a register serves it: marked, and with the service beside it. `calls`: the ones the service answers, if not all.
+async function withRegister(page, calls = "**") {
   const service = createFakeRegister({ origin: ORIGIN });
   await page.route(`${ORIGIN}/`, async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, body: (await response.text()).replace('<html lang="en"', '<html lang="en" data-fief-register="1"') });
   });
-  await page.route("**/api/fief-register/**", async (route) => {
+  await page.route(`**/api/fief-register/${calls}`, async (route) => {
     const request = route.request();
     const headers = await request.allHeaders();
     const upload = request.url().endsWith("/pictures");
@@ -48,7 +48,7 @@ test("the token leaves the address before the map writes its link, and is nowher
   expect(service.calls).toEqual([]); // nothing asks the register yet
 });
 
-test("the client works under the page's own policy: sign in, a picture with progress, claim, a new picture, remove", async ({ page }) => {
+test("the client works under the page's own policy: sign in, a picture, claim, a new picture, remove", async ({ page }) => {
   const service = await withRegister(page);
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -61,8 +61,7 @@ test("the client works under the page's own policy: sign in, a picture with prog
     const register = createRegister({ signIn: signInWith(token), maps: () => ["HaggaBasin", "DeepDesert", "PolarCap"] });
     const file = new File([new Uint8Array(bytes)], "example.webp");
     const mine = await register.mine();
-    const sent = [];
-    const { draft, picture } = await register.picture(file, { onProgress: (share) => sent.push(share) });
+    const { draft, picture } = await register.picture(file);
     const image = await createImageBitmap(picture);
     const ask = { character: "Example Pilot", name: "Example Camp", map: "HaggaBasin", x: -95000, y: -70000, draft };
     const claimed = await register.claim(ask);
@@ -72,10 +71,9 @@ test("the client works under the page's own policy: sign in, a picture with prog
     const own = (await register.mine()).fiefs;
     const removed = await register.relinquish(claimed.fief.id);
     const refused = await register.replace({ id: claimed.fief.id, draft: "0".repeat(32) }).catch((e) => e.text);
-    return { member: mine.member.name, last: sent.at(-1), width: image.width, claimed, again, replaced, own, removed, refused };
+    return { member: mine.member.name, width: image.width, claimed, again, replaced, own, removed, refused };
   }, { token: service.token(), bytes: [...FAKE_PICTURE] });
   expect(got.member).toBe("example-one");
-  expect(got.last).toBe(1);
   expect(got.width).toBe(320);
   expect(got.claimed.fief.name).toBe("Example Camp");
   expect(got.again).toEqual(got.claimed);
@@ -84,4 +82,22 @@ test("the client works under the page's own policy: sign in, a picture with prog
   expect(got.refused).toBe("The picture you uploaded is no longer available. Choose it again.");
   expect(service.list().fiefs).toEqual([]);
   expect(errors.filter((e) => !/404/.test(e))).toEqual([]); // the one refusal above
+});
+
+test("an upload says how much has been sent", async ({ page }) => {
+  // The picture goes over the network to the map itself, which has no such address: what a check answers in a service's place is never sent, and has no progress.
+  const service = await withRegister(page, "session");
+  await hideHint(page);
+  await page.goto(`${ORIGIN}/#map=HaggaBasin`);
+  await ready(page);
+  const got = await page.evaluate(async (token) => {
+    const { createRegister, signInWith } = await import("/js/fiefRegister.js");
+    const register = createRegister({ signIn: signInWith(token), maps: () => ["HaggaBasin", "PolarCap"] });
+    const sent = [];
+    const name = await register.picture(new Blob([new Uint8Array(200_000)]), { onProgress: (share) => sent.push(share) }).then(() => "none", (e) => e.name);
+    return { sent, name };
+  }, service.token());
+  expect(got.name).toBe("RegisterError");
+  expect(got.sent.at(-1)).toBe(1);
+  expect([...got.sent].sort((a, b) => a - b)).toEqual(got.sent);
 });

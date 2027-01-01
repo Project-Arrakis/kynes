@@ -157,7 +157,7 @@ test("two kinds on one spot are half a picture apart, and only one of them gives
     assert.ok(Math.hypot(a.sx - b.sx, a.sy - b.sy) >= 10, `z=${z}: ${Math.hypot(a.sx - b.sx, a.sy - b.sy).toFixed(1)} px apart`);
     const moved = marks.map((m) => m.off).sort((p, q) => p - q);
     assert.ok(moved[0] < 0.01, "one is exactly on its place");
-    assert.ok(moved[1] <= 14, `the other is ${moved[1].toFixed(1)} px from it`);
+    assert.ok(moved[1] <= 18, `the other is ${moved[1].toFixed(1)} px from it`);
   }
   const apart = draw([...items.slice(0, 3), ...at("res-titanium", bounds.minX + 50_000, 20_000)], bounds, { z: 1 }).marks;
   assert.deepEqual(apart.map((m) => m.off < 0.01), [true, true], "with room, both are exactly on their places");

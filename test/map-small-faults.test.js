@@ -112,7 +112,7 @@ test("#471: the page says that it is trying again, and says it is connecting onc
 
 // #457: sub-fiefs close together are one marker; on the spot of a marker of another kind it is moved aside from its place.
 const fief = (id, x, y) => fiefItem({ id, name: `Example Hold ${id}`, x, y });
-const cave = (id, x, y) => ({ uid: id, kk: "poi-cave", cat: "cave", group: "poi", title: "Cave", kindLabel: "Cave", x, y });
+const camp = (id, x, y) => ({ uid: id, kk: "enemy-enemycamp", cat: "enemy", group: "enemy", title: "Enemy Camp", kindLabel: "Enemy Camp", x, y });
 const FIEFS = [fief("1", 1000, 2000), fief("2", 3000, 2000)];
 // The fief marker as drawn (where its pointer ends), its true place, and whether a line runs from the place to that end.
 function pointer(t, items) {
@@ -130,8 +130,8 @@ function pointer(t, items) {
   return { off: Math.hypot(end[0] - place[0], end[1] - place[1]), led };
 }
 
-test("#457: a sub-fief pointer that markers fan out is tied to its place by a line", (t) => {
-  const fanned = pointer(t, [...FIEFS, cave("c1", 1000, 2000), cave("c2", 3000, 2000)]);
+test("#457: a sub-fief pointer that gives way to a marker is tied to its place by a line", (t) => {
+  const fanned = pointer(t, [...FIEFS, camp("c1", 1000, 2000), camp("c2", 3000, 2000)]);
   assert.ok(fanned.off > 5, `the marker is moved aside (${fanned.off} px)`);
   assert.equal(fanned.led, true);
 });

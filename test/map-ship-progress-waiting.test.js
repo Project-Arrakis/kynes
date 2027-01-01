@@ -108,6 +108,7 @@ test("prescience: a waiting ship has its row, 'Ship waiting to crash', with its 
   const w = rows.find((r) => r.key === "ship-l:f:ship:1");
   assert.ok(w);
   assert.equal(w.name, "Ship waiting to crash");
+  assert.equal(w.text, "hasn't crashed yet", "its fall is over: nothing may read as if it were still falling");
   assert.equal(w.left, null);
   assert.ok(Number.isFinite(w.x) && Number.isFinite(w.y));
   assert.equal(rows.filter((r) => r.kind === "ship").length, 2);

@@ -31,7 +31,6 @@ const STATES = {
 
 // `target` matches the selector axe reports; `when` limits the entry to the cases where the defect was seen.
 const KNOWN = [
-  { issue: 422, rule: "label-content-name-mismatch", target: /^#map-btn$/ },
   { issue: 423, rule: "scrollable-region-focusable", target: /^\.dlg-body$/, when: (t) => t.state === "help" && t.size === "phone" },
   { issue: 424, rule: "region", target: /^(#look|#maptools|\.scale-label|(\.sg-cur)?\.sg:nth-child\(\d\))$/ },
   { issue: 424, rule: "heading-order", target: /^header > div > h3$/, when: (t) => t.state === "search and dossier" && t.size === "phone" }

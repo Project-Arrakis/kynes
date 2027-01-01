@@ -9,8 +9,8 @@ import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
 const ORIGIN = "http://127.0.0.1:8083"; // the fourth server of playwright.config.js: it has an open list of its own, which a page with a register must never ask
 const PICTURE = `${"a".repeat(32)}.webp`;
 const NOTES = {
-  out: "Sign in on the website this map belongs to, to see members' sub-fiefs.",
-  ended: "Your sign-in has ended, so members' sub-fiefs are hidden. Reload the page to see them again.",
+  out: "To see members' sub-fiefs, sign in on the website this map belongs to.",
+  ended: "Your session has ended, so members' sub-fiefs are hidden. Reload the page, then sign in again if you need to.",
   blocked: "You can't see members' sub-fiefs. If you think this is a mistake, contact an admin.",
   down: "Members' sub-fiefs can't be loaded right now."
 };
@@ -141,6 +141,64 @@ test("a picture that is refused for too many requests comes by itself, and not b
   await page.clock.fastForward(6_100); // 20 seconds, and up to five more by chance
   await expect.poll(() => page.locator("#dossier img").evaluate((i) => i.naturalWidth)).toBe(320);
 });
+
+test("one picture is refused for too many requests: no other one is asked for before that time either", async ({ page }) => {
+  const { service, routes } = await open(page, { clock: true, prepare: (s) => s.change("r2", { picture: `${"b".repeat(32)}.webp` }) });
+  service.fail("picture", { error: "too-many", retryAfter: 20 });
+  await shown(page);
+  const refused = page.waitForResponse((r) => r.status() === 429);
+  await page.locator("#results button", { hasText: "Example Tower" }).click();
+  await refused;
+  await page.locator("#results button", { hasText: "Example Camp" }).click();
+  await expect(page.locator("#dossier h3")).toHaveText("Example Camp");
+  await page.clock.fastForward(19_000);
+  await page.waitForTimeout(300);
+  expect(routes()).not.toContain("picture");
+  await page.clock.fastForward(6_100); // 20 seconds, and up to five more by chance
+  await expect.poll(() => page.locator("#dossier img").evaluate((i) => i.naturalWidth)).toBe(320);
+});
+
+test("the list is refused with a page that gives no reason: everything goes at once, also in the open panel, and it comes back by itself", async ({ page }) => {
+  const { service } = await open(page, { clock: true });
+  await openCard(page);
+  await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
+  await expect(panel(page)).toContainText("Example Camp");
+  service.fail("list", { status: 403, body: "<html><body>Forbidden</body></html>" });
+  await page.clock.fastForward(70_000);
+  await expect(row(page)).toContainText(NOTES.down);
+  await nothingLeft(page);
+  await expect(panel(page).getByRole("heading", { level: 3 })).toHaveText("Your sub-fiefs can't be shown");
+  await expect(panel(page)).toContainText("Your sub-fiefs can't be loaded right now. Try again in a few minutes.");
+  await page.clock.fastForward(10_100); // five seconds, and up to five more by chance
+  await expect(page.locator("#results button")).toHaveCount(2);
+  await expect(panel(page)).toContainText("Signed in as example-one");
+  await expect(panel(page)).toContainText("Example Camp");
+});
+
+for (const back of ["focus", "pageshow"]) {
+  test(`the page is looked at again (${back}): a session that ended meanwhile is noticed at once, and a wait is not cut short`, async ({ page }) => {
+    const { service, routes } = await open(page, { clock: true });
+    const look = () => page.evaluate((name) => window.dispatchEvent(new Event(name)), back);
+    await shown(page);
+    await page.clock.fastForward(6_000);
+    const busy = page.waitForResponse((r) => r.status() === 503);
+    service.fail("list", { error: "busy", retryAfter: 30 });
+    await look();
+    await busy;
+    await page.clock.fastForward(10_000);
+    const asked = routes().length;
+    await look();
+    await page.waitForTimeout(300);
+    expect(routes().length).toBe(asked);
+    await page.clock.fastForward(26_000); // 30 seconds, and up to five more by chance
+    await expect.poll(() => routes().length).toBe(asked + 1);
+    service.endSessions();
+    await page.clock.fastForward(6_000);
+    await look();
+    await expect(row(page)).toContainText(NOTES.ended);
+    await nothingLeft(page);
+  });
+}
 
 test("a picture on its way when the session ends is not shown", async ({ page }) => {
   const { service } = await open(page, { slow: { picture: 1500 } });

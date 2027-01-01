@@ -87,7 +87,7 @@ test("the session has ended: the next token brings the sub-fiefs back, and the p
   await expect(map.locator("#results button")).toHaveCount(1);
   service.endSessions();
   await map.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await expect(map.locator("#layers")).toContainText("Your sign-in has ended");
+  await expect(map.locator("#layers")).toContainText("Your session has ended");
   await expect(map.locator("#results button")).toHaveCount(0);
   await hand(page, service.token());
   await expect(map.locator("#results button")).toHaveCount(1);

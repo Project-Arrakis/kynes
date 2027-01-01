@@ -827,7 +827,7 @@ test("register: a link to a sub-fief waits for the list, and is given up when no
 });
 
 test("register: the filter panel has a row that says why none is shown, and no such row without a reason", () => {
-  const note = "Sign in on the website this map belongs to, to see members' sub-fiefs.";
+  const note = "To see members' sub-fiefs, sign in on the website this map belongs to.";
   const group = (more) => buildTree({ items: [], mapKey: "HaggaBasin", ...more }).groups.find((g) => g.key === "fief");
   assert.deepEqual([group({ fiefNote: note }).note, group({ fiefNote: note }).rows.length, group({ fiefNote: note }).n, group({ fiefNote: note }).emptyWords], [note, 1, 0, "not shown"]);
   assert.equal(group({ fiefNote: "" }), undefined);

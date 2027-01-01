@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 
+import { FIEF_NOTES } from "../src/map/web/js/fiefs.js";
 import { setBase } from "../src/map/web/js/base.js";
 import { SPARE_MS, UPLOAD_MS, createRegister, readMine, REGISTER_CODES, RegisterError } from "../src/map/web/js/fiefRegister.js";
 import { signInWith, takeToken, watchTokens } from "../src/map/web/js/fiefToken.js";
@@ -164,9 +165,9 @@ const OLD = "This page may be out of date. Reload it and try again.";
 const SENTENCES = {
   request: OLD, route: OLD, method: OLD, length: OLD,
   "sign-in": "You couldn't be signed in. Wait a minute, then open the map again from the website it belongs to. If that doesn't help, sign in there again.",
-  session: "Your session has ended. Sign in again on the website this map belongs to, then open the map again.",
+  session: "Your session has ended. Reload the page, then sign in again if you need to.",
   origin: "Sub-fiefs can't be changed from this web address. Open the map from its usual website and try again.",
-  blocked: "You're not allowed to add or change sub-fiefs. If you think this is a mistake, contact an admin.",
+  blocked: "You can't see members' sub-fiefs, and you can't add or change your own. If you think this is a mistake, contact an admin.",
   fief: "This sub-fief doesn't exist any more. Check your list.",
   picture: "This picture isn't there any more.",
   draft: "The picture you uploaded is no longer available. Choose it again.",
@@ -191,6 +192,7 @@ const SENTENCES = {
   offline: "You're offline. Check your internet connection, then try again.",
   timeout: "The sub-fief service took too long to answer. Try again in a few minutes.",
   down: "Sub-fiefs can't be saved or loaded right now. Try again in a few minutes.",
+  denied: "Your sub-fiefs can't be loaded right now. Try again in a few minutes.",
   answer: "Something went wrong. Try again in a few minutes.",
   cancelled: "The upload was cancelled. Choose a picture to start again."
 };
@@ -204,7 +206,8 @@ test("sentences: every code of the service has one, with a next step", () => {
   for (const [bytes, size] of [[1024 * 1024, "1 MB"], [3.9 * 1024 * 1024, "3 MB"], [1024 * 1024 - 1, "1023 KB"], [500 * 1024, "500 KB"], [100, "1 KB"]]) {
     assert.equal(new RegisterError("too-large", { limits: { ...limits, pictureBytes: bytes } }).text, `This picture file is too large. Choose one that is ${size} or smaller.`);
   }
-  for (const text of Object.values(SENTENCES)) if (text !== OLD) assert.doesNotMatch(text, /reload/i, "a reload gives no new sign-in, and the picture is lost");
+  for (const text of Object.values(SENTENCES)) if (text !== OLD && text !== SENTENCES.session) assert.doesNotMatch(text, /reload/i, "the picture is lost by it");
+  assert.ok(FIEF_NOTES.ended.endsWith(SENTENCES.session.replace("Your session has ended. ", "")), "the filters and the panel give the same advice");
   assert.equal(new RegisterError("limit").text, "You've reached your limit of sub-fiefs. Remove one before you add another.");
   assert.equal(new RegisterError("limit", { limits: { ...limits, fiefs: 1 } }).text, "You've reached your limit of 1 sub-fief. Remove one before you add another.");
 });
@@ -218,6 +221,18 @@ test("sentences: a name that is refused says why; a wait is said in words and is
   for (const why of [undefined, "constructor", 5, { toString: 1 }, ["short"]]) assert.equal(name(why), SENTENCES.name);
   for (const [seconds, words] of [[1, "1 second"], [59, "59 seconds"], [60, "1 minute"], [61, "2 minutes"], [600, "10 minutes"], [3600, "60 minutes"], [3601, "a few minutes"], [0, "a few minutes"], [-5, "a few minutes"], [1.5, "a few minutes"], ["30", "a few minutes"]]) {
     assert.equal(new RegisterError("busy", { retryAfter: seconds }).text, `Too many people are saving sub-fiefs right now. Try again in ${words}.`, String(seconds));
+  }
+});
+
+test("sentences: when the member's own list cannot be read, nothing is said of saving", async () => {
+  for (const [how, when] of [["page", "a few minutes"], [{ error: "storage" }, "a few minutes"], [{ error: "busy", retryAfter: 30 }, "30 seconds"]]) {
+    const { service, register } = pair();
+    await register.mine();
+    service.fail("mine", how);
+    assert.equal((await fails(register.mine())).text, `Your sub-fiefs can't be loaded right now. Try again in ${when}.`);
+    const first = pair();
+    first.service.fail("session", how);
+    assert.equal((await fails(first.register.mine())).text, `Sub-fiefs can't be saved or loaded right now. Try again in ${when}.`, "the sign-in comes before both");
   }
 });
 
@@ -497,7 +512,7 @@ test("no answer, a page instead of one, and an answer that is not understood", a
     for (const [how, code, perhaps] of [
       ["offline", "down", true], ["page", "down", true], ["silent", "timeout", true], [{ status: 200, body: "<html>" }, "down", true], [{ status: 200, body: {} }, "answer", true],
       [{ status: 200, body: null }, "answer", true], [{ status: 500, body: { error: "new-word" } }, "answer", true], [{ status: 400, body: { error: "new-word" } }, "answer", false],
-      [{ status: 403, body: "<html>" }, "down", false], [{ status: 429, body: "<html>" }, "too-many", false], [{ status: 413, body: "<html>" }, "answer", false], [{ status: 409, body: { error: "constructor" } }, "answer", false]
+      [{ status: 403, body: "<html>" }, "down", true], [{ status: 401, body: "" }, "down", true], [{ status: 401, body: { error: "new-word" } }, "answer", true], [{ status: 403, body: null }, "answer", true], [{ status: 429, body: "<html>" }, "too-many", false], [{ status: 413, body: "<html>" }, "answer", false], [{ status: 409, body: { error: "constructor" } }, "answer", false]
     ]) {
       const { service, register } = pair({ callMs: how === "silent" ? 30 : undefined });
       await register.mine();
@@ -727,8 +742,63 @@ test("a new token: without a valid session it is used at once: signed out, over,
   assert.deepEqual(blocked.states, ["in", "blocked", "session", "in"], "each said once");
 });
 
-test("a new token that is refused, or does not get through, takes nothing from a session that still runs", async () => {
-  for (const how of [{ error: "sign-in" }, "offline", { error: "too-many", retryAfter: 10 }]) {
+// A save is not a read: what shows is taken away by the next read, and the member hears of the save only what is known.
+test("a save that is refused for this web address was not done; the sub-fiefs are not taken away by it", async () => {
+  const { service, register, states } = visit();
+  await register.mine();
+  service.fail("claim", { error: "origin" });
+  const error = await fails(register.claim(claimOf("0".repeat(32))));
+  assert.deepEqual([error.text, error.perhaps, states], [SENTENCES.origin, false, ["in"]]);
+});
+
+test("a 401 or a 403 without a reason on a call that reads: said at once, the session is kept to ask again with, and a good answer says that all is well", async () => {
+  const bodies = ["<html>", "", null, {}, [], { error: "unknown" }, { error: "origin" }, { error: "constructor" }];
+  const reads = { list: (r) => r.list(), mine: (r) => r.mine(), picture: (r) => r.image(CAMP.picture) };
+  for (const status of [401, 403]) for (const body of bodies) {
+    for (const [route, call] of Object.entries(reads)) {
+      const { service, register, states, routes } = visit();
+      await register.mine();
+      service.fail(route, { status, body });
+      const error = await fails(call(register));
+      const what = `${route} ${status} ${JSON.stringify(body)}`;
+      assert.deepEqual([error.code, error.text, states, register.can()], ["denied", SENTENCES.denied, ["in", "denied"], true], what);
+      await call(register);
+      assert.deepEqual([states, routes()], [["in", "denied", "in"], ["session", route]], what);
+    }
+    const { service, register, states } = visit();
+    service.fail("session", { status, body });
+    assert.equal((await fails(register.list())).code, "denied");
+    await register.list();
+    assert.deepEqual(states, ["denied", "in"], "the token was not used up");
+  }
+});
+
+test("a 401 without a reason stops what is being read, and is said once", async () => {
+  const { service, states } = visit();
+  const fetchImpl = (path, o) => (/picture\//.test(path) ? new Promise((_, no) => { o.signal.addEventListener("abort", () => no(new Error("x"))); }) : service.fetchImpl(path, o));
+  const register = createRegister({ signIn: signInWith(service.token()), maps: () => KEYS, fetchImpl, isOnline: () => true, now: () => 1_000_000, onState: (code) => states.push(code) });
+  await register.mine();
+  const reading = [fails(register.image(CAMP.picture)), fails(register.image(CAMP.picture))];
+  await new Promise((done) => { setTimeout(done, 5); });
+  service.fail("list", { status: 401, body: "<html>" });
+  await fails(register.list());
+  for (const one of reading) assert.equal((await one).code, "denied");
+  assert.deepEqual(states, ["in", "denied"]);
+});
+
+test("a new token that is refused while a session still runs: nothing is shown until that session has shown that it is good", async () => {
+  const { service, register, states, pass } = visit();
+  await register.mine();
+  pass(100 * MINUTE);
+  service.fail("session", { error: "sign-in" });
+  await register.renew(service.token());
+  assert.deepEqual(states, ["in", "denied"]);
+  await register.list();
+  assert.deepEqual(states, ["in", "denied", "in"]);
+});
+
+test("a new token that does not get through takes nothing from a session that still runs", async () => {
+  for (const how of ["offline", { error: "too-many", retryAfter: 10 }]) {
     const { service, register, states, pass } = visit();
     await register.mine();
     pass(100 * MINUTE);

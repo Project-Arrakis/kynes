@@ -13,9 +13,9 @@ const MINUTE = 60_000;
 const settled = async () => { for (let i = 0; i < 5; i++) await new Promise((done) => { setImmediate(done); }); };
 
 // A page with its register: `shown` is the list on it, null for none; `notes` every line the filter panel had.
-async function page(t, { signed = true, random = () => 0.5, hidden = () => false, prepare = () => {} } = {}) {
+async function page(t, { signed = true, random = () => 0.5, hidden = () => false, prepare = () => {}, ...options } = {}) {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
-  const service = createFakeRegister();
+  const service = createFakeRegister(options);
   service.add("two", { id: "a1", map: "HaggaBasin", name: "Example Camp", x: 1, y: 2 });
   prepare(service);
   const p = { service, shown: null, notes: [], cleared: 0, tag: null };
@@ -82,6 +82,55 @@ test("the session's two hours are over: everything goes at that moment, before t
   await p.after(MINUTE);
   assert.deepEqual([p.shown, p.notes.at(-1)], [null, FIEF_NOTES.ended]);
   assert.ok(p.routes().length <= before + 1);
+});
+
+test("an answer that says the session lasts for ages: the page counts two hours, also when the service cannot be reached by then", async (t) => {
+  const p = await page(t, { lasts: 1e15 }); // expiresIn: 1e12
+  p.service.fail("list", "page", 1000);
+  for (let i = 0; i < 119; i++) await p.after(MINUTE);
+  assert.deepEqual(p.shown, ["Example Camp"]);
+  await p.after(MINUTE);
+  assert.deepEqual([p.shown, p.notes.at(-1), p.feed.open()], [null, FIEF_NOTES.down, false]);
+});
+
+for (const [what, how] of [
+  ["a page of a proxy", { status: 403, body: "<html>" }], ["nothing", { status: 401, body: "" }], ["a code it does not know", { status: 401, body: { error: "unknown" } }],
+  ["origin", { status: 403, body: { error: "origin" } }], ["null", { status: 403, body: null }]
+]) {
+  test(`the list is refused with a ${how.status} and ${what}: everything goes at once, and it comes back with the first good answer`, async (t) => {
+    const p = await page(t);
+    p.service.fail("list", how);
+    const asked = await p.after(66_000);
+    assert.deepEqual([p.shown, p.notes.at(-1), p.feed.open()], [null, FIEF_NOTES.down, false]);
+    assert.equal(await p.after(7_499), asked, "it asks again as after any failure: five seconds, and half of five");
+    await p.after(1);
+    assert.deepEqual([p.shown, p.notes.at(-1), p.feed.open()], [["Example Camp"], "", true]);
+  });
+}
+
+test("the sign-in is refused with a 403 without a reason: it says that they can't be loaded, and the same token is used again", async (t) => {
+  const p = await page(t, { prepare: (s) => s.fail("session", { status: 403, body: "<html>" }) });
+  assert.deepEqual([p.shown, p.notes.at(-1)], [null, FIEF_NOTES.down]);
+  await p.after(7_500);
+  assert.deepEqual([p.routes(), p.shown, p.notes.at(-1)], [["session", "list"], ["Example Camp"], ""]);
+});
+
+test("refused again and again without a reason: each wait is longer than the one before, also when a good answer came in between", async (t) => {
+  const p = await page(t);
+  const refuse = (times) => p.service.fail("list", { status: 403, body: "<html>" }, times);
+  refuse(2);
+  await p.after(66_000);
+  const asked = await p.after(7_500); // the second time
+  assert.equal(await p.after(17_499), asked);
+  await p.after(1);
+  assert.deepEqual(p.shown, ["Example Camp"]);
+  refuse(1);
+  await p.after(66_000);
+  assert.equal(p.shown, null);
+  const before = p.routes().length;
+  assert.equal(await p.after(32_499), before);
+  await p.after(1);
+  assert.deepEqual(p.shown, ["Example Camp"]);
 });
 
 test("the service cannot be reached: what is shown stays until the session ends, and then it says that, not that the member has to sign in", async (t) => {
@@ -158,6 +207,26 @@ test("a hidden page asks nothing; looked at again it asks at once, and when the 
   assert.equal(p.routes().length, 3);
   t.mock.timers.setTime(1_000_000 + 121 * MINUTE); // as after a computer was asleep: time has gone by and no timer has run
   p.feed.wake();
+  assert.equal(p.shown, null, "in the same moment");
+});
+
+test("looked at again in a second way: the list is left alone when it was asked for a moment ago, an end is seen all the same, and no wait is cut short", async (t) => {
+  const p = await page(t);
+  await p.after(4_000);
+  void p.feed.wake(5_000);
+  assert.equal(await p.after(0), 2);
+  await p.after(1_000);
+  void p.feed.wake(5_000);
+  assert.equal(await p.after(0), 3);
+  p.service.fail("list", { error: "busy", retryAfter: 60 });
+  await p.after(66_000);
+  await p.after(10_000);
+  void p.feed.wake(5_000);
+  assert.equal(await p.after(0), 3, "the service asked for a minute");
+  await p.after(60_000);
+  assert.equal(p.routes().length, 4);
+  t.mock.timers.setTime(1_000_000 + 121 * MINUTE); // asleep
+  void p.feed.wake(5_000);
   assert.equal(p.shown, null, "in the same moment");
 });
 

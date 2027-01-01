@@ -1,0 +1,237 @@
+// fake-register.js -- a stand-in for a sub-fief register (#479), in memory, for the tests and the browser checks. It keeps the rules the page's client is written
+// against (the routes, the codes, the limits, what is safe to repeat). Every person, character and place in it is invented, and nothing here is a real check of
+// anybody: a token is a word it made itself. Never run it for people.
+import { randomBytes } from "node:crypto";
+
+import { FAKE_PICTURE } from "./fake-fiefs.js";
+
+const ROOT = "/api/fief-register/";
+const METHODS = { session: "POST", mine: "GET", pictures: "POST", claim: "POST", replace: "POST", relinquish: "POST" };
+// Every code a register may answer with, and the status each one comes with.
+export const CODES = Object.freeze({
+  request: 400, "sign-in": 401, session: 401, origin: 403, blocked: 403, fief: 404, draft: 404, route: 404, method: 405, length: 411, character: 409, limit: 409,
+  full: 409, "too-large": 413, "picture-type": 415, name: 422, map: 422, place: 422, "picture-damaged": 422, "picture-size": 422, "picture-slow": 422,
+  "slow-down": 429, busy: 503, storage: 503
+});
+export const NAME_FAULTS = Object.freeze(["short", "long", "characters", "letters"]);
+
+const WINDOW_MS = 600_000;
+const SESSION_MS = 2 * 3_600_000;
+const DRAFT_MS = 1_800_000;
+const LIMITS = { fiefs: 30, pictureBytes: 20 * 1024 * 1024 };
+const BOUNDS = {
+  HaggaBasin: { minX: -469392, maxX: 367792, minY: -469392, maxY: 367792 },
+  PolarCap: { minX: -203200, maxX: 203200, minY: -203200, maxY: 203200 }
+};
+export const FAKE_MEMBERS = Object.freeze({
+  one: { name: "example-one", characters: [{ name: "Example Pilot", slot: 0, found: true }, { name: "Example Smith", slot: 1, found: false }] },
+  two: { name: "example-two", characters: [{ name: "Example Trader", slot: 0, found: true }] }
+});
+
+class Refused extends Error {
+  constructor(code, more = {}) { super(code); this.code = code; this.more = more; }
+}
+const hex = (bytes) => randomBytes(bytes).toString("hex");
+const starts = (bytes, text, from = 0) => Buffer.from(bytes).subarray(from, from + text.length).toString("latin1") === text;
+const isPicture = (bytes) => starts(bytes, "\xff\xd8\xff") || starts(bytes, "\x89PNG\r\n\x1a\n") || (starts(bytes, "RIFF") && starts(bytes, "WEBP", 8));
+
+export function cleanName(raw) {
+  const name = raw.normalize("NFC").replace(/[\u2018\u2019]/g, "'").trim().replace(/ +/g, " ");
+  const length = Array.from(name).length;
+  if (length < 2) throw new Refused("name", { why: "short" });
+  if (length > 40) throw new Refused("name", { why: "long" });
+  if (!/^[\p{L}\p{M}\p{Nd} '\-.,&!()]+$/u.test(name) || /\p{M}{3}/u.test(name)) throw new Refused("name", { why: "characters" });
+  if (!/[\p{L}\p{Nd}]/u.test(name)) throw new Refused("name", { why: "letters" });
+  return name;
+}
+
+// `list`: the version of the list it writes now (1 or 2). `origin`: the one a POST must name.
+export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMBERS, list = 2, sietch = "Sietch Example", origin = "http://127.0.0.1" } = {}) {
+  const tokens = new Map(); // token -> member key; gone once used
+  const sessions = new Map(); // session -> { who, until }
+  const drafts = new Map(); // draft -> { who, at }
+  const used = new Map(); // draft -> { who, how, answer }: what makes a claim or a replace safe to repeat
+  const counts = new Map(); // `${who}|uploads` -> the times of the last ones
+  const blocked = new Set();
+  const fiefs = []; // { who, fief }
+  const planned = []; // { route, how }: failures asked for by a test
+  const calls = []; // every request that reached it: { method, route, headers, body }
+  let published = true;
+
+  const fiefsOf = (who) => fiefs.filter((f) => f.who === who).map((f) => f.fief);
+  const mine = (who) => ({
+    member: { name: members[who].name }, characters: members[who].characters,
+    maps: [{ map: "HaggaBasin", sietch, bounds: BOUNDS.HaggaBasin }, ...(list === 2 ? [{ map: "PolarCap", sietch: null, bounds: BOUNDS.PolarCap }] : [])],
+    limits: LIMITS, fiefs: fiefsOf(who), list
+  });
+  function count(who, what, most) {
+    const times = (counts.get(`${who}|${what}`) || []).filter((t) => now() - t < WINDOW_MS);
+    if (times.length >= most) throw new Refused("slow-down", { retryAfter: Math.ceil((WINDOW_MS - (now() - times[0])) / 1000) });
+    counts.set(`${who}|${what}`, [...times, now()]);
+  }
+  // a JSON body with exactly these fields, each of its type
+  function fields(headers, body, want) {
+    if (!/^application\/json\b/.test(headers["content-type"] || "") || body.length > 8192) throw new Refused("request");
+    let value;
+    try { value = JSON.parse(Buffer.from(body).toString("utf8")); } catch { throw new Refused("request"); }
+    const good = value !== null && typeof value === "object" && Object.keys(value).sort().join() === Object.keys(want).sort().join() && Object.entries(want).every(([k, type]) => typeof value[k] === type);
+    if (!good) throw new Refused("request");
+    return value;
+  }
+  function takeDraft(who, draft, how) {
+    const before = used.get(draft);
+    if (before?.who === who && before.how === how && fiefs.some((f) => f.fief.id === before.answer.fief.id)) return before.answer;
+    const found = drafts.get(draft);
+    if (!found || found.who !== who || now() - found.at > DRAFT_MS) throw new Refused("draft");
+    return null;
+  }
+  function done(who, draft, how, fief) {
+    const answer = { fief: { ...fief }, published };
+    drafts.delete(draft);
+    used.set(draft, { who, how, answer });
+    return answer;
+  }
+
+  const routes = {
+    session({ headers, body }) {
+      const { token } = fields(headers, body, { token: "string" });
+      const who = tokens.get(token);
+      if (!who || token.length > 4096) throw new Refused("sign-in");
+      tokens.delete(token);
+      if (blocked.has(who)) throw new Refused("blocked");
+      const session = hex(32);
+      sessions.set(session, { who, until: now() + SESSION_MS });
+      return [200, { session, expiresAt: now() + SESSION_MS, ...mine(who) }];
+    },
+    mine: ({ who }) => [200, mine(who)],
+    pictures({ who, body }) {
+      count(who, "uploads", 10);
+      if (!isPicture(body)) throw new Refused("picture-type");
+      const own = [...drafts].filter(([, d]) => d.who === who);
+      if (own.length >= 3) drafts.delete(own[0][0]);
+      const draft = hex(16);
+      drafts.set(draft, { who, at: now() });
+      return [201, FAKE_PICTURE, { "content-type": "image/webp", "x-fief-draft": draft }];
+    },
+    claim({ who, headers, body }) {
+      const ask = fields(headers, body, { character: "string", name: "string", map: "string", x: "number", y: "number", draft: "string" });
+      const how = `claim ${JSON.stringify(ask)}`;
+      const again = takeDraft(who, ask.draft, how);
+      if (again) return [201, again];
+      count(who, "writes", 20);
+      if (members[who].characters.filter((c) => c.found && c.name === ask.character).length !== 1) throw new Refused("character");
+      const name = cleanName(ask.name);
+      const open = mine(who).maps.find((m) => m.map === ask.map);
+      if (!open) throw new Refused("map");
+      const { bounds: b } = open;
+      if (ask.x < b.minX || ask.x > b.maxX || ask.y < b.minY || ask.y > b.maxY) throw new Refused("place");
+      if (fiefsOf(who).length >= LIMITS.fiefs) throw new Refused("limit");
+      const fief = { id: hex(8), map: ask.map, ...(open.sietch ? { sietch: open.sietch } : {}), name, member: members[who].name, character: ask.character, x: Math.round(ask.x), y: Math.round(ask.y), picture: `${hex(16)}.webp` };
+      fiefs.push({ who, fief });
+      return [201, done(who, ask.draft, how, fief)];
+    },
+    replace({ who, headers, body }) {
+      const ask = fields(headers, body, { id: "string", draft: "string" });
+      const how = `replace ${ask.id}`;
+      const again = takeDraft(who, ask.draft, how);
+      if (again) return [200, again];
+      count(who, "writes", 20);
+      const found = fiefs.find((f) => f.who === who && f.fief.id === ask.id);
+      if (!found) throw new Refused("fief");
+      found.fief = { ...found.fief, picture: `${hex(16)}.webp` };
+      return [200, done(who, ask.draft, how, found.fief)];
+    },
+    relinquish({ who, headers, body }) {
+      const { id } = fields(headers, body, { id: "string" });
+      count(who, "writes", 20);
+      const at = fiefs.findIndex((f) => f.who === who && f.fief.id === id);
+      if (at < 0) throw new Refused("fief");
+      fiefs.splice(at, 1);
+      return [200, { removed: id, published }];
+    }
+  };
+
+  // One request, answered: { status, headers, body }. Header names are small letters; `body` is bytes.
+  function answer({ method, path, headers, body = new Uint8Array() }) {
+    const send = (status, value, more = {}) => {
+      const bytes = value instanceof Uint8Array;
+      return { status, headers: { "cache-control": "no-store", "content-type": "application/json", ...more }, body: bytes ? value : Buffer.from(JSON.stringify(value)) };
+    };
+    try {
+      const route = path.slice(path.indexOf(ROOT) + ROOT.length);
+      if (!path.includes(ROOT) || !Object.hasOwn(METHODS, route)) throw new Refused("route");
+      calls.push({ method, route, headers, body });
+      if (METHODS[route] !== method) throw new Refused("method");
+      if (headers.origin !== origin && !(method === "GET" && headers.origin === undefined)) throw new Refused("origin");
+      if (route === "session") return send(...routes.session({ headers, body }));
+      const session = sessions.get(/^Bearer (.+)$/.exec(headers.authorization || "")?.[1]);
+      if (!session || session.until <= now()) throw new Refused("session");
+      if (blocked.has(session.who)) throw new Refused("blocked");
+      if (route === "pictures" && headers["content-length"] === undefined) throw new Refused("length");
+      if (body.length > LIMITS.pictureBytes) throw new Refused("too-large");
+      return send(...routes[route]({ who: session.who, headers, body }));
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+      return send(CODES[error.code], { error: error.code, ...error.more });
+    }
+  }
+
+  // The next planned failure of a route, or null.
+  function failure(path) {
+    const at = planned.findIndex((p) => path.endsWith(ROOT + p.route));
+    return at < 0 ? null : planned.splice(at, 1)[0].how;
+  }
+  // What a browser would get: an answer, null for none, or a promise that never ends. `how` is one of
+  //   "offline" nothing reaches the service        "lost" the service does it, and the answer does not come back
+  //   "silent"  nothing is ever answered           "page" a page of the proxy comes instead, and the service is not asked
+  //   { status, body } this answer, as it is       { error, ...more } this refusal
+  function exchange(request) {
+    const how = failure(request.path);
+    if (how === null) return answer(request);
+    if (how === "offline") return null;
+    if (how === "silent") return new Promise(() => {});
+    if (how === "lost") { answer(request); return null; }
+    if (how === "page") return { status: 502, headers: { "content-type": "text/html" }, body: Buffer.from("<html><body>Bad gateway</body></html>") };
+    if (how.error) return { status: CODES[how.error], headers: { "content-type": "application/json" }, body: Buffer.from(JSON.stringify(how)) };
+    return { status: how.status, headers: { "content-type": "application/json" }, body: Buffer.from(typeof how.body === "string" ? how.body : JSON.stringify(how.body)) };
+  }
+
+  const fetchImpl = (path, { method = "GET", headers = {}, body, signal } = {}) => new Promise((yes, no) => {
+    const failed = () => no(new TypeError("fetch failed"));
+    signal?.addEventListener("abort", () => no(new DOMException("aborted", "AbortError")), { once: true });
+    const bytes = body === undefined ? new Uint8Array() : Buffer.from(body);
+    Promise.resolve(exchange({ method, path, headers: { ...headers, ...(method === "POST" ? { origin, "content-length": String(bytes.length) } : {}) }, body: bytes }))
+      .then((got) => (got ? yes(new Response(got.body, { status: got.status, headers: got.headers })) : failed()), no);
+  });
+
+  // As much of an XMLHttpRequest as an upload needs.
+  class XHR {
+    constructor() { this.upload = {}; this.headers = {}; this.timeout = 0; }
+    open(method, path) { this.method = method; this.path = path; }
+    setRequestHeader(name, value) { this.headers[name.toLowerCase()] = value; }
+    getResponseHeader(name) { return this.got?.headers[name.toLowerCase()] ?? null; }
+    abort() { if (!this.over) { this.over = true; clearTimeout(this.timer); this.onabort?.(); } }
+    async send(file) {
+      const end = (name) => { if (!this.over) { this.over = true; clearTimeout(this.timer); this[name]?.(); } };
+      if (this.timeout) this.timer = setTimeout(() => end("ontimeout"), this.timeout);
+      const body = new Uint8Array(await file.arrayBuffer());
+      for (const share of [0.5, 1]) { if (this.over) return; this.upload.onprogress?.({ lengthComputable: true, loaded: body.length * share, total: body.length }); await null; }
+      if (this.over) return;
+      const got = await exchange({ method: this.method, path: this.path, headers: { ...this.headers, origin, "content-length": String(body.length) }, body });
+      if (!got) { end("onerror"); return; }
+      this.got = got; this.status = got.status; this.response = new Blob([got.body], { type: got.headers["content-type"] });
+      end("onload");
+    }
+  }
+
+  return {
+    answer, fetchImpl, XHR, calls,
+    token: (who = "one") => { const token = `fake.${hex(24)}`; tokens.set(token, who); return token; },
+    fail: (route, how, times = 1) => { for (let i = 0; i < times; i++) planned.push({ route, how }); },
+    endSessions: () => sessions.clear(),
+    block: (who) => blocked.add(who),
+    remove: (id) => { const at = fiefs.findIndex((f) => f.fief.id === id); if (at >= 0) fiefs.splice(at, 1); },
+    holdList: () => { published = false; }, // what is saved from now on is not in the list yet
+    list: () => ({ v: 2, fiefs: fiefs.map((f) => f.fief) })
+  };
+}

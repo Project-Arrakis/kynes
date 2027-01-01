@@ -625,6 +625,107 @@ test("page: version 2 comes to a service that reads version 1 only: an open page
   assert.equal(p.store.s.byUid.has("m:1"), false);
 });
 
+// ---- a member's own change (#479) -----------------------------------------------------------------------------------------------------
+
+const OWN = { id: "own1", map: "HaggaBasin", sietch: "Sietch Example", name: "Example Camp", member: "example", character: "Example Pilot", x: 500, y: 600, picture: FAKE_PICTURE_NAME };
+const OTHER_PICTURE = `${"f".repeat(32)}.webp`;
+const settled = async () => { for (let i = 0; i < 5; i++) await new Promise((ok) => setImmediate(ok)); };
+
+test("own change: a new sub-fief shows at once on its map and sietch, beside a list of either version or none, and without a picture until the list names it", async (t) => {
+  for (const [what, list] of [["version 1", () => json(listOf())], ["version 2", () => json({ v: 2, fiefs: [] })], ["none", () => new Response("{}", { status: 404 })]]) {
+    const p = await page(t, { maps: V2_KEYS, list });
+    await p.store.openMap("HaggaBasin");
+    await p.store.loadFiefs();
+    let drawn = 0;
+    p.store.on("static", () => { drawn += 1; });
+    p.store.showFief(OWN);
+    assert.ok(p.mine().includes("Example Camp"), what);
+    assert.equal(drawn, 1);
+    const place = p.store.s.byUid.get("m:own1");
+    assert.deepEqual([place.character, place.x, place.y, place.picture, picturePath(place)], ["Example Pilot", 500, 600, "", null]);
+    await p.store.openMap("HaggaBasin", 37);
+    assert.ok(!p.mine().includes("Example Camp"), "another sietch");
+    await p.store.openMap("PolarCap");
+    assert.deepEqual(p.mine(), [], "another map");
+  }
+});
+
+test("own change: an older list read after it does not take it away; the list that has it takes over", async (t) => {
+  let list = { v: 2, fiefs: [] };
+  const p = await page(t, { maps: V2_KEYS, list: () => json(list) });
+  await p.store.openMap("HaggaBasin");
+  await p.store.loadFiefs();
+  p.store.showFief(OWN);
+  await p.store.loadFiefs();
+  assert.deepEqual(p.mine(), ["Example Camp"]);
+  list = { v: 2, fiefs: [OWN] };
+  await p.store.loadFiefs();
+  assert.deepEqual(p.mine(), ["Example Camp"], "once, not twice");
+  assert.equal(p.store.s.byUid.get("m:own1").picture, FAKE_PICTURE_NAME);
+  p.store.showFief({ ...OWN, picture: OTHER_PICTURE }); // a new picture
+  assert.deepEqual([p.mine(), p.store.s.byUid.get("m:own1").picture], [["Example Camp"], ""]);
+  await p.store.loadFiefs();
+  assert.equal(p.store.s.byUid.get("m:own1").picture, "", "the list still has the old one");
+  list = { v: 2, fiefs: [{ ...OWN, picture: OTHER_PICTURE }] };
+  await p.store.loadFiefs();
+  assert.equal(p.store.s.byUid.get("m:own1").picture, OTHER_PICTURE);
+  list = { v: 2, fiefs: [] };
+  await p.store.loadFiefs();
+  assert.deepEqual(p.mine(), [], "the list has taken over: one that is taken out of it goes");
+});
+
+test("own change: a removed one goes at once and does not come back with an older list; the others stay", async (t) => {
+  let list = { v: 2, fiefs: [OWN, { ...OWN, id: "own2", name: "Example Hold" }] };
+  const p = await page(t, { maps: V2_KEYS, list: () => json(list) });
+  await p.store.openMap("HaggaBasin");
+  await p.store.loadFiefs();
+  p.store.hideFief("own1");
+  assert.deepEqual(p.mine(), ["Example Hold"]);
+  await p.store.loadFiefs();
+  assert.deepEqual(p.mine(), ["Example Hold"]);
+  p.store.showFief({ ...OWN, id: "own3" }); // put up and removed before any list had it
+  p.store.hideFief("own3");
+  list = { v: 2, fiefs: [{ ...OWN, id: "own3" }] }; // written in between
+  await p.store.loadFiefs();
+  assert.deepEqual(p.mine(), []);
+});
+
+test("own change: the list is asked for sooner until it has the change, and after a quarter of an hour the list is right", async (t) => {
+  let list = { v: 2, fiefs: [] };
+  const p = await page(t, { maps: V2_KEYS, list: () => json(list) });
+  await p.store.openMap("HaggaBasin");
+  await p.store.loadFiefs();
+  const reads = () => p.asked.filter(([u]) => /\/fiefs$/.test(u)).length;
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const after = async (ms) => { t.mock.timers.tick(ms); await settled(); return reads(); };
+  p.store.showFief(OWN);
+  assert.deepEqual([reads(), await after(1_999), await after(1), await after(34_999), await after(1), await after(60_000), await after(600_000)], [1, 1, 2, 2, 3, 4, 4], "three times, then as always");
+  await p.store.loadFiefs();
+  assert.deepEqual(p.mine(), ["Example Camp"]);
+  await after(300_000);
+  await p.store.loadFiefs();
+  assert.deepEqual(p.mine(), [], "it is not in the list after all");
+  const before = reads();
+  list = { v: 2, fiefs: [OWN] };
+  p.store.showFief(OWN);
+  assert.equal(await after(2_000), before + 1);
+  assert.equal(await after(200_000), before + 1, "the list has it: no more");
+});
+
+test("page: the answer of an earlier read that comes after a later one is not used", async (t) => {
+  const waiting = [];
+  const p = await page(t, { maps: V2_KEYS, list: () => new Promise((ok) => waiting.push(ok)) });
+  await p.store.openMap("HaggaBasin");
+  const first = p.store.loadFiefs();
+  const second = p.store.loadFiefs();
+  await settled();
+  waiting[1](json({ v: 2, fiefs: [OWN] }));
+  await second;
+  waiting[0](json({ v: 2, fiefs: [] }));
+  await first;
+  assert.deepEqual(p.mine(), ["Example Camp"]);
+});
+
 test("page: an entry taken out goes; a failed read or a list it cannot read changes nothing; a list that is gone clears", async (t) => {
   let answer = () => json(listOf({ fiefs: [one(), one({ id: "2", name: "Second Hold" })] }), { etag: "f1" });
   const p = await page(t, { list: (o) => answer(o) });

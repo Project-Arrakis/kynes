@@ -527,6 +527,40 @@ test("no answer, a page instead of one, and an answer that is not understood", a
   }
 });
 
+// #503: a 429 may come from something before the service, and then its body is not in the service's words.
+test("a 429 is too many requests, whatever its body is: nothing was done, nobody is signed out, and a number of seconds is said only when one was given", async () => {
+  const draft = "0".repeat(32);
+  const calls = {
+    list: (r) => r.list(), mine: (r) => r.mine(), picture: (r) => r.image(CAMP.picture), pictures: (r) => r.picture(file()),
+    claim: (r) => r.claim(claimOf(draft)), replace: (r) => r.replace({ id: "1", draft }), relinquish: (r) => r.relinquish("1")
+  };
+  const bodies = ["<html>", "", null, [], {}, { success: false }, { error: "new-word" }, { error: "session" }, { error: "blocked" }, { error: { code: 1 } }, { retryAfter: 90 }, { error: "new-word", retryAfter: 3600 }, ...["90", -1, 0, 1.5, 3601, null].map((retryAfter) => ({ retryAfter }))];
+  for (const [route, call] of Object.entries(calls)) for (const body of bodies) {
+    const { service, register, states } = visit();
+    await register.mine();
+    service.fail(route, { status: 429, body });
+    const error = await fails(call(register));
+    const given = { 90: "2 minutes", 3600: "60 minutes" }[typeof body?.retryAfter === "number" ? body.retryAfter : ""];
+    assert.deepEqual([error.code, error.perhaps, error.retryAfter, error.text, states], ["too-many", false, given ? body.retryAfter : null, `Too many requests from your network right now. Try again in ${given ?? "a few minutes"}.`, ["in"]], `${route} ${JSON.stringify(body)}`);
+  }
+  for (const error of ["slow-down", "too-many"]) { // the service's own words stay
+    const { service, register } = visit();
+    await register.mine();
+    service.fail("claim", { error, retryAfter: 7200 });
+    const got = await fails(register.claim(claimOf(draft)));
+    assert.deepEqual([got.code, got.retryAfter, got.text], [error, 7200, SENTENCES[error]]);
+  }
+});
+test("a 429 for the sign-in itself: the token is not used up, whatever the body is", async () => {
+  for (const body of ["<html>", {}, { error: "sign-in" }, { error: "blocked" }]) {
+    const { service, register, states } = visit();
+    service.fail("session", { status: 429, body });
+    assert.equal((await fails(register.list())).code, "too-many");
+    assert.equal((await register.list()).list.fiefs.length, 1, JSON.stringify(body));
+    assert.deepEqual(states, ["in"]);
+  }
+});
+
 test("offline: said as such, and only what was sent before may have been done", async () => {
   let online = true;
   const { service, register } = pair({ online: () => online });

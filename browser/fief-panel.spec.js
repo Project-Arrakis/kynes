@@ -1580,6 +1580,33 @@ test("a lost answer that the list has settled is not brought up when the session
   await heading(page, "You're signed out");
   await expect(said(page)).toHaveText(`Your session has ended. ${OPEN_AGAIN}`);
 });
+test("a claim is refused with a 429 that is not in the service's words: it says that there were too many requests, and the next try saves it", async ({ page }) => {
+  const service = await open(page);
+  await toPreview(page);
+  service.fail("claim", { status: 429, body: { success: false } });
+  await press(page, "Confirm");
+  await expect(said(page)).toHaveText("Too many requests from your network right now. Try again in a few minutes.");
+  await expect(panel(page).getByRole("button", { name: "Check my list" })).toHaveCount(0); // nothing was done, so there is nothing to check
+  await confirm(page);
+  expect(service.list().fiefs).toHaveLength(1);
+});
+// The longest message of a screen that has little else: none of it is cut, and the line above the button keeps its distance.
+for (const [width, height] of [[1440, 900], [375, 812], [1280, 480]]) {
+  test(`the message of a lost answer and an ended session has its room at ${width} x ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const service = await open(page);
+    await lostClaim(page, service);
+    service.endSessions();
+    await lookAgain(page);
+    await heading(page, "You're signed out");
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => panel(page).evaluate((box) => {
+      const part = (name) => box.querySelector(name).getBoundingClientRect();
+      const told = box.querySelector(".fiefs-told");
+      return { cut: told.scrollHeight - told.clientHeight, above: Math.round(part(".fiefs-foot").top - part(".fiefs-trouble").bottom), below: Math.round(box.getBoundingClientRect().bottom - part(".fiefs-foot").bottom) };
+    })).toEqual({ cut: 0, above: 10, below: 1 });
+  });
+}
 // #503: something before the service refuses a save. Whether the member may still see the sub-fiefs is for the list to say, and it is asked at once.
 test("a claim is refused with a 403 that gives no reason: the list is read right after it, and the member can check", async ({ page }) => {
   const service = await open(page);

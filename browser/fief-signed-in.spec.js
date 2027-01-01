@@ -143,6 +143,21 @@ test("a picture that is refused for too many requests comes by itself, and not b
   await expect.poll(() => page.locator("#dossier img").evaluate((i) => i.naturalWidth)).toBe(320);
 });
 
+test("too many requests, said by something before the service for ten minutes: the picture keeps its place, and comes when that is over", async ({ page }) => {
+  await open(page, { clock: true });
+  let over = false;
+  await page.route("**/api/fief-register/picture/*", (route) => (over ? route.fallback() : route.fulfill({ status: 429, json: { success: false } })));
+  await shown(page);
+  const refused = async (go) => { const told = page.waitForResponse((r) => r.status() === 429); await go(); await told; await page.waitForTimeout(150); }; // and the page has read it
+  await refused(() => page.locator("#results button", { hasText: "Example Tower" }).click());
+  const picture = page.locator("#dossier img");
+  for (let i = 0; i < 9; i++) await refused(() => page.clock.fastForward(65_100));
+  await expect(picture).toHaveCount(1);
+  over = true;
+  await page.clock.fastForward(65_100);
+  await expect.poll(() => picture.evaluate((i) => i.naturalWidth)).toBe(320);
+});
+
 test("one picture is refused for too many requests: no other one is asked for before that time either", async ({ page }) => {
   const { service, routes } = await open(page, { clock: true, prepare: (s) => s.change("r2", { picture: `${"b".repeat(32)}.webp` }) });
   service.fail("picture", { error: "too-many", retryAfter: 20 });

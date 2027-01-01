@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { createFiefPictures } from "../src/map/web/js/fiefPictures.js";
 import { createFiefFeed, EVERY_MS, SPREAD_MS, waitAfter } from "../src/map/web/js/fiefFeed.js";
 import { createRegister } from "../src/map/web/js/fiefRegister.js";
 import { FIEF_NOTES } from "../src/map/web/js/fiefs.js";
@@ -206,6 +207,60 @@ test("every retry waits what the service asks for and a few seconds more, by cha
   assert.deepEqual([1, 2, 3, 4, 9].map((n) => waitAfter({}, n, () => 0)), [5_000, 15_000, 30_000, 60_000, 60_000]);
   assert.equal(waitAfter({ retryAfter: 10 }, 4, () => 0), 60_000);
   assert.ok(waitAfter({ retryAfter: 1e9 }, 1, () => 1) < 2 ** 31, "a timer takes no longer time: it would ring at once, again and again");
+});
+
+// #503: too many requests, said for an hour. Once by the service, and once by something before it, whose body the page does not know.
+const CROWDED = [{ error: "too-many", retryAfter: 10 }, { status: 429, body: { success: false } }];
+test("too many requests for an hour: the list stays and is asked for about once a minute; a page that is opened meanwhile signs in with the same token", async (t) => {
+  for (const how of CROWDED) {
+    const p = await page(t);
+    let asked = 0;
+    const { fetchImpl } = p.service;
+    p.service.fetchImpl = (path, o) => { if (path.endsWith("/list")) { asked++; p.service.fail("list", how); } return fetchImpl(path, o); };
+    for (let i = 0; i < 3600; i++) await p.after(1000);
+    assert.deepEqual(p.shown, ["Example Camp"]);
+    assert.ok(asked >= 50 && asked <= 64, `${asked} in an hour`);
+    t.mock.timers.reset();
+
+    const late = await page(t, { prepare: (s) => s.fail("session", how, 3) });
+    assert.equal(late.notes.at(-1), FIEF_NOTES.down);
+    await late.after(20_000); await late.after(20_000);
+    assert.deepEqual([late.shown, late.notes.at(-1)], [null, FIEF_NOTES.down]);
+    await late.after(40_000);
+    assert.deepEqual([late.shown, late.notes.at(-1)], [["Example Camp"], ""]);
+    t.mock.timers.reset();
+  }
+});
+test("too many requests for an hour: each picture keeps its place, they are asked for about once a minute together, and then all come", async (t) => {
+  const before = globalThis.document;
+  t.after(() => { globalThis.document = before; });
+  const node = () => ({ nodeType: 1, isConnected: true, setAttribute() {}, addEventListener() {}, append() {}, closest: () => null, remove() { this.isConnected = false; } });
+  globalThis.document = { createElement: node };
+  for (const how of CROWDED) {
+    const p = await page(t);
+    const names = ["a", "b", "c", "d", "e"].map((c) => `${c.repeat(32)}.webp`);
+    names.forEach((picture, i) => p.service.add("two", { id: `p${i}`, map: "HaggaBasin", name: "Example Hold", x: 1, y: 2, picture }));
+    const asked = [];
+    let crowded = true;
+    const pictures = createFiefPictures({ random: () => 0.5, image: (name, o) => { asked.push(Date.now()); if (crowded) p.service.fail("picture", how); return p.register.image(name, o); } });
+    const show = (picture) => pictures.picture({ picture, title: "Example Hold" }, "");
+    const began = Date.now();
+    const imgs = names.slice(0, 4).map(show);
+    for (let i = 0; i < 3600; i++) {
+      t.mock.timers.tick(1000);
+      await settled();
+      if (i === 1800) imgs.push(show(names[4])); // a card that is opened meanwhile
+    }
+    const late = asked.filter((at) => at - began > 120_000);
+    assert.ok(asked.length <= 66, `${asked.length} in an hour`);
+    assert.ok(late.length >= 50 && late.every((at, i) => i === 0 || at - late[i - 1] >= 60_000), "and never two within a minute, once it has lasted");
+    assert.ok(imgs.every((img) => img.isConnected && !img.src?.startsWith("blob:")), "each one keeps its place");
+    crowded = false;
+    for (let i = 0; i < 70; i++) { t.mock.timers.tick(1000); await settled(); }
+    assert.ok(imgs.every((img) => img.isConnected && img.src.startsWith("blob:")), "all are here");
+    for (const img of imgs) URL.revokeObjectURL(img.src);
+    t.mock.timers.reset();
+  }
 });
 
 // #503: something before the service refuses a save. That says nothing of who may see the sub-fiefs: the list does, and it is not waited for.

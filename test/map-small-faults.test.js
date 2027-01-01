@@ -45,7 +45,7 @@ test("#488: the plain chart has no rings in Survey; Thumper keeps its own, and t
 });
 
 // #471: the config refused at the start is asked for again.
-const refused = (status) => Object.assign(new Error("refused"), status ? { status } : {});
+const refused = (status) => Object.assign(new Error("refused"), status ? { status } : { unanswered: true });
 // `answers` are given one a try: an Error is thrown, anything else is the config.
 async function start(answers, random = () => 0) {
   const { askAgain } = await import("../src/map/web/js/startConfig.js");
@@ -83,6 +83,25 @@ test("#471: an answer that asking again cannot change is not asked again", async
     await assert.rejects(done);
     assert.deepEqual([seen.tries, seen.waits], [1, []], String(status));
   }
+});
+
+test("#471: a fault that is not the request's ends at once", async () => {
+  for (const fault of [new SyntaxError("not JSON"), new TypeError("a fault of our own")]) {
+    const { seen, done } = await start([fault, "config"]);
+    await assert.rejects(done, (e) => e === fault);
+    assert.deepEqual([seen.tries, seen.waits], [1, []], fault.name);
+  }
+});
+
+test("#471: a request that failed or timed out is told apart from an answer that cannot be read", async () => {
+  const { createStore } = await import("../src/map/web/js/store.js");
+  const failure = (fetchImpl) => createStore({ fetchImpl }).loadConfig().then(() => assert.fail("it answered"), (e) => e);
+  const answer = (body) => async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => { throw body; } });
+  for (const error of [new TypeError("Failed to fetch"), new DOMException("timed out", "TimeoutError")]) {
+    assert.equal((await failure(async () => { throw error; })).unanswered, true, error.name);
+  }
+  assert.equal((await failure(answer(new TypeError("the connection broke in the answer")))).unanswered, true);
+  assert.equal((await failure(answer(new SyntaxError("not JSON")))).unanswered, undefined);
 });
 
 test("#471: the page says that it is trying again, and says it is connecting once the config is in", () => {

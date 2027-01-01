@@ -199,6 +199,7 @@ test("by touch alone, on a phone: every control is a finger's size, and a drag m
 });
 
 test("with the keyboard alone", async ({ page }) => {
+  page.on("filechooser", () => {}); // from the start: a key is faster than the browser learns that somebody waits for the file window
   const service = await open(page);
   const key = (k) => page.keyboard.press(k);
   const at = (name) => expect(panel(page).getByRole("button", { name, exact: true })).toBeFocused();
@@ -342,6 +343,7 @@ test("another map in the middle: the entries are kept and the pin is asked for a
   await expect(page.locator("#toast")).toHaveText("Your entries are kept. Open Hagga Basin or Polar Sink to continue.");
   await goTo(page, "HaggaBasin");
   await openPanel(page);
+  await expect(panel(page).getByText(`Your sub-fief will be on Hagga Basin, ${SIETCH}.`)).toBeVisible();
   await setPin(page);
   await press(page, "Next");
   await expect(panel(page).locator(".fief-card")).toContainText("Example Camp");
@@ -425,6 +427,55 @@ for (const way of ["Check my list", "Confirm"]) {
   });
 }
 
+test("the answer to Confirm is lost and the page is loaded anew: the list says that it was saved, and nothing is asked again", async ({ page }) => {
+  const service = await open(page);
+  await toPreview(page);
+  service.fail("claim", "lost");
+  await press(page, "Confirm");
+  await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible();
+  await page.goto("about:blank");
+  await page.goto(`${ORIGIN}/#map=HaggaBasin&fief-token=${service.token()}`);
+  await ready(page);
+  await openPanel(page);
+  await heading(page, "1 of 30 sub-fiefs");
+  await expect(panel(page).getByText("Example Camp was saved.")).toBeVisible();
+  await expect(panel(page).getByRole("button", { name: "Add a sub-fief" })).toBeVisible();
+  expect(claims(service)).toHaveLength(1);
+});
+test("refused after the panel was closed: a click on the map is a click on the map, and sets no pin", async ({ page }) => {
+  const service = await open(page, { slow: { claim: 1500 } });
+  await toPreview(page);
+  const spot = await freeSpot(page);
+  service.fail("claim", { error: "place" });
+  await press(page, "Confirm");
+  await press(page, "Close my sub-fiefs");
+  const pin = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("kynes.fief-entry")).pin);
+  await expect.poll(pin).toBeNull(); // the answer is here
+  await page.mouse.click(spot[0] + 60, spot[1]);
+  await page.waitForTimeout(300);
+  expect(await pin()).toBeNull();
+  await openPanel(page);
+  await heading(page, "Show where your base is");
+  await setPin(page);
+});
+test("a large picture is made smaller before it is sent", async ({ page }) => {
+  await open(page);
+  const got = await page.evaluate(async () => {
+    const { shrinkPicture } = await import("/js/fiefPanel.js");
+    const canvas = Object.assign(document.createElement("canvas"), { width: 2400, height: 1200 });
+    const ctx = canvas.getContext("2d");
+    const noise = ctx.createImageData(2400, 1200);
+    for (let i = 0; i < noise.data.length; i++) noise.data[i] = i % 4 === 3 ? 255 : Math.floor(Math.random() * 256); // nothing a PNG could pack
+    ctx.putImageData(noise, 0, 0);
+    const large = await new Promise((done) => { canvas.toBlob(done, "image/png"); });
+    const small = await shrinkPicture(large);
+    const { width, height } = await createImageBitmap(small);
+    return { large: large.size, smaller: small.size < large.size, type: small.type, width, height };
+  });
+  expect(got.large).toBeGreaterThan(3 * 1024 * 1024);
+  expect(got).toMatchObject({ smaller: true, type: "image/webp", width: 1600, height: 800 });
+});
+
 test("the picture: how far it is, cancelled, refused, sent again", async ({ page }) => {
   const service = await open(page, { slow: { pictures: 3000 } });
   await toDetails(page);
@@ -492,6 +543,29 @@ test("the list: shown on its map, a new picture, and removed after a question", 
   await heading(page, "1 of 30 sub-fiefs");
   expect(service.list().fiefs.map((f) => f.id)).toEqual(["a2"]);
 });
+for (const [what, how] of [["was done", "lost"], ["was not done", "page"]]) {
+  test(`the answer to a removal and to a new picture is lost, and it ${what}: "Check my list" says so`, async ({ page }) => {
+    const done = how === "lost";
+    const service = await open(page, { prepare: ownTwo });
+    await openPanel(page);
+    await press(page, "Add a picture to Example Camp");
+    await choose(page);
+    await expect(panel(page).getByText("This is how other people will see it.")).toBeVisible();
+    service.fail("replace", how);
+    await press(page, "Save");
+    await press(page, "Check my list");
+    if (!done) { await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Your new picture wasn't saved. Press Save to try again."); await press(page, "Save"); }
+    await heading(page, "Your new picture is saved");
+    await press(page, "Done");
+    await press(page, "Remove Example Camp");
+    service.fail("relinquish", how);
+    await press(page, "Remove");
+    await press(page, "Check my list");
+    if (!done) { await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Example Camp wasn't removed. Press Remove to try again."); await press(page, "Remove"); }
+    await heading(page, "1 of 30 sub-fiefs");
+    await expect(panel(page).getByText("Example Camp was removed. Other people may still see it for a few minutes.")).toBeVisible();
+  });
+}
 test("a new picture for one sub-fief does not touch the entries of another that is not saved yet", async ({ page }) => {
   await open(page, { prepare: ownTwo });
   await toDetails(page);

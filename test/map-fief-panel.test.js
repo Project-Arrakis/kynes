@@ -171,6 +171,13 @@ test("entries: they come back as they were, and only these fields", () => {
   assert.deepEqual(readEntry(JSON.stringify({ ...ENTRY, pin: null }), ["Example Pilot"]).pin, null);
 });
 
+test("entries: a claim that may have been saved is remembered, without the draft; a damaged one is not", () => {
+  const asked = { name: "Example Camp", map: "HaggaBasin", x: 1, y: 2 };
+  const back = (sent) => readEntry(JSON.stringify({ ...ENTRY, sent }), ["Example Pilot"]);
+  assert.deepEqual(back({ before: ["a1"], asked: { ...asked, draft: "d" } }), { ...ENTRY, sent: { before: ["a1"], asked } });
+  for (const sent of [null, 3, {}, { before: "a1", asked }, { before: [1], asked }, { before: [], asked: null }, { before: [], asked: { ...asked, x: "1" } }, { before: [], asked: { ...asked, name: 2 } }]) assert.deepEqual(back(sent), ENTRY);
+});
+
 test("entries: another member's, and anything that is not entries, are not used", () => {
   assert.equal(readEntry(JSON.stringify(ENTRY), ["Example Trader"]), null);
   for (const text of [null, "", "{", "null", "[]", "3", JSON.stringify({ ...ENTRY, step: "saved" }), JSON.stringify({ ...ENTRY, name: 4 }), JSON.stringify({ ...ENTRY, name: "x".repeat(1001) }), JSON.stringify({ ...ENTRY, character: null })]) assert.equal(readEntry(text, ["Example Pilot"]), null, String(text).slice(0, 40));

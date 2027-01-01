@@ -178,7 +178,7 @@ test("the chart, the search and the card use the live field for a covered row (r
   assert.ok(read("main.js").includes("|${store.s.items.length}|${store.s.moves}|"));
   assert.ok(read("render.js").includes("!store.s.covered?.has(view.selectedUid)"));
   assert.ok(read("panels.js").includes("if (!s.covered.has(item.uid)) out.push("));
-  assert.equal(read("panels.js").split("covered: s.covered })").length, 3);
+  assert.equal(read("panels.js").split("covered: s.covered, fiefNote: fiefNote() })").length, 3);
   assert.ok(read("main.js").includes("uid = store.s.covered.get(uid)?.uid ?? uid;"));
   assert.ok(read("main.js").includes("item = store.s.covered.get(item.uid) || item;"));
   assert.ok(read("main.js").includes("view.selectedRow = store.rowOf(view.selectedUid) ?? view.selectedRow;"));

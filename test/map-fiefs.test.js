@@ -487,7 +487,7 @@ test("routes: a list that is not there is a 404 that says nothing of why", async
 const COPIES = [{ key: "HaggaBasin-1", partition: 1, name: "Sietch Example", default: true }, { key: "HaggaBasin-37", partition: 37, name: "Sietch Other", default: false }];
 const json = (body, headers = {}) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json", ...headers } });
 
-async function page(t, { fiefs = true, list = () => json(listOf(), { etag: "f1" }), data = () => json({ rows: [], instance: 1 }, { etag: "d" }), copies = COPIES, maps = ["HaggaBasin", "DeepDesert"], now } = {}) {
+async function page(t, { fiefs = true, readFiefList, list = () => json(listOf(), { etag: "f1" }), data = () => json({ rows: [], instance: 1 }, { etag: "d" }), copies = COPIES, maps = ["HaggaBasin", "DeepDesert"], now } = {}) {
   const asked = [];
   const sources = [];
   const fetchImpl = async (url, o) => {
@@ -498,7 +498,7 @@ async function page(t, { fiefs = true, list = () => json(listOf(), { etag: "f1" 
     return json({ frames: [] });
   };
   class Source { constructor() { this.on = {}; sources.push(this); this.close = () => {}; } addEventListener(n, fn) { this.on[n] = fn; } }
-  const store = createStore({ fetchImpl, EventSourceImpl: Source, fiefs, now });
+  const store = createStore({ fetchImpl, EventSourceImpl: Source, fiefs, readFiefList, now });
   t.after(() => { clearInterval(store.s.poll); clearInterval(store.s.framer); });
   await store.loadConfig();
   const mine = () => store.s.items.filter((i) => i.cat === "fief").map((i) => i.title);
@@ -510,7 +510,7 @@ test("page: it asks for the list only when the page is marked for it, and main.j
   off.store.startFiefs();
   await off.store.openMap("HaggaBasin");
   assert.ok(!off.asked.some(([u]) => /fiefs/.test(u)));
-  assert.match(read("src/map/web/js/main.js"), /fiefs: document\.documentElement\.dataset\.fiefs === "1"/);
+  assert.match(read("src/map/web/js/main.js"), /fiefs: hasRegister \|\| document\.documentElement\.dataset\.fiefs === "1"/);
   assert.match(read("src/map/web/index.html"), /<html lang="en">/, "the page ships unmarked");
 });
 
@@ -770,6 +770,68 @@ test("page: the answer of an earlier read that comes after a later one is not us
   waiting[0](json({ v: 2, fiefs: [] }));
   await first;
   assert.deepEqual(p.mine(), ["Example Camp"]);
+});
+
+test("register: the list is read by it alone; the open address is never asked, at the start and after a change of the member's own", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const tags = [];
+  const answers = [{ list: { v: 2, fiefs: [OWN] }, etag: 'W/"1"' }, { notModified: true }];
+  const p = await page(t, { maps: V2_KEYS, readFiefList: async (tag) => { tags.push(tag); return answers.shift() ?? { notModified: true }; } });
+  p.store.startFiefs();
+  await p.store.openMap("HaggaBasin");
+  t.mock.timers.tick(300_000);
+  await settled();
+  assert.deepEqual(tags, [], "when to read is for the page to say");
+  await p.store.loadFiefs();
+  assert.deepEqual(p.mine(), ["Example Camp"]);
+  await p.store.loadFiefs();
+  p.store.hideFief("own1");
+  t.mock.timers.tick(2_000);
+  await settled();
+  assert.deepEqual(tags, [null, 'W/"1"', 'W/"1"']);
+  assert.ok(!p.asked.some(([u]) => /fiefs/.test(u)));
+});
+
+test("register: signed out, everything goes at once: the list, the member's own changes, and a list that is still on its way", async (t) => {
+  let late = null;
+  const p = await page(t, { maps: V2_KEYS, readFiefList: () => (late === null ? Promise.resolve({ list: { v: 2, fiefs: [OWN] }, etag: "1" }) : new Promise((done) => { late = done; })) });
+  await p.store.openMap("HaggaBasin");
+  await p.store.loadFiefs();
+  p.store.showFief({ ...OWN, id: "own2", name: "Example Hold" });
+  assert.deepEqual(p.mine(), ["Example Camp", "Example Hold"]);
+  let drawn = 0;
+  p.store.on("static", () => { drawn += 1; });
+  late = undefined;
+  const reading = p.store.loadFiefs();
+  p.store.dropFiefs();
+  assert.deepEqual([p.mine(), p.store.s.byUid.has("m:own1"), p.store.s.fiefs, drawn], [[], false, null, 1]);
+  late({ list: { v: 2, fiefs: [OWN] }, etag: "2" });
+  await reading;
+  assert.deepEqual(p.mine(), [], "an answer from before");
+  late = null;
+  await p.store.loadFiefs();
+  assert.deepEqual(p.mine(), ["Example Camp"], "the next one counts, and the change of the member before is gone");
+});
+
+test("register: a link to a sub-fief waits for the list, and is given up when nobody is signed in", async (t) => {
+  const p = await page(t, { maps: V2_KEYS, readFiefList: async () => { throw Object.assign(new Error("x"), { code: "down" }); } });
+  await p.store.openMap("HaggaBasin");
+  await p.store.loadFiefs();
+  assert.equal(p.store.s.fiefsAwaited, true);
+  let told = 0;
+  p.store.on("static", () => { told += 1; });
+  p.store.dropFiefs();
+  assert.deepEqual([p.store.s.fiefsAwaited, told], [false, 1]);
+  p.store.dropFiefs();
+  assert.equal(told, 1, "said once");
+});
+
+test("register: the filter panel has a row that says why none is shown, and no such row without a reason", () => {
+  const note = "Sign in on the website this map belongs to, to see members' sub-fiefs.";
+  const group = (more) => buildTree({ items: [], mapKey: "HaggaBasin", ...more }).groups.find((g) => g.key === "fief");
+  assert.deepEqual([group({ fiefNote: note }).note, group({ fiefNote: note }).rows.length, group({ fiefNote: note }).n, group({ fiefNote: note }).emptyWords], [note, 1, 0, "not shown"]);
+  assert.equal(group({ fiefNote: "" }), undefined);
+  assert.equal(group({ items: [fiefItem(OWN)] }).note, "");
 });
 
 test("page: an entry taken out goes; a failed read or a list it cannot read changes nothing; a list that is gone clears", async (t) => {

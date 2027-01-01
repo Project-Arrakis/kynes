@@ -1,7 +1,7 @@
 // A page of a site with a sub-fief register (#479, #482), for the browser checks: the page is marked, and a stand-in of the service in memory answers beside it
 // (scripts/fake-register.js). Every member, character and base in it is invented.
 
-import { createFakeRegister } from "../scripts/fake-register.js";
+import { createFakeRegister, routeOf } from "../scripts/fake-register.js";
 import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
 
 export const marked = (html, hint = "") => html.replace('<html lang="en"', `<html lang="en" data-fief-register="1"${hint ? ` data-fief-characters="${hint}"` : ""}`);
@@ -20,7 +20,7 @@ export async function withRegister(page, { origin, calls = "**", slow = {}, hint
     const path = new URL(request.url()).pathname;
     const upload = path.endsWith("/pictures");
     const body = request.postDataBuffer() ?? (upload ? FAKE_PICTURE : undefined); // a browser may not tell a check the bytes of a file it sends
-    const wait = slow[path.split("/").pop()];
+    const wait = slow[routeOf(path)];
     if (wait) await new Promise((done) => { setTimeout(done, wait); });
     if (request.failure()) return; // given up by the page meanwhile: the service never had it
     const got = await service.exchange({ method: request.method(), path, headers: { ...headers, ...(upload ? { "content-length": String(body.length) } : {}) }, body });

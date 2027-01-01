@@ -6,12 +6,14 @@ import { createHash, randomBytes } from "node:crypto";
 import { FAKE_PICTURE } from "./fake-fiefs.js";
 
 const ROOT = "/api/fief-register/";
-const METHODS = { session: "POST", mine: "GET", pictures: "POST", claim: "POST", replace: "POST", relinquish: "POST" };
+const METHODS = { session: "POST", mine: "GET", list: "GET", picture: "GET", pictures: "POST", claim: "POST", replace: "POST", relinquish: "POST" };
+// The name of a route. A picture's address goes on with the name of the picture, without an ending: an ending would make a cache on the way take it for a file.
+export const routeOf = (path) => path.slice(path.indexOf(ROOT) + ROOT.length).replace(/^picture\/[0-9a-f]{32}$/, "picture");
 // Every code a register may answer with, and the status each one comes with.
 export const CODES = Object.freeze({
-  request: 400, "sign-in": 401, session: 401, origin: 403, blocked: 403, fief: 404, draft: 404, route: 404, method: 405, length: 411, character: 409, limit: 409,
+  request: 400, "sign-in": 401, session: 401, origin: 403, blocked: 403, fief: 404, draft: 404, picture: 404, route: 404, method: 405, length: 411, character: 409, limit: 409,
   full: 409, "too-large": 413, "picture-type": 415, name: 422, map: 422, place: 422, "picture-damaged": 422, "picture-size": 422, "picture-slow": 422, "upload-slow": 422,
-  "slow-down": 429, busy: 503, storage: 503
+  "slow-down": 429, "too-many": 429, busy: 503, storage: 503
 });
 export const NAME_FAULTS = Object.freeze(["short", "long", "characters", "letters"]);
 
@@ -35,7 +37,7 @@ export const FAKE_MEMBERS = Object.freeze({
 const keyOf = (who) => createHash("sha256").update(`fake-register ${who}`).digest("hex").slice(0, 32);
 // What the proxy before the service says by itself: its refusals are in the service's words, and when the service does not run it is a page of its own, not JSON.
 const proxy = (status, words) => ({ status, headers: { "content-type": "application/json" }, body: Buffer.from(JSON.stringify(words)) });
-const tooOften = () => proxy(429, { error: "slow-down", retryAfter: 10 });
+const tooMany = () => proxy(429, { error: "too-many", retryAfter: 10 }); // everybody behind one address together, so not of one member
 const notRunning = () => ({ status: 502, headers: { "content-type": "text/html" }, body: Buffer.from("<html><body>Bad gateway</body></html>") });
 
 class Refused extends Error {
@@ -56,7 +58,7 @@ export function cleanName(raw) {
 }
 
 // `list`: the version of the list it writes now (1 or 2). `origin`: the one a POST must name.
-export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMBERS, list = 2, sietch = "Sietch Example", origin = "http://127.0.0.1" } = {}) {
+export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMBERS, list = 2, sietch = "Sietch Example", origin = "http://127.0.0.1", lasts = SESSION_MS } = {}) {
   const tokens = new Map(); // token -> { who, until }; gone once used
   const sessions = new Map(); // session -> { who, until }
   const drafts = new Map(); // draft -> { who, at }
@@ -67,11 +69,14 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
   const planned = []; // { route, how }: failures asked for by a test
   const calls = []; // every request that reached it: { method, route, headers, body }
   let published = true;
+  let held = null; // the list as it was when it was held back
   let arrival = 0; // how long an upload takes to arrive
   const arrivals = new Map(); // who -> [{ at, ms }]: how long their last ones took, however each one ended
   let signIns = []; // the times of the last ones, as the proxy before the service counts them
   let uploading = false;
 
+  const listNow = () => ({ v: 2, fiefs: fiefs.map((f) => f.fief) });
+  const listed = () => { const all = held ?? listNow(); return list === 1 ? { v: 1, map: "HaggaBasin", sietch, fiefs: all.fiefs } : all; };
   const fiefsOf = (who) => fiefs.filter((f) => f.who === who).map((f) => f.fief);
   const mine = (who) => ({
     member: { name: members[who].name, key: keyOf(who) }, characters: members[who].characters,
@@ -114,10 +119,22 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
       if (blocked.has(who)) throw new Refused("blocked"); // and the token is not used up
       tokens.delete(token);
       const session = hex(32);
-      sessions.set(session, { who, until: now() + SESSION_MS });
-      return [200, { session, expiresAt: now() + SESSION_MS, ...mine(who) }];
+      sessions.set(session, { who, until: now() + lasts });
+      return [200, { session, expiresAt: now() + lasts, expiresIn: lasts / 1000, ...mine(who) }];
     },
     mine: ({ who }) => [200, mine(who)],
+    // everybody's, for everybody who is signed in, also without a character
+    list({ headers }) {
+      const all = listed();
+      const tag = `"${createHash("sha256").update(JSON.stringify(all)).digest("hex").slice(0, 16)}"`;
+      const plain = (t) => t.trim().replace(/^W\//, ""); // a proxy that packs the answer makes the tag a weak one
+      return (headers["if-none-match"] || "").split(",").map(plain).includes(tag) ? [304, new Uint8Array(), { etag: `W/${tag}` }] : [200, all, { etag: `W/${tag}` }];
+    },
+    picture({ path }) {
+      const name = `${path.split("/").pop()}.webp`;
+      if (!listed().fiefs.some((f) => f.picture === name)) throw new Refused("picture"); // only one that a sub-fief of the list has now
+      return [200, FAKE_PICTURE, { "content-type": "image/webp" }];
+    },
     pictures({ who, body }) {
       count(who, "uploads", 10);
       const took = (arrivals.get(who) || []).filter((a) => now() - a.at < WINDOW_MS);
@@ -180,14 +197,14 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
       return { status, headers: { "cache-control": "no-store", "content-type": "application/json", ...more }, body: bytes ? value : Buffer.from(JSON.stringify(value)) };
     };
     try {
-      const route = path.slice(path.indexOf(ROOT) + ROOT.length);
+      const route = routeOf(path);
       if (route !== "pictures" && body.length > 8192) return proxy(413, { error: "too-large" });
       if (route === "session") {
         signIns = signIns.filter((t) => now() - t < 60_000);
-        if (signIns.length >= 10) return tooOften();
+        if (signIns.length >= 10) return tooMany();
         signIns.push(now());
       }
-      if (!path.includes(ROOT) || !Object.hasOwn(METHODS, route)) throw new Refused("route");
+      if (!path.includes(ROOT) || !Object.hasOwn(METHODS, route) || (route === "picture" && path.endsWith("/picture"))) throw new Refused("route");
       calls.push({ method, route, headers, body });
       if (METHODS[route] !== method) throw new Refused("method");
       if (headers.origin !== origin && !(method === "GET" && headers.origin === undefined)) throw new Refused("origin");
@@ -197,7 +214,7 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
       if (blocked.has(session.who)) throw new Refused("blocked");
       if (route === "pictures" && headers["content-length"] === undefined) throw new Refused("length");
       if (body.length > LIMITS.pictureBytes) throw new Refused("too-large");
-      return send(...routes[route]({ who: session.who, headers, body }));
+      return send(...routes[route]({ who: session.who, headers, body, path }));
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
       return send(CODES[error.code], { error: error.code, ...error.more });
@@ -206,7 +223,7 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
 
   // The next planned failure of a route, or null.
   function failure(path) {
-    const at = planned.findIndex((p) => path.endsWith(ROOT + p.route));
+    const at = planned.findIndex((p) => p.route === routeOf(path));
     return at < 0 ? null : planned.splice(at, 1)[0].how;
   }
   // What a browser would get: an answer, null for none, or a promise that never ends. `how` is one of
@@ -229,7 +246,7 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
     signal?.addEventListener("abort", () => no(new DOMException("aborted", "AbortError")), { once: true });
     const bytes = body === undefined ? new Uint8Array() : Buffer.from(body);
     Promise.resolve(exchange({ method, path, headers: { ...headers, ...(method === "POST" ? { origin, "content-length": String(bytes.length) } : {}) }, body: bytes }))
-      .then((got) => (got ? yes(new Response(got.body, { status: got.status, headers: got.headers })) : failed()), no);
+      .then((got) => (got ? yes(new Response(got.status === 304 ? null : got.body, { status: got.status, headers: got.headers })) : failed()), no);
   });
 
   // As much of an XMLHttpRequest as an upload needs.
@@ -248,7 +265,7 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
       const body = new Uint8Array(await file.arrayBuffer());
       for (const share of [0.5, 1]) { if (this.over) return; this.upload.onprogress?.({ lengthComputable: true, loaded: body.length * share, total: body.length }); await null; }
       if (this.over) return;
-      const got = !this.only ? tooOften() : await exchange({ method: this.method, path: this.path, headers: { ...this.headers, origin, "content-length": String(body.length) }, body });
+      const got = !this.only ? tooMany() : await exchange({ method: this.method, path: this.path, headers: { ...this.headers, origin, "content-length": String(body.length) }, body });
       if (!got) { end("onerror"); return; }
       this.got = got; this.status = got.status; this.response = new Blob([got.body], { type: got.headers["content-type"] });
       end("onload");
@@ -266,7 +283,7 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
     remove: (id) => { const at = fiefs.findIndex((f) => f.fief.id === id); if (at >= 0) fiefs.splice(at, 1); },
     arrival: (ms) => { arrival = ms; }, // from now on a picture takes this long to arrive
     add: (who, fief) => { fiefs.push({ who, fief: { member: members[who].name, ...fief } }); }, // one from before the register: it may have no character and no picture
-    holdList: () => { published = false; }, // what is saved from now on is not in the list yet
-    list: () => ({ v: 2, fiefs: fiefs.map((f) => f.fief) })
+    holdList: () => { published = false; held = listNow(); }, // what is saved from now on is not in the list yet
+    list: listNow
   };
 }

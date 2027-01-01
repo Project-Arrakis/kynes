@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 
 import { setBase } from "../src/map/web/js/base.js";
-import { UPLOAD_MS, createRegister, readMine, REGISTER_CODES, RegisterError } from "../src/map/web/js/fiefRegister.js";
-import { signInWith, takeToken } from "../src/map/web/js/fiefToken.js";
+import { SPARE_MS, UPLOAD_MS, createRegister, readMine, REGISTER_CODES, RegisterError } from "../src/map/web/js/fiefRegister.js";
+import { signInWith, takeToken, watchTokens } from "../src/map/web/js/fiefToken.js";
 import { CODES, createFakeRegister, NAME_FAULTS } from "../scripts/fake-register.js";
 import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
 
@@ -89,14 +89,52 @@ test("token: it is given once", async () => {
   assert.equal(await signInWith(null)(), null);
 });
 
+// As a browser does it: the address changes first, and the event says what it was.
+function openWindow(href) {
+  const w = windowAt(href);
+  const heard = [];
+  w.addEventListener = (name, run) => { assert.equal(name, "hashchange"); heard.push(run); };
+  w.go = (to) => { const oldURL = w.location.href; w.location = new URL(to, w.location); return () => heard.forEach((run) => run({ oldURL, newURL: w.location.href })); };
+  return w;
+}
+
+test("token: one that comes while the page is open leaves the address too, and the page's own link is back", () => {
+  const link = "#map=HaggaBasin&x=1&sel=m%3A1";
+  for (const [to, rest, got] of [["#fief-token=a.b-c_d", link, ["a.b-c_d"]], ["#map=PolarCap&fief-token=a.b-c_d", "#map=PolarCap", ["a.b-c_d"]], ["#fief-token=a&fief-token=b", link, []], ["#map=PolarCap", "#map=PolarCap", []]]) {
+    const w = openWindow(`https://example.org/atlas/${link}`);
+    const tokens = [];
+    watchTokens(w, (token) => tokens.push(token));
+    w.go(to)();
+    assert.deepEqual([tokens, w.location.href], [got, `https://example.org/atlas/${rest}`], to);
+  }
+});
+
+test("token: two that come one after the other, and one that the page's own link took first: each is used once, and none stays", () => {
+  const w = openWindow("https://example.org/#map=HaggaBasin");
+  const tokens = [];
+  watchTokens(w, (token) => tokens.push(token));
+  const first = w.go("#fief-token=first");
+  const second = w.go("#fief-token=second");
+  first(); second();
+  assert.deepEqual([tokens, w.location.hash], [["second"], "#map=HaggaBasin"], "and the first one is not put back");
+  const third = w.go("#fief-token=third");
+  assert.equal(takeToken(w), "third");
+  third();
+  assert.deepEqual(tokens, ["second"]);
+});
+
 test("token: every page takes it out before its own link is read or written; only a marked page loads the client", () => {
   const main = read("src/map/web/js/main.js");
+  assert.match(main, /const hasRegister = document\.documentElement\.dataset\.fiefRegister === "1";/);
+  assert.equal(main.match(/watchTokens\(/g).length, 1);
+  assert.match(main, /^if \(hasRegister\) watchTokens\(window, /m, "a page without a register listens to nothing");
+  assert.match(main, /if \(hasRegister\) newToken\(takeToken\(window\)\);[^\n]*\n[^]*?history\.replaceState\(null, "", `#\$\{p\}`\);/, "the page's own link is written after a token was taken out");
   const taken = main.indexOf("const fiefToken = takeToken(window);");
   assert.ok(taken > 0);
   assert.doesNotMatch(main, /^import .*fiefRegister\.js/m, "an unmarked page does not load it");
-  assert.match(main, /async function startRegister\(\) \{\n\s*if \(document\.documentElement\.dataset\.fiefRegister !== "1"\) return;/);
+  assert.match(main, /async function startRegister\(\) \{\n\s*if \(!hasRegister\) return;/);
   const start = main.indexOf("async function startRegister()");
-  for (const part of ["fiefPanel", "pointPicker", "fiefRegister"]) assert.ok(main.indexOf(`import("./${part}.js")`) > start, part);
+  for (const part of ["fiefPanel", "pointPicker", "fiefRegister", "fiefFeed", "fiefPictures"]) assert.ok(main.indexOf(`import("./${part}.js")`) > start, part);
   for (const later of ["location.hash", "location.search", "history.replaceState", "createStore({"]) assert.ok(main.indexOf(later) > taken, later);
   assert.ok(!/fief-register/.test(read("src/map/web/index.html")), "the page ships unmarked");
   // the other scripts run before main.js: none of them may look at the link
@@ -117,7 +155,7 @@ test("token and session: each goes only where it belongs, and no error repeats t
     assert.equal(headers.authorization, route === "session" ? undefined : `Bearer ${session}`);
   }
   for (const secret of [token, session, "Example Hold", "Example Pilot"]) assert.ok(!`${error.stack} ${error.message} ${JSON.stringify(error)}`.includes(secret));
-  for (const f of ["fiefRegister.js", "fiefToken.js"]) assert.doesNotMatch(read(`src/map/web/js/${f}`), /localStorage|sessionStorage|indexedDB|document\.cookie|console\.|innerHTML|postMessage|sendBeacon/);
+  for (const f of ["fiefRegister.js", "fiefToken.js", "fiefFeed.js", "fiefPictures.js"]) assert.doesNotMatch(read(`src/map/web/js/${f}`), /localStorage|sessionStorage|indexedDB|document\.cookie|console\.|innerHTML|postMessage|sendBeacon/);
 });
 
 // ---- the sentences --------------------------------------------------------------------------------------------------------------------
@@ -130,6 +168,7 @@ const SENTENCES = {
   origin: "Sub-fiefs can't be changed from this web address. Open the map from its usual website and try again.",
   blocked: "You're not allowed to add or change sub-fiefs. If you think this is a mistake, contact an admin.",
   fief: "This sub-fief doesn't exist any more. Check your list.",
+  picture: "This picture isn't there any more.",
   draft: "The picture you uploaded is no longer available. Choose it again.",
   character: "This character can't be used right now. Choose another one, or try again later.",
   limit: "You've reached your limit of 30 sub-fiefs. Remove one before you add another.",
@@ -144,6 +183,7 @@ const SENTENCES = {
   "picture-slow": "This picture took too long to process. Choose a smaller one.",
   "upload-slow": "Your picture took too long to send. Choose a smaller one, or try again on a faster connection.",
   "slow-down": "You're doing that too often. Wait a few minutes, then try again.",
+  "too-many": "Too many requests from your network right now. Try again in a few minutes.",
   busy: "Too many people are saving sub-fiefs right now. Try again in a few minutes.",
   storage: "Sub-fiefs can't be saved right now. Try again in a few minutes.",
   "no-token": "You're not signed in to the website this map belongs to. Sign in there, then open the map again.",
@@ -388,8 +428,10 @@ test("every call goes under the page's path prefix", async () => {
     const { fief } = await register.claim(claimOf((await register.picture(file())).draft));
     await register.replace({ id: fief.id, draft: (await register.picture(file())).draft });
     await register.relinquish(fief.id);
+    await register.list();
+    await fails(register.image(`${"0".repeat(32)}.webp`));
   } finally { setBase(""); }
-  assert.deepEqual(asked, ["session", "mine", "pictures", "claim", "pictures", "replace", "relinquish"].map((r) => `/atlas/api/fief-register/${r}`));
+  assert.deepEqual(asked, ["session", "mine", "pictures", "claim", "pictures", "replace", "relinquish", "list", `picture/${"0".repeat(32)}`].map((r) => `/atlas/api/fief-register/${r}`));
 });
 
 test("not signed in, a refused token, and a sign-in that did not get through", async () => {
@@ -455,7 +497,7 @@ test("no answer, a page instead of one, and an answer that is not understood", a
     for (const [how, code, perhaps] of [
       ["offline", "down", true], ["page", "down", true], ["silent", "timeout", true], [{ status: 200, body: "<html>" }, "down", true], [{ status: 200, body: {} }, "answer", true],
       [{ status: 200, body: null }, "answer", true], [{ status: 500, body: { error: "new-word" } }, "answer", true], [{ status: 400, body: { error: "new-word" } }, "answer", false],
-      [{ status: 403, body: "<html>" }, "down", false], [{ status: 429, body: "<html>" }, "slow-down", false], [{ status: 413, body: "<html>" }, "answer", false], [{ status: 409, body: { error: "constructor" } }, "answer", false]
+      [{ status: 403, body: "<html>" }, "down", false], [{ status: 429, body: "<html>" }, "too-many", false], [{ status: 413, body: "<html>" }, "answer", false], [{ status: 409, body: { error: "constructor" } }, "answer", false]
     ]) {
       const { service, register } = pair({ callMs: how === "silent" ? 30 : undefined });
       await register.mine();
@@ -567,7 +609,7 @@ test("what is the member's is checked whole", () => {
 });
 
 test("a sign-in answer with a fault in it is not used", async () => {
-  for (const change of [{ session: undefined }, { session: "a\r\nb" }, { session: 5 }, { list: undefined }]) {
+  for (const change of [{ session: undefined }, { session: "a\r\nb" }, { session: 5 }, { list: undefined }, ...[undefined, 0, -1, 1.5, "7200"].map((expiresIn) => ({ expiresIn }))]) {
     const service = createFakeRegister();
     const fetchImpl = async (path, o) => { const r = await service.fetchImpl(path, o); return new Response(JSON.stringify({ ...await r.json(), ...change })); };
     const register = createRegister({ signIn: signInWith(service.token()), maps: () => KEYS, fetchImpl, isOnline: () => true });
@@ -577,7 +619,209 @@ test("a sign-in answer with a fault in it is not used", async () => {
   const service = createFakeRegister();
   const fetchImpl = async (path, o) => { const body = await (await service.fetchImpl(path, o)).json(); delete body.expiresAt; return new Response(JSON.stringify(body)); };
   const register = createRegister({ signIn: signInWith(service.token()), maps: () => KEYS, fetchImpl, isOnline: () => true });
-  assert.equal((await register.mine()).member.name, "example-one", "when the session ends is the service's to say: nothing here goes by it");
+  assert.equal((await register.mine()).member.name, "example-one", "a time of day is not needed: a page's clock may be wrong, so it counts the seconds from the answer on");
+});
+
+// ---- only who is signed in (#501) -----------------------------------------------------------------------------------------------------
+
+const CAMP = { id: "a1", map: "HaggaBasin", name: "Example Camp", x: 1, y: 2, picture: `${"a".repeat(32)}.webp` };
+// A page whose site brings it a token now and then. `states` is what it heard of who is signed in.
+function visit(options = {}) {
+  let time = 1_000_000;
+  const service = createFakeRegister({ now: () => time, ...options });
+  service.add("two", CAMP);
+  const states = [];
+  const heard = [];
+  const register = createRegister({ signIn: signInWith(service.token()), maps: () => KEYS, now: () => time, fetchImpl: service.fetchImpl, XHR: service.XHR, isOnline: () => true, onState: (code) => states.push(code), onMine: (fiefs, _, another) => heard.push(another) });
+  return { service, register, states, heard, pass: (ms) => { time += ms; }, routes: () => service.calls.map((c) => c.route) };
+}
+const MINUTE = 60_000;
+
+test("the list: for who is signed in, also without a character; asked for again it is sent only when it has changed", async () => {
+  for (const version of [1, 2]) {
+    const { service, register, routes } = visit({ list: version, members: { one: { name: "example-one", characters: [] }, two: { name: "example-two", characters: [] } } });
+    const { list, etag } = await register.list();
+    assert.deepEqual([list.v, list.fiefs.map((f) => [f.id, f.name, f.member, f.picture])], [version, [["a1", "Example Camp", "example-two", CAMP.picture]]]);
+    assert.match(etag, /^W\/"/, "a proxy that packs the answer makes it a weak one");
+    assert.deepEqual(await register.list(etag), { notModified: true });
+    assert.equal(service.calls.at(-1).headers["if-none-match"], etag);
+    service.change("a1", { name: "Example Tower" });
+    assert.equal((await register.list(etag)).list.fiefs[0].name, "Example Tower");
+    assert.deepEqual(routes(), ["session", "list", "list", "list"]);
+  }
+});
+
+test("the list: one that is not understood is a fault, and not an empty one", async () => {
+  const { service, register } = visit();
+  for (const body of [{ v: 3, fiefs: [] }, { v: 2 }, [], "<html>"]) {
+    service.fail("list", { status: 200, body });
+    assert.equal((await fails(register.list())).code, typeof body === "string" ? "down" : "answer", JSON.stringify(body));
+  }
+});
+
+test("a picture: fetched with the session and never by its address alone, and it is checked", async () => {
+  const { service, register } = visit();
+  const picture = await register.image(CAMP.picture);
+  assert.deepEqual([picture.type, picture.size], ["image/webp", FAKE_PICTURE.length]);
+  assert.match(service.calls.at(-1).headers.authorization, /^Bearer /);
+  assert.equal((await fails(register.image(`${"b".repeat(32)}.webp`))).code, "picture", "only one that the list has now");
+  for (const body of ["<html>", "RIFF0000WEBM", `RIFF0000WEBP${" ".repeat(1024 * 1024)}`]) {
+    service.fail("picture", { status: 200, body });
+    assert.equal((await fails(register.image(CAMP.picture))).code, "answer", body.slice(0, 12));
+  }
+  const stop = new AbortController();
+  service.fail("picture", "silent");
+  const waiting = fails(register.image(CAMP.picture, { signal: stop.signal }));
+  await new Promise((done) => { setTimeout(done, 5); });
+  stop.abort();
+  assert.equal((await waiting).code, "cancelled");
+  assert.equal((await fails(register.image(CAMP.picture, { signal: stop.signal }))).code, "cancelled");
+});
+
+test("a new token: dropped while the session has more than 35 minutes left, used when it has not", async () => {
+  assert.equal(SPARE_MS, 35 * MINUTE);
+  const { service, register, states, routes, pass } = visit();
+  await register.mine();
+  const first = service.calls.length;
+  for (const wait of [0, 30, 30, 24]) { pass(wait * MINUTE); await register.renew(service.token()); } // 84 minutes: 36 are left
+  assert.equal(service.calls.length, first, "nothing was asked");
+  pass(MINUTE);
+  await register.renew(service.token());
+  assert.deepEqual([routes().slice(first), states], [["session"], ["in", "in"]], "and the page is told nothing of an end");
+  pass(119 * MINUTE);
+  await register.list();
+  assert.equal(states.length, 2, "the new session has its own two hours");
+});
+
+test("a new token: without a valid session it is used at once: signed out, over, refused, unblocked", async () => {
+  const signedOut = createFakeRegister();
+  const states = [];
+  const register = createRegister({ signIn: signInWith(null), maps: () => KEYS, fetchImpl: signedOut.fetchImpl, isOnline: () => true, onState: (code) => states.push(code) });
+  assert.equal((await fails(register.list())).code, "no-token");
+  assert.equal(register.can(), false);
+  await register.renew(signedOut.token());
+  assert.deepEqual(states, ["in"]);
+
+  const over = visit();
+  await over.register.mine();
+  over.service.endSessions();
+  assert.equal((await fails(over.register.list())).code, "session");
+  await over.register.renew(over.service.token());
+  assert.deepEqual([over.states, (await over.register.list()).list.fiefs.length], [["in", "session", "in"], 1]);
+
+  const refused = visit();
+  refused.service.fail("session", { error: "sign-in" });
+  assert.equal((await fails(refused.register.list())).code, "sign-in");
+  await refused.register.renew(refused.service.token());
+  assert.equal((await refused.register.list()).list.fiefs.length, 1);
+
+  const blocked = visit();
+  await blocked.register.mine();
+  blocked.service.block("one");
+  assert.equal((await fails(blocked.register.list())).code, "blocked");
+  assert.equal((await fails(blocked.register.renew(blocked.service.token()))).code, "blocked", "it is used at once, and refused");
+  blocked.service.unblock("one");
+  assert.equal((await fails(blocked.register.list())).code, "session", "what the service says now, not what it said then");
+  await blocked.register.renew(blocked.service.token());
+  assert.equal((await blocked.register.list()).list.fiefs.length, 1);
+  assert.deepEqual(blocked.states, ["in", "blocked", "session", "in"], "each said once");
+});
+
+test("a new token that is refused, or does not get through, takes nothing from a session that still runs", async () => {
+  for (const how of [{ error: "sign-in" }, "offline", { error: "too-many", retryAfter: 10 }]) {
+    const { service, register, states, pass } = visit();
+    await register.mine();
+    pass(100 * MINUTE);
+    service.fail("session", how);
+    await register.renew(service.token());
+    assert.equal((await register.list()).list.fiefs.length, 1, JSON.stringify(how));
+    assert.deepEqual(states, ["in"]);
+  }
+  const { service, register, states, pass } = visit(); // blocked meanwhile: that is said at once
+  await register.mine();
+  pass(100 * MINUTE);
+  service.block("one");
+  assert.equal((await fails(register.renew(service.token()))).code, "blocked");
+  assert.deepEqual(states, ["in", "blocked"]);
+});
+
+test("a new token that comes while the first one signs in waits for that, and is then not needed", async () => {
+  const { service, register, routes } = visit();
+  const first = register.mine();
+  await Promise.all([register.renew(service.token()), first]);
+  assert.deepEqual(routes(), ["session"]);
+});
+
+test("the time of a session is over: said at once, without asking, and a call in between is stopped", async () => {
+  const { service, register, states, pass } = visit();
+  await register.mine();
+  service.fail("list", "silent");
+  const waiting = fails(register.list());
+  await new Promise((done) => { setTimeout(done, 5); });
+  pass(120 * MINUTE - 1);
+  register.check();
+  assert.deepEqual(states, ["in"]);
+  pass(1);
+  const before = service.calls.length;
+  register.check();
+  assert.deepEqual([states, register.can(), register.valid()], [["in", "over"], false, false]);
+  assert.equal((await waiting).code, "session");
+  assert.equal((await fails(register.image(CAMP.picture))).code, "session");
+  assert.equal(service.calls.length, before, "nothing was asked");
+});
+
+test("the time of a session is over by itself, while nobody does anything", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const service = createFakeRegister();
+  const states = [];
+  const register = createRegister({ signIn: signInWith(service.token()), maps: () => KEYS, fetchImpl: service.fetchImpl, isOnline: () => true, onState: (code) => states.push(code) });
+  await register.mine();
+  t.mock.timers.tick(120 * MINUTE - 1);
+  assert.deepEqual(states, ["in"]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(states, ["in", "over"]);
+});
+
+test("a 401 and a 403 are said the moment they come, and stop what is being read; what is being saved still gets its own answer", async () => {
+  for (const [end, code] of [[(s) => s.endSessions(), "session"], [(s) => s.block("one"), "blocked"]]) {
+    const { service, states } = visit();
+    let release = null;
+    const fetchImpl = async (path, o) => { // the picture never comes, and the answer to the claim comes late
+      if (/picture\//.test(path)) return new Promise((_, no) => { o.signal.addEventListener("abort", () => no(new Error("x"))); });
+      const got = await service.fetchImpl(path, o);
+      if (/claim/.test(path)) await new Promise((done) => { release = done; });
+      return got;
+    };
+    const register = createRegister({ signIn: signInWith(service.token()), maps: () => KEYS, fetchImpl, XHR: service.XHR, isOnline: () => true, now: () => 1_000_000, onState: (c) => states.push(c) });
+    const { draft } = await register.picture(file());
+    const saving = register.claim(claimOf(draft));
+    const reading = fails(register.image(CAMP.picture));
+    await new Promise((done) => { setTimeout(done, 5); });
+    end(service);
+    const error = await fails(register.list());
+    assert.deepEqual([error.code, states], [code, ["in", code]]);
+    assert.equal((await reading).code, code);
+    release();
+    assert.equal((await saving).fief.name, "Example Hold", "it was saved before, and the member is told");
+  }
+});
+
+test("another member's token: all of the one before is stopped and gone first, then they are signed in; nothing of the first reaches them", async () => {
+  const { service, states, heard } = visit();
+  const order = [];
+  const silent = [];
+  const fetchImpl = (path, o) => (/picture\/|claim|mine/.test(path) ? new Promise((_, no) => { silent.push(path); o.signal.addEventListener("abort", () => no(new Error("x"))); }) : service.fetchImpl(path, o));
+  const register = createRegister({ signIn: signInWith(service.token("one")), maps: () => KEYS, fetchImpl, XHR: service.XHR, isOnline: () => true, now: () => time, onState: (c) => { order.push(c); states.push(c); }, onMine: (_, __, another) => { order.push(`mine ${another}`); heard.push(another); } });
+  let time = 1_000_000;
+  const { draft } = await register.picture(file());
+  const calls = [fails(register.claim(claimOf(draft))), fails(register.image(CAMP.picture)), fails(register.mine()), fails(register.list().then(() => register.image(CAMP.picture)))];
+  await new Promise((done) => { setTimeout(done, 5); });
+  assert.equal(silent.length, 4);
+  time += 90 * MINUTE;
+  await register.renew(service.token("two"));
+  assert.deepEqual(order, ["mine false", "in", "other-member", "mine true", "in"]);
+  for (const call of calls) assert.deepEqual([(await call).code, (await call).perhaps], ["other-member", false]);
+  assert.equal((await register.list()).list.fiefs.length, 1);
 });
 
 // ---- the stand-in itself --------------------------------------------------------------------------------------------------------------
@@ -631,7 +875,7 @@ test("the stand-in: a token lives ten minutes; the proxy before it takes ten sig
   const many = pair({ now: () => time });
   for (let i = 0; i < 10; i++) assert.equal((await many.service.fetchImpl("/api/fief-register/session", { method: "POST", headers: { "content-type": "application/json" }, body: '{"token":"x"}' })).status, 401);
   const slow = await fails(many.register.mine());
-  assert.deepEqual([slow.code, slow.text], ["slow-down", "You're doing that too often. Wait 10 seconds, then try again."]);
+  assert.deepEqual([slow.code, slow.text], ["too-many", "Too many requests from your network right now. Try again in 10 seconds."]);
   const big = await many.service.fetchImpl("/api/fief-register/claim", { method: "POST", headers: { "content-type": "application/json" }, body: " ".repeat(8193) });
   assert.deepEqual([big.status, await big.json()], [413, { error: "too-large" }]);
   time += 60_001;
@@ -640,7 +884,7 @@ test("the stand-in: a token lives ten minutes; the proxy before it takes ten sig
   const { register } = pair();
   await register.mine();
   const [first, second] = await Promise.allSettled([register.picture(file()), register.picture(file())]);
-  assert.deepEqual([first.status, second.reason?.code], ["fulfilled", "slow-down"]);
+  assert.deepEqual([first.status, second.reason?.code], ["fulfilled", "too-many"]);
   assert.match((await register.picture(file())).draft, /^[0-9a-f]{32}$/);
 
   const stopped = pair();

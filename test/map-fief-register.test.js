@@ -94,7 +94,9 @@ test("token: every page takes it out before its own link is read or written; onl
   const taken = main.indexOf("const fiefToken = takeToken(window);");
   assert.ok(taken > 0);
   assert.doesNotMatch(main, /^import .*fiefRegister\.js/m, "an unmarked page does not load it");
-  assert.match(main, /if \(document\.documentElement\.dataset\.fiefRegister !== "1"\) return;[^\n]*\n\s*const \{ createRegister \} = await import\("\.\/fiefRegister\.js"\);/);
+  assert.match(main, /async function startRegister\(\) \{\n\s*if \(document\.documentElement\.dataset\.fiefRegister !== "1"\) return;/);
+  const start = main.indexOf("async function startRegister()");
+  for (const part of ["fiefPanel", "pointPicker", "fiefRegister"]) assert.ok(main.indexOf(`import("./${part}.js")`) > start, part);
   for (const later of ["location.hash", "location.search", "history.replaceState", "createStore({"]) assert.ok(main.indexOf(later) > taken, later);
   assert.ok(!/fief-register/.test(read("src/map/web/index.html")), "the page ships unmarked");
   // the other scripts run before main.js: none of them may look at the link

@@ -1,0 +1,28 @@
+// A page of a site with a sub-fief register (#479, #482), for the browser checks: the page is marked, and a stand-in of the service in memory answers beside it
+// (scripts/fake-register.js). Every member, character and base in it is invented.
+
+import { createFakeRegister } from "../scripts/fake-register.js";
+import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
+
+export const marked = (html) => html.replace('<html lang="en"', '<html lang="en" data-fief-register="1"');
+
+// `calls`: the ones the service answers, if not all. The other options are the stand-in's own. `slow`: how long each answer takes, by route, in milliseconds.
+export async function withRegister(page, { origin, calls = "**", slow = {}, ...options }) {
+  const service = createFakeRegister({ origin, ...options });
+  await page.route(`${origin}/`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: marked(await response.text()) });
+  });
+  await page.route(`**/api/fief-register/${calls}`, async (route) => {
+    const request = route.request();
+    const headers = await request.allHeaders();
+    const path = new URL(request.url()).pathname;
+    const upload = path.endsWith("/pictures");
+    const body = request.postDataBuffer() ?? (upload ? FAKE_PICTURE : undefined); // a browser may not tell a check the bytes of a file it sends
+    const wait = slow[path.split("/").pop()];
+    if (wait) await new Promise((done) => { setTimeout(done, wait); });
+    const got = await service.exchange({ method: request.method(), path, headers: { ...headers, ...(upload ? { "content-length": String(body.length) } : {}) }, body });
+    await (got ? route.fulfill(got) : route.abort()).catch(() => {}); // the page may have given the call up meanwhile
+  });
+  return service;
+}

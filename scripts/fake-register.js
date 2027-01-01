@@ -244,7 +244,7 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
   }
 
   return {
-    answer, fetchImpl, XHR, calls,
+    answer, exchange, fetchImpl, XHR, calls,
     token: (who = "one") => { const token = `fake.${hex(24)}`; tokens.set(token, { who, until: now() + TOKEN_MS }); return token; },
     fail: (route, how, times = 1) => { for (let i = 0; i < times; i++) planned.push({ route, how }); },
     endSessions: () => sessions.clear(),

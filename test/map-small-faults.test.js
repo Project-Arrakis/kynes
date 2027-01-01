@@ -4,12 +4,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createCamera } from "../src/map/web/js/camera.js";
 import { createRenderer } from "../src/map/web/js/render.js";
+import { fiefItem, FIEF_KIND } from "../src/map/web/js/fiefs.js";
+import { PLATES } from "../src/map/web/js/icons.js";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
 // The chart on a canvas that only notes what is asked of it.
 function chart(t, { items = [], skin = "survey", image = null } = {}) {
-  const before = { document: globalThis.document, Path2D: globalThis.Path2D };
+  const before = { document: globalThis.document, Path2D: globalThis.Path2D, Image: globalThis.Image };
   t.after(() => Object.assign(globalThis, before));
   const calls = [];
   const props = {};
@@ -20,6 +22,7 @@ function chart(t, { items = [], skin = "survey", image = null } = {}) {
   const makeCanvas = () => ({ width: 0, height: 0, style: {}, dataset: {}, getContext: () => ctx, setAttribute() {}, classList: { add() {}, toggle() {} } });
   globalThis.document = { createElement: makeCanvas, querySelectorAll: () => [] };
   globalThis.Path2D = class { constructor(d) { this.d = d; } };
+  globalThis.Image = class { constructor() { this.complete = true; this.naturalWidth = 80; this.naturalHeight = 80; } set src(_) { if (this.onload) this.onload(); } };
   const bounds = { minX: -400000, maxX: 400000, minY: -400000, maxY: 400000 };
   const cam = createCamera();
   cam.setBounds(bounds);
@@ -86,4 +89,36 @@ test("#471: the page says that it is trying again, and says it is connecting onc
   const main = read("src/map/web/js/main.js");
   assert.match(main, /await askAgain\(\(\) => store\.loadConfig\(\), \{ onWait: \(\) => \{ \$\("status"\)\.textContent = "The table is not lit yet\. Trying again\."; \} \}\);\s*\$\("status"\)\.textContent = "Connecting";/);
   assert.match(main, /"The table could not be lit\. Try again shortly\."/);
+});
+
+// #457: sub-fiefs close together are one marker; beside a marker of another kind it is moved aside from its place.
+const fief = (id, x, y) => fiefItem({ id, name: `Example Hold ${id}`, x, y });
+const cave = (id, x, y) => ({ uid: id, kk: "poi-cave", cat: "cave", group: "poi", title: "Cave", kindLabel: "Cave", x, y });
+const FIEFS = [fief("1", 1000, 2000), fief("2", 3000, 2000)];
+// The fief marker as drawn (where its pointer ends), its true place, and whether a line runs from the place to that end.
+function pointer(t, items) {
+  const c = chart(t, { items });
+  c.cam.zoom = c.cam.fitZoom * 2; c.cam.fitted = false; [c.cam.cx, c.cam.cy] = [2000, 3000];
+  const calls = c.draw();
+  const mark = c.renderer.stops().find((s) => s.kk === FIEF_KIND);
+  assert.equal(mark.cluster, true, "the two sub-fiefs are one marker at this zoom");
+  const [, , left, top, size] = calls.find((a) => a[0] === "drawImage" && a.length === 6 && a[4] === a[5] && Math.abs(a[2] + a[4] / 2 - mark.sx) < 0.01 && Math.abs(a[3] + a[4] / 2 - mark.sy) < 0.01);
+  const { fit, tip } = PLATES[FIEF_KIND];
+  const end = [left + size / 2, top + size * ((fit[1] + tip * fit[2]) / 64)];
+  const place = c.cam.toScreen(mark.x, mark.y);
+  const near = (a, p) => Math.abs(a[1] - p[0]) < 0.01 && Math.abs(a[2] - p[1]) < 0.01;
+  const led = calls.some((a, i) => a[0] === "moveTo" && near(a, place) && calls[i + 1]?.[0] === "lineTo" && near(calls[i + 1], end));
+  return { off: Math.hypot(end[0] - place[0], end[1] - place[1]), led };
+}
+
+test("#457: a sub-fief pointer that markers fan out is tied to its place by a line", (t) => {
+  const fanned = pointer(t, [...FIEFS, cave("c1", 2000, 4000), cave("c2", 5000, 4000)]);
+  assert.ok(fanned.off > 5, `the marker is moved aside (${fanned.off} px)`);
+  assert.equal(fanned.led, true);
+});
+
+test("#457: a sub-fief pointer that stands on its place has no line", (t) => {
+  const alone = pointer(t, FIEFS);
+  assert.ok(alone.off < 0.01, String(alone.off));
+  assert.equal(alone.led, false);
 });

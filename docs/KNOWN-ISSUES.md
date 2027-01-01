@@ -2,7 +2,7 @@
 
 What is wrong or unfinished in the map today, kept honest at every release. The release notes of each version carry a copy of this list as it stood on the day (its "Known issues" section); this file is the living one. If a problem is not here, it is not known: tell us on the issue tracker.
 
-As of 2026-12-31 (version 0.8.1).
+As of 2026-12-31 (version 0.9.0).
 
 ## Data
 
@@ -52,6 +52,8 @@ As of 2026-12-31 (version 0.8.1).
 - **The hazard areas were compared with the game's own map in two parts of the Hagga Basin only** (#460). Edges matched there to about two pixels; the rest follows the same formula and the same game files. The fine ragged edge the game adds is not drawn. An area's name shows under a mouse pointer only, not by touch or from the keyboard.
 - **On a phone the drums do not show until you zoom in** (#460). The circles are too small for them in the whole-map view; the red areas do show.
 - **A tab left open across an update shows the newer release notes under the old version number** (#468). Reload the page.
+- **The sub-fief register part of the page has been tried against an invented service only** (#479). No page uses it yet, and it has no screen.
+- **After a release that adds a map, a page with a version 2 sub-fief list can miss that map's sub-fiefs until the list changes or the page is reloaded** (#480). No release adds a map today.
 - **Storm zone sizes are the game's own recorded values, not our own measurements** (#110). Each map has its own table (the Hagga Basin and the Polar Sink are not scaled copies of the Deep Desert), taken from the maintainers' recordings of the game's own storm zones; none has been cross-checked by Kynes against crossing times in the game's logs (#110 stays open for that). Not shown, because they are not sizes: a storm's speed, life and the gaps between storms. The cloud's drift is scaled for 50 m/s on every map; the Polar Sink's storm moves slower, so its drift looks faster than the storm moves.
 - **A storm cloud made for each new look is not done.** On the dark Survey and the light Thumper the storm cloud is the Survey cloud in its own dust colour. Storms and blizzards have not been checked on a live storm together with the two newer looks.
 

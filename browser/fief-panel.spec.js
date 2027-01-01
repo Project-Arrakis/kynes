@@ -571,6 +571,20 @@ test("closed and opened again while the first answer is still on its way: the li
   await heading(page, "2 of 30 sub-fiefs");
   expect(errors).toEqual([]);
 });
+test("opened before the client's file is there: one client signs in, once", async ({ page }) => {
+  let come;
+  const held = new Promise((done) => { come = done; });
+  await page.route("**/js/fiefRegister.js*", async (route) => { await held; await route.continue(); });
+  const service = await open(page);
+  await openPanel(page);
+  await heading(page, "Loading your sub-fiefs…");
+  come();
+  await heading(page, "You have no sub-fiefs yet.");
+  await press(page, "Add a sub-fief");
+  await press(page, "Next");
+  await fill(page); // and the session it got is the one that is used
+  expect(routes(service).filter((r) => r === "session")).toHaveLength(1);
+});
 test("the client's file does not come: it says so, and the next try gets it", async ({ page }) => {
   let refuse = true;
   await page.route("**/js/fiefRegister.js*", (route) => (refuse ? route.abort() : route.continue()));

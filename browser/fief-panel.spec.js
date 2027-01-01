@@ -726,6 +726,27 @@ test("the picture: how far it is, cancelled, refused, sent again", async ({ page
   await filled(page);
 });
 
+test("the picture: all of it is sent and the answer takes long: it says so and something moves; what is shown is the service's own picture", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await open(page, { slow: { pictures: 2500 } });
+  await toDetails(page);
+  const file = await page.evaluate(async () => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 64, height: 64 });
+    canvas.getContext("2d").fillRect(0, 0, 64, 64);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await choose(page, { name: "example.png", mimeType: "image/png", buffer: Buffer.from(file, "base64") });
+  await expect(panel(page).getByText("This can take about 20 seconds.")).toBeVisible();
+  await expect(panel(page).getByRole("status")).toHaveText("Your picture has been sent. It can take about 20 seconds until it's ready.");
+  const bar = panel(page).locator(".fiefs-bar i");
+  expect(await bar.evaluate((i) => i.getAnimations().length)).toBe(1);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await bar.evaluate((i) => i.getAnimations().length)).toBe(0);
+  const shown = panel(page).getByRole("img", { name: "Your picture, as other people will see it" });
+  await expect(shown).toBeVisible();
+  expect(await shown.evaluate((i) => i.naturalWidth)).toBe(320); // not the 64 of the member's file
+});
+
 test("a name that cannot be used, or none: said at the field, and the keyboard is there", async ({ page }) => {
   const service = await open(page);
   await toDetails(page);

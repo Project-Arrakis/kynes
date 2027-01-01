@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 
 import { setBase } from "../src/map/web/js/base.js";
-import { createRegister, readMine, REGISTER_CODES, RegisterError } from "../src/map/web/js/fiefRegister.js";
+import { UPLOAD_MS, createRegister, readMine, REGISTER_CODES, RegisterError } from "../src/map/web/js/fiefRegister.js";
 import { signInWith, takeToken } from "../src/map/web/js/fiefToken.js";
 import { CODES, createFakeRegister, NAME_FAULTS } from "../scripts/fake-register.js";
 import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
@@ -135,12 +135,12 @@ const SENTENCES = {
   limit: "You've reached your limit of 30 sub-fiefs. Remove one before you add another.",
   full: "The map has no room for more sub-fiefs right now. Tell an admin, or try again later.",
   "too-large": "This picture file is too large. Choose one that is 20 MB or smaller.",
-  "picture-type": "This file isn't a picture that can be used. Choose a JPEG, PNG or WebP file.",
+  "picture-type": "This kind of file can't be used. Choose a JPEG, PNG or WebP picture. If it's an iPhone photo (HEIC), save it as a JPEG first, or choose a screenshot of it.",
   name: "This base name can't be used. Choose another one.",
   map: "Sub-fiefs can't be added to this map. Choose another map and try again.",
   place: "The pin is outside the map. Move it onto the map and try again.",
   "picture-damaged": "This picture is damaged and can't be opened. Choose another one.",
-  "picture-size": "This picture has too few or too many pixels. Choose one that is at least 16 by 16 pixels and no more than 40 megapixels.",
+  "picture-size": "This picture is too large or too small. Choose one with up to 36 million pixels and at least 16 on each side.",
   "picture-slow": "This picture took too long to process. Choose a smaller one.",
   "upload-slow": "Your picture took too long to send. Choose a smaller one, or try again on a faster connection.",
   "slow-down": "You're doing that too often. Wait a few minutes, then try again.",
@@ -500,6 +500,26 @@ test("upload: a page, no answer, a slow one, a refusal and a picture that is not
   }
   const { register } = pair();
   assert.equal((await fails(register.picture(file(Buffer.from("not a picture"))))).code, "picture-type");
+});
+
+test("upload: busy is about pictures there, as it may be the member's own in another tab; an answer before all is sent ends it", async () => {
+  const { service, register } = pair();
+  service.fail("pictures", { error: "busy", retryAfter: 5 });
+  assert.equal((await fails(register.picture(file()))).text, "Another picture is being uploaded right now, maybe by you in another tab. Try again in 5 seconds.");
+  const seen = [];
+  class Early extends service.XHR {
+    send() {
+      this.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 4 });
+      Object.assign(this, { status: 503, response: new Blob([JSON.stringify({ error: "storage" })]) });
+      this.onload();
+    }
+  }
+  const early = createRegister({ signIn: async () => service.token(), maps: () => KEYS, fetchImpl: service.fetchImpl, XHR: Early });
+  assert.equal((await fails(early.picture(file(), { onProgress: (share) => seen.push(share) }))).code, "storage");
+  assert.deepEqual(seen, [0.25]);
+});
+test("upload: the page waits longer than the service may take, a minute to arrive and about 20 seconds after that", () => {
+  assert.ok(UPLOAD_MS >= 95_000);
 });
 
 // ---- the answers ----------------------------------------------------------------------------------------------------------------------

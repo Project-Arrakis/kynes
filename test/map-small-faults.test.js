@@ -17,7 +17,7 @@ function chart(t, { items = [], skin = "survey", image = null } = {}) {
   const props = {};
   const ctx = new Proxy({}, {
     get: (_, name) => (name in props ? props[name] : name === "measureText" ? (x) => ({ width: String(x).length * 7 }) : name === "createImageData" ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : /^create/.test(String(name)) ? () => ({ addColorStop() {} }) : (...args) => { calls.push([String(name), ...args]); }),
-    set: (_, name, value) => { props[name] = value; return true; }
+    set: (_, name, value) => { props[name] = value; if (name === "globalAlpha") calls.push([name, value]); return true; }
   });
   const makeCanvas = () => ({ width: 0, height: 0, style: {}, dataset: {}, getContext: () => ctx, setAttribute() {}, classList: { add() {}, toggle() {} } });
   globalThis.document = { createElement: makeCanvas, querySelectorAll: () => [] };
@@ -115,8 +115,9 @@ const fief = (id, x, y) => fiefItem({ id, name: `Example Hold ${id}`, x, y });
 const camp = (id, x, y) => ({ uid: id, kk: "enemy-enemycamp", cat: "enemy", group: "enemy", title: "Enemy Camp", kindLabel: "Enemy Camp", x, y });
 const FIEFS = [fief("1", 1000, 2000), fief("2", 3000, 2000)];
 // The fief marker as drawn (where its pointer ends), its true place, and whether a line runs from the place to that end.
-function pointer(t, items) {
+function pointer(t, items, hoverKind = null) {
   const c = chart(t, { items });
+  c.view.hoverKind = hoverKind;
   c.cam.zoom = c.cam.fitZoom * 2; c.cam.fitted = false; [c.cam.cx, c.cam.cy] = [2000, 3000];
   const calls = c.draw();
   const mark = c.renderer.stops().find((s) => s.kk === FIEF_KIND);
@@ -127,13 +128,20 @@ function pointer(t, items) {
   const place = c.cam.toScreen(mark.x, mark.y);
   const near = (a, p) => Math.abs(a[1] - p[0]) < 0.01 && Math.abs(a[2] - p[1]) < 0.01;
   const led = calls.some((a, i) => a[0] === "moveTo" && near(a, place) && calls[i + 1]?.[0] === "lineTo" && near(calls[i + 1], end));
-  return { off: Math.hypot(end[0] - place[0], end[1] - place[1]), led };
+  const line = calls.findIndex((a, i) => a[0] === "moveTo" && near(a, place) && calls[i + 1]?.[0] === "lineTo");
+  const alpha = calls.slice(0, line).findLast((a) => a[0] === "globalAlpha")?.[1];
+  return { off: Math.hypot(end[0] - place[0], end[1] - place[1]), led, alpha };
 }
 
 test("#457: a sub-fief pointer that gives way to a marker is tied to its place by a line", (t) => {
   const fanned = pointer(t, [...FIEFS, camp("c1", 1000, 2000), camp("c2", 3000, 2000)]);
   assert.ok(fanned.off > 5, `the marker is moved aside (${fanned.off} px)`);
   assert.equal(fanned.led, true);
+});
+
+test("#513: the line of a pointer is as faint as the pointer while another row is pointed at", (t) => {
+  const items = [...FIEFS, camp("c1", 1000, 2000), camp("c2", 3000, 2000)];
+  assert.deepEqual([pointer(t, items).alpha, pointer(t, items, "enemy-enemycamp").alpha], [1, 0.16]);
 });
 
 test("#457: a sub-fief pointer that stands on its place has no line", (t) => {

@@ -125,7 +125,7 @@ test("token and session: each goes only where it belongs, and no error repeats t
 const OLD = "This page may be out of date. Reload it and try again.";
 const SENTENCES = {
   request: OLD, route: OLD, method: OLD, length: OLD,
-  "sign-in": "Your session has ended. Sign in again on the website this map belongs to, then open the map again.",
+  "sign-in": "You couldn't be signed in. Wait a minute, then open the map again from the website it belongs to. If that doesn't help, sign in there again.",
   session: "Your session has ended. Sign in again on the website this map belongs to, then open the map again.",
   origin: "Sub-fiefs can't be changed from this web address. Open the map from its usual website and try again.",
   blocked: "You're not allowed to add or change sub-fiefs. If you think this is a mistake, contact an admin.",

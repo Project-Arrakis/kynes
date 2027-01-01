@@ -202,7 +202,9 @@ test("a claim whose answer was lost is found in the list by what was asked, neve
   const fief = (id, over) => ({ id, name: "Example Camp", map: "HaggaBasin", x: 1, y: 2, ...over });
   assert.equal(findClaimed([fief("old"), fief("new")], ["old"], asked).id, "new");
   assert.equal(findClaimed([fief("old")], ["old"], asked), null);
-  for (const over of [{ name: "Example Hold" }, { map: "PolarCap" }, { x: 2 }, { y: 3 }]) assert.equal(findClaimed([fief("new", over)], [], asked), null);
+  // an admin may have changed it since: its name or its place is enough, and never neither
+  for (const over of [{ name: "Example Hold" }, { x: 2 }, { y: 3 }]) assert.equal(findClaimed([fief("new", over)], [], asked).id, "new");
+  for (const over of [{ map: "PolarCap" }, { name: "Example Hold", x: 2 }]) assert.equal(findClaimed([fief("new", over)], [], asked), null);
 });
 
 test("a small picture is sent as it is, and so is a large one that cannot be made smaller", async () => {

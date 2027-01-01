@@ -565,7 +565,7 @@ for (const [what, how] of [["was done", "lost"], ["was not done", "page"]]) {
     service.fail("replace", how);
     await press(page, "Save");
     await press(page, "Check my list");
-    if (!done) { await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Your new picture wasn't saved. Press Save to try again."); await press(page, "Save"); }
+    if (!done) { await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("This sub-fief doesn't have your new picture. Press Save to try again."); await press(page, "Save"); }
     await heading(page, "Your new picture is saved");
     await press(page, "Done");
     await press(page, "Remove Example Camp");
@@ -637,6 +637,79 @@ test("removed elsewhere in the meantime: the list is read again and says so", as
   await expect(panel(page).getByText("Example Camp was already removed.")).toBeVisible();
   await heading(page, "1 of 30 sub-fiefs");
 });
+test("changed by an admin while the panel is closed: the old list is never shown", async ({ page }) => {
+  const service = await open(page, { prepare: ownTwo, slow: { mine: 1500 } });
+  await openPanel(page);
+  await heading(page, "2 of 30 sub-fiefs");
+  await press(page, "Close my sub-fiefs");
+  service.remove("a1");
+  service.change("a2", { name: "Example Hold" });
+  await openPanel(page);
+  await heading(page, "Loading your sub-fiefs…");
+  await expect(panel(page).getByText("Example Camp")).toHaveCount(0);
+  await heading(page, "1 of 30 sub-fiefs");
+  await expect(panel(page).getByText("Example Hold")).toBeVisible();
+});
+test("removed by an admin while the panel says that it is saved: the list does not have it, and neither does the map", async ({ page }) => {
+  const service = await open(page);
+  service.holdList();
+  await toPreview(page);
+  await confirm(page);
+  service.remove(service.list().fiefs[0].id);
+  await press(page, "Done");
+  await heading(page, "You have no sub-fiefs yet.");
+  await expect(panel(page).getByText("Your list has changed.")).toBeVisible();
+});
+test("back at the list with nothing changed: it does not say that it has", async ({ page }) => {
+  const service = await open(page, { prepare: ownTwo });
+  await openPanel(page);
+  await press(page, "Add a picture to Example Camp");
+  await choose(page);
+  await expect(panel(page).getByText("This is how other people will see it.")).toBeVisible();
+  await press(page, "Save");
+  await heading(page, "Your new picture is saved");
+  const asked = routes(service).filter((r) => r === "mine").length;
+  await press(page, "Done");
+  await expect.poll(() => routes(service).filter((r) => r === "mine").length).toBeGreaterThan(asked);
+  await page.waitForTimeout(200);
+  await heading(page, "2 of 30 sub-fiefs");
+  await expect(panel(page).getByText("Your list has changed.")).toHaveCount(0);
+});
+test("the answer to a new picture is lost, and an admin took the sub-fief or its picture away: it is not called saved", async ({ page }) => {
+  const service = await open(page, { prepare: (s) => { ownTwo(s); s.change("a1", { picture: `${"ab".repeat(16)}.webp` }); } });
+  await openPanel(page);
+  await press(page, "Replace picture of Example Camp");
+  await choose(page);
+  await expect(panel(page).getByText("This is how other people will see it.")).toBeVisible();
+  service.fail("replace", "lost");
+  await press(page, "Save");
+  await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible();
+  service.change("a1", { picture: undefined });
+  await press(page, "Check my list");
+  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("This sub-fief doesn't have your new picture. Press Save to try again.");
+  service.fail("replace", "page");
+  await press(page, "Save");
+  await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible();
+  service.remove("a1");
+  await press(page, "Check my list");
+  await expect(panel(page).getByText("Example Camp was already removed.")).toBeVisible();
+  await heading(page, "1 of 30 sub-fiefs");
+});
+test("the answer to Confirm is lost, and an admin changed or removed the sub-fief: what the panel says is still true", async ({ page }) => {
+  const service = await open(page);
+  await toPreview(page);
+  service.fail("claim", "lost");
+  await press(page, "Confirm");
+  await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible();
+  const [{ id }] = service.list().fiefs;
+  service.remove(id);
+  await press(page, "Check my list");
+  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Your sub-fief isn't in your list. Press Confirm to try again.");
+  await press(page, "Confirm"); // its picture went with it
+  await heading(page, "Name your base and add a picture");
+  await expect(panel(page).getByText("The picture you uploaded is no longer available. Choose it again.")).toBeVisible();
+  await filled(page);
+});
 test("the limit: no more can be added, and it says what to do", async ({ page }) => {
   await open(page, { prepare: (s) => { for (let i = 0; i < 30; i++) s.add("one", { id: `b${i}`, map: "HaggaBasin", sietch: SIETCH, name: `Example Camp ${i}`, character: "Example Pilot", x: i * 1000, y: 0 }); } });
   await openPanel(page);
@@ -652,6 +725,35 @@ test("signed out: it says so, and closes", async ({ page }) => {
   await heading(page, "You're signed out");
   await press(page, "Close");
   await expect(panel(page)).toBeHidden();
+});
+test("blocked in the middle: the session is over, and after the next sign-in it says why", async ({ page }) => {
+  const service = await open(page);
+  await toPreview(page);
+  service.block("one");
+  await press(page, "Confirm");
+  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Your session has ended. Sign in again on the website this map belongs to, then open the map again.");
+  expect(service.list().fiefs).toHaveLength(0);
+  await page.goto("about:blank");
+  await page.goto(`${ORIGIN}/#map=HaggaBasin&fief-token=${service.token()}`);
+  await ready(page);
+  await openPanel(page);
+  await heading(page, "You can't add sub-fiefs");
+  await expect(panel(page).getByText("You're not allowed to add or change sub-fiefs. If you think this is a mistake, contact an admin.")).toBeVisible();
+});
+test("the session ends while the list is up: what may be out of date is not left standing", async ({ page }) => {
+  const service = await open(page, { prepare: ownTwo });
+  await openPanel(page);
+  await press(page, "Remove Example Camp");
+  service.endSessions();
+  await press(page, "Back");
+  await heading(page, "You're signed out");
+  await expect(panel(page).getByText("Example Camp")).toHaveCount(0);
+});
+test("a token that is refused, as after a restore: it says to wait and to open the map again", async ({ page }) => {
+  await open(page, { prepare: (s) => s.fail("session", { error: "sign-in" }) });
+  await openPanel(page);
+  await heading(page, "You're signed out");
+  await expect(panel(page).getByText("You couldn't be signed in. Wait a minute, then open the map again from the website it belongs to. If that doesn't help, sign in there again.")).toBeVisible();
 });
 test("a service that is down: Try again reads the list", async ({ page }) => {
   const service = await open(page);

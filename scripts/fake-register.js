@@ -248,7 +248,8 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
     token: (who = "one") => { const token = `fake.${hex(24)}`; tokens.set(token, { who, until: now() + TOKEN_MS }); return token; },
     fail: (route, how, times = 1) => { for (let i = 0; i < times; i++) planned.push({ route, how }); },
     endSessions: () => sessions.clear(),
-    block: (who) => blocked.add(who),
+    block: (who) => { blocked.add(who); for (const [key, one] of sessions) if (one.who === who) sessions.delete(key); },
+    change: (id, fields) => { const found = fiefs.find((f) => f.fief.id === id); found.fief = { ...found.fief, ...fields }; }, // as an admin does
     remove: (id) => { const at = fiefs.findIndex((f) => f.fief.id === id); if (at >= 0) fiefs.splice(at, 1); },
     arrival: (ms) => { arrival = ms; }, // from now on a picture takes this long to arrive
     add: (who, fief) => { fiefs.push({ who, fief: { member: members[who].name, ...fief } }); }, // one from before the register: it may have no character and no picture

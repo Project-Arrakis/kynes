@@ -19,6 +19,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
+#### Map
+
+- **Grouped icons stand on a real place and stay there while you zoom (#513).** A group used to stand in the middle of its places, which was often empty sand, and it moved with every zoom step. Now it stands on one of them. Zooming out, the biggest group keeps its place and the others go into it; zooming in, they split again at the same places. Two icons on one spot are moved apart by half an icon at the most, and only where one would cover the other.
+
 #### Look and feel
 
 - **On a phone, a short message no longer lies over the zoom buttons (#482).** It now stands above them, and it is as wide as its words.

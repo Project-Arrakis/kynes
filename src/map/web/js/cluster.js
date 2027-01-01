@@ -78,36 +78,61 @@ export function cellWorld(px, zoom, prev = 0) {
   return 2 ** Math.round(t);
 }
 
-// Where the groups of a ring sit around their common centre, in screen pixels: one stays where it is, two or more are laid out on a
-// circle so their pictures do not cover each other. `gap` is the room each one needs; `maxR` keeps the ring inside its cell (the
-// pictures then overlap a little rather than spill into the next cell).
-// Where, round its true place, the picture of a crowded resource kind is seated: a fixed spot per kind (its index among the resource kinds), on one of
-// three rings, so two kinds that share a cell are never on the same pixel. Pure; px is the size of a marker.
-export const NUDGE_SLOTS = 21;
-export function nudgeOffset(index, px) {
-  const slot = ((index % NUDGE_SLOTS) + NUDGE_SLOTS) % NUDGE_SLOTS;
-  const ring = slot % 3;
-  const a = (Math.floor(slot / 3) / 7) * Math.PI * 2 + ring * 0.45 - Math.PI / 2;
-  const r = px * (0.42 + 0.32 * ring);
-  return [Math.cos(a) * r, Math.sin(a) * r];
+// A group stands on one of its own places, never between them (#513): `anchorOf` is that place. The cell is cut in four, again and again, and the
+// part with the most places is followed until one place is left (of parts with as many, the first in a fixed order). The grids of the zoom steps are
+// nested, so the place found for a cell is the place of one of the groups it splits into: from step to step a marker stays where it is or goes into a bigger one.
+// It depends on the places of the cell alone, not on their order or on what else is on the map. `items` has one place or more.
+export function anchorOf(items, cell) {
+  let list = items;
+  for (let half = cell / 2; list.length > 1 && half >= 0.5; half /= 2) {
+    const part = (i) => (Math.floor(i.x / half) & 1) * 2 + (Math.floor(i.y / half) & 1);
+    const n = [0, 0, 0, 0];
+    for (const i of list) n[part(i)] += 1;
+    const most = n.indexOf(Math.max(...n));
+    if (n[most] < list.length) list = list.filter((i) => part(i) === most);
+  }
+  return list[0];
 }
 
-export function fanOffset(slot, slots, gap = 22, maxR = Infinity) {
-  if (slots <= 1) return [0, 0];
-  const r = Math.min(maxR, Math.max(gap / 2, gap / 2 / Math.sin(Math.PI / slots)));
-  const a = (slot / slots) * Math.PI * 2 - Math.PI / 2;
-  return [Math.cos(a) * r, Math.sin(a) * r];
+// Sets pictures apart that lie on one another on the screen (#513). `marks` are { sx, sy, px } (the middle and the width of a picture), the one that stays
+// first; `placed` are others that stay. Two that are nearer than half a picture are brought to half a picture apart: the later one gives way, straight away
+// from the other where that is enough, else to the first free side, or the freest in a crowd, by half its own width at the most. Where there is room nothing moves. Changes sx and sy.
+const TURNS = [0, 2, -2, 4, -4, 6, 1, -1, 3, -3, 5, -5].map((k) => (k * Math.PI) / 6);
+export function setApart(marks, placed = []) {
+  const grid = new Map();
+  const SIDE = 48; // more than the reach of the largest picture
+  const put = (m) => { const key = Math.floor(m.sx / SIDE) * 65536 + Math.floor(m.sy / SIDE); const at = grid.get(key); if (at) at.push(m); else grid.set(key, [m]); };
+  for (const m of placed) put(m);
+  for (const m of marks) {
+    const gx = Math.floor(m.sx / SIDE); const gy = Math.floor(m.sy / SIDE);
+    const near = [];
+    for (let i = gx - 1; i <= gx + 1; i += 1) for (let j = gy - 1; j <= gy + 1; j += 1) near.push(...(grid.get(i * 65536 + j) || []));
+    // the room left to the nearest other, below zero when one is covered
+    const room = (x, y) => { let least = Infinity; for (const o of near) least = Math.min(least, Math.hypot(x - o.sx, y - o.sy) - (o.px + m.px) / 4); return least; };
+    let best = near.length ? room(m.sx, m.sy) : 0;
+    if (best < 0) {
+      const { sx, sy } = m;
+      const over = near.reduce((a, o) => (Math.hypot(sx - o.sx, sy - o.sy) < Math.hypot(sx - a.sx, sy - a.sy) ? o : a));
+      const d = Math.hypot(sx - over.sx, sy - over.sy);
+      const away = d > 0.01 ? Math.atan2(sy - over.sy, sx - over.sx) : -Math.PI / 4;
+      const most = m.px / 2;
+      const go = (a, r) => { const x = sx + Math.cos(a) * r; const y = sy + Math.sin(a) * r; const left = room(x, y); if (left > best + 0.01) { best = left; m.sx = x; m.sy = y; } };
+      go(away, Math.min(most, (over.px + m.px) / 4 - d));
+      for (const r of [most, most / 2]) for (const turn of TURNS) { if (best >= -0.5) break; go(away + turn, r); }
+    }
+    put(m);
+  }
 }
 
-// items: anything with x, y (world units) and a kind key `kk`. Returns the groups: { kk, n, sp (how many are spent), x, y, items, cell }.
-// (x, y) is the mean place of the members. With cell 0 there is no grouping and null is returned. Coordinates that are not
-// numbers are skipped (the server never sends one; a bad row must not poison a whole cell).
 // The mark the page keeps for a drawn group (what a hover card, a click and the keyboard stepper read). `sub` is the size of a spice group.
 export function groupMark(g) {
   const first = g.items[0];
   return { cluster: true, kk: g.kk, n: g.shown ?? g.n, sp: g.sp, sub: g.sub || "", big: !!g.big, label: first.kindLabel || first.title, group: first.group, items: g.items };
 }
 
+// items: anything with x, y (world units) and a kind key `kk`. Returns the groups: { kk, n, sp (how many are spent), at, x, y, items, cell }.
+// `at` is the place the group stands on and (x, y) where that is. With cell 0 there is no grouping and null is returned. Coordinates that are not
+// numbers are skipped (the server never sends one; a bad row must not poison a whole cell).
 export function buildClusters(items, cell) {
   if (!(cell > 0)) return null;
   const byKind = new Map(); // kk -> Map(cell key -> group)
@@ -123,13 +148,13 @@ export function buildClusters(items, cell) {
     if (!cells) byKind.set(gk, (cells = new Map()));
     const key = cx * 4194304 + cy; // cx, cy are whole numbers well inside +-2,000,000, so this is unique
     let g = cells.get(key);
-    if (!g) cells.set(key, (g = { kk, gk, sub: item.group === "spice" ? item.sub || "" : "", big: bigCave(item), n: 0, sp: 0, x: 0, y: 0, items: [], cell: key, slot: 0, slots: 1, mx: 0, my: 0, fold: false }));
-    g.n += 1; g.x += item.x; g.y += item.y; g.items.push(item);
+    if (!g) cells.set(key, (g = { kk, gk, sub: item.group === "spice" ? item.sub || "" : "", big: bigCave(item), n: 0, sp: 0, at: null, x: 0, y: 0, items: [], cell: key, fold: false }));
+    g.n += 1; g.items.push(item);
     if (item.spent) g.sp += 1;
   }
   const groups = [];
   for (const cells of byKind.values()) {
-    for (const g of cells.values()) { g.x /= g.n; g.y /= g.n; g.mx = g.x; g.my = g.y; groups.push(g); }
+    for (const g of cells.values()) { g.at = anchorOf(g.items, cell); g.x = g.at.x; g.y = g.at.y; groups.push(g); }
   }
   return groups;
 }
@@ -141,9 +166,10 @@ export const MAX_MARKERS = 350;
 // Decides what each cell shows. At most `cap` markers per cell: dangers and landmarks (`exempt(kk)`) always keep their own marker,
 // and so does every kind `own(kk)` names (the resources): such a kind is never folded away by the others, and it takes no room from them,
 // so the markers of one resource are the same whichever other resources are switched on (the cell holds one group per kind anyway),
-// and what does not fit of the rest (the smallest groups, spice first kept) is folded into ONE plate that says "+N". The groups of
-// a cell with two or more places sit on a ring round their common centre; a lone place sits where it is.
-// Returns { marks, markers }: the groups to draw (the folded plates are { fold: true, kk: "fold", n, sp, kinds, x, y }).
+// and what does not fit of the rest (the smallest groups, spice first kept) is folded into ONE plate that says "+N". The plate stands where the
+// largest group it holds would stand.
+// Returns { marks, markers }: the groups to draw (the folded plates are { fold: true, kk: "fold", n, sp, kinds, x, y }), in the order in which they keep
+// their place when two pictures lie on one another (setApart): dangers and landmarks, the other places, the `own` kinds, the plates.
 const cmpKey = (a, b) => { const x = `${a.kk}|${a.sub}|${a.big ? 1 : 0}`; const y = `${b.kk}|${b.sub}|${b.big ? 1 : 0}`; return x < y ? -1 : x > y ? 1 : 0; };
 export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, own = () => false, priority = () => 1 } = {}) {
   const byCell = new Map();
@@ -162,30 +188,18 @@ export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, own 
     let fold = null;
     if (regular.length > allowed) {
       const rest = regular.splice(allowed - 1);
-      let n = 0; let sp = 0; let x = 0; let y = 0;
+      let n = 0; let sp = 0;
       let top = rest[0];
-      for (const g of rest) { n += g.n; sp += g.sp; x += g.x * g.n; y += g.y * g.n; if (g.n > top.n) top = g; }
+      for (const g of rest) { n += g.n; sp += g.sp; if (g.n > top.n) top = g; }
       // the plate wears the picture of the largest kind it holds, so it never stands for nothing
-      fold = { fold: true, kk: "fold", n, sp, kinds: rest.length, topGk: top.gk, topKk: top.kk, topN: top.n, topItem: top.items[0] || null, x: x / n, y: y / n, items: [], cell: rest[0].cell, slot: 0, slots: 1, mx: x / n, my: y / n };
+      fold = { fold: true, kk: "fold", gk: "fold", n, sp, kinds: rest.length, topGk: top.gk, topKk: top.kk, topN: top.n, topItem: top.items[0] || null, at: top.at, x: top.x, y: top.y, items: [], cell: rest[0].cell };
     }
-    const members = [...fixed, ...owned, ...regular];
-    // Two or more owned kinds in one cell would stand on one another: they are told apart on the screen (render.js seats each at its kind's own spot).
-    for (const g of members) g.crowd = false;
-    if (owned.length > 1) for (const g of owned) g.crowd = true;
-    // An owned kind stands at its own centre, never on the ring: where its picture sits then depends on nothing but its own places.
-    const ring = members.filter((g) => g.n > 1 && !own(g.kk));
-    if (fold) ring.push(fold);
-    ring.sort((a, b) => (a.fold ? 1 : b.fold ? -1 : cmpKey(a, b)));
-    let mx = 0; let my = 0;
-    for (const g of ring) { mx += g.x; my += g.y; }
-    if (ring.length) { mx /= ring.length; my /= ring.length; }
-    let ringN = 1; // the biggest group of the ring sets how far apart the pictures must sit
-    for (const g of ring) if (!g.fold && g.n > ringN) ringN = g.n;
-    ring.forEach((g, slot) => { g.slot = slot; g.slots = ring.length; g.ringN = ringN; g.mx = ring.length > 1 ? mx : g.x; g.my = ring.length > 1 ? my : g.y; });
-    for (const g of members) if (g.n === 1 || own(g.kk)) { g.slot = 0; g.slots = 1; g.mx = g.x; g.my = g.y; }
-    for (const g of members) marks.push(g);
-    if (fold) marks.push(fold);
+    for (const g of fixed) { g.rank = 0; marks.push(g); }
+    for (const g of regular) { g.rank = 1; marks.push(g); }
+    for (const g of owned) { g.rank = 2; marks.push(g); }
+    if (fold) { fold.rank = 3; marks.push(fold); }
   }
+  marks.sort((a, b) => a.rank - b.rank || (a.gk === b.gk ? a.x - b.x || a.y - b.y : a.gk < b.gk ? -1 : 1));
   return { marks, markers: marks.length };
 }
 
@@ -243,31 +257,24 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
   // Two lists are asked of it (the resources, and the fixed places on their own grid), so each list keeps its own widths.
   const budgetOf = new Map(); // list -> { sig, cells: Map(cell -> markers) }
   const own = layout.own || (() => false);
-  // Where each group of the fixed places stands with every row on (kynes#407): its ring is decided from all of them, so a row switched off
+  // The groups of all the fixed places, switched on or not (kynes#407): which of two gives way is settled among all of them, so a row switched off
   // or on moves no other marker. Remembered per grid width until the list of all places changes.
   let seatList = null;
-  const seatSteps = new Map(); // cell -> Map("cell|group" -> group)
+  const seatSteps = new Map(); // cell -> { marks, by: Map("cell|group" -> group) }
   const seatsAt = (all, cell) => {
     if (all !== seatList) { seatList = all; seatSteps.clear(); }
     let seats = seatSteps.get(cell);
     if (!seats) {
       if (seatSteps.size >= maxSteps) seatSteps.clear();
       const { marks } = layoutCells(buildClusters(all.filter((i) => !own(i.kk || i.cat || "")), cell) || [], { ...layout, cap: Infinity });
-      seatSteps.set(cell, (seats = new Map(marks.map((g) => [`${g.cell}|${g.gk}`, g]))));
+      seatSteps.set(cell, (seats = { marks, by: new Map(marks.map((g) => [`${g.cell}|${g.gk}`, g])) }));
     }
     return seats;
-  };
-  const takeSeats = (marks, seats) => {
-    for (const g of marks) {
-      // the "+N" plate takes the seat of the largest kind it holds: that kind draws no marker of its own, so the seat is free
-      const seat = own(g.kk) || (!g.fold && g.n < 2) ? null : seats.get(`${g.cell}|${g.fold ? g.topGk : g.gk}`);
-      if (seat) { g.slot = seat.slot; g.slots = seat.slots; g.ringN = seat.ringN; g.mx = seat.mx; g.my = seat.my; }
-    }
   };
   return {
     // `fixedCell` (default: the same as `cell`) is the width for everything that is not an owned kind: the fixed places (dangers, landmarks,
     // spice fields) and the rest sit on a grid of their own, so how many resource rows a map has never moves them (issue 232).
-    // `all` (optional): every fixed place, switched on or not; the rings are taken from it.
+    // `all` (optional): every fixed place, switched on or not. The answer then has their groups as `seats`, and a group that is the same one of them as its `seat`.
     get(items, signature, cell, fixedCell = cell, all = null) {
       sync(items, signature);
       const step = fixedCell === cell ? cell : `${cell}|${fixedCell}`;
@@ -285,7 +292,12 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
           const lb = layoutCells(b, layout);
           steps.set(step, { groups: [...a, ...b], marks: [...lb.marks, ...la.marks], markers: la.markers + lb.markers });
         }
-        if (all) takeSeats(steps.get(step).marks, seatsAt(all, fixedCell));
+        if (all) {
+          const entry = steps.get(step);
+          const { marks, by } = seatsAt(all, fixedCell);
+          entry.seats = marks;
+          for (const g of entry.marks) { const seat = own(g.kk) || g.fold ? null : by.get(`${g.cell}|${g.gk}`); g.seat = seat && seat.x === g.x && seat.y === g.y ? seat : null; }
+        }
       }
       const entry = steps.get(step);
       steps.delete(step); steps.set(step, entry); // the step in use is the last to be dropped

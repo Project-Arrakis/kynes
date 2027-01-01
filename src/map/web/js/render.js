@@ -13,8 +13,7 @@ import { FIEF_KIND } from "./fiefs.js";
 import { at } from "./base.js";
 import { PAINT, PLATE_PAINT, badgeText, dotPaint, isHostile, isLandmark, markLift } from "./icons.js";
 import { icons } from "./iconPaint.js";
-import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, LARGE_CAVE_PLUS, bigCave, createClusterCache, fanOffset, fieldPx, groupMark, groupPx, levelIndexFor, nudgeOffset } from "./cluster.js";
-import { CANONICAL } from "./kinds.js";
+import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, LARGE_CAVE_PLUS, anchorOf, bigCave, createClusterCache, fieldPx, groupMark, groupPx, levelIndexFor, setApart } from "./cluster.js";
 import { itemShown } from "./filters.js";
 import { SECTOR_GRID } from "./place.js";
 import { sectorLines, sectorNames } from "./gridLabels.js";
@@ -32,8 +31,6 @@ import { stormDim, stormLook, stormZones } from "./stormZones.js";
 import { SPICE_RING, drawFoldStack } from "./overviewCues.js";
 import { hostShape, readTime } from "./hostShapes.js";
 import { AREA_TITLES, HAZARD_KINDS, anchorsOf, areaBox, areaRowKey, areaShown, areasOf, hazardAt, hazeAlpha, hazeBlend, HAZE_LOOKS, middlesOf, patchClusters, rowCounts } from "./hazards.js";
-// The fixed place of each resource kind among the others, for seating two kinds that share a cell.
-const RES_INDEX = new Map(CANONICAL.resource.map(([key], i) => [key, i]));
 
 export const SKINS = {
   survey: {
@@ -1062,27 +1059,43 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       let entry = clusterCache.get(list, lists.sig, cell, fixedCell, lists.fixed);
       // The budget above is an estimate for an even spread. When the nodes are crowded into a few places the groups in view can still be too many: widen the cell
       // until they fit, so the cap holds however the nodes lie (only the resource marks that fall in view are counted: spice fields and other fixed markers never coarsen them).
-      const inView = (e) => { let n = 0; for (const g of e.marks) { if (!g.kk.startsWith("res-")) continue; const px = (g.mx - cx) * zoom + ox; const py = (g.my - cy) * zoom + oy; if (px >= rect.l && py >= rect.t && px <= rect.r && py <= rect.b) n += 1; } return n; };
+      const inView = (e) => { let n = 0; for (const g of e.marks) { if (!g.kk.startsWith("res-")) continue; const px = (g.x - cx) * zoom + ox; const py = (g.y - cy) * zoom + oy; if (px >= rect.l && py >= rect.t && px <= rect.r && py <= rect.b) n += 1; } return n; };
       for (let more = 0; more < 10 && cell < mapSpan * 2 && inView(entry) > MAX_MARKERS; more += 1) { cell *= 2; entry = clusterCache.get(list, lists.sig, cell, fixedCell, lists.fixed); }
       drawnCell = cell;
       const pickedCell = picked && picked.kk.startsWith("res-") ? cell : fixedCell; // the grid the picked place is on
       const pickedKey = picked && visible(picked) ? Math.floor(picked.x / pickedCell) * 4194304 + Math.floor(picked.y / pickedCell) : null;
       for (const k of buckets) k.length = 0;
+      // Every group is drawn on its place; only where two pictures lie on one another one of them gives way, by half its width at the most (#513). Among the fixed
+      // places that is settled with every row on, so switching one moves no other (#407); a resource gives way to what is shown. A spice field stays where it is.
+      const toScreen = (g) => { g.sx = (g.x - cx) * zoom + ox; g.sy = (g.y - cy) * zoom + oy; return g.sx >= rect.l - 60 && g.sy >= rect.t - 60 && g.sx <= rect.r + 60 && g.sy <= rect.b + 60; };
+      const seats = (entry.seats || []).filter((g) => !isSpice(g.kk) && toScreen(g));
+      for (const g of seats) g.px = markPx(g, size, z);
+      setApart(seats);
+      const stay = []; const yieldTo = [];
       for (const g of entry.marks) {
-        // the pictures of a ring are as big as its biggest group, so they sit that far apart (and still inside the cell)
-        const ringSize = Math.max(groupPx(size, g.ringN, z), isSpice(g.kk) ? markPx(g, size, z) : 0);
-        const [fx, fy] = g.crowd ? nudgeOffset(RES_INDEX.get(g.kk) ?? 0, Math.max(22, size)) : g.slots > 1 ? fanOffset(g.slot, g.slots, Math.max(22, ringSize * 0.9), Math.max(6, ((g.kk.startsWith("res-") ? cell : fixedCell) * zoom) / 2 - ringSize / 2)) : [0, 0];
-        const sx = (g.mx - cx) * zoom + ox + fx; const sy = (g.my - cy) * zoom + oy + fy;
-        if (!(sx >= rect.l && sy >= rect.t && sx <= rect.r && sy <= rect.b)) continue;
-        g.sx = sx; g.sy = sy;
-        g.shown = g.n - (pickedKey !== null && g.cell === pickedKey && g.kk === picked.kk ? 1 : 0);
+        const mine = pickedKey !== null && g.cell === pickedKey && g.kk === picked.kk && !g.fold;
+        g.shown = g.n - (mine ? 1 : 0);
         if (g.shown < 1) continue;
+        // the group of the place picked stands on another of its places while that one is drawn on its own
+        if (mine && g.at.uid === picked.uid && g.rest?.uid !== picked.uid) g.rest = { uid: picked.uid, at: anchorOf(g.items.filter((i) => i.uid !== picked.uid), g.kk.startsWith("res-") ? cell : fixedCell) };
+        const at = mine && g.at.uid === picked.uid ? g.rest.at : g.at;
+        g.x = at.x; g.y = at.y;
+        if (!toScreen(g)) continue;
+        g.px = markPx(g, size, z);
+        if (g.seat && at === g.at && !isSpice(g.kk)) { g.sx = g.seat.sx; g.sy = g.seat.sy; }
+        (isSpice(g.kk) || (g.seat && at === g.at) ? stay : yieldTo).push(g);
+      }
+      if (picked && visible(picked)) { const [sx, sy] = cam.toScreen(picked.x, picked.y); stay.push({ sx, sy, px: size }); }
+      setApart(yieldTo, stay);
+      for (const g of [...stay, ...yieldTo]) {
+        if (!g.kk) continue; // the place picked: drawn at the end
+        const { sx, sy } = g;
+        if (!(sx >= rect.l && sy >= rect.t && sx <= rect.r && sy <= rect.b)) continue;
         const pass = g.fold ? 0 : isLandmark(g.kk) ? 2 : isHostile(g.kk) ? 1 : 0;
         buckets[pass * 2 + (g.shown > 1 ? 0 : 1)].push(g); // groups of two or more first, so a lone place is never hidden under a group
       }
       for (const bucket of buckets) {
         // the biggest picture first, so a small one beside it is never hidden under it (the plates are drawn after all of them)
-        for (const g of bucket) g.px = markPx(g, size, z); // once per mark, not per comparison
         bucket.sort((a, b) => b.px - a.px);
         for (const g of bucket) {
           const { sx } = g;
@@ -1099,6 +1112,11 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
             drawn.push({ cluster: true, fold: true, kk: "fold", topKk: g.topKk, topN: g.topN, topLabel: g.topItem ? (g.topItem.kindLabel || g.topItem.title) : "", n: g.n, kinds: g.kinds, label: `${g.kinds} more kinds`, items: [], sx, sy, r: Math.max(fr + 6, 14), x: g.x, y: g.y });
             continue;
           }
+          if (!level.dots && markLift(g.kk)) {
+            // #457: a pointer that gave way keeps a line to its place
+            const px = (g.x - cx) * zoom + ox; const py = (g.y - cy) * zoom + oy;
+            if (Math.hypot(sx - px, sy - py) > 2) leader(px, py, sx, sy, S);
+          }
           if (g.n === 1) { single(first, sx, sy); continue; }
           const on = hoverHas(g.kk, g.items?.[0]?.sz);
           let alpha = on ? 1 : 0.16;
@@ -1107,12 +1125,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
           ctx.globalAlpha = alpha;
           // a group is drawn larger the more places it holds, at every zoom
           const msize = g.px;
-          if (!level.dots && markLift(g.kk)) {
-            // #457: a pointer the ring has moved off its place keeps a line to it
-            const px = (g.x - cx) * zoom + ox; const py = (g.y - cy) * zoom + oy;
-            if (Math.hypot(sx - px, sy - py) > 2) leader(px, py, sx, sy, S);
-            sy -= markLift(g.kk) * msize;
-          }
+          if (!level.dots) sy -= markLift(g.kk) * msize;
           const r = drawMark(g.kk, sx, sy, msize, level.dots);
           if (on && view.hoverKind && entry.markers <= 400) halo(sx, sy, Math.max(r, 7) * 2.4, CATEGORIES[first.cat].color, perf, reduced);
           ctx.globalAlpha = 1;
@@ -1440,9 +1453,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const groups = () => hostCache.get(list, host.sig, cell).marks.filter((g) => inView(g.x, g.y));
       let marks = groups();
       while (marks.length > MAX_MARKERS && cell < span) { cell *= 2; marks = groups(); }
-      // groups first, so a lone mark is never under one; the groups of two layers in one cell are seated apart
-      for (const g of marks) if (g.n > 1) mark(g.items[0], g.n, g.x, g.y, ...(g.crowd ? nudgeOffset(g.items[0].layer.index, size) : []));
-      for (const g of marks) if (g.n === 1) mark(g.items[0], 1, g.x, g.y);
+      // groups first, so a lone mark is never under one; two that lie on one another are set apart
+      for (const g of marks) { [g.sx, g.sy] = cam.toScreen(g.x, g.y); g.px = groupPx(size, g.n, z); }
+      setApart(marks);
+      for (const g of [...marks.filter((m) => m.n > 1), ...marks.filter((m) => m.n === 1)]) { const [px, py] = cam.toScreen(g.x, g.y); mark(g.items[0], g.n, g.x, g.y, g.sx - px, g.sy - py); }
     }
     if (picked && inView(picked.x, picked.y)) mark(picked, 1, picked.x, picked.y); // on top
     flushPlates(S);

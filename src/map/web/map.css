@@ -129,6 +129,7 @@ button.ver::after { content: ""; position: absolute; inset: -12px -4px; }
 .look-btn-label { text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
 .look-btn-now { font-size: 0.75rem; opacity: .85; white-space: nowrap; }
 .look-btn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.look-btn[aria-expanded="true"] .look-btn-now { opacity: 1; } /* faded on the accent it is under 4.5:1 in the light looks (#421) */
 /* The Look sheet: a title, then a row for the mode and a row for the theme. Both rows put their choices in the same column. */
 .look { position: fixed; z-index: 8; top: calc(var(--bar-h) + var(--gap)); right: var(--gap); width: min(340px, calc(100vw - 2 * var(--gap))); padding: 8px 14px 12px; background: var(--solid-2);
   border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow);
@@ -143,7 +144,7 @@ button.ver::after { content: ""; position: absolute; inset: -12px -4px; }
 .look-opt[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
 .look-note { margin: 6px 0 0; font-size: 0.75rem; color: var(--ink-2); }
 /* the dark Survey and the light Thumper: colours that were set for the old pair by name */
-.skin-survey.lk-dark .link, .skin-survey.lk-dark .dossier .kind, .skin-survey.lk-dark .maptools button:hover { color: var(--accent); }
+.skin-survey.lk-dark .link, .skin-survey.lk-dark .dossier .kind, .skin-survey.lk-dark .maptools button:hover, .skin-survey.lk-dark .dossier li button:hover { color: var(--accent); }
 .skin-survey.lk-dark .pill.live, .skin-thumper.lk-light .pill.live { color: var(--ink); } /* the accent on the bar's translucent chip is under 4.5:1 here; the border and the dot keep it */
 .skin-survey.lk-dark .panel { background-image: none; }
 .skin-thumper.lk-light .layers .head > .dot[data-hostile] { border-color: #9a4406; }
@@ -279,6 +280,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .dossier h3 { margin: 0; font-size: 1.125rem; line-height: 1.15; }
 .dossier .kind { font-size: 0.75rem; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
 .skin-survey .dossier .kind { color: #7a3f08; }
+.skin-survey .dossier li button:hover { color: #7a3f08; } /* the accent on the light sheet is 3.7:1 (#421) */
 .dossier .close { margin-left: auto; align-self: flex-start; background: none; border: 0; font-size: 1.5rem; line-height: 1; color: var(--ink-2); width: 36px; height: 36px; border-radius: 8px; flex: none; }
 .dossier .close:hover { color: var(--accent); background: var(--chip); }
 .dossier dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 8px 0; }
@@ -477,7 +479,8 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 
 /* ---- small screens: panels become sheets above one opaque dock ---- */
 @media (max-width: 900px), (max-width: 56.25em) {
-  :root { --bar-h: 6.25rem; --dock-h: calc(3.5rem + env(safe-area-inset-bottom, 0px)); --tap: 44px; --tool: 44px; --gap: 8px; }
+  /* --bar-h: two rows of 44 px buttons, their gap, the padding and the rule. At the default text size 6.25rem is less, and the rows ran into each other (#420) */
+  :root { --bar-h: max(6.25rem, 101px); --dock-h: calc(3.5rem + env(safe-area-inset-bottom, 0px)); --tap: 44px; --tool: 44px; --gap: 8px; }
   .home, .brand-sub, .slash { display: none; }
   .strip { left: 0; }
   .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -485,7 +488,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .sigil::after { inset: 6px; }
 
   /* top bar: row 1 brand, status, instrument, help; row 2 the map (and sign-in when the server offers it) */
-  .bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: minmax(2.75rem, 1fr) minmax(2.75rem, 1fr); gap: 4px 8px; padding: 4px calc(8px + env(safe-area-inset-right, 0px)) 4px calc(8px + env(safe-area-inset-left, 0px)); align-items: center; }
+  .bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: minmax(max(2.75rem, 44px), 1fr) minmax(max(2.75rem, 44px), 1fr); gap: 4px 8px; padding: 4px calc(8px + env(safe-area-inset-right, 0px)) 4px calc(8px + env(safe-area-inset-left, 0px)); align-items: center; }
   .brand { grid-area: 1 / 1; }
   .bar-end { display: contents; }
   #ver { grid-area: 1 / 2; justify-self: end; align-self: center; padding: 2px 6px; letter-spacing: 0; }

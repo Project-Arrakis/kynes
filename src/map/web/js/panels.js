@@ -518,7 +518,7 @@ export function createPanels(app) {
       const nb = live || isChart() ? null : nearby(item, x, y);
       const kids = [
         h("div", { class: "grab", "aria-hidden": "true" }, h("i")),
-        h("header", {}, iconEl(item, true), h("div", {}, h("div", { class: "kind" }, item.kindLabel || info.label), h("h3", {}, item.title)), h("button", { type: "button", class: "close", "aria-label": "Close dossier", onclick: () => app.select(null) }, "×")),
+        h("header", {}, iconEl(item, true), h("div", {}, h("div", { class: "kind" }, item.kindLabel || info.label), h("h3", { "aria-level": "2" }, item.title)), h("button", { type: "button", class: "close", "aria-label": "Close dossier", onclick: () => app.select(null) }, "×")),
         ...[fiefPicture(item, "dossier-pic")].filter(Boolean),
         h("dl", {}, dd),
         // One main action, the rest quieter, and the raw world numbers behind a link: players think in sectors and metres.
@@ -536,8 +536,8 @@ export function createPanels(app) {
       if (item.cat === "breach") kids.push(h("p", { class: "note" }, "Drawn at the exact point the game reported, as it happened. A breach is shown for about a minute and a half."));
       if (nb) {
         const parts = [...nb.counts].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([c, n]) => countWords(c, n));
-        kids.push(h("h4", {}, "Within 1 km"), h("p", { class: "note" }, parts.length ? parts.join(" · ") : "Nothing recorded nearby."));
-        if (nb.dest.length) kids.push(h("h4", {}, "Nearest destinations"), h("ul", {}, nb.dest.map(({ o, d }) => h("li", {}, h("button", { type: "button", onclick: () => app.selectItem(o, { fly: true }) }, h("span", {}, o.title), h("span", { class: "muted" }, `${fmtDist(d)} ${bearing(o.x - x, o.y - y)}`))))));
+        kids.push(h("h4", { "aria-level": "3" }, "Within 1 km"), h("p", { class: "note" }, parts.length ? parts.join(" · ") : "Nothing recorded nearby."));
+        if (nb.dest.length) kids.push(h("h4", { "aria-level": "3" }, "Nearest destinations"), h("ul", {}, nb.dest.map(({ o, d }) => h("li", {}, h("button", { type: "button", onclick: () => app.selectItem(o, { fly: true }) }, h("span", {}, o.title), h("span", { class: "muted" }, `${fmtDist(d)} ${bearing(o.x - x, o.y - y)}`))))));
       }
       box.replaceChildren(...kids);
     };

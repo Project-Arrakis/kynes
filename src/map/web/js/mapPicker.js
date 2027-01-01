@@ -19,7 +19,7 @@ function words(map, sietch) {
   return { name: name.map, sep: name.map && sietch ? SEP : "", sietch, layout: layoutOf(map) };
 }
 const sietchOf = (c) => (c.sietch && !c.running ? `${c.sietch} (not running)` : c.sietch);
-const spoken = (w) => `${[w.name, w.sietch].filter(Boolean).join(", ")}${w.layout ? ` ${w.layout}` : ""}`;
+const spoken = (w) => `${[w.name, w.sietch].filter(Boolean).join(" \u00b7 ")}${w.layout ? ` ${w.layout}` : ""}`;
 const partsOf = (w) => [
   w.name && h("span", { class: "map-btn-name" }, w.name),
   w.sietch && h("span", { class: "map-btn-sietch" }, `${w.sep}${w.sietch}`),
@@ -28,7 +28,7 @@ const partsOf = (w) => [
 
 export function createMapPicker({ root, onPick, onOpen }) {
   const now = h("span", { class: "map-btn-now" });
-  const button = h("button", { type: "button", class: "map-btn", id: "map-btn", "aria-haspopup": "true", "aria-expanded": "false", "aria-controls": "map-list" }, h("span", { class: "map-btn-label" }, "Map"), now);
+  const button = h("button", { type: "button", class: "map-btn", id: "map-btn", "aria-haspopup": "true", "aria-expanded": "false", "aria-controls": "map-list" }, h("span", { class: "map-btn-label" }, "Map"), " ", now); // the spaces are not drawn in a flex box; they part the words for the name (#422)
   const list = h("div", { class: "map-list", id: "map-list", role: "group", "aria-label": "Maps" });
   list.hidden = true;
   // An embedding site's own copy of the page may still mark the holder as a row of tabs: it is one button and a list now.
@@ -75,7 +75,7 @@ export function createMapPicker({ root, onPick, onOpen }) {
       o.tick.textContent = on ? "\u2713" : "";
     }
     const w = words(mine[0].map, shown ? sietchOf(shown) : NOT_RUNNING);
-    now.replaceChildren(...partsOf(w));
+    now.replaceChildren(...partsOf(w).flatMap((part, i) => (i ? [" ", part] : [part])));
     button.setAttribute("aria-label", `Map: ${spoken(w)}. Change`);
   }
   function pick(choice) {

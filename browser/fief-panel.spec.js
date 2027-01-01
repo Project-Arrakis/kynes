@@ -650,7 +650,7 @@ test("changed by an admin while the panel is closed: the old list is never shown
   await heading(page, "1 of 30 sub-fiefs");
   await expect(panel(page).getByText("Example Hold")).toBeVisible();
 });
-test("removed by an admin while the panel says that it is saved: the list does not have it, and neither does the map", async ({ page }) => {
+test("removed by an admin while the panel says that it is saved: the list does not have it, and says that it changed", async ({ page }) => {
   const service = await open(page);
   service.holdList();
   await toPreview(page);
@@ -658,6 +658,27 @@ test("removed by an admin while the panel says that it is saved: the list does n
   service.remove(service.list().fiefs[0].id);
   await press(page, "Done");
   await heading(page, "You have no sub-fiefs yet.");
+  await expect(panel(page).getByText("Your list has changed.")).toBeVisible();
+});
+test("the character is gone while its entries are open: back to the list, which says so", async ({ page }) => {
+  const members = { one: { name: "example-one", characters: [{ name: "Example Pilot", slot: 0, found: true }] } };
+  const service = await open(page, { members, slow: { mine: 1000 } });
+  await toDetails(page);
+  await press(page, "Close my sub-fiefs");
+  members.one.characters = [{ name: "Example Smith", slot: 1, found: true }];
+  await openPanel(page);
+  await heading(page, "Name your base and add a picture");
+  await heading(page, "You have no sub-fiefs yet.");
+  await expect(panel(page).getByText("The character you chose can't be used any more.")).toBeVisible();
+  expect(routes(service)).not.toContain("claim");
+});
+test("the list is looked at again after a while: it is read again", async ({ page }) => {
+  const service = await open(page, { prepare: ownTwo });
+  await openPanel(page);
+  await heading(page, "2 of 30 sub-fiefs");
+  service.change("a1", { name: "Example Hold" });
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(panel(page).getByText("Example Hold")).toBeVisible();
   await expect(panel(page).getByText("Your list has changed.")).toBeVisible();
 });
 test("back at the list with nothing changed: it does not say that it has", async ({ page }) => {

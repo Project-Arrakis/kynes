@@ -61,7 +61,8 @@ async function freeSpot(page) {
   if (box.x > width * 0.3) return [Math.round(narrow(page) ? box.x / 2 : (364 + box.x) / 2), Math.round(height * 0.45)]; // the panel is at the right
   return [Math.round(width / 2) + 10, Math.round(box.y * 0.7)];
 }
-const setPin = async (page) => { await page.mouse.click(...await freeSpot(page)); await expect(panel(page).getByText(/^Pin set\./)).toBeVisible(); };
+// `aside`: so far beside that spot, in pixels. A second press on the same spot within 0.6 seconds counts as a double press, and a check is that fast.
+const setPin = async (page, aside = 0) => { const [x, y] = await freeSpot(page); await page.mouse.click(x + aside, y); await expect(panel(page).getByText(/^Pin set\./)).toBeVisible(); };
 async function toPreview(page) {
   await toPin(page);
   await setPin(page);
@@ -183,7 +184,10 @@ test("by touch alone, on a phone: every control is a finger's size, and a drag m
   const pin = await kept();
   const touch = await context.newCDPSession(page);
   await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-  for (let i = 1; i <= 5; i++) await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + i * 8, y: y - i * 4 }] });
+  for (let i = 1; i <= 5; i++) { // at a hand's pace: without the waits the browser takes it for a fling, and the next tap only stops that
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + i * 8, y: y - i * 4 }] });
+    await page.waitForTimeout(30);
+  }
   await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   expect(await kept()).toEqual(pin);
   await tap("Next"); await sizes("check");
@@ -273,7 +277,7 @@ test("the switch for sub-fiefs was off and a search was on: what was just saved 
   await fill(page, "Example Hold");
   await press(page, "Next");
   await heading(page, "Show where your base is");
-  await setPin(page);
+  await setPin(page, 60);
   await press(page, "Next");
   await confirm(page);
   await expect(page.locator("#q")).toHaveValue("");

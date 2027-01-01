@@ -115,19 +115,24 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   function dropEntry() { entry = null; doubt = null; picker.stop(); dropShot(); keep(); }
 
   // ---- reading what is mine ----
+  // Returns whether this was the newest reading: what an older one brings is passed over, its error too, unless it says that somebody else is signed in.
   async function read() {
     const turn = ++reads;
-    register ??= await client().catch(() => { throw Object.assign(new Error("load"), { code: "load", text: COULD_NOT_LOAD }); });
-    const next = await register.mine();
-    if (turn !== reads) return;
+    let next;
+    try {
+      register ??= await client().catch(() => { throw Object.assign(new Error("load"), { code: "load", text: COULD_NOT_LOAD }); });
+      next = await register.mine();
+    } catch (error) { if (turn !== reads && error.code !== "other-member") return false; throw error; }
+    if (turn !== reads) return false;
     mine = next;
     if (entry?.character && !mine.characters.some((c) => c.name === entry.character)) dropEntry();
     entry ??= kept();
     paintOpener();
+    return true;
   }
   async function begin() {
     const before = JSON.stringify(mine);
-    try { await read(); } catch (error) {
+    try { if (!(await read())) return; } catch (error) {
       if (error.code === "other-member") { await otherMember(error); return; }
       if (open && (!mine || screen === "list")) { trouble = { text: textOf(error), code: error.code }; go("fault"); }
       return;
@@ -146,7 +151,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   async function otherMember(error) {
     dropEntry(); mine = null; chosen = null;
     go("loading");
-    try { await read(); } catch (next) { trouble = { text: textOf(next), code: next.code }; go("fault"); return; }
+    try { if (!(await read())) return; } catch (next) { trouble = { text: textOf(next), code: next.code }; go("fault"); return; }
     trouble = { text: textOf(error) };
     go("list");
   }

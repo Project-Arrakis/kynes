@@ -2,6 +2,7 @@
 
 import { at, setBase } from "./base.js";
 import { createStore } from "./store.js";
+import { askAgain } from "./startConfig.js";
 import { liveInterval } from "./live.js";
 import { createCamera } from "./camera.js";
 import { createRenderer } from "./render.js";
@@ -774,7 +775,10 @@ async function startRegister() {
 
 // ---- boot -------------------------------------------------------------------------------------------------------------
 async function boot() {
-  try { await store.loadConfig(); } catch {
+  try {
+    await askAgain(() => store.loadConfig(), { onWait: () => { $("status").textContent = "The table is not lit yet. Trying again."; } });
+    $("status").textContent = "Connecting";
+  } catch {
     $("status").textContent = "The table could not be lit. Try again shortly."; return;
   }
   const cfg = store.s.config;

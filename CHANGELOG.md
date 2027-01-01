@@ -8,6 +8,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 ### Fixed
 
 - **A map without a picture has no rings in Survey (#488).** The large faint rings looked like a radar's and meant nothing. Thumper, the radar, keeps them.
+- **A page refused at the start tries again by itself (#471).** It said "The table could not be lit" and stayed so until reloaded. It now waits, asks again up to five times over about a minute and a half, and opens when the answer comes.
 
 ## [0.9.0] - 2026-12-31
 

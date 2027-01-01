@@ -8,6 +8,7 @@ import { createFiefFeed, EVERY_MS, SPREAD_MS, waitAfter } from "../src/map/web/j
 import { createRegister } from "../src/map/web/js/fiefRegister.js";
 import { FIEF_NOTES } from "../src/map/web/js/fiefs.js";
 import { signInWith } from "../src/map/web/js/fiefToken.js";
+import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
 import { createFakeRegister } from "../scripts/fake-register.js";
 
 const MINUTE = 60_000;
@@ -20,7 +21,7 @@ async function page(t, { signed = true, random = () => 0.5, hidden = () => false
   service.add("two", { id: "a1", map: "HaggaBasin", name: "Example Camp", x: 1, y: 2 });
   prepare(service);
   const p = { service, shown: null, notes: [], faults: [], cleared: 0, tag: null };
-  const register = createRegister({ signIn: signInWith(signed ? service.token() : null), maps: () => ["HaggaBasin", "PolarCap"], fetchImpl: async (...call) => { await p.held; return service.fetchImpl(...call); }, isOnline: () => true, onState: (code) => p.feed.heard(code), onStray: () => void p.feed.ask() });
+  const register = createRegister({ signIn: signInWith(signed ? service.token() : null), maps: () => ["HaggaBasin", "PolarCap"], fetchImpl: async (...call) => { await p.held; return service.fetchImpl(...call); }, XHR: service.XHR, isOnline: () => true, onState: (code) => p.feed.heard(code), onStray: () => void p.feed.ask() });
   p.register = register;
   p.feed = createFiefFeed({
     client: async () => register, random, isHidden: hidden,
@@ -267,9 +268,9 @@ test("too many requests for an hour: each picture keeps its place, they are aske
 const SAVE = { character: "Example Pilot", name: "Example Hold", map: "HaggaBasin", x: 1, y: 2, draft: "0".repeat(32) };
 const lists = (p) => p.routes().filter((r) => r === "list").length;
 test("a save that is refused with a 401 or a 403 without a reason: the list is read right after it, also during a wait of the page's own", async (t) => {
-  for (const status of [401, 403]) for (const [route, body] of [["claim", SAVE], ["replace", { id: "a1", draft: SAVE.draft }], ["relinquish", "a1"]]) {
+  for (const status of [401, 403]) for (const [route, body] of [["claim", SAVE], ["replace", { id: "a1", draft: SAVE.draft }], ["relinquish", "a1"], ["picture", new Blob([FAKE_PICTURE])]]) {
     const p = await page(t);
-    const save = async (how) => { p.service.fail(route, how); await p.register[route](body).then(() => assert.fail("it was not refused"), () => {}); await settled(); };
+    const save = async (how) => { p.service.fail(route === "picture" ? "pictures" : route, how); await p.register[route](body).then(() => assert.fail("it was not refused"), () => {}); await settled(); };
     await save({ status, body: "<html>" });
     assert.equal(lists(p), 2, `${route} ${status}`);
     p.service.fail("list", "page");
@@ -297,6 +298,23 @@ test("a save that is refused without a reason does not cut short a wait the serv
   await p.after(299_000);
   assert.equal(lists(p), 1);
   await p.after(7_000);
+  assert.equal(lists(p), 2);
+});
+test("a save that is refused without a reason while the page is hidden: looked at again, the page keeps to its own wait", async (t) => {
+  let hidden = false;
+  const p = await page(t, { hidden: () => hidden });
+  p.service.fail("list", "page");
+  await p.after(EVERY_MS + SPREAD_MS);
+  assert.equal(lists(p), 1);
+  hidden = true;
+  p.service.fail("claim", { status: 403, body: "<html>" });
+  await p.register.claim(SAVE).catch(() => {});
+  await settled();
+  hidden = false;
+  void p.feed.wake();
+  await settled();
+  assert.equal(lists(p), 1);
+  await p.after(10_000);
   assert.equal(lists(p), 2);
 });
 test("a save that is refused without a reason while a list is on its way: that one may be from before, so it is read once more", async (t) => {

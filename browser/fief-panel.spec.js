@@ -1590,8 +1590,8 @@ test("a claim is refused with a 429 that is not in the service's words: it says 
   await confirm(page);
   expect(service.list().fiefs).toHaveLength(1);
 });
-// The longest message of a screen that has little else: none of it is cut, and the line above the button keeps its distance.
-for (const [width, height] of [[1440, 900], [375, 812], [1280, 480]]) {
+// The longest message of a screen that has little else, and as much again, as a wider font or a larger one may need more lines: none of it is cut, and the line above the button keeps its distance.
+for (const [width, height] of [[1440, 900], [375, 812], [1280, 560]]) {
   test(`the message of a lost answer and an ended session has its room at ${width} x ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const service = await open(page);
@@ -1600,6 +1600,7 @@ for (const [width, height] of [[1440, 900], [375, 812], [1280, 480]]) {
     await lookAgain(page);
     await heading(page, "You're signed out");
     await page.setViewportSize({ width, height });
+    await said(page).evaluate((box) => { box.append(` ${box.textContent}`); });
     await expect.poll(() => panel(page).evaluate((box) => {
       const part = (name) => box.querySelector(name).getBoundingClientRect();
       const told = box.querySelector(".fiefs-told");
@@ -1859,6 +1860,20 @@ test("a token that is refused: the panel shows nothing of what the tab's storage
   await filled(page);
   await again("two");
   await expect.poll(() => stored(page)).toBeNull();
+});
+test("the map is opened without a token: what was typed is deleted, and the same member does not get it back either", async ({ page }) => {
+  const service = await open(page);
+  await toPreview(page);
+  expect(await stored(page)).toContain("Example Camp");
+  const again = async (token) => { await page.goto("about:blank"); await page.goto(`${ORIGIN}/#map=HaggaBasin${token}`); await ready(page); };
+  await again("");
+  await expect.poll(() => stored(page)).toBeNull();
+  await openPanel(page);
+  await nothingOf(page);
+  await again(`&fief-token=${service.token("one")}`);
+  await openPanel(page);
+  await expect(panel(page)).toContainText("Signed in as example-one");
+  await nothingOf(page);
 });
 test("blocked in the middle: it says so at once, nothing that was entered stays, and the next sign-in says the same", async ({ page }) => {
   const service = await open(page);

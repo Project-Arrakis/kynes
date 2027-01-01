@@ -229,8 +229,10 @@ test("the member's own list is refused again and again: everybody's sub-fiefs co
   await again.click();
   await expect(panel(page)).toContainText("Example Camp");
 });
-test("one picture is refused again and again: the sub-fiefs come back and stay, and it is asked for again when the member opens the panel or its card", async ({ page }) => {
-  const { asked } = await open(page, { clock: true });
+// Ten sub-fiefs of the member with a picture each: nine of them on the other map, so the search has the same two as ever.
+const many = (service) => { for (let i = 1; i < 10; i++) service.add("one", { id: `p${i}`, map: "PolarCap", name: `Example Hold ${i}`, character: "Example Pilot", x: 1, y: 2, picture: `${String(i).repeat(32)}.webp` }); };
+test("every picture is refused again and again: the sub-fiefs come back and stay, and a picture is asked for again when the member opens the panel or a card", async ({ page }) => {
+  const { asked } = await open(page, { clock: true, prepare: many });
   await shown(page);
   const allow = await refuses(page, "picture/*");
   await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
@@ -240,17 +242,47 @@ test("one picture is refused again and again: the sub-fiefs come back and stay, 
   await expect(page.locator("#results button")).toHaveCount(2);
   await expect(panel(page)).toContainText("Example Camp");
   await stays(page);
-  await expect(panel(page)).toContainText("Example Camp");
-  expect(count(asked, "picture")).toBe(1);
+  await expect(panel(page)).toContainText("Example Hold 9");
+  const first = count(asked, "picture");
+  expect(first).toBeLessThanOrEqual(3); // those that were asked for together
   await panel(page).getByRole("button", { name: "Close my sub-fiefs" }).click();
   await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
-  await expect.poll(() => count(asked, "picture")).toBe(2);
+  await expect.poll(() => count(asked, "picture")).toBeGreaterThan(first);
   await nothingLeft(page);
   await page.clock.fastForward(21_000); // the second time it waits longer
   await expect(page.locator("#results button")).toHaveCount(2);
+  await panel(page).getByRole("button", { name: "Close my sub-fiefs" }).click();
+  const second = count(asked, "picture");
+  await page.locator("#results button", { hasText: "Example Tower" }).click(); // a card asks for its own one, once
+  await expect.poll(() => count(asked, "picture")).toBe(second + 1);
+  await nothingLeft(page);
+  await page.clock.fastForward(36_000);
+  await stays(page);
+  expect(count(asked, "picture")).toBe(second + 1);
   allow();
   await openCard(page);
-  expect(count(asked, "picture")).toBe(3);
+  expect(count(asked, "picture")).toBe(second + 2);
+});
+test("pictures are refused, and then somebody signs in: they are asked for anew, and when they are still refused the sub-fiefs go once and no more", async ({ page }) => {
+  const { service, asked } = await open(page, { clock: true, lasts: 30 * MINUTE, prepare: many }); // less than 35 minutes: each token is used
+  await shown(page);
+  const allow = await refuses(page, "picture/*");
+  await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
+  await nothingLeft(page);
+  await page.clock.fastForward(10_100);
+  await stays(page);
+  const first = count(asked, "picture");
+  await hand(page, service.token("two"));
+  await expect.poll(() => count(asked, "picture")).toBe(first + 1); // they have one sub-fief
+  await nothingLeft(page);
+  await page.clock.fastForward(21_000);
+  await expect(panel(page)).toContainText("Signed in as example-two");
+  await stays(page);
+  expect(count(asked, "picture")).toBe(first + 1);
+  allow();
+  await hand(page, service.token("one"));
+  await expect(panel(page)).toContainText("Signed in as example-one");
+  await expect.poll(() => panel(page).locator("img").evaluateAll((all) => all.filter((i) => i.naturalWidth === 320).length)).toBeGreaterThan(2);
 });
 
 // #503: what takes the members' sub-fiefs off the page goes on when one part of it fails. The fault is put in from outside, as no way is known to get one.
@@ -259,19 +291,30 @@ const FAULTS = {
   "the pictures": {
     look: async (page) => { await shown(page); await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click(); await expect(panel(page)).toContainText("Example Camp"); },
     put: () => { const all = document.querySelectorAll; document.querySelectorAll = (what) => { if (what.startsWith("img[")) throw new Error("example fault"); return all.call(document, what); }; }
+  },
+  "the pin": {
+    before: (page) => page.route("**/pointPicker.js*", async (route) => { // nothing outside can reach the pin, so its file is changed on its way
+      const answer = await route.fetch();
+      const text = await answer.text();
+      expect(text).toContain("    stop() {");
+      await route.fulfill({ response: answer, body: text.replace("    stop() {", "    stop() { if (window.faulty) throw new Error(\"example fault\");") });
+    }),
+    look: async (page) => { await shown(page); await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click(); await expect(panel(page)).toContainText("Example Camp"); },
+    put: () => { window.faulty = true; }
   }
 };
-for (const [what, { look, put }] of Object.entries(FAULTS)) {
+for (const [what, { before = () => {}, look, put }] of Object.entries(FAULTS)) {
   test(`the session ends, and taking ${what} off the page fails: the rest goes all the same, and the error is in the console`, async ({ page }) => {
     const errors = [];
     page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+    await before(page);
     const { service } = await open(page);
     await look(page);
     await page.evaluate(put);
     service.endSessions();
     await lookAgain(page);
     await expect(page.locator("#dossier")).toBeHidden();
-    await expect.poll(() => page.evaluate(() => /Example (Tower|Camp)|example-(one|two)/.test([...document.querySelectorAll("#dossier, .fiefs, #tip, #toast")].map((e) => e.outerHTML).join()))).toBe(false);
+    await expect.poll(() => page.evaluate(() => /Example (Tower|Camp)|example-(one|two)/.test([...document.querySelectorAll("#dossier, .fiefs, #tip, #toast, #results")].map((e) => e.outerHTML).join()))).toBe(false);
     await expect(page.locator("img[data-member]")).toHaveCount(0);
     await expect(row(page)).toContainText(NOTES.ended);
     await expect.poll(() => errors.join()).toContain("example fault");
@@ -381,7 +424,7 @@ for (const [what, how] of [["whose answer was lost", "lost"], ["that was refused
     await expect(panel(page)).not.toContainText("Example Camp");
   });
 }
-test("another member signs in while a claim of the first is being saved and the panel is closed: no line names it", async ({ page }) => {
+test("another member signs in while a claim of the first is being saved and the panel is closed: no line names it, and nothing of the first is left in the panel", async ({ page }) => {
   const { service } = await open(page, { lasts: 30 * MINUTE, slow: { claim: 1500 } });
   await page.evaluate(() => { window.said = []; new MutationObserver(() => said.push(document.getElementById("toast").textContent)).observe(document.getElementById("toast"), { childList: true, characterData: true, subtree: true }); });
   await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
@@ -402,6 +445,7 @@ test("another member signs in while a claim of the first is being saved and the 
   await expect.poll(() => service.calls.filter((c) => c.route === "session").length).toBe(2);
   await page.waitForTimeout(2000); // longer than the claim takes
   expect(await page.evaluate(() => window.said.join())).not.toContain("Example Hold");
+  expect(await page.evaluate(() => document.querySelector(".fiefs").outerHTML)).not.toMatch(/Example (Hold|Pilot|Camp)|example-one/);
 });
 
 test("a page without the mark is as it was: the open list, its picture by its address, and nothing of a register", async ({ page }) => {

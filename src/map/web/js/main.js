@@ -19,6 +19,7 @@ import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
 import { afterStop, afterRefused, defaultPartition, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, mapChoices, resolveStart, shownWords } from "./sietch.js";
 import { setupNotes } from "./notes.js";
+import { signInWith, takeToken } from "./fiefToken.js";
 import { createMapPicker } from "./mapPicker.js";
 import { connectHost } from "./hostLayers.js";
 import { createHostPanel } from "./hostPanel.js";
@@ -28,6 +29,7 @@ import { areaRowKey, areasOf, dotShownBeside } from "./hazards.js";
 const $ = (id) => document.getElementById(id);
 const canvas = $("table");
 setBase(document.documentElement.dataset.base); // the path prefix the server put on <html> (KYNES_BASE_PATH), before anything asks for an address
+const fiefToken = takeToken(window); // #479: a sign-in token leaves the address first, before anything below reads or writes the link; only a page with a register uses it
 const store = createStore({ liveMs: liveInterval(document.documentElement.dataset.live), fiefs: document.documentElement.dataset.fiefs === "1", isHidden: () => document.hidden }); // #384: a page behind a shared cache says data-live="poll"
 document.addEventListener("visibilitychange", () => { if (!document.hidden) store.wake(); }); // a shared picture is not asked for while hidden
 const cam = createCamera();
@@ -58,6 +60,7 @@ let toastTimer = null;
 
 const app = {
   store, view, cam,
+  register: null, // the client of a sub-fief register (#479), on a page that has one: startRegister()
   invalidate() { dirty = true; },
   // The filters changed: draw again and put them in the page link.
   filtersChanged() { dirty = true; scheduleHash(); store.ensureNodes(); },
@@ -761,6 +764,14 @@ function initHost(cfg) {
   document.addEventListener("visibilitychange", () => view.host.tick()); // a hidden tab draws nothing and its timers are held back
 }
 
+// ---- a sub-fief register of the site's own (#479): only on a page that is marked for one -------------------------------------------------
+async function startRegister() {
+  if (document.documentElement.dataset.fiefRegister !== "1") return; // the client is not even loaded
+  const { createRegister } = await import("./fiefRegister.js");
+  app.register = createRegister({ signIn: signInWith(fiefToken), maps: () => (store.s.config?.maps || []).map((m) => m.key), onMine: store.settleFiefs });
+  if (fiefToken) app.register.mine().catch(() => {}); // a token does not live long, so it is used now; what went wrong is said when something is asked of the register
+}
+
 // ---- boot -------------------------------------------------------------------------------------------------------------
 async function boot() {
   try { await store.loadConfig(); } catch {
@@ -823,6 +834,7 @@ async function boot() {
     await switchMap(type, { keepView: true, partition: back.partition });
   });
   setInterval(() => { panels.refreshPrescience(); }, 1000);
+  startRegister().catch(() => {}); // the map works without it
 
   requestAnimationFrame(frame);
   initSignIn();

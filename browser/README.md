@@ -8,6 +8,7 @@ The `browser` job of CI opens the page in Chromium, served against the fake Cons
 | `bar.spec.js` | The zoom card and the status bar: names, the Cursor and Sector cells, the zoom buttons, contrast in each look (ported from `scripts/map-bar-check.py`) |
 | `screens.spec.js` | A screenshot of each look at 390, 1024 and 1440 px, with a fixed clock, reduced motion and a frozen world |
 | `fiefs.spec.js` | Members' sub-fiefs from an invented folder (`KYNES_FIEFS_DIR`): hover card, details card, search, switch, an entry that is taken away, and a version 2 list with characters on two maps |
+| `fief-register.spec.js` | The client of a sub-fief register, against a stand-in of the service in memory: the sign-in token leaves the address before the map writes its link, on an unmarked page too; it is used only in a frame or on a local address; and every call works under the page's own policy. There is no screen for it yet |
 | `hazards.spec.js` | Hazard areas from an invented places file: the rows and their counts, the name under the pointer, the switch, the pixels in both themes, and the time a frame takes with 600 areas |
 | `notes.spec.js` | The release notes panel behind the version chip and Help: keyboard and pointer in each look, the unread dot, text only, a page's own addresses, storage that cannot be used |
 | `host.spec.js` | The map in a frame with `KYNES_HOST_LAYERS=1`: a page around it adds layers; what is drawn, refused and never kept, picking and selecting, where a picked point lands, how the view moves, and the time a frame takes with 10,000 points |

@@ -25,8 +25,8 @@ export function readEntry(text, names) {
   const pin = p && FIEF_MAPS.includes(p.map) && Number.isInteger(p.x) && Number.isInteger(p.y) ? { map: p.map, x: p.x, y: p.y } : null;
   return { step: raw.step, character: raw.character, name: raw.name, pin };
 }
-// Where the entries go on: the picture is never kept, so at most at the step that asks for it.
-export const resumeStep = (entry, hasPicture) => (hasPicture || entry.step === "character" ? entry.step : "details");
+// Where the entries go on: the picture is never kept, so at most at the step that asks for it. The preview comes after the pin has been seen on the map again.
+export const resumeStep = (entry, hasPicture) => (entry.step === "character" ? "character" : !hasPicture ? "details" : entry.step === "check" ? "pin" : entry.step);
 
 // The step a refusal belongs to: where the member can put it right.
 export function stepOf(code) {
@@ -320,11 +320,11 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       if (!entry || shot?.state !== "ready") return;
       const asked = { character: entry.character, name: entry.name, ...entry.pin, draft: shot.draft };
       try {
-        if (doubt) { await read(); const there = findClaimed(mine.fiefs, doubt.before, doubt.asked); if (there) { finish(there, true); return; } }
+        if (doubt) { await read(); const there = findClaimed(mine.fiefs, doubt.before, doubt.asked); if (there) { finish(there, true, "claim"); return; } }
         const before = mine.fiefs.map((f) => f.id);
         try {
           const { fief, published } = await register.claim(asked);
-          finish(fief, published);
+          finish(fief, published, "claim");
         } catch (error) { if (error.perhaps) doubt = { before, asked }; throw error; }
       } catch (error) { await claimFailed(error); }
     });
@@ -343,11 +343,11 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     else setTrouble(told);
     onLayout();
   }
-  function finish(fief, published) {
+  function finish(fief, published, fresh) {
     if (shot?.url) { shot.used = true; keepPicture(`m:${fief.id}`, fief.picture ?? "", shot.url); }
     mine.fiefs = [...mine.fiefs.filter((f) => f.id !== fief.id), fief];
-    const fresh = entry ? "claim" : "replace";
-    dropEntry(); chosen = null;
+    if (fresh === "claim") dropEntry(); else dropShot(); // a new picture for one leaves the entries of another alone
+    chosen = null;
     saved = { fief, published, fresh };
     map.showFief(fief);
     map.reveal();
@@ -359,7 +359,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       try { await read(); } catch (error) { if (error.code === "other-member") await otherMember(error); else setTrouble({ text: textOf(error), check: true }); return; }
       if (screen !== "check") { go("list"); return; }
       const there = doubt && findClaimed(mine.fiefs, doubt.before, doubt.asked);
-      if (there) finish(there, true); else { doubt = null; setTrouble({ text: "Your sub-fief wasn't saved. Press Confirm to try again." }); }
+      if (there) finish(there, true, "claim"); else { doubt = null; setTrouble({ text: "Your sub-fief wasn't saved. Press Confirm to try again." }); }
     });
   }
   async function replace() {
@@ -368,7 +368,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       parts.choose.focus(); return;
     }
     await during("Saving…", async () => {
-      try { const { fief, published } = await register.replace({ id: chosen.id, draft: shot.draft }); finish(fief, published); } catch (error) {
+      try { const { fief, published } = await register.replace({ id: chosen.id, draft: shot.draft }); finish(fief, published, "replace"); } catch (error) {
         if (error.code === "other-member") await otherMember(error);
         else if (error.code === "fief") await gone(error);
         else if (stepOf(error.code ?? "") === "details") { dropShot(); paintShot(); parts.shotFault.textContent = textOf(error); } else setTrouble({ text: textOf(error), check: Boolean(error.perhaps) });

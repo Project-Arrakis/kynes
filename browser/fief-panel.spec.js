@@ -872,6 +872,7 @@ for (const [what, end] of [["left with Back", (page) => press(page, "Back")], ["
     await fill(page, "Example Hold");
     const own = await panel(page).getByRole("img", { name: PICTURE_ALT }).getAttribute("src");
     await press(page, "Next");
+    await heading(page, "Show where your base is");
     await setPin(page);
     await press(page, "Back"); await press(page, "Back"); await press(page, "Back");
     await press(page, "Add a picture to Example Camp");
@@ -907,6 +908,7 @@ test("a picture still on its way for one sub-fief stays with it while another on
   await press(page, "Continue"); await press(page, "Next");
   await expect(panel(page).getByRole("img", { name: PICTURE_ALT })).toBeVisible();
   await press(page, "Next");
+  await heading(page, "Show where your base is");
   await setPin(page);
   await press(page, "Next");
   await confirm(page);
@@ -1390,7 +1392,8 @@ test("on a phone, text that goes on below the edge fades out there, and at its e
     const got = await panel(page).locator(".fiefs-body").evaluate((body) => {
       const end = body.getBoundingClientRect().bottom;
       const cut = [...body.querySelectorAll("p, h3, button, .fief-card, .fiefs-frame")].filter((e) => { const r = e.getBoundingClientRect(); return r.height > 0 && r.bottom > end + 1; });
-      return { cut: cut.length > 0, fades: getComputedStyle(body).maskImage !== "none" };
+      const style = getComputedStyle(body);
+      return { cut: cut.length > 0, fades: style.maskImage !== "none" && style.getPropertyValue("--below") !== "" };
     });
     expect(got.fades, `${screen}: the edge fades where something goes on below it`).toBe(got.cut);
     return got.cut;
@@ -1402,6 +1405,7 @@ test("on a phone, text that goes on below the edge fades out there, and at its e
   await choose(page);
   await expect(panel(page).getByText(/This picture is damaged/)).toBeVisible();
   seen.push(await edge("the picture"));
+  await expect(panel(page).getByRole("button", { name: "Choose another picture" })).toBeInViewport({ ratio: 1 }); // the way on is in sight, and whole
   await fill(page);
   await press(page, "Next");
   await heading(page, "Show where your base is");
@@ -1416,7 +1420,7 @@ test("on a phone, text that goes on below the edge fades out there, and at its e
   seen.push(await edge("the answer is lost"));
   expect(seen).toContain(true); // or this check looks at nothing
   await panel(page).locator(".fiefs-body").evaluate((body) => { body.scrollTop = body.scrollHeight; });
-  await expect(panel(page).locator(".fiefs-body")).toHaveCSS("mask-image", "none");
+  await expect.poll(() => panel(page).locator(".fiefs-body").evaluate((body) => getComputedStyle(body).getPropertyValue("--above"))).not.toBe(""); // now it goes on above
   expect(await edge("the end of it")).toBe(false);
   await context.close();
 });

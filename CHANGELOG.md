@@ -9,11 +9,17 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 #### For operators
 
 - **Members can put their own sub-fiefs on the map, off by default (#482).** On a page marked `data-fief-register="1"` a button "My sub-fiefs" on the maps of Hagga Basin and the Polar Sink opens a panel in the map's window. Three steps: the character, the base name with a picture, and the pin, set by mouse, by touch or with the keyboard. Then a preview of the card as others will see it; nothing is published before Confirm. Members can also give a sub-fief a new picture or remove it. An error keeps what was entered. It needs a service of the site's own (see "A sub-fief register of your own" in `docs/embedding.md`); without the mark nothing changes and nothing more is loaded.
-- **Upgrade path.** Nothing to do: no setting, format or default changes, and a page without the mark is as before.
+- **Upgrade path.** Nothing to do: no setting, format or default changes, and a page without the mark is as before, apart from what is listed under Fixed.
 
 #### For contributors
 
 - **Embedding contract:** the page knows the mark `data-fief-register="1"` and the calls under `/api/fief-register/`, answered by a service of the site's own; `docs/embedding.md` says what they need, that a new sign-in token needs the frame loaded anew, and how a site says where a character is registered (`data-fief-characters`). Nothing listed before was changed or removed (#482).
+
+### Fixed
+
+#### Look and feel
+
+- **On a phone, a short message no longer lies over the zoom buttons (#482).** It now stands above them, and it is as wide as its words.
 
 ## [0.9.1] - 2026-12-31
 

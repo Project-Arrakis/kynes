@@ -37,7 +37,6 @@ export function createFiefFeed({ client, load, clear, onNote, isHidden = () => f
     let why = SHUT[error.code];
     if (why) {
       if (why === "refused" && known) why = "ended";
-      if (out && state === "down" && error.code === "session") return; // a list that was on its way when the time was over: that has been said
       if (!out || state !== why) shut(why); else { times = 0; held = null; }
       return;
     }
@@ -95,7 +94,7 @@ export function createFiefFeed({ client, load, clear, onNote, isHidden = () => f
         held = { until: now() + waitAfter({}, times, random), error: new Error(code) };
         plan();
       }
-      else shut(code === "over" && times > 0 ? "down" : SHUT[code]); // the service could not be reached when the time was over: to sign in again would not help
+      else shut(SHUT[code]);
     },
     async renew(token) {
       try { await (await get()).renew(token); } catch (error) { failed(error); plan(); }

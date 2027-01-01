@@ -283,7 +283,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     }
     shutOut(error);
     if (busy) { ended = { error }; return; }
-    if (open && (screen === "loading" || (screen === "fault" && trouble.code === error.code))) return;
+    if (open && ((screen === "loading" && reading) || (screen === "fault" && trouble.code === error.code))) return; // what is being read is refused with this
     end(error, trouble?.came);
   }
   // The first screen: where the entries go on, or the list. With it comes what went wrong while nobody could see it.

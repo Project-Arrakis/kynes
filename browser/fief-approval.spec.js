@@ -220,6 +220,7 @@ test("approved while the panel is open: the list follows, by one more reading, a
   const service = await open(page, { clock: true, prepare: camp({ waiting: named("a") }) });
   await openPanel(page);
   await expect(state(page, "Example Camp")).toContainText("Picture waiting for approval.");
+  await loaded(row(page, "Example Camp").locator("img")); // the clock goes on by more than a minute, and a picture still on its way would be given up
   const own = () => service.calls.filter((c) => c.route === "mine").length;
   const before = own();
   service.decide("a1", true);
@@ -234,6 +235,7 @@ test("approved while the panel is open, and the member's own list can't be read 
   const service = await open(page, { clock: true, prepare: camp({ waiting: named("a") }) });
   await openPanel(page);
   await expect(state(page, "Example Camp")).toContainText("Picture waiting for approval.");
+  await loaded(row(page, "Example Camp").locator("img")); // the clock goes on by more than a minute, and a picture still on its way would be given up
   const own = () => service.calls.filter((c) => c.route === "mine").length;
   const before = own();
   service.decide("a1", true);

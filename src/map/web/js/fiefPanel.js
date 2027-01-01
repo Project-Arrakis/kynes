@@ -50,8 +50,8 @@ export const findClaimed = (fiefs, before, asked) => fiefs.find((f) => !before.i
 // What its owner reads of the newest picture of a sub-fief: [what it is, what that means], or null when it is the one that everybody sees.
 export function pictureState({ picture, waiting, refused }) {
   const what = picture ? "New picture" : "Picture";
-  if (waiting) return [`${what} waiting for approval`, picture ? "The old one stays on the map until then." : "It isn't on the map yet."];
-  return refused ? [`${what} not approved`, picture ? "The old one is still on the map. You can choose another one." : "You can choose another one."] : null;
+  if (waiting) return [`${what} waiting for approval`, picture ? "The old one stays on the map until then." : "Other members will see it when it's approved."];
+  return refused ? [`${what} not approved`, picture ? "The old one is still on the map. You can choose another one." : "You can add another one."] : null; // the button beside it says "Replace" or "Add"
 }
 // Whether the list has a new picture of this sub-fief: one that `one`, the sub-fief as it was before, did not have. A waiting one keeps its name when it is approved.
 // One that was not approved has no name any more, so the list cannot say which one that was.
@@ -132,6 +132,8 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   let turned = false; // the member chose another map while something was being saved
   let reads = 0;
   let reading = 0; // how many of them are under way
+  let onMap = new Set(); // the names of the pictures in everybody's list
+  const followed = new Set(); // those of them that the member's own list was read again for
   // What is waited for may come when the member has gone on. So whatever goes on after a wait asks first: is it still the same screen (stay()), the same opening
   // of the panel and the same member (the job of during())? And it holds on to the sub-fief, the picture and the entries it began with (#497).
   let screens = 0;
@@ -270,14 +272,22 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     if (words) { trouble = null; note = words; go("list"); } else if (!busy && !entry && STEPS.includes(screen)) { trouble = null; note = NO_CHARACTER; go("list"); }
     else if (screen === "list" && JSON.stringify(mine) !== JSON.stringify(old)) {
       note = [parts.note?.textContent, !sameList(mine.fiefs, old.fiefs) && "Your list has changed."].filter(Boolean).join(" ");
-      const held = body.contains(canvas.ownerDocument.activeElement) || foot.contains(canvas.ownerDocument.activeElement);
-      paint();
-      if (held) parts.heading.focus({ preventScroll: true }); // what had the keyboard is gone
+      repaint();
+    } else if (screen === "saved" && !busy) {
+      const now = mine.fiefs.find((f) => f.id === saved.fief.id);
+      if (!now || sameList([now], [saved.fief])) return;
+      saved = { ...saved, fief: now, published: saved.published || onMap.has(now.picture) };
+      repaint();
     }
+  }
+  function repaint() {
+    const held = body.contains(canvas.ownerDocument.activeElement) || foot.contains(canvas.ownerDocument.activeElement);
+    paint();
+    if (held) parts.heading.focus({ preventScroll: true }); // what had the keyboard is gone
   }
   // What is the member's leaves the screen and the memory. The entries stay, all but the picture: only the same member gets them back.
   function letAllGo() {
-    mine = null; chosen = null; saved = null;
+    mine = null; chosen = null; saved = null; onMap = new Set(); followed.clear();
     eachOf(() => picker.stop(), dropShot, dropSwap, ...(open ? [] : [who, body, told, live]).map((part) => () => part.replaceChildren())); // closed, it still has the last screen in it
   }
   // Nothing of the member may be shown any more. `came`: what came of what was being saved.
@@ -297,7 +307,15 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   function again() { note = trouble?.came ?? ""; trouble = null; mine = null; go("loading"); return begin(); }
   const crowded = () => screen === "fault" && ["too-many", "slow-down"].includes(trouble.code); // the member's own list was refused for that
   // Everybody's list has come, so there are not too many requests any more: the member's own is read again (#505). The screen stays as it is until that is here.
-  async function listed() { if (open && !busy && !reading && crowded()) await begin(); }
+  // Also when everybody's has a picture that still waits in the member's own: it has been approved (#509). Once for each picture, not with every list.
+  // `list`: nothing when it has not changed.
+  async function listed(list) {
+    if (list) onMap = new Set(list.fiefs.map((f) => f.picture).filter(Boolean));
+    if (!open || busy || reading) return; // the next list asks again
+    const approved = ["list", "saved"].includes(screen) ? mine.fiefs.map((f) => f.waiting).filter((name) => onMap.has(name) && !followed.has(name)) : [];
+    for (const name of approved) followed.add(name);
+    if (approved.length || crowded()) await begin();
+  }
   // What the client says of who is signed in, as it happens (#501). While something is being saved it waits for the answer, which tells the member what came of it.
   function heard(code, error) {
     if (code === "in") { // they may see everything again
@@ -734,8 +752,8 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     else if (open) missed = { text: `${said.not} ${textOf(error)}`, done: said.done }; // the new list has the last word
     return false;
   }
-  // The page reads the list about once a minute; when the service could not write it yet, it takes longer.
-  const removedWords = (name, published = true) => `${name} was removed. Other members may still see it for ${published ? "about a minute" : "a few minutes"}.`;
+  // The page reads the list about once a minute; when the service could not write it yet, or its answer was lost, it may take longer.
+  const removedWords = (name, published = false) => `${name} was removed. Other members may still see it for ${published ? "about a minute" : "a few minutes"}.`;
   function removed({ id, name }, published) {
     reads++; unsure = "";
     map.hideFief(id);
@@ -859,7 +877,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       queueMicrotask(paintShot);
       const waits = mine.approval && [
         chosen.waiting && "The new picture replaces the one that is waiting for approval.",
-        chosen.picture ? "The picture on the map stays until the new one is approved. To take it off now, remove the sub-fief." : "It goes on the map when it's approved."
+        chosen.picture ? "The picture on the map stays until the new one is approved. To take it off now, remove the sub-fief." : "Your new picture goes on the map when it's approved."
       ].filter(Boolean).join(" ");
       return { heading: [chosen.picture || chosen.waiting ? "Replace the picture of " : "Add a picture to ", named(chosen.name)], kids: [h("p", { class: "muted" }, "The pin and the name stay the same."), waits && h("p", {}, waits), field], back: () => toList(), main: ["Save", replace] };
     },

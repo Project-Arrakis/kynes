@@ -368,7 +368,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .fiefs-item > div { min-width: 0; overflow-wrap: anywhere; }
 .fiefs-item b { font-weight: 600; }
 .fiefs-item .muted { display: block; font-size: 0.75rem; }
-.fiefs-state { padding-left: 10px; border-left: 3px solid var(--accent); font-size: 0.8125rem; } /* of the member's own picture (#509) */
+.fiefs-state { padding-left: 10px; border-left: 3px solid var(--ink); font-size: 0.8125rem; } /* of the member's own picture (#509). In Survey the accent is too near the colour of a danger */
 .fiefs-state.refused { border-color: var(--danger); }
 .fiefs-list .fiefs-state { margin-bottom: 8px; }
 .fiefs-thumb { position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 72px; height: 41px; border: 1px solid var(--line); border-radius: 6px; background: var(--chip); overflow: hidden; }

@@ -22,7 +22,7 @@ const spice = (key, left, x = 100, y = 200, extra = {}) => ({ key, kind: "spice"
 test("alert: no rows, or no spice row, or only a spice row without a time, gives no alert (the strip is absent, never a guess)", () => {
   assert.equal(fieldAlert([]), null);
   assert.equal(fieldAlert(undefined), null);
-  assert.equal(fieldAlert([{ key: "coriolis", kind: "coriolis", name: "Coriolis storm", left: 9 * MIN }, { key: "ship", kind: "ship", name: "Ship landed", left: null, x: 1, y: 2 }]), null, "a storm or a ship is not a field alert");
+  assert.equal(fieldAlert([{ key: "coriolis", kind: "coriolis", name: "Coriolis storm", left: 9 * MIN }, { key: "ship", kind: "ship", name: "Ship crashed", left: null, x: 1, y: 2 }]), null, "a storm or a ship is not a field alert");
   assert.equal(fieldAlert([spice("a", null), spice("b", NaN), spice("c", undefined)]), null, "a field with no time says nothing here (the card says 'soon')");
 });
 

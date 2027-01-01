@@ -111,16 +111,16 @@ const place = (type, subtype, i) => classifyStatic({ id: `${subtype}-${i}`, type
 const rowLabel = (layers, key) => layers.querySelectorAll("label.sub").find((l) => l.querySelector(`canvas.ico[data-icon="${key}"]`) || l.querySelector(`.ico[data-dot="${key}"]`));
 const groupHead = (layers, name) => layers.querySelectorAll(".grp .head").find((h) => h.querySelector(".name")?.textContent === name);
 
-test("Ships row: its count reads landed · falling · waiting, is marked to wrap, and its label's tooltip is the row's words then the counts", () => {
+test("Ships row: its count reads crashed · falling · waiting, is marked to wrap, and its label's tooltip is the row's words then the counts", () => {
   const { $ } = mount({ live: [ship("landed", 1), ship("landed", 2), ship("falling", 3), ship("waiting", 4)] });
   const label = rowLabel($("layers"), "live-ship");
   assert.ok(label, "the Fallen ship row is drawn with the ship picture");
   const n = label.querySelector("span.n");
-  assert.equal(n.textContent, "2 landed · 1 falling · 1 waiting");
+  assert.equal(n.textContent, "2 crashed · 1 falling · 1 waiting");
   assert.ok(n.classList.contains("parts"), "a count of several parts is marked so it wraps under itself (map.css .n.parts)");
   const words = LIVE_LAYERS.find((l) => l.key === "ships").rows[0].title;
   assert.ok(label.title.startsWith(`${words}. `), label.title);
-  assert.match(label.title, /2 landed and 1 falling, 1 waiting to land/);
+  assert.match(label.title, /2 crashed and 1 falling, 1 waiting to crash/);
   // map.css lets a marked count wrap within 55% of the row (the layout check measures it in a browser)
   assert.match(readFileSync(new URL("../src/map/web/map.css", import.meta.url), "utf8"), /\.layers \.sub \.n\.parts \{[^}]*white-space: normal[^}]*max-width: 55%/);
   // a one-number live row is not marked
@@ -181,7 +181,7 @@ test("Prescience: the ship rows wear the live-ship picture, the one the map draw
     assert.equal(pic.dataset.icon, "live-ship");
   }
   assert.equal(iconFile("live-ship"), "smallshipwreck.png");
-  assert.ok(shipRows.some((li) => /Ship waiting to land/.test(li.textContent)));
+  assert.ok(shipRows.some((li) => /Ship waiting to crash/.test(li.textContent)));
 });
 
 // ---- saved filters and info buttons (#302, #303, #304) ---------------------------------------------------------------------------------

@@ -43,11 +43,11 @@ export function prescienceRows({ nextCycleAt, items = [], now, coriolis = true, 
       if (left !== null && left < -GRACE_MS) continue;
       rows.push({ key: `spice-${item.uid ?? `${item.x},${item.y}`}`, kind: "spice", name: "Spice field erupts", left, text: left === null ? undefined : bubbleShort(left), x: item.x, y: item.y, title: "A spice field is bubbling. Press to take the map there." });
     }
-    // A ship that is falling, waits to land (#207) or has landed: where it is and which of the three, never a time (a landing or a despawn time would be a guess). Each state is the feed's own.
+    // A ship that is falling, waits to crash (#207) or has crashed: where it is and which of the three, never a time (a crash or a despawn time would be a guess). Each state is the feed's own.
     const SHIP_ROW = {
       falling: { name: "Ship falling", text: "falling now", title: "A ship is falling from the sky. Press to take the map there." },
-      waiting: { name: "Ship waiting to land", text: "down, not landed", title: "A ship has come down and has not landed yet. Press to take the map there." },
-      landed: { name: "Ship landed", text: "on the ground", title: "A fallen ship is on the ground. Press to take the map there." }
+      waiting: { name: "Ship waiting to crash", text: "not crashed yet", title: "A ship has come down and has not crashed yet. Press to take the map there." },
+      landed: { name: "Ship crashed", text: "on the ground", title: "A fallen ship is on the ground. Press to take the map there." }
     };
     for (const item of items) {
       const words = item.cat === "ship" && !off.has("ships") && Object.hasOwn(SHIP_ROW, item.st) ? SHIP_ROW[item.st] : null;

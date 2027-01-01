@@ -68,7 +68,7 @@ test("prescience rows: a falling or landed ship has a row with its place and wor
   const landed = rows.find((r) => r.key === "ship-s2");
   assert.equal(falling.kind, "ship");
   assert.equal(falling.name, "Ship falling");
-  assert.equal(landed.name, "Ship landed");
+  assert.equal(landed.name, "Ship crashed");
   for (const r of rows) { assert.equal(r.left, null, "no time"); assert.ok(Number.isFinite(r.x) && Number.isFinite(r.y)); assert.doesNotMatch(`${r.text ?? ""} ${r.title}`, /\d|min|expire|waiting|despawn/i); }
   assert.deepEqual(prescienceRows({ nextCycleAt: null, now: NOW, connected: false, items }), [], "a frozen snapshot is not a forecast");
 });

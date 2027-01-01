@@ -65,7 +65,7 @@ test("0.3.5 known issues: the sietch items (#213), the older items carried forwa
   assert.match(issues, /^- \*\*A proxy in front of the map that lets through only the map type keys refuses every sietch but the default one\*\* \(#213\)/m);
   assert.match(issues, /^- \*\*On a window about 900 to 1,300 px wide the sietch button crowds the map buttons\*\* \(#213\)/m);
   assert.match(issues, /^- \*\*One bad object in a feed snapshot can drop the whole snapshot[^\n]*\(#210\)/m);
-  assert.match(issues, /^- \*\*A fallen ship has a state and nothing more\.\*\*[^\n]*"waiting" \(to land\)/m);
+  assert.match(issues, /^- \*\*A fallen ship has a state and nothing more\.\*\*[^\n]*"waiting" \(to crash\)/m);
   assert.match(issues, /^- \*\*On a 320 px phone at 150 percent text, the first-visit card hides the zoom card while the Alerts strip shows\*\* \(#201\)/m);
   assert.match(issues, /^- \*\*On a phone with a notch held wide, the top bar, the Alerts strip, the first-visit card and the open sheets still use no side safe-area inset\*\* \(#204\)/m);
   assert.match(issues, /^- \*\*The page has not been tried on a real phone or in a browser other than Chromium\.\*\*/m);

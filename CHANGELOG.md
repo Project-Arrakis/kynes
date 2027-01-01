@@ -4,6 +4,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Changed
+
+- **A fallen ship has crashed, not landed (#473).** The Prescience card, the Ships row, the marker's words and the details card now say "crashed" and "waiting to crash". Nothing in the feed or the settings changes.
+
 ## [0.8.0] - 2026-12-31
 
 ### Added

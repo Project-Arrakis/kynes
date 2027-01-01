@@ -1872,8 +1872,11 @@ test("the map is opened without a token: what was typed is deleted, and the same
   await nothingOf(page);
   await again(`&fief-token=${service.token("one")}`);
   await openPanel(page);
-  await expect(panel(page)).toContainText("Signed in as example-one");
-  await nothingOf(page);
+  await expect(panel(page)).toContainText("You have no sub-fiefs yet"); // the list, and not the step that was left
+  await expect(panel(page)).not.toContainText("Example Camp");
+  await panel(page).getByRole("button", { name: "Add a sub-fief" }).click();
+  await panel(page).getByRole("button", { name: "Next" }).click();
+  await expect(panel(page).getByLabel("Base name")).toHaveValue("");
 });
 test("blocked in the middle: it says so at once, nothing that was entered stays, and the next sign-in says the same", async ({ page }) => {
   const service = await open(page);

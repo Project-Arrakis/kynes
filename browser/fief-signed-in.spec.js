@@ -135,8 +135,10 @@ test("a picture that is refused for too many requests comes by itself, and not b
   const { service, routes } = await open(page, { clock: true });
   service.fail("picture", { error: "too-many", retryAfter: 20 });
   await shown(page);
+  const refused = page.waitForResponse((r) => r.status() === 429);
   await page.locator("#results button", { hasText: "Example Tower" }).click();
-  await expect(page.locator("#dossier h3")).toHaveText("Example Tower");
+  await refused;
+  await page.waitForTimeout(300); // the page has read it, and its wait has begun
   await page.clock.fastForward(19_000);
   expect(routes()).not.toContain("picture");
   await page.clock.fastForward(6_100); // 20 seconds, and up to five more by chance

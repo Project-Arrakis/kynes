@@ -38,8 +38,14 @@ export function stepOf(code) {
   if (code === "name" || code === "draft" || code === "too-large" || code.startsWith("picture-")) return "details";
   return code === "map" || code === "place" ? "pin" : "check";
 }
-// The sub-fief of a claim whose answer was lost, if the service saved it: one that was not there before, with what was asked for.
-export const findClaimed = (fiefs, before, asked) => fiefs.find((f) => !before.includes(f.id) && ["name", "map", "x", "y"].every((k) => f[k] === asked[k])) ?? null;
+// The sub-fief of a claim whose answer was lost, if the service saved it: one that was not there before, with the name or the exact place that was asked for. An
+// admin may have changed the other one since.
+export const findClaimed = (fiefs, before, asked) => fiefs.find((f) => !before.includes(f.id) && f.map === asked.map && (f.name === asked.name || (f.x === asked.x && f.y === asked.y))) ?? null;
+// Whether two lists say the same of the same sub-fiefs, in any order.
+const sameList = (a, b) => {
+  const told = (list) => JSON.stringify(list.map((f) => [f.id, f.name, f.map, f.x, f.y, f.picture ?? ""]).sort((one, other) => (one[0] < other[0] ? -1 : 1)));
+  return told(a) === told(b);
+};
 
 // A large screenshot, made smaller here: less to send, and nothing of it is lost that the service would keep. Whatever goes wrong, the file goes as it is.
 export async function shrinkPicture(file) {
@@ -138,15 +144,23 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   }
   // For a question only the newest list can answer: overtaken by another reading, it reads once more.
   async function readNewest() { while (!(await read())); }
+  // Reads the list for the screen that is up. An admin may change or remove a sub-fief at any time, so the list is asked for whenever it comes up, and one that
+  // can no longer be checked because the member is signed out is not left standing.
   async function begin() {
-    const before = JSON.stringify(mine);
+    const old = mine;
     try { if (!(await read())) return; } catch (error) {
       if (error.code === "other-member") { await otherMember(error); return; }
-      if (open && (!mine || screen === "list")) { trouble = { text: textOf(error), code: error.code }; go("fault"); }
+      if (open && (screen === "loading" || (screen === "list" && [...SIGNED_OUT, "blocked"].includes(error.code)))) { trouble = { text: textOf(error), code: error.code }; go("fault"); }
       return;
     }
     if (open && screen === "loading") start();
-    else if (open && screen === "list" && JSON.stringify(mine) !== before) go("list");
+    else if (open && !busy && !entry && STEPS.includes(screen)) { trouble = null; note = "The character you chose can't be used any more."; go("list"); } // read() has dropped the entries
+    else if (open && screen === "list" && JSON.stringify(mine) !== JSON.stringify(old)) {
+      note = [parts.note?.textContent, !sameList(mine.fiefs, old.fiefs) && "Your list has changed."].filter(Boolean).join(" ");
+      const held = body.contains(canvas.ownerDocument.activeElement) || foot.contains(canvas.ownerDocument.activeElement);
+      paint();
+      if (held) parts.heading.focus({ preventScroll: true }); // what had the keyboard is gone
+    }
   }
   // The first screen: where the entries go on, or the list.
   function start() {
@@ -367,6 +381,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   }
   function finish(fief, published, fresh) {
     if (shot?.url) { shot.used = true; keepPicture(`m:${fief.id}`, fief.picture ?? "", shot.url); }
+    reads++; // an answer that was asked for before this does not know of it
     mine.fiefs = [...mine.fiefs.filter((f) => f.id !== fief.id), fief];
     if (fresh === "claim") dropEntry(); else dropShot(); // a new picture for one leaves the entries of another alone
     chosen = null;
@@ -381,14 +396,15 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       try { await readNewest(); } catch (error) { if (error.code === "other-member") await otherMember(error); else setTrouble({ text: textOf(error), check: true }); return; }
       if (entry && screen !== "remove" && screen !== "replace") {
         const there = entry.sent && findClaimed(mine.fiefs, entry.sent.before, entry.sent.asked);
-        if (there) finish(there, true, "claim"); else { remember(null); if (screen === "check") setTrouble({ text: "Your sub-fief wasn't saved. Press Confirm to try again." }); }
+        if (there) finish(there, true, "claim"); else { remember(null); if (screen === "check") setTrouble({ text: "Your sub-fief isn't in your list. Press Confirm to try again." }); }
         return;
       }
       const now = chosen && mine.fiefs.find((f) => f.id === chosen.id);
       if (screen === "remove" && chosen && !now) removed(chosen);
       else if (screen === "remove" && now) setTrouble({ text: `${now.name} wasn't removed. Press Remove to try again.` });
-      else if (screen === "replace" && now && now.picture !== chosen.picture) finish(now, true, "replace"); // every new picture has a name of its own
-      else if (screen === "replace" && now) setTrouble({ text: "Your new picture wasn't saved. Press Save to try again." });
+      else if (screen === "replace" && chosen && !now) lost(chosen);
+      else if (screen === "replace" && now && now.picture && now.picture !== chosen.picture) finish(now, true, "replace"); // every new picture has a name of its own
+      else if (screen === "replace" && now) setTrouble({ text: "This sub-fief doesn't have your new picture. Press Save to try again." });
       else toList();
     });
   }
@@ -418,6 +434,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     });
   }
   function removed({ id, name }) {
+    reads++;
     mine.fiefs = mine.fiefs.filter((f) => f.id !== id);
     map.hideFief(id);
     toList(`${name} was removed. Other people may still see it for a few minutes.`);
@@ -427,10 +444,10 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     const { id, name } = chosen;
     try { await readNewest(); } catch (next) { if (next.code === "other-member") await otherMember(next); else setTrouble({ text: textOf(next) }); return; }
     if (mine.fiefs.some((f) => f.id === id)) { setTrouble({ text: textOf(error) }); return; }
-    map.hideFief(id);
-    toList(`${name} was already removed.`);
+    lost({ id, name });
   }
-  function toList(words = "") { chosen = null; if (!entry) dropShot(); trouble = null; note = words; go("list"); }
+  function lost({ id, name }) { map.hideFief(id); toList(`${name} was already removed.`); }
+  function toList(words = "") { chosen = null; if (!entry) dropShot(); trouble = null; note = words; go("list"); if (open) void begin(); }
 
   // ---- the screens ----
   const cardOf = (fief, src) => fiefCard({ uid: fief.id ? `m:${fief.id}` : "", title: fief.name, member: fief.member, character: fief.character, ...(src ? { src } : {}) }, icon(28));
@@ -451,7 +468,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     if (missing) { setTrouble({ text: `${fief.sietch} isn't running right now. The map will show this sub-fief when it's back.` }); return; }
     map.reveal();
     map.flyTo(fief);
-    if (map.narrow()) close();
+    if (map.narrow()) close(); else void begin();
   }
   function rowOf(fief) {
     const act = (text, more, run) => button(text, run, { "aria-label": `${text}${more}` });
@@ -564,7 +581,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     canvas.ownerDocument.body.classList.add("sheet-fiefs");
     paintOpener();
     trouble = null;
-    if (mine) start(); else go("loading");
+    if (mine && entry) start(); else go("loading"); // the list is shown only as it is now
     void begin();
   }
   function close({ quiet = false } = {}) {
@@ -609,6 +626,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     box.style.setProperty("--keys", `${Math.max(0, keys)}px`);
   };
   for (const event of ["resize", "scroll"]) seen?.addEventListener(event, fitKeyboard);
+  canvas.ownerDocument.addEventListener("visibilitychange", () => { if (!canvas.ownerDocument.hidden && open && screen === "list" && !busy) void begin(); }); // looked at again
   paintOpener();
 
   return {

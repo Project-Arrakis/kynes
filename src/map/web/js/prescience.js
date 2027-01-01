@@ -46,7 +46,7 @@ export function prescienceRows({ nextCycleAt, items = [], now, coriolis = true, 
     // A ship that is falling, waits to crash (#207) or has crashed: where it is and which of the three, never a time (a crash or a despawn time would be a guess). Each state is the feed's own.
     const SHIP_ROW = {
       falling: { name: "Ship falling", text: "falling now", title: "A ship is falling from the sky. Press to take the map there." },
-      waiting: { name: "Ship waiting to crash", text: "not down yet", title: "A ship is due to crash here and has not yet. Press to take the map there." },
+      waiting: { name: "Ship waiting to crash", text: "hasn't crashed yet", title: "A ship's fall is over but it hasn't crashed yet. Press to take the map there." },
       landed: { name: "Ship crashed", text: "on the ground", title: "A fallen ship is on the ground. Press to take the map there." }
     };
     for (const item of items) {

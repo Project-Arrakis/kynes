@@ -352,7 +352,11 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       await before; // one at a time: the one before has been cancelled
       if (shot !== one) return;
       one.state = "sending"; paintShot();
-      const { draft, picture } = await register.picture(small, { signal: one.stop.signal, onProgress: (share) => { one.share = share; if (shot === one) paintShot(); } });
+      const { draft, picture } = await register.picture(small, { signal: one.stop.signal, onProgress: (share) => {
+        if (shot !== one) return;
+        if (share >= 1 && one.share < 1) tell("Your picture has been sent. It can take about 20 seconds until it's ready.");
+        one.share = share; paintShot();
+      } });
       if (shot !== one) return;
       Object.assign(one, { state: "ready", draft, url: URL.createObjectURL(picture), file: null });
       tell("Your picture is ready.");
@@ -385,7 +389,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       parts.shotState = state;
       parts.fill = h("i");
       parts.share = h("span", {});
-      const words = { none: [icon(40)], failed: [icon(40)], ready: [] }[state] ?? [parts.share, h("span", { class: "fiefs-bar", "aria-hidden": "true" }, parts.fill)];
+      const words = { none: [icon(40)], failed: [icon(40)], ready: [] }[state] ?? [parts.share, parts.bar = h("span", { class: "fiefs-bar", "aria-hidden": "true" }, parts.fill), parts.long = h("span", { class: "fiefs-hint" })];
       parts.frame.replaceChildren(...(state === "ready" ? [h("img", { src: shot.url, alt: "Your picture, as other people will see it" })] : words));
       parts.frame.classList.toggle("has", state === "ready");
       parts.choose.textContent = state === "none" ? "Choose a picture" : "Choose another picture";
@@ -399,6 +403,8 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     if (under) {
       const done = shot.share >= 1;
       parts.share.textContent = state === "preparing" || done ? "Getting your picture ready…" : `Uploading… ${Math.round(shot.share * 100)}%`;
+      parts.long.textContent = done ? "This can take about 20 seconds." : "";
+      parts.bar.classList.toggle("working", done);
       parts.fill.style.width = `${Math.round(shot.share * 100)}%`;
     }
   }

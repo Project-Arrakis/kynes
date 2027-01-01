@@ -345,6 +345,8 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .fiefs-frame .ico { width: 40px; height: 40px; opacity: .8; }
 .fiefs-bar { display: block; width: 70%; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .fiefs-bar i { display: block; width: 0; height: 100%; border-radius: 3px; background: var(--accent); transition: width .2s linear; }
+.fiefs-bar.working i { animation: sweep 1.6s ease-in-out infinite; } /* all is sent, and the service is at work */
+@keyframes sweep { 0% { transform: translateX(-70%); } 50% { transform: translateX(70%); } 100% { transform: translateX(-70%); } }
 .fiefs-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .fiefs-field .fiefs-row { margin-top: 8px; }
 .fiefs-field .fiefs-row .btn { flex: 1 1 auto; }
@@ -643,6 +645,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 @media (prefers-reduced-motion: reduce) {
   .pill.live::before { animation: none; }
   .panel, .fiefs-bar i { transition: none !important; }
+  .fiefs-bar.working i { animation: none; }
 }
 
 /* A touch screen of any size (a tablet held wide is over 900px): every control is at least 44 by 44, as on a phone. */

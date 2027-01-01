@@ -728,6 +728,10 @@ test("the picture: how far it is, cancelled, refused, sent again", async ({ page
 
 test("the picture: all of it is sent and the answer takes long: it says so and something moves; what is shown is the service's own picture", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => { // a request that the check answers tells the page nothing of how much was sent
+    const { send } = XMLHttpRequest.prototype;
+    XMLHttpRequest.prototype.send = function (body) { send.call(this, body); setTimeout(() => this.upload.onload?.(), 50); };
+  });
   await open(page, { slow: { pictures: 2500 } });
   await toDetails(page);
   const file = await page.evaluate(async () => {
@@ -738,10 +742,10 @@ test("the picture: all of it is sent and the answer takes long: it says so and s
   await choose(page, { name: "example.png", mimeType: "image/png", buffer: Buffer.from(file, "base64") });
   await expect(panel(page).getByText("This can take about 20 seconds.")).toBeVisible();
   await expect(panel(page).getByRole("status")).toHaveText("Your picture has been sent. It can take about 20 seconds until it's ready.");
-  const bar = panel(page).locator(".fiefs-bar i");
-  expect(await bar.evaluate((i) => i.getAnimations().length)).toBe(1);
+  const moving = () => panel(page).locator(".fiefs-bar i").evaluate((i) => i.getAnimations().some((a) => a.animationName === "sweep"));
+  expect(await moving()).toBe(true);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  expect(await bar.evaluate((i) => i.getAnimations().length)).toBe(0);
+  expect(await moving()).toBe(false);
   const shown = panel(page).getByRole("img", { name: "Your picture, as other people will see it" });
   await expect(shown).toBeVisible();
   expect(await shown.evaluate((i) => i.naturalWidth)).toBe(320); // not the 64 of the member's file

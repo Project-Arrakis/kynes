@@ -14,7 +14,7 @@ import { cleanText } from "./hostLayers.js";
 const address = (route) => at(`/api/fief-register/${route}`);
 const MAX_PICTURE = 1024 * 1024; // a finished picture, as the map serves it
 export const CALL_MS = 20_000;
-export const UPLOAD_MS = 90_000; // the service gives a picture 60 seconds to arrive and 10 to be made ready: this is for a line that went dead
+export const UPLOAD_MS = 100_000; // the service gives a picture 60 seconds to arrive, and its answer may take about 20 more: this is for a line that went dead
 
 // ---- what to say ----------------------------------------------------------------------------------------------------------------------
 
@@ -65,16 +65,16 @@ const REFUSED = {
   limit: ({ limits }) => `${limits ? `You've reached your limit of ${limits.fiefs} sub-fief${limits.fiefs === 1 ? "" : "s"}.` : "You've reached your limit of sub-fiefs."} Remove one before you add another.`,
   full: () => "The map has no room for more sub-fiefs right now. Tell an admin, or try again later.",
   "too-large": ({ limits }) => `This picture file is too large. Choose one that is ${size(limits?.pictureBytes ?? 20 * 1024 * 1024)} or smaller.`,
-  "picture-type": () => "This file isn't a picture that can be used. Choose a JPEG, PNG or WebP file.",
+  "picture-type": () => "This kind of file can't be used. Choose a JPEG, PNG or WebP picture. If it's an iPhone photo (HEIC), save it as a JPEG first, or choose a screenshot of it.",
   name: ({ why }) => (typeof why === "string" && Object.hasOwn(NAME, why) ? NAME[why] : "This base name can't be used. Choose another one."),
   map: () => "Sub-fiefs can't be added to this map. Choose another map and try again.",
   place: () => "The pin is outside the map. Move it onto the map and try again.",
   "picture-damaged": () => "This picture is damaged and can't be opened. Choose another one.",
-  "picture-size": () => "This picture has too few or too many pixels. Choose one that is at least 16 by 16 pixels and no more than 40 megapixels.",
+  "picture-size": () => "This picture is too large or too small. Choose one with up to 36 million pixels and at least 16 on each side.",
   "picture-slow": () => "This picture took too long to process. Choose a smaller one.",
   "upload-slow": () => "Your picture took too long to send. Choose a smaller one, or try again on a faster connection.",
   "slow-down": ({ retryAfter }) => `You're doing that too often. Wait ${wait(retryAfter)}, then try again.`,
-  busy: ({ retryAfter }) => `Too many people are saving sub-fiefs right now. Try again in ${wait(retryAfter)}.`,
+  busy: ({ retryAfter, route }) => route === "pictures" ? `Another picture is being uploaded right now, maybe by you in another tab. Try again in ${wait(retryAfter)}.` : `Too many people are saving sub-fiefs right now. Try again in ${wait(retryAfter)}.`,
   storage: () => "Sub-fiefs can't be saved right now. Try again in a few minutes."
 };
 // The calls that got no good answer and may have been done all the same, in the words that come first.
@@ -105,14 +105,14 @@ const PERHAPS = {
 
 // `text` is what the member reads. `perhaps`: the service may have done it all the same. The message is the code alone, so nothing private reaches a log.
 export class RegisterError extends Error {
-  constructor(code, { why, retryAfter, limits = null, sent = false } = {}) {
+  constructor(code, { why, retryAfter, route, limits = null, sent = false } = {}) {
     super(code);
     this.name = "RegisterError";
     this.code = code;
     this.retryAfter = Number.isInteger(retryAfter) && retryAfter > 0 ? retryAfter : null; // seconds
     this.sent = sent; // the call went out, and nothing says that it was refused
     this.perhaps = false;
-    this.text = (REFUSED[code] ?? FOUND[code])({ why, retryAfter, limits });
+    this.text = (REFUSED[code] ?? FOUND[code])({ why, retryAfter, route, limits });
   }
 }
 function mayBeDone(error, call) {
@@ -177,7 +177,7 @@ export function createRegister({ signIn, maps, onMine = () => {}, now = () => Da
     const sent = status < 400 || status >= 500; // a 4xx was refused: nothing was done
     if (body === undefined) return fault(status === 413 ? (route === "pictures" ? "too-large" : "answer") : status === 429 ? "slow-down" : "down", { sent });
     const known = isObject(body) && typeof body.error === "string" && Object.hasOwn(REFUSED, body.error);
-    return known ? fault(body.error, { why: body.why, retryAfter: body.retryAfter }) : fault("answer", { sent });
+    return known ? fault(body.error, { why: body.why, retryAfter: body.retryAfter, route }) : fault("answer", { sent });
   }
 
   async function ask(route, { body, key }) {
@@ -271,6 +271,7 @@ export function createRegister({ signIn, maps, onMine = () => {}, now = () => Da
       xhr.setRequestHeader("authorization", `Bearer ${key}`);
       xhr.setRequestHeader("content-type", "application/octet-stream"); // the service goes by the bytes, not by what a file is called
       xhr.upload.onprogress = (e) => { if (e.lengthComputable && e.total > 0) onProgress?.(Math.min(1, e.loaded / e.total)); };
+      xhr.upload.onload = () => onProgress?.(1);
       xhr.onload = () => end(yes, { status: xhr.status, draft: xhr.getResponseHeader("x-fief-draft"), blob: xhr.response ?? new Blob([]) });
       xhr.onerror = () => end(no, fault(isOnline() ? "down" : "offline"));
       xhr.ontimeout = () => end(no, fault("upload-slow"));

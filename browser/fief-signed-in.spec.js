@@ -210,6 +210,25 @@ async function stays(page) {
     await expect(page.locator("#results button")).toHaveCount(2, { timeout: 1 });
   }
 }
+for (const [whose, how] of [["the service", { error: "too-many", retryAfter: 10 }], ["something before it", { status: 429, body: { success: false } }]]) {
+  test(`the member's own list is refused for too many requests by ${whose}: the open panel reads it again after each good list, and leaves the keyboard where it is`, async ({ page }) => {
+    const { service, asked } = await open(page, { clock: true });
+    await shown(page);
+    service.fail("mine", how, 2);
+    await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
+    await expect(panel(page)).toContainText("Too many requests from your network right now.");
+    await page.locator("#q").focus();
+    await page.clock.fastForward(70_100);
+    await expect.poll(() => count(asked, "mine")).toBe(2);
+    await page.waitForTimeout(300); // it is refused once more, and the page has read that
+    await expect(panel(page)).toContainText("Too many requests from your network right now.");
+    await page.clock.fastForward(70_100);
+    await expect(panel(page)).toContainText("Example Camp");
+    expect(count(asked, "mine")).toBe(3);
+    await expect(page.locator("#q")).toBeFocused();
+    await expect(page.locator("#results button")).toHaveCount(2);
+  });
+}
 test("the member's own list is refused again and again: everybody's sub-fiefs come back and stay, and Try again asks once more", async ({ page }) => {
   const { asked } = await open(page, { clock: true });
   await shown(page);

@@ -151,7 +151,7 @@ export function readMine(raw, maps) {
     characters: raw.characters.map((c) => ({ name: c.name, label: cleanText(c.name) || "Unnamed character", slot: Number.isInteger(c.slot) ? c.slot : null, found: c.found })),
     maps: raw.maps.filter((m) => maps.includes(m.map)).map(({ map, sietch, bounds: b }) => ({ map, sietch: sietch === null ? null : cleanText(sietch), bounds: { minX: b.minX, maxX: b.maxX, minY: b.minY, maxY: b.maxY } })),
     limits: { fiefs: raw.limits.fiefs, pictureBytes: raw.limits.pictureBytes },
-    list: raw.list, // what other people see beside a sub-fief: the member's name only (1), or the character too (2)
+    list: raw.list, // what other members see beside a sub-fief: the member's name only (1), or the character too (2)
     fiefs
   };
 }
@@ -310,7 +310,7 @@ export function createRegister({ signIn, maps, onMine = () => {}, now = () => Da
       if (!mine || mine.member.key !== member) throw fault("answer");
       return heard(mine, asked);
     },
-    // Sends a picture file. Resolves to { draft, picture }: the word to claim with, and the finished picture as others will see it. `onProgress` is told how much
+    // Sends a picture file. Resolves to { draft, picture }: the word to claim with, and the finished picture as other members will see it. `onProgress` is told how much
     // has been sent, 0 to 1; `signal` cancels.
     picture: (file, { onProgress, signal } = {}) => signedIn((key) => sendPicture(file, key, { onProgress, signal })),
     // Resolve to { fief, published }; `published` false: it is saved, and the map's list follows in a few minutes. The same call with the same draft makes nothing new.

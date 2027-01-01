@@ -409,6 +409,26 @@ test("not signed in, a refused token, and a sign-in that did not get through", a
   assert.equal((await fails(blocked.register.picture(file()))).code, "blocked");
   assert.deepEqual(blocked.routes(), ["session"]);
 
+  const during = pair(); // a block does not end the session: every call says why it is refused
+  await during.register.mine();
+  const { draft } = await during.register.picture(file());
+  during.service.block("one");
+  for (const call of [during.register.mine(), during.register.picture(file()), during.register.claim(claimOf(draft)), during.register.relinquish("0".repeat(16))]) assert.equal((await fails(call)).code, "blocked");
+  assert.equal(during.routes().filter((r) => r === "session").length, 1);
+
+  const after = pair({ tokens: 2 }); // an unblock ends the sessions from before, and the page signs in again
+  await after.register.mine();
+  after.service.block("one");
+  assert.equal((await fails(after.register.mine())).code, "blocked");
+  after.service.unblock("one");
+  assert.equal((await after.register.mine()).member.name, "example-one");
+  assert.deepEqual(after.routes(), ["session", "mine", "mine", "session", "mine"]);
+
+  const refused = pair(); // a token that was refused for a block is not used up
+  refused.service.block("one");
+  const signIn = () => refused.service.fetchImpl("/api/fief-register/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: refused.given[0] }) });
+  assert.deepEqual([await (await signIn()).json(), await (await signIn()).json()], [{ error: "blocked" }, { error: "blocked" }]);
+
   const again = pair({ tokens: 2 });
   again.service.fail("session", { error: "sign-in" });
   await fails(again.register.mine());
@@ -611,7 +631,9 @@ test("the stand-in: a token lives ten minutes; the proxy before it takes ten sig
   const many = pair({ now: () => time });
   for (let i = 0; i < 10; i++) assert.equal((await many.service.fetchImpl("/api/fief-register/session", { method: "POST", headers: { "content-type": "application/json" }, body: '{"token":"x"}' })).status, 401);
   const slow = await fails(many.register.mine());
-  assert.deepEqual([slow.code, slow.text], ["slow-down", SENTENCES["slow-down"]]);
+  assert.deepEqual([slow.code, slow.text], ["slow-down", "You're doing that too often. Wait 10 seconds, then try again."]);
+  const big = await many.service.fetchImpl("/api/fief-register/claim", { method: "POST", headers: { "content-type": "application/json" }, body: " ".repeat(8193) });
+  assert.deepEqual([big.status, await big.json()], [413, { error: "too-large" }]);
   time += 60_001;
   assert.equal((await many.register.mine()).member.name, "example-one", "the token was not used up");
 
@@ -620,6 +642,13 @@ test("the stand-in: a token lives ten minutes; the proxy before it takes ten sig
   const [first, second] = await Promise.allSettled([register.picture(file()), register.picture(file())]);
   assert.deepEqual([first.status, second.reason?.code], ["fulfilled", "slow-down"]);
   assert.match((await register.picture(file())).draft, /^[0-9a-f]{32}$/);
+
+  const stopped = pair();
+  await stopped.register.mine();
+  stopped.service.fail("mine", "page", 2); // the service does not run: the proxy's own page is not JSON
+  const own = await stopped.service.fetchImpl("/api/fief-register/mine");
+  assert.deepEqual([own.status, own.headers.get("content-type")], [502, "text/html"]);
+  assert.equal((await fails(stopped.register.mine())).code, "down");
 });
 
 test("the stand-in: a picture that does not arrive in a minute; a sub-fief from before, without a character or a picture", async () => {

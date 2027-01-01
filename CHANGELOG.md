@@ -11,6 +11,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **A page refused at the start tries again by itself (#471).** It said "The table could not be lit" and stayed so until reloaded. It now waits, asks again up to five times over about a minute and a half, and opens when the answer comes.
 - **A sub-fief's pointer keeps hold of its place (#457).** Where markers that share a spot are moved apart, a short line now runs from the tip of the pointer to the place.
 - **The top bar buttons no longer overlap on a narrow window (#420).** At the default text size the bar is a little taller on a phone or a narrow window, so both rows hold their buttons.
+- **Two texts in the light looks are easier to read (#421).** The style's name on the open Map style button, and a place under the pointer in a details card in light Survey.
 
 ## [0.9.0] - 2026-12-31
 

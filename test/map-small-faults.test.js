@@ -148,7 +148,7 @@ const phoneCss = () => css().split("@media (max-width: 900px), (max-width: 56.25
 test("#420: on a narrow window each row of the top bar holds its 44 px buttons, and the bar holds two such rows", () => {
   // the buttons are 44 px whatever the text size; a row sized in rem alone is 38.5 px at the default size, and the rows then run into each other
   assert.match(phoneCss(), /\.bar \{[^}]*grid-template-rows: minmax\(max\(2\.75rem, 44px\), 1fr\) minmax\(max\(2\.75rem, 44px\), 1fr\);/);
-  assert.match(phoneCss(), /:root \{ --bar-h: max\(6\.25rem, 101px\); \}/); // 2 x 44, a 4 px gap, 8 px of padding and the 1 px rule
+  assert.match(phoneCss(), /:root \{ --bar-h: max\(6\.25rem, 101px\); /); // 2 x 44, a 4 px gap, 8 px of padding and the 1 px rule
 });
 
 // ---- #421: two texts of light Survey ---------------------------------------------------------------------------------

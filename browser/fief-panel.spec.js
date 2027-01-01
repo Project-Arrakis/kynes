@@ -46,7 +46,7 @@ async function toDetails(page) {
 async function fill(page, name = "Example Camp") {
   await panel(page).getByLabel("Base name").fill(name);
   await choose(page);
-  await expect(panel(page).getByText("This is how other people will see it.")).toBeAttached();
+  await expect(panel(page).getByText("This is how other members will see it.")).toBeAttached();
 }
 async function toPin(page) {
   await toDetails(page);
@@ -217,7 +217,7 @@ test("with the keyboard alone", async ({ page }) => {
   await tabTo("Choose a picture");
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), key("Enter")]);
   await chooser.setFiles(PICTURE);
-  await expect(panel(page).getByText("This is how other people will see it.")).toBeVisible();
+  await expect(panel(page).getByText("This is how other members will see it.")).toBeVisible();
   await tabTo("Next"); await key("Enter");
   await heading(page, "Show where your base is");
   await expect(page.locator("#table")).toBeFocused(); // the map has the keyboard, and the arrows are the pin's
@@ -354,7 +354,7 @@ test("while the service takes the Hagga Basin only, the Polar Sink says so and l
   const card = panel(page).locator(".fief-card");
   await expect(card).toContainText("example-one");
   await expect(card).not.toContainText("Example Pilot");
-  await expect(panel(page).getByText("your base, your Discord name, the place and the picture.")).toBeVisible();
+  await expect(panel(page).getByText("Every signed-in member will see this: your base, your Discord name, the place and the picture.")).toBeVisible();
   await confirm(page);
   await expect(card).not.toContainText("Example Pilot");
 });
@@ -416,7 +416,7 @@ test("another map is chosen while the pin's own map is still opening: the pin is
   await openPanel(page);
   await filled(page);
   await choose(page);
-  await expect(panel(page).getByText("This is how other people will see it.")).toBeAttached();
+  await expect(panel(page).getByText("This is how other members will see it.")).toBeAttached();
   await press(page, "Next");
   await expect.poll(() => page.url()).toContain("map=HaggaBasin");
   await goTo(page, "PolarCap");
@@ -438,7 +438,7 @@ test("the pin is on a map that the service does not take any more: it is set ane
   await open(page, { list: 1 });
   await openPanel(page);
   await choose(page);
-  await expect(panel(page).getByText("This is how other people will see it.")).toBeAttached();
+  await expect(panel(page).getByText("This is how other members will see it.")).toBeAttached();
   await press(page, "Next");
   await heading(page, "Show where your base is");
   await setPin(page);
@@ -472,7 +472,7 @@ test("the page is loaded anew in the middle: everything but the picture is still
   await expect(panel(page).getByText("What you entered is still here. Choose your picture again.")).toBeVisible();
   await filled(page);
   await choose(page);
-  await expect(panel(page).getByText("This is how other people will see it.")).toBeVisible();
+  await expect(panel(page).getByText("This is how other members will see it.")).toBeVisible();
   await press(page, "Next");
   await expect(panel(page).getByText(/^Pin set\./)).toBeVisible();
   await press(page, "Next");
@@ -645,6 +645,12 @@ for (const [what, go] of [
     expect(await stored(page)).toBeNull();
   });
 }
+test("the preview says who will see it: every signed-in member, and nobody else is named", async ({ page }) => {
+  await open(page);
+  await toPreview(page);
+  await expect(panel(page).getByText("Every signed-in member will see this: your base, your character and Discord name, the place and the picture.")).toBeVisible();
+  await expect(panel(page)).not.toContainText(/everyone|other people/i);
+});
 test("blocked at Confirm, and the panel is closed before the answer comes: nothing that was entered stays in the tab's storage", async ({ page }) => {
   const service = await open(page, { slow: { claim: 1000 } });
   await toPreview(page);
@@ -722,7 +728,7 @@ test("saved, but not in the list that others get yet: it does not say that it is
   await toPreview(page);
   await press(page, "Confirm");
   await heading(page, "Your sub-fief is saved");
-  await expect(panel(page).getByText("It may take a few minutes before other people see it.")).toBeVisible();
+  await expect(panel(page).getByText("It may take a few minutes before other members see it.")).toBeVisible();
 });
 
 // ---- closed while something is under way ----------------------------------------------------------------------------------------------
@@ -805,7 +811,7 @@ for (const [when, wait] of [["at once", false], ["later", true]]) {
     if (wait) await expect(page.locator("#toast")).toHaveText("It isn't clear whether Example Camp was removed. Open My sub-fiefs to check.");
     await openPanel(page);
     await heading(page, "1 of 30 sub-fiefs");
-    await expect(panel(page).getByText("Example Camp was removed. Other people may still see it for a few minutes.")).toBeVisible();
+    await expect(panel(page).getByText("Example Camp was removed. Other members may still see it for a few minutes.")).toBeVisible();
     await expect(said(page)).toHaveCount(0);
   });
 }
@@ -933,7 +939,7 @@ test("the picture: how far it is, cancelled, refused, sent again", async ({ page
   service.fail("pictures", { error: "busy", retryAfter: 1 });
   await choose(page);
   await press(page, "Try again");
-  await expect(panel(page).getByText("This is how other people will see it.")).toBeVisible();
+  await expect(panel(page).getByText("This is how other members will see it.")).toBeVisible();
   await filled(page);
 });
 
@@ -957,7 +963,7 @@ test("the picture: all of it is sent and the answer takes long: it says so and s
   expect(await moving()).toBe(true);
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await moving()).toBe(false);
-  const shown = panel(page).getByRole("img", { name: "Your picture, as other people will see it" });
+  const shown = panel(page).getByRole("img", { name: "Your picture, as other members will see it" });
   await expect(shown).toBeVisible();
   expect(await shown.evaluate((i) => i.naturalWidth)).toBe(320); // not the 64 of the member's file
 });
@@ -993,7 +999,7 @@ test("the list: shown on its map, a new picture, and removed after a question", 
   await press(page, "Save");
   await expect(panel(page).getByText("Choose a picture.", { exact: true })).toBeVisible();
   await choose(page);
-  await expect(panel(page).getByText("This is how other people will see it.")).toBeVisible();
+  await expect(panel(page).getByText("This is how other members will see it.")).toBeVisible();
   await press(page, "Save");
   await heading(page, "Your new picture is saved");
   await press(page, "Done");
@@ -1004,7 +1010,7 @@ test("the list: shown on its map, a new picture, and removed after a question", 
   expect(service.list().fiefs).toHaveLength(2);
   await press(page, "Remove Example Camp");
   await press(page, "Remove");
-  await expect(panel(page).getByText("Example Camp was removed. Other people may still see it for a few minutes.")).toBeVisible();
+  await expect(panel(page).getByText("Example Camp was removed. Other members may still see it for a few minutes.")).toBeVisible();
   await heading(page, "1 of 30 sub-fiefs");
   expect(service.list().fiefs.map((f) => f.id)).toEqual(["a2"]);
 });
@@ -1015,7 +1021,7 @@ for (const [what, how] of [["was done", "lost"], ["was not done", "page"]]) {
     await openPanel(page);
     await press(page, "Add a picture to Example Camp");
     await choose(page);
-    await expect(panel(page).getByText("This is how other people will see it.")).toBeVisible();
+    await expect(panel(page).getByText("This is how other members will see it.")).toBeVisible();
     service.fail("replace", how);
     await press(page, "Save");
     await press(page, "Check my list");
@@ -1028,7 +1034,7 @@ for (const [what, how] of [["was done", "lost"], ["was not done", "page"]]) {
     await press(page, "Check my list");
     if (!done) { await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Example Camp wasn't removed. Press Remove to try again."); await press(page, "Remove"); }
     await heading(page, "1 of 30 sub-fiefs");
-    await expect(panel(page).getByText("Example Camp was removed. Other people may still see it for a few minutes.")).toBeVisible();
+    await expect(panel(page).getByText("Example Camp was removed. Other members may still see it for a few minutes.")).toBeVisible();
   });
 }
 // Every picture the service took, by its draft, in the order they came.
@@ -1037,7 +1043,7 @@ function drafts(page) {
   page.on("response", (r) => { const draft = r.headers()["x-fief-draft"]; if (draft) all.push(draft); });
   return all;
 }
-const PICTURE_ALT = "Your picture, as other people will see it";
+const PICTURE_ALT = "Your picture, as other members will see it";
 for (const [way, back] of [["Back", async (page) => { await press(page, "Back"); await press(page, "Continue"); }], ["the close button", async (page) => { await press(page, "Close my sub-fiefs"); await openPanel(page); }]]) {
   test(`a picture chosen for one sub-fief and left with ${way} is not the picture of another that is not saved yet`, async ({ page }) => {
     const service = await open(page, { prepare: ownTwo });
@@ -1169,7 +1175,7 @@ test("closed and opened again while one is removed: another one is not open to c
   await heading(page, "Removing…");
   await expect(panel(page).getByRole("button", { name: /picture/ })).toHaveCount(0);
   await heading(page, "1 of 30 sub-fiefs");
-  await expect(panel(page).getByText("Example Camp was removed. Other people may still see it for a few minutes.")).toBeVisible();
+  await expect(panel(page).getByText("Example Camp was removed. Other members may still see it for a few minutes.")).toBeVisible();
   await press(page, "Add a picture to Example Ice Camp");
   await choose(page);
   await expect(panel(page).getByRole("img", { name: PICTURE_ALT })).toBeVisible();
@@ -1391,7 +1397,7 @@ test("back at the list with nothing changed: it does not say that it has", async
   await openPanel(page);
   await press(page, "Add a picture to Example Camp");
   await choose(page);
-  await expect(panel(page).getByText("This is how other people will see it.")).toBeVisible();
+  await expect(panel(page).getByText("This is how other members will see it.")).toBeVisible();
   await press(page, "Save");
   await heading(page, "Your new picture is saved");
   const asked = routes(service).filter((r) => r === "mine").length;
@@ -1406,7 +1412,7 @@ test("the answer to a new picture is lost, and an admin took the sub-fief or its
   await openPanel(page);
   await press(page, "Replace picture of Example Camp");
   await choose(page);
-  await expect(panel(page).getByText("This is how other people will see it.")).toBeVisible();
+  await expect(panel(page).getByText("This is how other members will see it.")).toBeVisible();
   service.fail("replace", "lost");
   await press(page, "Save");
   await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible();
@@ -1423,7 +1429,7 @@ test("the answer to a new picture is lost, and an admin took the sub-fief or its
 });
 test("the answer to a new picture is lost, and another one is chosen: the first is not shown as the second", async ({ page }) => {
   const service = await open(page, { prepare: ownTwo });
-  const again = async () => { await choose(page); await expect(panel(page).getByText("This is how other people will see it.")).toBeVisible(); };
+  const again = async () => { await choose(page); await expect(panel(page).getByText("This is how other members will see it.")).toBeVisible(); };
   const lose = async (how) => { service.fail("replace", how); await press(page, "Save"); await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible(); };
   const says = (words) => expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText(words);
   await openPanel(page);

@@ -313,8 +313,10 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     if (list) onMap = new Set(list.fiefs.map((f) => f.picture).filter(Boolean));
     if (!open || busy || reading) return; // the next list asks again
     const approved = ["list", "saved"].includes(screen) ? mine.fiefs.map((f) => f.waiting).filter((name) => onMap.has(name) && !followed.has(name)) : [];
-    for (const name of approved) followed.add(name);
-    if (approved.length || crowded()) await begin();
+    if (!approved.length && !crowded()) return;
+    const before = mine;
+    await begin();
+    if (mine && mine !== before) for (const name of approved) followed.add(name); // it has been read; otherwise the next list asks again
   }
   // What the client says of who is signed in, as it happens (#501). While something is being saved it waits for the answer, which tells the member what came of it.
   function heard(code, error) {

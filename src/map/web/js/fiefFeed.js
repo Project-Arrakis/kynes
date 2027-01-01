@@ -28,7 +28,7 @@ export function createFiefFeed({ client, load, clear, onNote, onFault = () => {}
   let held = null; // { until, error, asked }: nothing is asked before that time. `asked`: the service asked for the wait
   let timer = null;
   let loading = false;
-  let again = false;
+  let again = false; // the list is read once more when this one is over. "at once": also when the page would wait by itself, not when the service asked for that
 
   const say = (next) => { state = next; onNote(FIEF_NOTES[next] ?? ""); };
   function shut(next) { out = next !== "loading"; times = 0; held = null; clear(); say(next); } // what was to be asked again is asked no more
@@ -68,7 +68,7 @@ export function createFiefFeed({ client, load, clear, onNote, onFault = () => {}
       register?.check();
       if (!isHidden() && !(out && !register?.can())) { // signed out: there is nothing to ask with before the next token
         loading = true; asked = now();
-        do { again = false; await load(); } while (again);
+        do { if (again === "at once" && !held?.asked) held = null; again = false; await load(); } while (again);
       }
     } catch (error) { onFault(error); } finally { loading = false; plan(); } // an error of the page itself: the next list is read all the same, as it may say that a member is blocked
   }
@@ -84,8 +84,7 @@ export function createFiefFeed({ client, load, clear, onNote, onFault = () => {}
     // A save was refused by something that does not say why (fiefRegister.js, onStray). The list shows whether the member may still see it: it is read at once, and once
     // more when one is on its way, unless the service asked for a wait.
     async ask() {
-      if (loading) { again = true; return; }
-      if (held && !held.asked) held = null;
+      again = "at once";
       await run();
     },
     // what the client says of who is signed in (fiefRegister.js, onState)

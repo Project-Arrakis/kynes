@@ -813,7 +813,8 @@ function clearFiefs() {
     () => tip.replaceChildren(), // what is hidden has their names in it all the same
     () => { if ($("dossier").hidden) $("dossier").replaceChildren(); },
     () => { $("toast").hidden = true; $("toast").textContent = ""; },
-    () => { view.hoverUid = null; say(""); dirty = true; },
+    () => { view.hoverUid = null; dirty = true; },
+    () => say(""),
     scheduleHash // the link does not go on naming the one that was open
   );
 }

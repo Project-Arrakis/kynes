@@ -301,7 +301,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .dossier .note { font-size: 0.8125rem; color: var(--ink-2); margin: 6px 0 0; }
 
 /* ---- My sub-fiefs (#482): where members put their own, on a page with a register. In the rail on a wide window, a sheet on a narrow one. ---- */
-.fiefs-open { display: flex; align-items: center; gap: 8px; align-self: flex-end; flex: none; pointer-events: auto; background: var(--solid-2); border-color: var(--accent); font-weight: 600; box-shadow: var(--shadow); }
+.fiefs-open { display: flex; align-items: center; gap: 8px; align-self: flex-end; flex: none; pointer-events: auto; background: var(--solid-2); border-color: var(--accent); box-shadow: var(--shadow); }
 .fiefs-open .ico, .fiefs .ico { flex: none; width: 22px; height: 22px; }
 .has-fiefs .hint { top: calc(var(--bar-h) + 2 * var(--gap) + var(--tap)); } /* the first-visit card lies below the button */
 .rail > .fiefs { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; padding: 0; overflow: hidden; }
@@ -322,7 +322,8 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .fiefs-body.more { --below: 32px; }
 .fiefs-body.past { --above: 32px; }
 .fiefs .fiefs-body:is(.more, .past) { --fade: linear-gradient(transparent, #000 var(--above, 0px), #000 calc(100% - var(--below, 0px)), transparent); scroll-padding: var(--above, 0px) 0 var(--below, 0px); -webkit-mask-image: var(--fade); mask-image: var(--fade); } /* more lies beyond that edge */
-.fiefs-body h3 { margin: 0; font-size: 1.125rem; line-height: 1.2; overflow-wrap: anywhere; outline: none; }
+.fiefs-body h3 { margin: 0; font-size: 0.875rem; letter-spacing: .02em; line-height: 1.35; text-wrap: balance; overflow-wrap: anywhere; outline: none; }
+.fiefs-name { font-family: var(--font); font-size: 1rem; font-weight: 600; letter-spacing: normal; line-height: 1; text-transform: none; } /* a name in such a title stays as it was written: the heading face has capitals only, and no accented letters (#507) */
 .fiefs-body p { margin: 0; }
 .fiefs-body > .link { align-self: flex-start; }
 .fiefs .link { position: relative; font-size: 0.8125rem; min-height: 0; }
@@ -365,6 +366,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .fiefs-list li:first-child { border-top: 0; padding-top: 0; }
 .fiefs-item { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .fiefs-item > div { min-width: 0; overflow-wrap: anywhere; }
+.fiefs-item b { font-weight: 600; }
 .fiefs-item .muted { display: block; font-size: 0.75rem; }
 .fiefs-thumb { position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 72px; height: 41px; border: 1px solid var(--line); border-radius: 6px; background: var(--chip); overflow: hidden; }
 .fiefs-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -375,7 +377,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .fiefs-wait i { display: block; height: 41px; border-radius: 8px; background: var(--chip); border: 1px solid var(--line); }
 .fiefs .fiefs-foot { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--card-2); }
 .fiefs-foot .btn { flex: 0 1 auto; }
-.fiefs-foot .btn:is(.primary, .danger) { flex: 1 1 auto; font-weight: 700; }
+.fiefs-foot .btn:is(.primary, .danger) { flex: 1 1 auto; font-weight: 700; letter-spacing: .04em; }
 /* To remove is no "Confirm": the colour each look has for a danger (icons.js), and no filled button. */
 .skin-survey { --danger: #7d2410; }
 .skin-survey.lk-dark { --danger: #ff9a6c; }
@@ -675,5 +677,5 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
 /* Panel headings only (issues 391 and 395): never category names, rows, numbers or names of places, which Dune Rise cannot fully write (no percent sign, dashes,
    middle dot or accented letters). One weight and capitals-height letters, so uppercase and no faux bold. Last in the sheet, so it wins over the rules above. */
 .brand-name, .panel h2, .presc-head, .sheet-title, .filters-title, .fold > summary, .look-title, .look-label,
-.dossier h4, .dlg-head h2, .dlg-body h3 { font-family: var(--head); font-weight: 400; font-synthesis: none; text-transform: uppercase; }
+.dossier h4, .dlg-head h2, .dlg-body h3, .fiefs-body h3 { font-family: var(--head); font-weight: 400; font-synthesis: none; text-transform: uppercase; }
 .panel h2, .presc-head, .sheet-title, .filters-title, .fold > summary { font-size: 0.786rem; letter-spacing: .02em; } /* a panel heading, as in the editor: 11 px, with the tight spacing its wide letters want (issue 403) */

@@ -150,6 +150,11 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   };
   const tell = (text) => { live.textContent = ""; live.textContent = text; };
   const away = (words) => { if (!open) toast(words); }; // what came of something after the panel was closed
+  const named = (name) => h("span", { class: "fiefs-name" }, name); // a name inside a title
+  const entitle = (words) => { // the title is drawn in capitals, and a browser would hand those to a screen reader: the label keeps the words as they are written (#507)
+    parts.heading.replaceChildren(...[words].flat());
+    parts.heading.setAttribute("aria-label", parts.heading.textContent);
+  };
   const label = (key) => `${key === "PolarCap" ? "the " : ""}${map.label(key)}`;
   const at = (key) => `${key === "PolarCap" ? "at" : "in"} ${label(key)}`;
   // While the pin is set the map's keys do something else, and the map says so.
@@ -335,7 +340,8 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   function paint() {
     const { heading, kids = [], back = null, step = 0, ...rest } = SCREENS[screen]();
     const main = trouble?.over ? ["Close", () => close()] : rest.main; // to try again would only be refused again
-    parts = { ...parts, heading: h("h3", { tabindex: "-1" }, heading) };
+    parts = { ...parts, heading: h("h3", { tabindex: "-1" }) };
+    entitle(heading);
     box.dataset.screen = screen;
     const known = mine && screen !== "loading" && screen !== "fault"; // until the service has answered, nobody knows who is looking
     who.replaceChildren(...(known ? ["Signed in as ", h("b", {}, mine.member.name)] : []));
@@ -384,7 +390,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       const over = ended; ended = null;
       if (over) end(over.error, over.came);
       else if (!open) { screen = "list"; chosen = null; dropSwap(); } // what close() left for it
-      else if (!job.here() && screen === "loading") { parts.heading.textContent = LOADING; void begin(); }
+      else if (!job.here() && screen === "loading") { entitle(LOADING); void begin(); }
       else if (turned && !trouble?.over) mapChanged(false, trouble);
       turned = false;
     }
@@ -424,7 +430,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     const place = whereOf(target);
     if (!place) { picker.stop(); go("pin"); return; } // the map shown takes no sub-fiefs: the step says where they go
     const byKey = canvas.ownerDocument.activeElement?.matches(":focus-visible") ?? false;
-    if (screen === "loading") parts.heading.textContent = `Loading ${label(target)}…`; // the list is there: it is the map that is waited for
+    if (screen === "loading") entitle([target === "PolarCap" ? "Loading the " : "Loading ", named(map.label(target)), "…"]); // the list is there: it is the map that is waited for
     const there = await move(target, place.sietch, true);
     if (!there || !entry) return;
     const { moved, missing } = there;
@@ -820,9 +826,9 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     replace() {
       const field = shotField();
       queueMicrotask(paintShot);
-      return { heading: `${chosen.picture ? "Replace the picture of" : "Add a picture to"} ${chosen.name}`, kids: [h("p", { class: "muted" }, "The pin and the name stay the same."), field], back: () => toList(), main: ["Save", replace] };
+      return { heading: [chosen.picture ? "Replace the picture of " : "Add a picture to ", named(chosen.name)], kids: [h("p", { class: "muted" }, "The pin and the name stay the same."), field], back: () => toList(), main: ["Save", replace] };
     },
-    remove: () => ({ heading: `Remove ${chosen.name}?`, kids: [h("p", {}, "This removes the sub-fief and its picture. It can't be undone.")], back: () => toList(), main: ["Remove", remove, "danger"] })
+    remove: () => ({ heading: ["Remove ", named(chosen.name), "?"], kids: [h("p", {}, "This removes the sub-fief and its picture. It can't be undone.")], back: () => toList(), main: ["Remove", remove, "danger"] })
   };
 
   // ---- the pin ----

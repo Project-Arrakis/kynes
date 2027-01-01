@@ -230,6 +230,22 @@ test("approved while the panel is open: the list follows, by one more reading, a
   expect(own()).toBe(before + 1);
 });
 
+test("approved while the panel is open, and the member's own list can't be read at first: the next list brings it", async ({ page }) => {
+  const service = await open(page, { clock: true, prepare: camp({ waiting: named("a") }) });
+  await openPanel(page);
+  await expect(state(page, "Example Camp")).toContainText("Picture waiting for approval.");
+  const own = () => service.calls.filter((c) => c.route === "mine").length;
+  const before = own();
+  service.decide("a1", true);
+  service.fail("mine", { error: "busy", retryAfter: 1 });
+  await nextList(page);
+  await expect.poll(own).toBe(before + 1);
+  await expect(state(page, "Example Camp")).toContainText("Picture waiting for approval.");
+  await nextList(page);
+  await expect(state(page, "Example Camp")).toHaveCount(0);
+  await loaded(row(page, "Example Camp").locator("img"));
+});
+
 test("approved while the screen after saving is up: it does not go on saying that the picture waits", async ({ page }) => {
   const service = await open(page, { clock: true, prepare: camp({ picture: named("b") }) });
   await toReplace(page);

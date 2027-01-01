@@ -27,7 +27,7 @@ test("panel headings are in Dune Rise, one weight, in capitals; category names, 
   const head = rules.filter((r) => /font-family:\s*var\(--head\)/.test(r.body));
   assert.equal(head.length, 1);
   const sels = head[0].sel.split(",").map((s) => s.trim());
-  for (const s of [".brand-name", ".panel h2", ".presc-head", ".sheet-title", ".filters-title", ".fold > summary", ".look-title", ".look-label", ".dlg-head h2", ".dlg-body h3"]) assert.ok(sels.includes(s), s);
+  for (const s of [".brand-name", ".panel h2", ".presc-head", ".sheet-title", ".filters-title", ".fold > summary", ".look-title", ".look-label", ".dlg-head h2", ".dlg-body h3", ".fiefs-body h3"]) assert.ok(sels.includes(s), s);
   for (const s of sels) assert.doesNotMatch(s, /\.sub\b|\.n\b|\.results|\.strip|\bdd\b|\.brand-sub/, s);
   assert.match(head[0].body, /font-weight:\s*400/);
   assert.match(head[0].body, /font-synthesis:\s*none/);
@@ -51,6 +51,12 @@ test("a panel heading is the editor's size: 11 px with tight letter spacing (iss
     assert.match(sized.at(-1).body, /font-size:\s*0\.786rem/, h);
     assert.match(sized.at(-1).body, /letter-spacing:\s*\.02em/, h);
   }
+});
+
+test("a step title of the sub-fief panel is a heading, and a name in it stays as it was written (issue 507)", () => {
+  const only = (sel) => rules.filter((r) => r.sel.split(",").some((x) => x.trim() === sel)).map((r) => r.body).join(" ");
+  for (const want of [/font-size:\s*0\.875rem/, /letter-spacing:\s*\.02em/, /font-family:\s*var\(--head\)/]) assert.match(only(".fiefs-body h3"), want);
+  for (const want of [/font-family:\s*var\(--font\)/, /text-transform:\s*none/, /letter-spacing:\s*normal/]) assert.match(only(".fiefs-name"), want);
 });
 
 test("the words drawn on the map use the same faces in every look", () => {

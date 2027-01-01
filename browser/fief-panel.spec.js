@@ -2129,6 +2129,65 @@ test("on a phone the line that says what came of it does not lie over the map's 
   }
 });
 
+// ---- the fonts ------------------------------------------------------------------------------------------------------------------------
+
+test("a step title is in the heading face, a name in it as it was written, and a screen reader gets the words as written", async ({ page }) => {
+  await asVisitor(page);
+  const service = await open(page);
+  service.add("one", { id: "a1", map: "HaggaBasin", sietch: SIETCH, name: "Éxample Camp", character: "Example Pilot", x: -120000, y: 60000 });
+  const face = (where) => where.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { face: s.fontFamily.split(",")[0].replaceAll('"', ""), size: parseFloat(s.fontSize), weight: s.fontWeight, capitals: s.textTransform, spacing: (parseFloat(s.letterSpacing) || 0) / parseFloat(s.fontSize) };
+  });
+  const title = panel(page).getByRole("heading", { level: 3 });
+  const cdp = await page.context().newCDPSession(page);
+  const spoken = async () => (await cdp.send("Accessibility.getFullAXTree")).nodes.filter((n) => n.role?.value === "heading").map((n) => n.name?.value); // what the browser itself hands on
+  if (!narrow(page)) expect((await face(page.locator(".fiefs-open"))).weight, "the button on the map").toBe("400");
+  await openPanel(page);
+  await heading(page, "1 of 30 sub-fiefs");
+  const plain = await face(panel(page).locator(".fiefs-body p, .fiefs-body li").first());
+  const head = { face: "Dune Rise", size: 12.25, weight: "400", capitals: "uppercase", spacing: expect.closeTo(0.02, 3) };
+  expect(await face(title)).toEqual(head);
+  expect(await spoken()).toContain("1 of 30 sub-fiefs");
+  expect((await face(panel(page).locator(".fiefs-item b"))).weight, "a name in the list").toBe("600");
+  expect((await face(panel(page).getByRole("button", { name: "Add a sub-fief" }))).spacing, "the main button").toBeCloseTo(0.04, 3);
+  for (const [button, words] of [["Add a picture to Éxample Camp", "Add a picture to Éxample Camp"], ["Remove Éxample Camp", "Remove Éxample Camp?"]]) {
+    await press(page, button);
+    await heading(page, words);
+    expect(await face(title), words).toEqual(head);
+    expect(await face(title.getByText("Éxample Camp", { exact: true })), words).toMatchObject({ face: plain.face, capitals: "none", spacing: 0 });
+    expect(await spoken(), words).toContain(words);
+    await press(page, "Back");
+  }
+});
+
+test("a title of more than one line leaves the buttons in sight on a phone, with larger text too", async ({ browser }) => {
+  for (const [height, text] of [[812, 16], [812, 24], [568, 24]]) {
+    const context = await browser.newContext({ viewport: { width: 375, height }, hasTouch: true, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    await asVisitor(page);
+    const service = await open(page);
+    await page.evaluate((px) => { document.documentElement.style.fontSize = `${px * 0.875}px`; }, text); // as the browser's own text size does: every size follows it
+    const long = "Example Camp With A Name Of Forty Letter";
+    service.add("one", { id: "a1", map: "HaggaBasin", sietch: SIETCH, name: long, character: "Example Pilot", x: -120000, y: 60000 });
+    await openPanel(page);
+    for (const button of [`Add a picture to ${long}`, `Remove ${long}`]) {
+      await press(page, button);
+      const at = `${height} high, text of ${text} px: ${button}`;
+      const title = panel(page).getByRole("heading", { level: 3 });
+      expect(await title.evaluate((el) => el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight)), at).toBeGreaterThan(1.8);
+      const [box, body, words] = [await panel(page).boundingBox(), await panel(page).locator(".fiefs-body").boundingBox(), await title.boundingBox()];
+      expect(words.y >= body.y && words.y + words.height <= body.y + body.height, `${at}: the title`).toBe(true);
+      for (const b of await panel(page).locator(".fiefs-foot button").all()) {
+        const q = await b.boundingBox();
+        expect(q.y >= body.y + body.height - 1 && q.y + q.height <= Math.min(box.y + box.height, height) + 0.5 && q.x >= 0 && q.x + q.width <= 375, `${at}: ${await b.textContent()}`).toBe(true);
+      }
+      await press(page, "Back");
+    }
+    await context.close();
+  }
+});
+
 // ---- every window and every look ------------------------------------------------------------------------------------------------------
 
 for (const [theme, mode] of LOOKS) {

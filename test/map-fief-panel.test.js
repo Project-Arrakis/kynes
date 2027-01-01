@@ -297,9 +297,9 @@ test("the panel writes text only, and keeps nothing but the entries", () => {
 test("what the owner reads of their picture: that it waits or was not approved, and what is on the map meanwhile", () => {
   assert.equal(pictureState({}), null);
   assert.equal(pictureState({ picture: "a" }), null);
-  assert.deepEqual(pictureState({ waiting: "b" }), ["Picture waiting for approval", "It isn't on the map yet."]);
+  assert.deepEqual(pictureState({ waiting: "b" }), ["Picture waiting for approval", "Other members will see it when it's approved."]);
   assert.deepEqual(pictureState({ picture: "a", waiting: "b" }), ["New picture waiting for approval", "The old one stays on the map until then."]);
-  assert.deepEqual(pictureState({ refused: true }), ["Picture not approved", "You can choose another one."]);
+  assert.deepEqual(pictureState({ refused: true }), ["Picture not approved", "You can add another one."]);
   assert.deepEqual(pictureState({ picture: "a", refused: true }), ["New picture not approved", "The old one is still on the map. You can choose another one."]);
 });
 

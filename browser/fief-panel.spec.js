@@ -882,7 +882,7 @@ for (const [when, wait] of [["at once", false], ["later", true]]) {
     if (wait) await expect(page.locator("#toast")).toHaveText("It isn't clear whether Example Camp was removed. Open My sub-fiefs to check.");
     await openPanel(page);
     await heading(page, "1 of 30 sub-fiefs");
-    await expect(panel(page).getByText("Example Camp was removed. Other members may still see it for about a minute.")).toBeVisible();
+    await expect(panel(page).getByText("Example Camp was removed. Other members may still see it for a few minutes.")).toBeVisible();
     await expect(said(page)).toHaveCount(0);
   });
 }
@@ -1104,7 +1104,7 @@ for (const [what, how] of [["was done", "lost"], ["was not done", "page"]]) {
     await press(page, "Check my list");
     if (!done) { await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Example Camp wasn't removed. Press Remove to try again."); await press(page, "Remove"); }
     await heading(page, "1 of 30 sub-fiefs");
-    await expect(panel(page).getByText("Example Camp was removed. Other members may still see it for about a minute.")).toBeVisible();
+    await expect(panel(page).getByText(`Example Camp was removed. Other members may still see it for ${done ? "a few minutes" : "about a minute"}.`)).toBeVisible();
   });
 }
 // Every picture the service took, by its draft, in the order they came.
@@ -1517,7 +1517,7 @@ const first = {
   replace: async (page, service) => { await press(page, "Add a picture to Example Camp"); await choose(page); await expect(panel(page).getByText("This is how other members will see it.")).toBeVisible(); service.fail("replace", "lost"); await press(page, "Save"); await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible(); return "Save"; },
   relinquish: async (page, service) => { await press(page, "Remove Example Camp"); service.fail("relinquish", "lost"); await press(page, "Remove"); await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible(); return "Remove"; }
 };
-for (const [route, words] of [["replace", "Example Camp has a new picture now."], ["relinquish", "Example Camp was removed. Other members may still see it for about a minute."]]) {
+for (const [route, words] of [["replace", "Example Camp has a new picture now."], ["relinquish", "Example Camp was removed. Other members may still see it for a few minutes."]]) {
   test(`${route}: done, its answer lost, and the next try is refused: the page does not say that it was not done, and the list settles it`, async ({ page }) => {
     const service = await open(page, { prepare: ownTwo, slow: { [route]: 300 } });
     await openPanel(page);

@@ -241,7 +241,13 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       return;
     }
     if (!open) return;
-    if (screen === "loading") { if (had && !entry) note = NO_CHARACTER; start(); return; } // read() has dropped the entries
+    if (screen === "loading" || crowded()) {
+      const at = crowded() ? canvas.ownerDocument.activeElement : null; // listed() has asked, not the member: who is typing somewhere else on the page goes on there
+      if (had && !entry) note = NO_CHARACTER; // read() has dropped the entries
+      start();
+      if (at && at !== canvas.ownerDocument.body && !box.contains(at)) at.focus({ preventScroll: true });
+      return;
+    }
     const words = ASIDE.includes(screen) ? "" : settle(); // such a screen is about another sub-fief: the list says it, which comes after it
     if (words) { trouble = null; note = words; go("list"); } else if (!busy && !entry && STEPS.includes(screen)) { trouble = null; note = NO_CHARACTER; go("list"); }
     else if (screen === "list" && JSON.stringify(mine) !== JSON.stringify(old)) {
@@ -271,6 +277,9 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     return ended !== null;
   }
   function again() { note = trouble?.came ?? ""; trouble = null; mine = null; go("loading"); return begin(); }
+  const crowded = () => screen === "fault" && ["too-many", "slow-down"].includes(trouble.code); // the member's own list was refused for that
+  // Everybody's list has come, so there are not too many requests any more: the member's own is read again (#505). The screen stays as it is until that is here.
+  async function listed() { if (open && !busy && !reading && crowded()) await begin(); }
   // What the client says of who is signed in, as it happens (#501). While something is being saved it waits for the answer, which tells the member what came of it.
   function heard(code, error) {
     if (code === "in") { // they may see everything again
@@ -918,7 +927,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   paintOpener();
 
   return {
-    mapChanged: () => mapChanged(), pinChanged, close, paintPin,
+    mapChanged: () => mapChanged(), listed, pinChanged, close, paintPin,
     isOpen: () => open,
     box: () => (open ? box : null),
     placing: () => open && (screen === "pin" || screen === "check" || screen === "saved"),

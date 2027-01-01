@@ -37,6 +37,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **An error of the page itself does less harm (#503).** When a session ends, everything of the members leaves the page and the panel even if one part of that fails, and the error is in the browser's console.
 - **A closed panel keeps nothing of the member before (#503).** When somebody else signed in while a save was on its way and the panel was closed, its last screen stayed in the page, out of sight.
 - **Too many requests, whoever says so (#503).** When something before the service refuses a call for that, in words the page does not know, the page waits and keeps what it shows, as it does when the service says it. A picture keeps its place for as long as that lasts, and comes afterwards.
+- **No answer puts the list off for long (#505).** The page reads the members' sub-fiefs again after five minutes at the latest, however long an answer asks it to wait, so a block reaches an open page by then. And when the member's own list was refused for too many requests, the open panel comes back by itself.
 - **A long message is not cut (#503).** On the screen of a member who is signed out, the longest message lost a few pixels at its lower edge on a wide window.
 - **Small things (#499).** Escape closes the panel while something is being saved, as the close button does. "Check my list" is no longer offered to a member who is signed out or blocked. Screen readers no longer find the last message of an earlier screen.
 

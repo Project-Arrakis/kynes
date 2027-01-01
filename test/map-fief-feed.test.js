@@ -212,6 +212,20 @@ test("every retry waits what the service asks for and a few seconds more, by cha
 
 // #503: too many requests, said for an hour. Once by the service, and once by something before it, whose body the page does not know.
 const CROWDED = [{ error: "too-many", retryAfter: 10 }, { status: 429, body: { success: false } }];
+// #505: only the list says that a member is blocked, so no answer may put it off for long. Nobody can tell the service's words from a copy of them.
+test("an answer that asks for an hour or a day: the list is read again after five minutes, and a member who was blocked meanwhile sees nothing any more", async (t) => {
+  for (const how of [{ error: "too-many", retryAfter: 3600 }, { status: 429, body: { error: "new-word", retryAfter: 3600 } }, { error: "busy", retryAfter: 86_400 }]) {
+    const p = await page(t);
+    p.service.fail("list", how);
+    await p.after(65_000); // the second list
+    p.service.block("one");
+    await p.after(299_000);
+    assert.deepEqual([p.shown, p.routes().length], [["Example Camp"], 2], "a wait that was asked for is kept until then");
+    await p.after(1_000);
+    assert.deepEqual([p.shown, p.notes.at(-1)], [null, FIEF_NOTES.blocked], JSON.stringify(how));
+    t.mock.timers.reset();
+  }
+});
 test("too many requests for an hour: the list stays and is asked for about once a minute; a page that is opened meanwhile signs in with the same token", async (t) => {
   for (const how of CROWDED) {
     const p = await page(t);

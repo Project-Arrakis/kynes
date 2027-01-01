@@ -336,7 +336,7 @@ test("sietch server: the stream, history and data routes take a running sietch's
 test("sietch data: the feed's live resource list (one unnamed sietch) is not used on a map with two sietches; the Console's places are shown and the answer says why", async () => {
   const client = { getJson: async (path) => (path === "/api/map/poi"
     ? { rows: [{ id: "c1", type: "ore", subtype: "IronOre", x: 10, y: 10 }] }
-    : { rows: [{ id: "a1", type: "spice_active", subtype: "large", x: 1, y: 1, partition_id: 1 }, { id: "a2", type: "spice_active", subtype: "large", x: 2, y: 2, partition_id: 37 }, { id: "a3", type: "spice_active", subtype: "large", x: 3, y: 3, partition_id: null }] }) };
+    : { rows: [{ id: "a1", type: "spice_active", subtype: "large", x: 1, y: 1, partition_id: 1 }, { id: "a2", type: "spice_active", subtype: "large", x: 2, y: 2, partition_id: 37 }, { id: "a3", type: "spice_active", subtype: "large", x: 3, y: 3 }] }) }; // a3: an older Console does not say which copy it is on (#514)
   const feedRows = [{ i: "n1", t: "ore", s: "IronOre", x: 20, y: 20, z: 0, sp: 1 }];
   let copy = { rows: feedRows, omitted: 0 };
   const resources = { due: () => false, ensure: async () => {}, peek: () => ({ state: "live", copy }), inspect: () => ({ state: "live" }) };

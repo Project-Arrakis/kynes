@@ -269,8 +269,10 @@ test("everybody's list has the name, and the member's own still says that it wai
   for (let i = 0; i < 3; i++) {
     const lists = count("list");
     service.change("b1", { name: `Example Tower ${i}` });
+    const read = i === 0 && page.waitForResponse((r) => new URL(r.url()).pathname.endsWith("/fief-register/mine"));
     await nextList(page);
     await expect.poll(() => count("list")).toBeGreaterThan(lists);
+    if (read) { await read; await page.waitForTimeout(150); } // and the page has read it: the clock goes on by more than a minute, and an answer still on its way would be given up and asked for again
   }
   await expect.poll(() => count("mine")).toBe(own + 1);
   await expect(state(page, "Example Camp")).toContainText("Picture waiting for approval.");

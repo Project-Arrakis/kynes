@@ -33,8 +33,10 @@ export const FAKE_MEMBERS = Object.freeze({
 
 // what tells one member from another: always the same one, and nobody's id can be read from it
 const keyOf = (who) => createHash("sha256").update(`fake-register ${who}`).digest("hex").slice(0, 32);
-// What the proxy before the service says by itself: a page of its own, not JSON.
-const proxy = (status, words) => ({ status, headers: { "content-type": "text/html" }, body: Buffer.from(`<html><body>${words}</body></html>`) });
+// What the proxy before the service says by itself: its refusals are in the service's words, and when the service does not run it is a page of its own, not JSON.
+const proxy = (status, words) => ({ status, headers: { "content-type": "application/json" }, body: Buffer.from(JSON.stringify(words)) });
+const tooOften = () => proxy(429, { error: "slow-down", retryAfter: 10 });
+const notRunning = () => ({ status: 502, headers: { "content-type": "text/html" }, body: Buffer.from("<html><body>Bad gateway</body></html>") });
 
 class Refused extends Error {
   constructor(code, more = {}) { super(code); this.code = code; this.more = more; }
@@ -83,7 +85,7 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
   }
   // a JSON body with exactly these fields, each of its type
   function fields(headers, body, want) {
-    if (!/^application\/json\b/.test(headers["content-type"] || "") || body.length > 8192) throw new Refused("request");
+    if (!/^application\/json\b/.test(headers["content-type"] || "")) throw new Refused("request");
     let value;
     try { value = JSON.parse(Buffer.from(body).toString("utf8")); } catch { throw new Refused("request"); }
     const good = value !== null && typeof value === "object" && Object.keys(value).sort().join() === Object.keys(want).sort().join() && Object.entries(want).every(([k, type]) => typeof value[k] === type);
@@ -179,9 +181,10 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
     };
     try {
       const route = path.slice(path.indexOf(ROOT) + ROOT.length);
+      if (route !== "pictures" && body.length > 8192) return proxy(413, { error: "too-large" });
       if (route === "session") {
         signIns = signIns.filter((t) => now() - t < 60_000);
-        if (signIns.length >= 10) return proxy(429, "Too many requests");
+        if (signIns.length >= 10) return tooOften();
         signIns.push(now());
       }
       if (!path.includes(ROOT) || !Object.hasOwn(METHODS, route)) throw new Refused("route");
@@ -216,7 +219,7 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
     if (how === "offline") return null;
     if (how === "silent") return new Promise(() => {});
     if (how === "lost") { answer(request); return null; }
-    if (how === "page") return proxy(502, "Bad gateway");
+    if (how === "page") return notRunning();
     if (how.error) return { status: CODES[how.error], headers: { "content-type": "application/json" }, body: Buffer.from(JSON.stringify(how)) };
     return { status: how.status, headers: { "content-type": "application/json" }, body: Buffer.from(typeof how.body === "string" ? how.body : JSON.stringify(how.body)) };
   }
@@ -245,7 +248,7 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
       const body = new Uint8Array(await file.arrayBuffer());
       for (const share of [0.5, 1]) { if (this.over) return; this.upload.onprogress?.({ lengthComputable: true, loaded: body.length * share, total: body.length }); await null; }
       if (this.over) return;
-      const got = !this.only ? proxy(429, "Too many requests") : await exchange({ method: this.method, path: this.path, headers: { ...this.headers, origin, "content-length": String(body.length) }, body });
+      const got = !this.only ? tooOften() : await exchange({ method: this.method, path: this.path, headers: { ...this.headers, origin, "content-length": String(body.length) }, body });
       if (!got) { end("onerror"); return; }
       this.got = got; this.status = got.status; this.response = new Blob([got.body], { type: got.headers["content-type"] });
       end("onload");
@@ -258,6 +261,7 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
     fail: (route, how, times = 1) => { for (let i = 0; i < times; i++) planned.push({ route, how }); },
     endSessions: () => sessions.clear(),
     block: (who) => { blocked.add(who); }, // the session stays: whatever it asks for from now on is refused with the reason
+    unblock: (who) => { blocked.delete(who); for (const [key, one] of sessions) if (one.who === who) sessions.delete(key); }, // none from before comes back to life
     change: (id, fields) => { const found = fiefs.find((f) => f.fief.id === id); found.fief = { ...found.fief, ...fields }; }, // as an admin does
     remove: (id) => { const at = fiefs.findIndex((f) => f.fief.id === id); if (at >= 0) fiefs.splice(at, 1); },
     arrival: (ms) => { arrival = ms; }, // from now on a picture takes this long to arrive

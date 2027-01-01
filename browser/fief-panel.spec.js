@@ -1649,6 +1649,23 @@ test("blocked in the middle: it says so at once, nothing that was entered stays,
   await expect(panel(page).getByText("You're not allowed to add or change sub-fiefs. If you think this is a mistake, contact an admin.")).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem("kynes.fief-entry"))).toBeNull(); // nothing of this member is left for the next one
 });
+test("blocked, and then unblocked: the old session has ended, and after the next sign-in everything works again", async ({ page }) => {
+  const service = await open(page);
+  await toPreview(page);
+  service.block("one");
+  await press(page, "Confirm");
+  await heading(page, "You can't add sub-fiefs");
+  service.unblock("one");
+  await press(page, "Close");
+  await openPanel(page);
+  await heading(page, "You're signed out");
+  await nothingOf(page);
+  await page.goto("about:blank");
+  await page.goto(`${ORIGIN}/#map=HaggaBasin&fief-token=${service.token()}`);
+  await ready(page);
+  await openPanel(page);
+  await heading(page, "You have no sub-fiefs yet");
+});
 test("the session ends at the preview: nothing to confirm any more, and after the next sign-in the entries are there", async ({ page }) => {
   const service = await open(page);
   await toPreview(page);

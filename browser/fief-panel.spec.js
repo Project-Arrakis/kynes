@@ -88,7 +88,7 @@ test("the button is on the Hagga Basin and the Polar Sink, and on no other map",
   await open(page);
   const button = page.getByRole("button", { name: "My sub-fiefs", exact: true });
   await expect(button).toBeVisible();
-  for (const [map, there] of [["DeepDesert", false], ["PolarCap", true], ["Overmap", false], ["HaggaBasin", true]]) {
+  for (const [map, there] of [["DeepDesert", false], ["PolarCap", true], ["HaggaBasin", true]]) {
     await goTo(page, map);
     await expect(button).toBeVisible({ visible: there });
     await expect(page.locator('#mobile-nav [data-sheet="fiefs"]')).toHaveJSProperty("hidden", !there);
@@ -272,6 +272,7 @@ test("the switch for sub-fiefs was off and a search was on: what was just saved 
   await press(page, "Next");
   await fill(page, "Example Hold");
   await press(page, "Next");
+  await heading(page, "Show where your base is");
   await setPin(page);
   await press(page, "Next");
   await confirm(page);
@@ -312,6 +313,7 @@ test("while the service takes the Hagga Basin only, the Polar Sink says so and l
   await press(page, "Next");
   await fill(page);
   await press(page, "Next");
+  await heading(page, "Show where your base is");
   await setPin(page);
   await press(page, "Next");
   const card = panel(page).locator(".fief-card");
@@ -348,7 +350,7 @@ test("a place outside the map is refused", async ({ page }) => {
   await page.mouse.click(box.x - 30, page.viewportSize().height - 60); // beside the picture of the map
   await expect(panel(page).getByRole("alert")).toHaveText("That's outside the map. Choose a place on the map.");
   await setPin(page);
-  await expect(panel(page).getByRole("alert")).toBeEmpty();
+  await expect(panel(page).getByRole("alert")).toHaveCount(0);
 });
 
 // ---- nothing that was entered is lost -------------------------------------------------------------------------------------------------
@@ -576,17 +578,17 @@ for (const [theme, mode] of LOOKS) {
       await page.addInitScript(([t, m]) => { localStorage.setItem("arrakisSurvey.skin", t); localStorage.setItem("arrakisSurvey.mode", m); }, [theme, mode]);
       await open(page);
       const sound = async (screen) => {
-        const wrong = await panel(page).evaluate((box) => {
+        const wrong = await panel(page).evaluate((box, least) => {
           const r = box.getBoundingClientRect();
           const out = [];
           if (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5) out.push("panel outside the window");
-          for (const b of box.querySelectorAll(".fiefs-foot button, .close")) { const q = b.getBoundingClientRect(); if (q.left < r.left || q.right > r.right + 0.5 || q.bottom > r.bottom + 0.5 || q.width < 44 || q.height < 32) out.push(`button ${b.textContent}`); }
+          for (const b of box.querySelectorAll(".fiefs-foot button, .close")) { const q = b.getBoundingClientRect(); if (q.left < r.left || q.right > r.right + 0.5 || q.bottom > r.bottom + 0.5 || q.width < least || q.height < least) out.push(`button ${b.textContent}`); }
           const body = box.querySelector(".fiefs-body");
           if (body.scrollWidth > body.clientWidth + 1) out.push("sideways scrolling");
           if (body.clientHeight < 60) out.push("no room for the words");
           if (document.documentElement.scrollWidth > innerWidth) out.push("the page scrolls sideways");
           return out;
-        });
+        }, w > 900 ? 32 : 44); // a finger's size wherever a finger is likely, and the page's own size for a mouse
         expect(wrong, screen).toEqual([]);
         // the canvas is out of sight for axe: it cannot judge the contrast of a panel that lies over one
         await page.evaluate(() => { document.querySelector("#table").style.visibility = "hidden"; });

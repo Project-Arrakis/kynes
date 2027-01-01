@@ -92,8 +92,8 @@ test("the same address by itself, in no frame, does not sign in: a link must not
   await page.goto(`${SITE}/#map=HaggaBasin&fief-token=${token}`);
   await expect.poll(() => page.url()).toContain("&x="); // the map is up and has written its link
   expect(page.url()).not.toContain("fief-token");
-  await expect.poll(() => page.evaluate(() => performance.getEntriesByType("resource").some((r) => r.name.endsWith("/js/fiefRegister.js")))).toBe(true);
-  await page.waitForTimeout(500); // the client is there, and has had its chance to sign in
+  await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click(); // the client is loaded now at the latest, and has its chance to sign in
+  await expect(page.getByRole("region", { name: "My sub-fiefs" }).getByRole("heading", { level: 3 })).toHaveText("You're signed out");
   expect(service.calls).toEqual([]);
   await page.unrouteAll({ behavior: "wait" });
 });

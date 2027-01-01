@@ -8,7 +8,7 @@
 import { FIEF_KIND } from "./fiefs.js";
 import { fiefCard, fiefPicture, h, keepPicture } from "./panels.js";
 
-export const FIEF_MAPS = ["HaggaBasin", "PolarCap"]; // where sub-fiefs can be: until the service has said which of them it takes
+export const FIEF_MAPS = ["HaggaBasin", "PolarCap"]; // where the button is. The service says on which of them it takes new ones; the member's list is on both
 const STEPS = ["character", "details", "pin", "check"];
 const ENTRY_KEY = "kynes.fief-entry";
 const SHRINK_OVER = 3 * 1024 * 1024;
@@ -518,7 +518,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
 
   // ---- opening and closing ----
   function paintOpener() {
-    const on = openMaps().includes(map.key());
+    const on = FIEF_MAPS.includes(map.key());
     opener.hidden = !on || open;
     tab.hidden = !on;
     canvas.ownerDocument.body.classList.toggle("has-fiefs", on);
@@ -549,7 +549,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   function mapChanged() {
     paintOpener();
     if (!open || moving) return;
-    if (!openMaps().includes(map.key())) {
+    if (!FIEF_MAPS.includes(map.key())) {
       const under = Boolean(entry);
       close({ quiet: true });
       if (under) toast(`Your entries are kept. Open ${openMaps().map(label).join(" or ")} to continue.`);
@@ -557,7 +557,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     }
     if (entry?.pin && entry.pin.map !== map.key()) {
       entry.pin = null; keep();
-      if (screen === "pin" || screen === "check") { picker.stop(); void toStep("pin").then(() => { note = `You changed the map, so set your pin again on ${label(map.key())}.`; go("pin"); }); return; }
+      if (screen === "pin" || screen === "check") { picker.stop(); void toStep("pin").then(() => { if (!whereOf(map.key())) return; note = `You changed the map, so set your pin again on ${label(map.key())}.`; go("pin"); }); return; }
     }
     if (screen === "pin") void toStep("pin");
     else if (screen === "list" && parts.addable !== canAddHere()) paint();

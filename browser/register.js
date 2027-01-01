@@ -21,6 +21,7 @@ export async function withRegister(page, { origin, calls = "**", slow = {}, ...o
     const body = request.postDataBuffer() ?? (upload ? FAKE_PICTURE : undefined); // a browser may not tell a check the bytes of a file it sends
     const wait = slow[path.split("/").pop()];
     if (wait) await new Promise((done) => { setTimeout(done, wait); });
+    if (request.failure()) return; // given up by the page meanwhile: the service never had it
     const got = await service.exchange({ method: request.method(), path, headers: { ...headers, ...(upload ? { "content-length": String(body.length) } : {}) }, body });
     await (got ? route.fulfill(got) : route.abort()).catch(() => {}); // the page may have given the call up meanwhile
   });

@@ -307,7 +307,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .fiefs .grab { display: none; }
 .fiefs header { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding-right: 6px; border-bottom: 1px solid var(--line); }
 .fiefs header h2 { margin: 0; }
-.fiefs .close { width: var(--tap); height: var(--tap); border: 0; border-radius: 8px; background: none; color: var(--ink-2); font-size: 1.5rem; line-height: 1; }
+.fiefs .close { flex: none; width: var(--tap); height: var(--tap); border: 0; border-radius: 8px; background: none; color: var(--ink-2); font-size: 1.5rem; line-height: 1; }
 .fiefs .close:hover { color: var(--accent); background: var(--chip); }
 .fiefs-who { padding-top: 8px; font-size: 0.75rem; color: var(--ink-2); overflow-wrap: anywhere; }
 .fiefs-who b { color: var(--ink); }

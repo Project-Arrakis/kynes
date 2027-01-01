@@ -155,3 +155,15 @@ const html = () => read("src/map/web/index.html");
 test("#423: the Help text is a named region that takes the keyboard, so it can be scrolled", () => {
   assert.match(html(), /<div class="dlg-body" tabindex="0" role="region" aria-labelledby="help-title">/);
 });
+
+test("#424: the zoom card, the status bar and the Map style panel are landmarks", () => {
+  assert.match(html(), /<div class="look" id="look" role="region" aria-label="Map style" hidden>/);
+  // the zoom card stays the group "Zoom" and the status bar a plain element (#154): one landmark goes round both
+  assert.match(html(), /<section aria-label="Zoom and status">\n<div class="maptools" id="maptools" role="group" aria-label="Zoom">[\s\S]*?<div class="strip" id="strip">[\s\S]*?\n<\/div>\n<\/section>\n/);
+});
+
+test("#424: the card's headings step from the page's h1 by one level", () => {
+  const panels = read("src/map/web/js/panels.js");
+  assert.match(panels, /h\("h3", \{ "aria-level": "2" \}, item\.title\)/); // on a phone no level 2 stands before the card's title
+  assert.equal([...panels.matchAll(/h\("h4", \{ "aria-level": "3" \}, "(Within 1 km|Nearest destinations)"\)/g)].length, 2);
+});

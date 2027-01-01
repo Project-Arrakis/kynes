@@ -800,11 +800,11 @@ async function startRegister() {
     const { createRegister } = await (tries++ ? import(`./fiefRegister.js?try=${tries}`) : import("./fiefRegister.js")); // a browser may remember that a file did not come: the next try has another address
     return createRegister({ signIn, maps: () => (store.s.config?.maps || []).map((m) => m.key), onMine: store.settleFiefs });
   };
-  view.pick = createPointPicker({ cam, reduced: () => view.reduced, onChange: () => { app.fiefs.pinChanged(); dirty = true; } });
+  const picker = createPointPicker({ cam, reduced: () => view.reduced, onChange: () => { app.fiefs.pinChanged(); dirty = true; } });
   let tabStorage = null;
   try { tabStorage = window.sessionStorage; } catch { /* blocked: the entries are kept while the page is open */ }
   app.fiefs = createFiefPanel({
-    rail: $("rail"), nav: $("mobile-nav"), canvas, icon: (size) => icons().node(FIEF_KIND, size), client, picker: view.pick, storage: tabStorage, toast: app.toast,
+    rail: $("rail"), nav: $("mobile-nav"), canvas, icon: (size) => icons().node(FIEF_KIND, size), client, picker, storage: tabStorage, toast: app.toast,
     map: {
       key: () => store.s.mapKey, label: (key) => store.s.config.maps.find((m) => m.key === key)?.label || key, show: showFor, narrow: () => PHONE.matches,
       flyTo: (fief) => app.flyTo(fief.x, fief.y, null), showFief: store.showFief, hideFief: store.hideFief,
@@ -812,8 +812,9 @@ async function startRegister() {
       reveal() { if (view.query) { $("q").value = ""; setQuery(""); } if (view.off.delete(FIEF_KIND)) app.filtersChanged(); panels.refreshLayers(); }
     },
     beforeOpen() { hideHint(); setLookOpen(false); closeSheets(); if (view.selectedUid) app.select(null); },
-    onLayout() { canvas.classList.toggle("picking", Boolean(view.host?.picking() || view.pick.active())); syncNav(); syncSheetInset(); }
+    onLayout() { canvas.classList.toggle("picking", Boolean(view.host?.picking() || picker.active())); syncNav(); syncSheetInset(); }
   });
+  view.pick = picker; // from here on the map's clicks and keys ask it, and the panel is there to answer
   new ResizeObserver(syncSheetInset).observe($("rail").querySelector(".fiefs"));
   if (fiefToken) void app.fiefs.warm(); // a token does not live long, so it is used now; what went wrong is said when the panel is opened
 }

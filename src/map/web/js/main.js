@@ -170,7 +170,7 @@ DARK.addEventListener?.("change", () => { if (view.mode === "system") applyLook(
 const lookBtn = $("look-btn"); const lookSheet = $("look");
 function setLookOpen(open) {
   lookSheet.hidden = !open; lookBtn.setAttribute("aria-expanded", String(open));
-  if (open) { if (PHONE.matches) app.fiefs?.close({ quiet: true }); closeSheets(); lookSheet.querySelector('[aria-pressed="true"]')?.focus(); } // the Look panel and a sheet are never open together (#127)
+  if (open) { closeSheets(); if (PHONE.matches) app.fiefs?.close({ quiet: true }); lookSheet.querySelector('[aria-pressed="true"]')?.focus(); } // the Look panel and a sheet are never open together (#127)
 }
 lookBtn.addEventListener("click", () => setLookOpen(lookSheet.hidden));
 $("look-close").addEventListener("click", () => { setLookOpen(false); lookBtn.focus(); });

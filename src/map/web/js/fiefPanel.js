@@ -413,13 +413,20 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       ? { kids: [h("p", {}, "You have a sub-fief that isn't saved yet. ", link("Start over", () => { dropEntry(); add(); }))], main: ["Continue", () => toStep(resumeStep(entry, shot?.state === "ready"))] }
       : { main: ["Add a sub-fief", add] };
   }
+  async function toPlace(fief) {
+    const { missing } = await move(fief.map, fief.sietch ?? null);
+    if (missing) { setTrouble({ text: `${fief.sietch} isn't running right now. The map will show this sub-fief when it's back.` }); return; }
+    map.reveal();
+    map.flyTo(fief);
+    if (map.narrow()) close();
+  }
   function rowOf(fief) {
     const act = (text, more, run) => button(text, run, { "aria-label": `${text}${more}` });
     return h("li", {},
       h("div", { class: "fiefs-item" }, h("span", { class: "fiefs-thumb" }, icon(28), fiefPicture({ uid: `m:${fief.id}`, title: fief.name, picture: fief.picture }, "")),
         h("div", {}, h("b", {}, fief.name), h("span", { class: "muted" }, [fief.character, placeWords(fief)].filter(Boolean).join(" · ")))),
       h("div", { class: "fiefs-row" },
-        act("Show", ` ${fief.name} on the map`, () => { void move(fief.map, fief.sietch ?? null).then(() => { map.reveal(); map.flyTo(fief); if (map.narrow()) close(); }); }),
+        act("Show", ` ${fief.name} on the map`, () => { trouble = null; void toPlace(fief); }),
         act(fief.picture ? "Replace picture" : "Add a picture", ` ${fief.picture ? "of" : "to"} ${fief.name}`, () => { chosen = fief; dropShot(); trouble = null; go("replace"); }),
         act("Remove", ` ${fief.name}`, () => { chosen = fief; trouble = null; go("remove"); })));
   }

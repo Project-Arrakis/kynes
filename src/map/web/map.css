@@ -301,7 +301,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 /* ---- My sub-fiefs (#482): where members put their own, on a page with a register. In the rail on a wide window, a sheet on a narrow one. ---- */
 .fiefs-open { display: flex; align-items: center; gap: 8px; align-self: flex-end; flex: none; pointer-events: auto; background: var(--solid-2); border-color: var(--accent); font-weight: 600; box-shadow: var(--shadow); }
 .fiefs-open .ico, .fiefs .ico { flex: none; width: 22px; height: 22px; }
-body.has-fiefs .hint { top: calc(var(--bar-h) + 2 * var(--gap) + var(--tap)); } /* the first-visit card lies below the button */
+.has-fiefs .hint { top: calc(var(--bar-h) + 2 * var(--gap) + var(--tap)); } /* the first-visit card lies below the button */
 .rail > .fiefs { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; padding: 0; overflow: hidden; }
 .fiefs > * { flex: none; margin: 0; padding: 0 14px; }
 .fiefs .grab { display: none; }
@@ -522,7 +522,6 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .presc .presc-list li.go { padding: 0; }
   /* My sub-fiefs: a sheet as the others, and the button for it is in the dock */
   .fiefs-open { display: none; }
-  body.has-fiefs .hint { top: auto; }
   .rail > .fiefs { --room: calc(100vh - var(--bar-h) - var(--dock-h) - var(--strip-h) - 16px); max-height: min(72vh, var(--room)); overflow: hidden; }
   .rail > .fiefs[data-screen="pin"] { max-height: min(46vh, var(--room)); }
   .rail > .fiefs:is([data-screen="check"], [data-screen="saved"]) { max-height: min(72vh, calc(var(--room) - 48px)); } /* the pin stays in sight above it */

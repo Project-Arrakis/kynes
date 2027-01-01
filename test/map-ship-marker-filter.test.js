@@ -163,16 +163,16 @@ test("row: the Ships group is always listed, on every map ships fall on, empty o
   }
 });
 
-test("row: the count says how many have landed and how many are falling, and the tooltip says the same in words", () => {
+test("row: the count says how many have crashed and how many are falling, and the tooltip says the same in words", () => {
   const live = [at("landed", 1, 0, 0), at("landed", 2, 0, 0), at("falling", 3, 0, 0)];
   const row = shipRow(buildTree({ mapKey: "HaggaBasin", live, off: defaultState().off }));
   assert.deepEqual([row.n, row.landed, row.falling], [3, 2, 1]);
-  assert.equal(liveCountText(row).count, "2 landed · 1 falling");
-  assert.match(liveCountText(row).title, /2 landed and 1 falling/);
+  assert.equal(liveCountText(row).count, "2 crashed · 1 falling");
+  assert.match(liveCountText(row).title, /2 crashed and 1 falling/);
   const offRow = shipRow(buildTree({ mapKey: "DeepDesert", live, off: new Set([SHIP]) }));
-  assert.equal(liveCountText(offRow).count, "2 landed · 1 falling", "the count stays: it is what the server reports");
+  assert.equal(liveCountText(offRow).count, "2 crashed · 1 falling", "the count stays: it is what the server reports");
   assert.match(liveCountText(offRow).title, /switched off/);
-  assert.equal(liveCountText(shipRow(buildTree({ mapKey: "HaggaBasin", live: [at("falling", 1, 0, 0)] }))).count, "0 landed · 1 falling");
+  assert.equal(liveCountText(shipRow(buildTree({ mapKey: "HaggaBasin", live: [at("falling", 1, 0, 0)] }))).count, "0 crashed · 1 falling");
 });
 
 test("row: the worm and storm rows keep their plain count", () => {

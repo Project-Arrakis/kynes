@@ -90,24 +90,24 @@ test("row: waiting ships are counted in words, and only when there are some", ()
   const live = [item("landed", 1), item("falling", 2, { p: 0.5 }), item("waiting", 3), item("waiting", 4)];
   const row = buildTree({ mapKey: "HaggaBasin", live }).live.flatMap((l) => l.rows).find((r) => r.key === "live-ship");
   assert.deepEqual([row.n, row.landed, row.falling, row.waiting], [4, 1, 1, 2]);
-  assert.equal(liveCountText(row).count, "1 landed · 1 falling · 2 waiting");
-  assert.match(liveCountText(row).title, /2 waiting to land/);
+  assert.equal(liveCountText(row).count, "1 crashed · 1 falling · 2 waiting");
+  assert.match(liveCountText(row).title, /2 waiting to crash/);
   const none = buildTree({ mapKey: "HaggaBasin", live: [item("landed", 1)] }).live.flatMap((l) => l.rows).find((r) => r.key === "live-ship");
-  assert.equal(liveCountText(none).count, "1 landed · 0 falling", "no waiting words without a waiting ship");
+  assert.equal(liveCountText(none).count, "1 crashed · 0 falling", "no waiting words without a waiting ship");
 });
 
 test("row: a ship in a state nobody knows is still a ship on the map, counted in the total, and never breaks the words", () => {
   const live = [item("landed", 1), item("hovering", 2)];
   const row = buildTree({ mapKey: "HaggaBasin", live }).live.flatMap((l) => l.rows).find((r) => r.key === "live-ship");
   assert.equal(row.n, 2);
-  assert.equal(liveCountText(row).count, "1 landed · 0 falling");
+  assert.equal(liveCountText(row).count, "1 crashed · 0 falling");
 });
 
-test("prescience: a waiting ship has its row, 'Ship waiting to land', with its place and no time; unknown states have none", () => {
+test("prescience: a waiting ship has its row, 'Ship waiting to crash', with its place and no time; unknown states have none", () => {
   const rows = prescienceRows({ nextCycleAt: null, now: NOW, items: [item("waiting", 1), item("hovering", 2), item("falling", 3)] });
   const w = rows.find((r) => r.key === "ship-l:f:ship:1");
   assert.ok(w);
-  assert.equal(w.name, "Ship waiting to land");
+  assert.equal(w.name, "Ship waiting to crash");
   assert.equal(w.left, null);
   assert.ok(Number.isFinite(w.x) && Number.isFinite(w.y));
   assert.equal(rows.filter((r) => r.kind === "ship").length, 2);

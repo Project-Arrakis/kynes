@@ -15,6 +15,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 - **Embedding contract:** the page reads a version 1 or a version 2 list at `/api/map/fiefs`, and the service answers in the version of the file. Nothing listed before was changed or removed (#475).
 
+### Changed
+
+- **A fallen ship has crashed, not landed (#473).** The Prescience card, the Ships row, the marker's words and the details card now say "crashed" and "waiting to crash". Nothing in the feed or the settings changes.
+
 ### Fixed
 
 #### For operators

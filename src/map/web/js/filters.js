@@ -144,8 +144,8 @@ export function shownText(v, n, emptyWords = "none") {
 export function spentText(n, sp) {
   return sp > 0 ? `${n} node${n === 1 ? "" : "s"}, ${sp} spent` : "";
 }
-// What a live row's count and its tooltip say. The fallen-ship row says how many have landed and how many are falling, and how many
-// wait to land when there are some, as the reference map does; "none right now" when there is none, like the Spice rows. The other
+// What a live row's count and its tooltip say. The fallen-ship row says how many have crashed and how many are falling, and how many
+// wait to crash when there are some, as the reference map does; "none right now" when there is none, like the Spice rows. The other
 // live rows keep their plain number. The count is what the server reports, so switching the row off changes the tooltip only.
 export function liveCountText(row) {
   if (row.switchedOff) return { count: "switched off here", title: "Switched off on this map by whoever runs it: nothing of it is drawn, counted or listed" }; // #208
@@ -154,8 +154,8 @@ export function liveCountText(row) {
   const waiting = row.waiting ? ` · ${row.waiting} waiting` : "";
   const off = row.v === 0 ? "; switched off" : "";
   return {
-    count: `${row.landed} landed · ${row.falling} falling${waiting}`,
-    title: `${row.landed} landed and ${row.falling} falling${row.waiting ? `, ${row.waiting} waiting to land` : ""}, as the server reports them now${off}`
+    count: `${row.landed} crashed · ${row.falling} falling${waiting}`,
+    title: `${row.landed} crashed and ${row.falling} falling${row.waiting ? `, ${row.waiting} waiting to crash` : ""}, as the server reports them now${off}`
   };
 }
 export function shownTitle(v, n, emptyWords = "none") {

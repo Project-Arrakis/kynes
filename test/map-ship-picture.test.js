@@ -60,8 +60,8 @@ test("row: switching it off hides every ship and only ships", () => {
 
 test("words: the hover says falling or landed; an unknown state says nothing extra", () => {
   assert.equal(describeMark({ item: ship("falling") }, "around sector E4").detail, "Fallen ships · falling");
-  assert.equal(describeMark({ item: ship("landed") }, "around sector E4").detail, "Fallen ships · landed");
-  assert.match(describeMark({ item: ship("landed") }, "x").spoken, /Fallen ship, Fallen ships · landed/);
+  assert.equal(describeMark({ item: ship("landed") }, "around sector E4").detail, "Fallen ships · crashed");
+  assert.match(describeMark({ item: ship("landed") }, "x").spoken, /Fallen ship, Fallen ships · crashed/);
   assert.equal(describeMark({ item: ship("waiting") }, "x").detail, "Fallen ships · waiting", "the feed's third state is written too (#207)");
   assert.equal(describeMark({ item: ship("hovering") }, "x").detail, "Fallen ships", "a state the feed does not send is not written");
   assert.equal(describeMark({ item: ship(undefined) }, "x").detail, "Fallen ships");

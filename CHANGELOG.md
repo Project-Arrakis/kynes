@@ -11,11 +11,11 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 #### Map
 
 - **A map without a picture has no rings in Survey (#488).** The large faint rings looked like a radar's and meant nothing. Thumper, the radar, keeps them.
-- **A sub-fief's pointer keeps hold of its place (#457).** Where markers that share a spot are moved apart, a line now runs from the tip of a group's pointer to the middle of the group.
+- **The pointer of a group of sub-fiefs keeps a line to its place (#457).** Where markers that share a spot are moved apart, a line now runs from the tip of a group's pointer to the middle of the group.
 
 #### Start of the page
 
-- **A page refused at the start tries again by itself (#471).** The page said it could not start and stayed so until reloaded. It now says "The map can't be loaded right now. Trying again.", waits, asks again up to five times over about a minute and a half, and opens when the answer comes. After the last try it says "The map can't be loaded. Reload the page in a few minutes."
+- **A page refused at the start tries again by itself (#471).** The page said it could not start and stayed so until reloaded. It now says "The map can't be loaded right now. Trying again.", waits, asks again up to five times over about a minute and a half, and opens when the answer comes. After the last try it says "The map can't be loaded. Reload the page in a few minutes." A refusal that would not pass by waiting shows that message at once.
 
 #### Look and feel
 

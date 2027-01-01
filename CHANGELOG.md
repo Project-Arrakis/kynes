@@ -4,7 +4,6 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
-
 ### Fixed
 
 - **A map without a picture has no rings in Survey (#488).** The large faint rings looked like a radar's and meant nothing. Thumper, the radar, keeps them.
@@ -14,6 +13,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **Two texts in the light looks are easier to read (#421).** The style's name on the open Map style button, and a place under the pointer in a details card in light Survey.
 - **The Map button's spoken name holds the words it shows (#422).** A visitor who uses speech input can say what they see.
 - **The Help text can be scrolled from the keyboard on a phone (#423).**
+- **Screen readers find every part of the page (#424).** The zoom card, the status bar and the Map style panel are landmarks, and the headings of a details card step by one level.
 
 ## [0.9.0] - 2026-12-31
 

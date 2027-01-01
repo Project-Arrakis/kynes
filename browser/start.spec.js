@@ -9,7 +9,7 @@ test("a page refused once at the start opens by itself", async ({ page }) => {
     return asked === 1 ? route.fulfill({ status: 429, json: { error: "slow down" } }) : route.continue();
   });
   await page.goto("#map=DeepDesert");
-  await expect(page.locator("#status")).toHaveText("The table is not lit yet. Trying again.");
+  await expect(page.locator("#status")).toHaveText("The map can't be loaded right now. Trying again.");
   await ready(page);
   expect(asked).toBe(2);
 });

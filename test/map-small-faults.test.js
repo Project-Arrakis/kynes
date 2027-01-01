@@ -87,8 +87,8 @@ test("#471: an answer that asking again cannot change is not asked again", async
 
 test("#471: the page says that it is trying again, and says it is connecting once the config is in", () => {
   const main = read("src/map/web/js/main.js");
-  assert.match(main, /await askAgain\(\(\) => store\.loadConfig\(\), \{ onWait: \(\) => \{ \$\("status"\)\.textContent = "The table is not lit yet\. Trying again\."; \} \}\);\s*\$\("status"\)\.textContent = "Connecting";/);
-  assert.match(main, /"The table could not be lit\. Try again shortly\."/);
+  assert.match(main, /await askAgain\(\(\) => store\.loadConfig\(\), \{ onWait: \(\) => \{ \$\("status"\)\.textContent = "The map can't be loaded right now\. Trying again\."; \} \}\);\s*\$\("status"\)\.textContent = "Connecting";/);
+  assert.match(main, /"The map can't be loaded\. Reload the page in a few minutes\."/);
 });
 
 // #457: sub-fiefs close together are one marker; beside a marker of another kind it is moved aside from its place.

@@ -1,6 +1,8 @@
 // describe.js -- what a marker on the chart is, in words. Pure: no DOM. The hover card, the toast a tap shows, and the live region a
 // screen reader listens to all use these, so they never say different things.
 
+import { fiefOwner } from "./fiefs.js";
+
 const num = (n) => Number(n).toLocaleString("en-US");
 
 // `mark` is a stop of the chart (renderer.stops()) or a hit of renderer.pick(); `where` says where it is ("around sector E4").
@@ -32,7 +34,8 @@ export function describeMark(mark, where) {
   const size = (item.cat === "spice" || item.cat === "spice_active") && sizeWord(item.sub, title) ? ` · ${sizeWord(item.sub, title)}` : "";
   // a fallen ship says its state in words, the three the feed sends (waiting since #207)
   const shipState = item.cat === "ship" && (item.st === "falling" || item.st === "landed" || item.st === "waiting") ? ` · ${item.st}` : "";
-  const detail = `${item.kind}${item.member ? ` of ${item.member}` : ""}${size}${shipState}${item.note ? ` · ${item.note}` : ""}${sector}`;
+  const owner = fiefOwner(item); // a member's sub-fief (#449, #475)
+  const detail = `${item.kind}${owner ? ` of ${owner}` : ""}${size}${shipState}${item.note ? ` · ${item.note}` : ""}${sector}`;
   return { title, detail, spoken: `${title}, ${detail}${item.spent ? ", spent" : ""}` };
 }
 

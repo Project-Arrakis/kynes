@@ -89,7 +89,7 @@ export function createFiefs(dir, { mapKeys, now = Date.now, log = () => {}, read
     said = why;
     // the word and the number only: no name, no position, no path
     if (why) log("map.fiefs_refused", { ...reason(why), kept: good ? good.count : 0 });
-    else log("map.fiefs_read", { fiefs: good.count });
+    else log("map.fiefs_read", { fiefs: good.count, ...(good.skipped && { skipped: good.skipped }) });
   }
   let checking = null;
   function check() { // one look at a time, which every request of that moment waits for
@@ -108,9 +108,9 @@ export function createFiefs(dir, { mapKeys, now = Date.now, log = () => {}, read
     if (good?.etag === etag) { say(""); return; }
     let raw;
     try { raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); } catch { say("not-json"); return; }
-    const { list, reason } = readFiefs(raw, mapKeys);
+    const { list, skipped, reason } = readFiefs(raw, mapKeys);
     if (!list) { say(reason); return; } // the last good list stays
-    good = { etag, json: Buffer.from(JSON.stringify(list)), count: list.fiefs.length, pictures: new Set(list.fiefs.map((f) => f.picture).filter(Boolean)) };
+    good = { etag, json: Buffer.from(JSON.stringify(list)), count: list.fiefs.length, skipped, pictures: new Set(list.fiefs.map((f) => f.picture).filter(Boolean)) };
     forget();
     said = null;
     say("");

@@ -11,9 +11,8 @@ import { fiefsWarning, loadMapConfig, MapConfigError, parseFiefsDir } from "../s
 import { SETTING_NAMES } from "../src/map/env.js";
 import { CHECK_MS, createFiefs, isWebp, MAX_LIST_BYTES, MAX_PICTURE_BYTES, MAX_READS } from "../src/map/fiefs.js";
 import { createMapApp, renderIndex } from "../src/map/server.js";
-import { fiefItem, fiefsBelong, FIEF_KIND, MAX_AXIS, MAX_FIEFS, picturePath, readFiefs } from "../src/map/web/js/fiefs.js";
+import { fiefItem, fiefOwner, fiefsBelong, FIEF_KIND, MAX_AXIS, MAX_FIEFS, picturePath, readFiefs } from "../src/map/web/js/fiefs.js";
 import { fiefCard } from "../src/map/web/js/panels.js";
-import * as fiefWords from "../src/map/web/js/fiefs.js";
 import { describeMark } from "../src/map/web/js/describe.js";
 import { buildTree, linkedPlace, rankResults } from "../src/map/web/js/filters.js";
 import { createCamera } from "../src/map/web/js/camera.js";
@@ -690,10 +689,10 @@ test("page: the character is found by the search and said with the member; the l
   assert.equal(find("nothing"), 0);
   for (const [over, owner] of [[{}, "Example Pilot (example)"], [{ member: undefined }, "Example Pilot"], [{ character: undefined }, "example"], [{ member: undefined, character: undefined }, ""]]) {
     const one = fiefItem(two(over));
-    assert.equal(fiefWords.fiefOwner(one), owner);
+    assert.equal(fiefOwner(one), owner);
     assert.equal(describeMark({ item: one }, "").detail, owner ? `Sub-fief of ${owner}` : "Sub-fief");
   }
-  assert.equal(fiefWords.fiefOwner({}), "", "any other place has none");
+  assert.equal(fiefOwner({}), "", "any other place has none");
 });
 
 test("page: the card under the pointer says the name, whose it is and what it is, as text; version 1's is as it was", (t) => {

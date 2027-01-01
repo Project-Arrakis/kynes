@@ -5,13 +5,22 @@ import { createFakeRegister } from "../scripts/fake-register.js";
 import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
 
 const ORIGIN = "http://127.0.0.1:8083"; // the fourth server of playwright.config.js: it has a list of sub-fiefs
+const HOST_ORIGIN = "http://127.0.0.1:8082"; // the third one: a page around the map may add layers
+const marked = (html) => html.replace('<html lang="en"', '<html lang="en" data-fief-register="1"');
+
+// Every address the page writes for itself, in window.written: the map soon writes a link of its own, so the last one alone says little.
+const noteWritten = (page) => page.addInitScript(() => {
+  window.written = [];
+  const replace = history.replaceState;
+  history.replaceState = function (...a) { replace.apply(this, a); window.written.push(location.href); };
+});
 
 // The page as a site with a register serves it: marked, and with the service beside it. `calls`: the ones the service answers, if not all.
-async function withRegister(page, calls = "**") {
-  const service = createFakeRegister({ origin: ORIGIN });
-  await page.route(`${ORIGIN}/`, async (route) => {
+async function withRegister(page, calls = "**", origin = ORIGIN) {
+  const service = createFakeRegister({ origin });
+  await page.route(`${origin}/`, async (route) => {
     const response = await route.fetch();
-    await route.fulfill({ response, body: (await response.text()).replace('<html lang="en"', '<html lang="en" data-fief-register="1"') });
+    await route.fulfill({ response, body: marked(await response.text()) });
   });
   await page.route(`**/api/fief-register/${calls}`, async (route) => {
     const request = route.request();
@@ -28,24 +37,83 @@ test("the token leaves the address before the map writes its link, and is nowher
   const token = service.token();
   const seen = [];
   page.on("console", (m) => seen.push(m.text()));
-  page.on("request", (r) => seen.push(`${r.url()} ${JSON.stringify(r.headers())} ${r.postData() ?? ""}`));
-  await page.addInitScript(() => {
-    window.written = [];
-    const replace = history.replaceState;
-    history.replaceState = function (...a) { replace.apply(this, a); window.written.push(location.href); };
+  const signIns = []; // the one place where the token belongs: the body of the one request that signs in
+  page.on("request", (r) => {
+    const signsIn = r.method() === "POST" && r.url() === `${ORIGIN}/api/fief-register/session`;
+    if (signsIn) signIns.push(r.postData());
+    seen.push(`${r.url()} ${JSON.stringify(r.headers())} ${signsIn ? "" : r.postData() ?? ""}`);
   });
+  await noteWritten(page);
   await hideHint(page);
   await page.goto(`${ORIGIN}/#map=HaggaBasin&x=-95000&y=-70000&z=6&fief-token=${token}&sel=m%3A1`);
   await ready(page);
   await expect(page.locator("#dossier h3")).toHaveText("Sandstone Hold"); // the rest of the link still counts
   await page.locator("#dossier").getByRole("button", { name: "Copy link" }).click();
+  await expect.poll(() => service.calls.map((c) => c.route)).toEqual(["session"]); // soon after the page loads: a token does not live long
   const written = await page.evaluate(() => window.written);
   expect(written[0]).toBe(`${ORIGIN}/#map=HaggaBasin&x=-95000&y=-70000&z=6&sel=m%3A1`);
   expect(written.join()).not.toContain("fief-token");
   expect(page.url()).not.toContain("fief-token");
   const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, history.state, document.documentElement.outerHTML]));
   for (const text of [kept, ...seen]) expect(text).not.toContain(token);
-  expect(service.calls).toEqual([]); // nothing asks the register yet
+  expect(signIns).toEqual([JSON.stringify({ token })]);
+});
+
+test("an unmarked page takes a token out of its address too, and does nothing with it", async ({ page }) => {
+  const asked = [];
+  page.on("request", (r) => asked.push(new URL(r.url()).pathname));
+  await hideHint(page);
+  await noteWritten(page);
+  const link = "#map=HaggaBasin&x=-95000&y=-70000&z=6";
+  await page.goto(`${ORIGIN}/${link}&fief-token=example.token`);
+  await ready(page);
+  expect((await page.evaluate(() => window.written))[0]).toBe(`${ORIGIN}/${link}`); // taken out first, not only when the map wrote its own link
+  // In a frame whose page may add layers the map writes no link of its own, so nothing else would ever take it out.
+  await page.route(`${HOST_ORIGIN}/host.html`, (route) => route.fulfill({ contentType: "text/html", body: `<!doctype html><iframe src="/${link}&fief-token=example.token" style="width:900px;height:600px"></iframe>` }));
+  await page.goto(`${HOST_ORIGIN}/host.html`);
+  await expect.poll(() => page.frames()[1]?.url()).toBe(`${HOST_ORIGIN}/${link}`);
+  await expect(page.frames()[1].locator("#status")).toHaveText(/^Live ·/, { timeout: 15_000 });
+  expect(page.frames()[1].url()).toBe(`${HOST_ORIGIN}/${link}`);
+  expect(asked.filter((path) => /fief-register|fiefRegister/.test(path))).toEqual([]);
+});
+
+// A site with a name that is not local, an invented one: every request to it is answered by the server whose page may be framed. Each case has a page of its own
+// and ends only when what it passed on is answered.
+const SITE = "http://map.example.test";
+async function withSite(page, body) {
+  const service = await withRegister(page, "**", SITE);
+  const token = service.token();
+  await page.route(`${SITE}/**`, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/host.html") { await route.fulfill({ contentType: "text/html", body: body(token) }); return; }
+    if (url.pathname.startsWith("/api/fief-register/")) { await route.fallback(); return; }
+    if (url.pathname === "/api/map/stream") { await route.abort(); return; } // a stream that does not end cannot be passed on
+    const response = await route.fetch({ url: `${HOST_ORIGIN}${url.pathname}${url.search}` });
+    await route.fulfill(url.pathname === "/" ? { response, body: marked(await response.text()) } : { response });
+  });
+  await hideHint(page);
+  return { service, token };
+}
+
+test("in a frame of a site, whose own address is not local, the token signs in", async ({ page }) => {
+  const { service } = await withSite(page, (token) => `<!doctype html><iframe src="/#map=HaggaBasin&fief-token=${token}" style="width:900px;height:600px"></iframe>`);
+  const answered = page.waitForResponse(`${SITE}/api/fief-register/session`);
+  await page.goto(`${SITE}/host.html`);
+  expect((await answered).status()).toBe(200);
+  expect(service.calls.map((c) => c.route)).toEqual(["session"]);
+  expect(page.frames()[1].url()).not.toContain("fief-token");
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+test("the same address by itself, in no frame, does not sign in: a link must not", async ({ page }) => {
+  const { service, token } = await withSite(page, () => "");
+  await page.goto(`${SITE}/#map=HaggaBasin&fief-token=${token}`);
+  await expect.poll(() => page.url()).toContain("&x="); // the map is up and has written its link
+  expect(page.url()).not.toContain("fief-token");
+  await expect.poll(() => page.evaluate(() => performance.getEntriesByType("resource").some((r) => r.name.endsWith("/js/fiefRegister.js")))).toBe(true);
+  await page.waitForTimeout(500); // the client is there, and has had its chance to sign in
+  expect(service.calls).toEqual([]);
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test("the client works under the page's own policy: sign in, a picture, claim, a new picture, remove", async ({ page }) => {
@@ -57,8 +125,8 @@ test("the client works under the page's own policy: sign in, a picture, claim, a
   await page.goto(`${ORIGIN}/#map=HaggaBasin`);
   await ready(page);
   const got = await page.evaluate(async ({ token, bytes }) => {
-    const { createRegister, signInWith } = await import("/js/fiefRegister.js");
-    const register = createRegister({ signIn: signInWith(token), maps: () => ["HaggaBasin", "DeepDesert", "PolarCap"] });
+    const { createRegister } = await import("/js/fiefRegister.js");
+    const register = createRegister({ signIn: async () => token, maps: () => ["HaggaBasin", "DeepDesert", "PolarCap"] });
     const file = new File([new Uint8Array(bytes)], "example.webp");
     const mine = await register.mine();
     const { draft, picture } = await register.picture(file);
@@ -91,8 +159,8 @@ test("an upload says how much has been sent", async ({ page }) => {
   await page.goto(`${ORIGIN}/#map=HaggaBasin`);
   await ready(page);
   const got = await page.evaluate(async (token) => {
-    const { createRegister, signInWith } = await import("/js/fiefRegister.js");
-    const register = createRegister({ signIn: signInWith(token), maps: () => ["HaggaBasin", "PolarCap"] });
+    const { createRegister } = await import("/js/fiefRegister.js");
+    const register = createRegister({ signIn: async () => token, maps: () => ["HaggaBasin", "PolarCap"] });
     const sent = [];
     const name = await register.picture(new Blob([new Uint8Array(200_000)]), { onProgress: (share) => sent.push(share) }).then(() => "none", (e) => e.name);
     return { sent, name };

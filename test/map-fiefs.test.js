@@ -487,7 +487,7 @@ test("routes: a list that is not there is a 404 that says nothing of why", async
 const COPIES = [{ key: "HaggaBasin-1", partition: 1, name: "Sietch Example", default: true }, { key: "HaggaBasin-37", partition: 37, name: "Sietch Other", default: false }];
 const json = (body, headers = {}) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json", ...headers } });
 
-async function page(t, { fiefs = true, list = () => json(listOf(), { etag: "f1" }), data = () => json({ rows: [], instance: 1 }, { etag: "d" }), copies = COPIES, maps = ["HaggaBasin", "DeepDesert"] } = {}) {
+async function page(t, { fiefs = true, list = () => json(listOf(), { etag: "f1" }), data = () => json({ rows: [], instance: 1 }, { etag: "d" }), copies = COPIES, maps = ["HaggaBasin", "DeepDesert"], now } = {}) {
   const asked = [];
   const sources = [];
   const fetchImpl = async (url, o) => {
@@ -498,7 +498,7 @@ async function page(t, { fiefs = true, list = () => json(listOf(), { etag: "f1" 
     return json({ frames: [] });
   };
   class Source { constructor() { this.on = {}; sources.push(this); this.close = () => {}; } addEventListener(n, fn) { this.on[n] = fn; } }
-  const store = createStore({ fetchImpl, EventSourceImpl: Source, fiefs });
+  const store = createStore({ fetchImpl, EventSourceImpl: Source, fiefs, now });
   t.after(() => { clearInterval(store.s.poll); clearInterval(store.s.framer); });
   await store.loadConfig();
   const mine = () => store.s.items.filter((i) => i.cat === "fief").map((i) => i.title);
@@ -730,6 +730,32 @@ test("own change: a second change while the list is being asked for after the fi
   const before = reads();
   for (const ms of [2_000, 35_000, 60_000, 600_000]) { t.mock.timers.tick(ms); await settled(); }
   assert.equal(reads() - before, 3, "the three of the second change, and none of the first");
+});
+
+test("own change: the member's own list, asked for afterwards, settles it; one asked for before does not", async (t) => {
+  let time = 1_000_000;
+  const list = { v: 2, fiefs: [OWN] };
+  const p = await page(t, { maps: V2_KEYS, now: () => time, list: () => json(list) });
+  await p.store.openMap("HaggaBasin");
+  await p.store.loadFiefs();
+  p.store.showFief({ ...OWN, id: "own2", name: "Example Hold" });
+  p.store.hideFief("own1");
+  p.store.settleFiefs([OWN], time - 1); // read before the two changes
+  p.store.settleFiefs([OWN], time); // and in the same moment
+  assert.deepEqual(p.mine(), ["Example Hold"]);
+  time += 1000;
+  p.store.settleFiefs([{ ...OWN, id: "own2", name: "Example Tower" }], time); // changed on another device
+  assert.deepEqual(p.mine(), ["Example Tower"]);
+  p.store.settleFiefs([], time); // removed there
+  assert.deepEqual(p.mine(), []);
+  await p.store.loadFiefs();
+  assert.deepEqual(p.mine(), [], "the older list still has the first one");
+  p.store.settleFiefs([OWN], time); // it was not removed after all
+  assert.deepEqual(p.mine(), ["Example Camp"]);
+  p.store.hideFief("own1");
+  time += 1000;
+  p.store.settleFiefs([], time, true); // another member signs in: their list says nothing of this one
+  assert.deepEqual(p.mine(), ["Example Camp"]);
 });
 
 test("page: the answer of an earlier read that comes after a later one is not used", async (t) => {

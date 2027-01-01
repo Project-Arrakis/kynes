@@ -1,7 +1,7 @@
 // fake-register.js -- a stand-in for a sub-fief register (#479), in memory, for the tests and the browser checks. It keeps the rules the page's client is written
 // against (the routes, the codes, the limits, what is safe to repeat). Every person, character and place in it is invented, and nothing here is a real check of
 // anybody: a token is a word it made itself. Never run it for people.
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 import { FAKE_PICTURE } from "./fake-fiefs.js";
 
@@ -10,7 +10,7 @@ const METHODS = { session: "POST", mine: "GET", pictures: "POST", claim: "POST",
 // Every code a register may answer with, and the status each one comes with.
 export const CODES = Object.freeze({
   request: 400, "sign-in": 401, session: 401, origin: 403, blocked: 403, fief: 404, draft: 404, route: 404, method: 405, length: 411, character: 409, limit: 409,
-  full: 409, "too-large": 413, "picture-type": 415, name: 422, map: 422, place: 422, "picture-damaged": 422, "picture-size": 422, "picture-slow": 422,
+  full: 409, "too-large": 413, "picture-type": 415, name: 422, map: 422, place: 422, "picture-damaged": 422, "picture-size": 422, "picture-slow": 422, "upload-slow": 422,
   "slow-down": 429, busy: 503, storage: 503
 });
 export const NAME_FAULTS = Object.freeze(["short", "long", "characters", "letters"]);
@@ -18,6 +18,8 @@ export const NAME_FAULTS = Object.freeze(["short", "long", "characters", "letter
 const WINDOW_MS = 600_000;
 const SESSION_MS = 2 * 3_600_000;
 const DRAFT_MS = 1_800_000;
+const TOKEN_MS = 600_000;
+const ARRIVAL_MS = 60_000; // a picture has this long to arrive
 const LIMITS = { fiefs: 30, pictureBytes: 20 * 1024 * 1024 };
 const BOUNDS = {
   HaggaBasin: { minX: -469392, maxX: 367792, minY: -469392, maxY: 367792 },
@@ -27,6 +29,11 @@ export const FAKE_MEMBERS = Object.freeze({
   one: { name: "example-one", characters: [{ name: "Example Pilot", slot: 0, found: true }, { name: "Example Smith", slot: 1, found: false }] },
   two: { name: "example-two", characters: [{ name: "Example Trader", slot: 0, found: true }] }
 });
+
+// what tells one member from another: always the same one, and nobody's id can be read from it
+const keyOf = (who) => createHash("sha256").update(`fake-register ${who}`).digest("hex").slice(0, 32);
+// What the proxy before the service says by itself: a page of its own, not JSON.
+const proxy = (status, words) => ({ status, headers: { "content-type": "text/html" }, body: Buffer.from(`<html><body>${words}</body></html>`) });
 
 class Refused extends Error {
   constructor(code, more = {}) { super(code); this.code = code; this.more = more; }
@@ -47,7 +54,7 @@ export function cleanName(raw) {
 
 // `list`: the version of the list it writes now (1 or 2). `origin`: the one a POST must name.
 export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMBERS, list = 2, sietch = "Sietch Example", origin = "http://127.0.0.1" } = {}) {
-  const tokens = new Map(); // token -> member key; gone once used
+  const tokens = new Map(); // token -> { who, until }; gone once used
   const sessions = new Map(); // session -> { who, until }
   const drafts = new Map(); // draft -> { who, at }
   const used = new Map(); // draft -> { who, how, answer }: what makes a claim or a replace safe to repeat
@@ -57,10 +64,13 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
   const planned = []; // { route, how }: failures asked for by a test
   const calls = []; // every request that reached it: { method, route, headers, body }
   let published = true;
+  let arrival = 0; // how long an upload takes to arrive
+  let signIns = []; // the times of the last ones, as the proxy before the service counts them
+  let uploading = false;
 
   const fiefsOf = (who) => fiefs.filter((f) => f.who === who).map((f) => f.fief);
   const mine = (who) => ({
-    member: { name: members[who].name }, characters: members[who].characters,
+    member: { name: members[who].name, key: keyOf(who) }, characters: members[who].characters,
     maps: [{ map: "HaggaBasin", sietch, bounds: BOUNDS.HaggaBasin }, ...(list === 2 ? [{ map: "PolarCap", sietch: null, bounds: BOUNDS.PolarCap }] : [])],
     limits: LIMITS, fiefs: fiefsOf(who), list
   });
@@ -95,9 +105,9 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
   const routes = {
     session({ headers, body }) {
       const { token } = fields(headers, body, { token: "string" });
-      const who = tokens.get(token);
-      if (!who || token.length > 4096) throw new Refused("sign-in");
+      const { who, until } = tokens.get(token) ?? {};
       tokens.delete(token);
+      if (!who || until <= now() || token.length > 4096) throw new Refused("sign-in");
       if (blocked.has(who)) throw new Refused("blocked");
       const session = hex(32);
       sessions.set(session, { who, until: now() + SESSION_MS });
@@ -105,6 +115,7 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
     },
     mine: ({ who }) => [200, mine(who)],
     pictures({ who, body }) {
+      if (arrival > ARRIVAL_MS) throw new Refused("upload-slow");
       count(who, "uploads", 10);
       if (!isPicture(body)) throw new Refused("picture-type");
       const own = [...drafts].filter(([, d]) => d.who === who);
@@ -159,6 +170,11 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
     };
     try {
       const route = path.slice(path.indexOf(ROOT) + ROOT.length);
+      if (route === "session") {
+        signIns = signIns.filter((t) => now() - t < 60_000);
+        if (signIns.length >= 10) return proxy(429, "Too many requests");
+        signIns.push(now());
+      }
       if (!path.includes(ROOT) || !Object.hasOwn(METHODS, route)) throw new Refused("route");
       calls.push({ method, route, headers, body });
       if (METHODS[route] !== method) throw new Refused("method");
@@ -191,7 +207,7 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
     if (how === "offline") return null;
     if (how === "silent") return new Promise(() => {});
     if (how === "lost") { answer(request); return null; }
-    if (how === "page") return { status: 502, headers: { "content-type": "text/html" }, body: Buffer.from("<html><body>Bad gateway</body></html>") };
+    if (how === "page") return proxy(502, "Bad gateway");
     if (how.error) return { status: CODES[how.error], headers: { "content-type": "application/json" }, body: Buffer.from(JSON.stringify(how)) };
     return { status: how.status, headers: { "content-type": "application/json" }, body: Buffer.from(typeof how.body === "string" ? how.body : JSON.stringify(how.body)) };
   }
@@ -210,14 +226,17 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
     open(method, path) { this.method = method; this.path = path; }
     setRequestHeader(name, value) { this.headers[name.toLowerCase()] = value; }
     getResponseHeader(name) { return this.got?.headers[name.toLowerCase()] ?? null; }
-    abort() { if (!this.over) { this.over = true; clearTimeout(this.timer); this.onabort?.(); } }
+    abort() { if (!this.over) { this.free(); clearTimeout(this.timer); this.onabort?.(); } }
+    free() { this.over = true; if (this.only) uploading = false; }
     async send(file) {
-      const end = (name) => { if (!this.over) { this.over = true; clearTimeout(this.timer); this[name]?.(); } };
+      const end = (name) => { if (!this.over) { this.free(); clearTimeout(this.timer); this[name]?.(); } };
       if (this.timeout) this.timer = setTimeout(() => end("ontimeout"), this.timeout);
+      this.only = !uploading; // the proxy takes one at a time
+      uploading = true;
       const body = new Uint8Array(await file.arrayBuffer());
       for (const share of [0.5, 1]) { if (this.over) return; this.upload.onprogress?.({ lengthComputable: true, loaded: body.length * share, total: body.length }); await null; }
       if (this.over) return;
-      const got = await exchange({ method: this.method, path: this.path, headers: { ...this.headers, origin, "content-length": String(body.length) }, body });
+      const got = !this.only ? proxy(429, "Too many requests") : await exchange({ method: this.method, path: this.path, headers: { ...this.headers, origin, "content-length": String(body.length) }, body });
       if (!got) { end("onerror"); return; }
       this.got = got; this.status = got.status; this.response = new Blob([got.body], { type: got.headers["content-type"] });
       end("onload");
@@ -226,11 +245,13 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
 
   return {
     answer, fetchImpl, XHR, calls,
-    token: (who = "one") => { const token = `fake.${hex(24)}`; tokens.set(token, who); return token; },
+    token: (who = "one") => { const token = `fake.${hex(24)}`; tokens.set(token, { who, until: now() + TOKEN_MS }); return token; },
     fail: (route, how, times = 1) => { for (let i = 0; i < times; i++) planned.push({ route, how }); },
     endSessions: () => sessions.clear(),
     block: (who) => blocked.add(who),
     remove: (id) => { const at = fiefs.findIndex((f) => f.fief.id === id); if (at >= 0) fiefs.splice(at, 1); },
+    arrival: (ms) => { arrival = ms; }, // from now on a picture takes this long to arrive
+    add: (who, fief) => { fiefs.push({ who, fief: { member: members[who].name, ...fief } }); }, // one from before the register: it may have no character and no picture
     holdList: () => { published = false; }, // what is saved from now on is not in the list yet
     list: () => ({ v: 2, fiefs: fiefs.map((f) => f.fief) })
   };

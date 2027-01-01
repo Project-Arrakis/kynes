@@ -1,12 +1,11 @@
-// The client of a sub-fief register (#479) in the real page, against a stand-in of the service in memory (scripts/fake-register.js). There is no screen for it yet.
+// The client of a sub-fief register (#479) in the real page, against a stand-in of the service in memory (scripts/fake-register.js). The panel has a file of its own (fief-panel.spec.js).
 
 import { test, expect, hideHint, ready } from "./fixtures.js";
-import { createFakeRegister } from "../scripts/fake-register.js";
+import { marked, withRegister } from "./register.js";
 import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
 
 const ORIGIN = "http://127.0.0.1:8083"; // the fourth server of playwright.config.js: it has a list of sub-fiefs
 const HOST_ORIGIN = "http://127.0.0.1:8082"; // the third one: a page around the map may add layers
-const marked = (html) => html.replace('<html lang="en"', '<html lang="en" data-fief-register="1"');
 
 // Every address the page writes for itself, in window.written: the map soon writes a link of its own, so the last one alone says little.
 const noteWritten = (page) => page.addInitScript(() => {
@@ -15,25 +14,8 @@ const noteWritten = (page) => page.addInitScript(() => {
   history.replaceState = function (...a) { replace.apply(this, a); window.written.push(location.href); };
 });
 
-// The page as a site with a register serves it: marked, and with the service beside it. `calls`: the ones the service answers, if not all.
-async function withRegister(page, calls = "**", origin = ORIGIN) {
-  const service = createFakeRegister({ origin });
-  await page.route(`${origin}/`, async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, body: marked(await response.text()) });
-  });
-  await page.route(`**/api/fief-register/${calls}`, async (route) => {
-    const request = route.request();
-    const headers = await request.allHeaders();
-    const upload = request.url().endsWith("/pictures");
-    const body = request.postDataBuffer() ?? (upload ? FAKE_PICTURE : undefined); // a browser may not tell a check the bytes of a file it sends
-    await route.fulfill(service.answer({ method: request.method(), path: new URL(request.url()).pathname, headers: { ...headers, ...(upload ? { "content-length": String(body.length) } : {}) }, body }));
-  });
-  return service;
-}
-
 test("the token leaves the address before the map writes its link, and is nowhere afterwards", async ({ page }) => {
-  const service = await withRegister(page);
+  const service = await withRegister(page, { origin: ORIGIN });
   const token = service.token();
   const seen = [];
   page.on("console", (m) => seen.push(m.text()));
@@ -81,7 +63,7 @@ test("an unmarked page takes a token out of its address too, and does nothing wi
 // and ends only when what it passed on is answered.
 const SITE = "http://map.example.test";
 async function withSite(page, body) {
-  const service = await withRegister(page, "**", SITE);
+  const service = await withRegister(page, { origin: SITE });
   const token = service.token();
   await page.route(`${SITE}/**`, async (route) => {
     const url = new URL(route.request().url());
@@ -110,14 +92,14 @@ test("the same address by itself, in no frame, does not sign in: a link must not
   await page.goto(`${SITE}/#map=HaggaBasin&fief-token=${token}`);
   await expect.poll(() => page.url()).toContain("&x="); // the map is up and has written its link
   expect(page.url()).not.toContain("fief-token");
-  await expect.poll(() => page.evaluate(() => performance.getEntriesByType("resource").some((r) => r.name.endsWith("/js/fiefRegister.js")))).toBe(true);
-  await page.waitForTimeout(500); // the client is there, and has had its chance to sign in
+  await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click(); // the client is loaded now at the latest, and has its chance to sign in
+  await expect(page.getByRole("region", { name: "My sub-fiefs" }).getByRole("heading", { level: 3 })).toHaveText("You're signed out");
   expect(service.calls).toEqual([]);
   await page.unrouteAll({ behavior: "wait" });
 });
 
 test("the client works under the page's own policy: sign in, a picture, claim, a new picture, remove", async ({ page }) => {
-  const service = await withRegister(page);
+  const service = await withRegister(page, { origin: ORIGIN });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
@@ -154,7 +136,7 @@ test("the client works under the page's own policy: sign in, a picture, claim, a
 
 test("an upload says how much has been sent", async ({ page }) => {
   // The picture goes over the network to the map itself, which has no such address: what a check answers in a service's place is never sent, and has no progress.
-  const service = await withRegister(page, "session");
+  const service = await withRegister(page, { origin: ORIGIN, calls: "session" });
   await hideHint(page);
   await page.goto(`${ORIGIN}/#map=HaggaBasin`);
   await ready(page);

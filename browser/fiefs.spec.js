@@ -30,6 +30,8 @@ test("pointing shows the picture, the name and the member; a click opens the car
   await expect(tip).toContainText("Sandstone Hold");
   await expect(tip).toContainText("example-one");
   await expect.poll(() => tip.locator("img").evaluate((i) => i.naturalWidth)).toBe(320);
+  const [name, member] = await Promise.all([tip.locator("b").boundingBox(), tip.locator(".muted").boundingBox()]);
+  expect(member.y).toBeGreaterThanOrEqual(name.y + name.height - 1); // the member's name stands under the base's, not behind it
   await page.mouse.click(at.x, at.y);
   const card = page.locator("#dossier");
   await expect(card.locator("h3")).toHaveText("Sandstone Hold");

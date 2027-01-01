@@ -121,6 +121,20 @@ The version chip and the version line in Help open a panel over the map with the
 - The dot is kept by the version the service reports, in the visitor's own browser storage (`arrakisSurvey.notes`). Where storage cannot be used it shows again on each load.
 - A frame with a `sandbox` attribute needs `allow-popups` for the full notes link.
 
+## A sub-fief register of your own
+
+A site whose members are signed in can let them put their own sub-fiefs on the map, without leaving it: a button "My sub-fiefs" on the maps of Hagga Basin and the Polar Sink opens a panel with three steps (the character, the name and the picture, the pin). Off by default, and the map's own service has no part in it: the site runs a service that knows its members, keeps the list and writes the files the page reads at `/api/map/fiefs`. Without the mark below the page loads nothing of it and looks as before.
+
+- The site's `index.html` says `data-fief-register="1"` on `<html>`, next to `data-fiefs="1"` (see "Members' sub-fiefs" in [map.md](map.md)).
+- The page calls `/api/fief-register/` on its own origin, under the base path: `session`, `mine`, `pictures`, `claim`, `replace` and `relinquish`. The proxy passes them to the site's service and to nothing else. [fake-register.js](../scripts/fake-register.js) is a stand-in of such a service, for tests only: it shows what each call sends and gets, every code of a refusal and what is safe to repeat.
+- The site signs the member in with a one-time token in the part of the frame's address after `#`: `#map=HaggaBasin&fief-token=<token>`. The page takes it out of the address at once, spends it soon after it has loaded and keeps what it gets for it in memory only. It uses a token only when it is shown in a frame, or at a local address: a link from somewhere else cannot sign a reader in as somebody else. So let no other site frame the map.
+- A member without a character reads "You haven't registered a character yet." and what to do. Only the site knows where a character is registered, so it can say so in its own words: `data-fief-characters="Register your character with the example bot, then open the map again."` on `<html>`. Without it the page points to the website the map belongs to.
+- **A token is read only when the map loads.** To hand over a new one (a session that ended, another member), load the frame anew with the new address. Changing only the part after `#` in a frame that is open does nothing.
+- What is typed stays in the tab's own storage (`kynes.fief-entry`) until it is saved or the member starts over: the step, the character's name, the base name and the pin. From Confirm until the service has answered, also what was sent (the character, the name and the place) and the ids of the member's sub-fiefs, so that a claim whose answer was lost is found and not made twice. Never the picture, the token or the session. It is deleted when the member is blocked, when another member signs in, and when the map is opened signed out. A refused token leaves it there, since a token is also refused when it is too old: the panel then shows none of it, and only a member with the same character gets it back.
+- It is deleted when the map is opened without a token, when the service says that the member is blocked, and when another member signs in. A session that ends while the map is open keeps it: the member signs in again and goes on. So load the frame anew, without a token, when a member signs out.
+- A picture may take a minute to arrive at the service, and the answer about 20 seconds after that, so a proxy must wait at least that long. A service that refuses an upload early should still read the rest of it: a browser may look at the answer only when everything has been sent, and it loses the answer when the connection is closed.
+- Everything a member confirms is public to everybody who can open the map. The panel says so before the member confirms, and shows the card exactly as others will see it.
+
 ## Settings
 
 The settings a site that embeds the map sets. All of them are environment variables, described in [map.md](map.md) and listed in [.env.example](../.env.example).
@@ -147,7 +161,7 @@ From the map to the host:
 - `view` - `{ map, partition }`: the map (its key, such as `PolarCap`) and the copy shown, sent again whenever either changes. `partition` is null while the copy is not known, and on a chart
 - `select` - `{ layer, id }`: the visitor picked one of the host's marks: by a click or tap, from the search, or with the keyboard. Sent each time, also for the mark already picked
 - `point` - `{ map, partition, x, y }`: the one point the host asked for with `pick`; `x` and `y` are whole numbers inside the map's bounds. `pick` with `on: false` follows it
-- `pick` - `{ on: false }`: pick mode ended in the map: a point was sent, the visitor pressed Escape, the map or copy changed, or the request was refused
+- `pick` - `{ on: false }`: pick mode ended in the map: a point was sent, the visitor pressed Escape or opened My sub-fiefs, the map or copy changed, or the request was refused
 - `refused` - `{ reason }`: a message was dropped whole. The reason is one fixed word: `type`, `on`, `map`, `partition`, `readAt`, `paused`, `layers`, `too-many-layers`, `too-many-points`, `id`, `repeated-id`, `label`, `color`, `icon`, `point` or `outside`
 
 From the host to the map:

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 
 import { setBase } from "../src/map/web/js/base.js";
-import { createRegister, readMine, REGISTER_CODES, RegisterError } from "../src/map/web/js/fiefRegister.js";
+import { UPLOAD_MS, createRegister, readMine, REGISTER_CODES, RegisterError } from "../src/map/web/js/fiefRegister.js";
 import { signInWith, takeToken } from "../src/map/web/js/fiefToken.js";
 import { CODES, createFakeRegister, NAME_FAULTS } from "../scripts/fake-register.js";
 import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
@@ -94,7 +94,9 @@ test("token: every page takes it out before its own link is read or written; onl
   const taken = main.indexOf("const fiefToken = takeToken(window);");
   assert.ok(taken > 0);
   assert.doesNotMatch(main, /^import .*fiefRegister\.js/m, "an unmarked page does not load it");
-  assert.match(main, /if \(document\.documentElement\.dataset\.fiefRegister !== "1"\) return;[^\n]*\n\s*const \{ createRegister \} = await import\("\.\/fiefRegister\.js"\);/);
+  assert.match(main, /async function startRegister\(\) \{\n\s*if \(document\.documentElement\.dataset\.fiefRegister !== "1"\) return;/);
+  const start = main.indexOf("async function startRegister()");
+  for (const part of ["fiefPanel", "pointPicker", "fiefRegister"]) assert.ok(main.indexOf(`import("./${part}.js")`) > start, part);
   for (const later of ["location.hash", "location.search", "history.replaceState", "createStore({"]) assert.ok(main.indexOf(later) > taken, later);
   assert.ok(!/fief-register/.test(read("src/map/web/index.html")), "the page ships unmarked");
   // the other scripts run before main.js: none of them may look at the link
@@ -123,7 +125,7 @@ test("token and session: each goes only where it belongs, and no error repeats t
 const OLD = "This page may be out of date. Reload it and try again.";
 const SENTENCES = {
   request: OLD, route: OLD, method: OLD, length: OLD,
-  "sign-in": "Your session has ended. Sign in again on the website this map belongs to, then open the map again.",
+  "sign-in": "You couldn't be signed in. Wait a minute, then open the map again from the website it belongs to. If that doesn't help, sign in there again.",
   session: "Your session has ended. Sign in again on the website this map belongs to, then open the map again.",
   origin: "Sub-fiefs can't be changed from this web address. Open the map from its usual website and try again.",
   blocked: "You're not allowed to add or change sub-fiefs. If you think this is a mistake, contact an admin.",
@@ -133,22 +135,22 @@ const SENTENCES = {
   limit: "You've reached your limit of 30 sub-fiefs. Remove one before you add another.",
   full: "The map has no room for more sub-fiefs right now. Tell an admin, or try again later.",
   "too-large": "This picture file is too large. Choose one that is 20 MB or smaller.",
-  "picture-type": "This file isn't a picture that can be used. Choose a JPEG, PNG or WebP file.",
+  "picture-type": "This kind of file can't be used. Choose a JPEG, PNG or WebP picture. If it's an iPhone photo (HEIC), save it as a JPEG first, or choose a screenshot of it.",
   name: "This base name can't be used. Choose another one.",
   map: "Sub-fiefs can't be added to this map. Choose another map and try again.",
   place: "The pin is outside the map. Move it onto the map and try again.",
   "picture-damaged": "This picture is damaged and can't be opened. Choose another one.",
-  "picture-size": "This picture has too few or too many pixels. Choose one that is at least 16 by 16 pixels and no more than 40 megapixels.",
+  "picture-size": "This picture is too large or too small. Choose one with up to 36 million pixels and at least 16 on each side.",
   "picture-slow": "This picture took too long to process. Choose a smaller one.",
   "upload-slow": "Your picture took too long to send. Choose a smaller one, or try again on a faster connection.",
   "slow-down": "You're doing that too often. Wait a few minutes, then try again.",
-  busy: "The sub-fief service is busy right now. Wait a few minutes, then try again.",
-  storage: "The sub-fief service can't save anything right now. Try again in a few minutes.",
+  busy: "Too many people are saving sub-fiefs right now. Try again in a few minutes.",
+  storage: "Sub-fiefs can't be saved right now. Try again in a few minutes.",
   "no-token": "You're not signed in to the website this map belongs to. Sign in there, then open the map again.",
   "other-member": "You're now signed in as a different member. Check your list, then try again.",
   offline: "You're offline. Check your internet connection, then try again.",
   timeout: "The sub-fief service took too long to answer. Try again in a few minutes.",
-  down: "The sub-fief service isn't available right now. Try again in a few minutes.",
+  down: "Sub-fiefs can't be saved or loaded right now. Try again in a few minutes.",
   answer: "Something went wrong. Try again in a few minutes.",
   cancelled: "The upload was cancelled. Choose a picture to start again."
 };
@@ -175,7 +177,7 @@ test("sentences: a name that is refused says why; a wait is said in words and is
   assert.equal(name("letters"), "This base name has no letters or digits. Add at least one.");
   for (const why of [undefined, "constructor", 5, { toString: 1 }, ["short"]]) assert.equal(name(why), SENTENCES.name);
   for (const [seconds, words] of [[1, "1 second"], [59, "59 seconds"], [60, "1 minute"], [61, "2 minutes"], [600, "10 minutes"], [3600, "60 minutes"], [3601, "a few minutes"], [0, "a few minutes"], [-5, "a few minutes"], [1.5, "a few minutes"], ["30", "a few minutes"]]) {
-    assert.equal(new RegisterError("busy", { retryAfter: seconds }).text, `The sub-fief service is busy right now. Wait ${words}, then try again.`, String(seconds));
+    assert.equal(new RegisterError("busy", { retryAfter: seconds }).text, `Too many people are saving sub-fiefs right now. Try again in ${words}.`, String(seconds));
   }
 });
 
@@ -427,7 +429,7 @@ test("no answer, a page instead of one, and an answer that is not understood", a
     claim: "Your sub-fief may already be saved, so check your list before you try again.", replace: "Your new picture may already be saved, so check your list before you try again.",
     relinquish: "Your sub-fief may already have been removed, so check your list before you try again."
   };
-  const first = { down: "The sub-fief service isn't available right now.", timeout: "The sub-fief service took too long to answer.", answer: "Something went wrong." };
+  const first = { down: "Something went wrong.", timeout: "The sub-fief service took too long to answer.", answer: "Something went wrong." };
   const call = { claim: (r) => r.claim(claimOf("0".repeat(32))), replace: (r) => r.replace({ id: "1", draft: "0".repeat(32) }), relinquish: (r) => r.relinquish("1") };
   for (const route of Object.keys(call)) {
     for (const [how, code, perhaps] of [
@@ -498,6 +500,26 @@ test("upload: a page, no answer, a slow one, a refusal and a picture that is not
   }
   const { register } = pair();
   assert.equal((await fails(register.picture(file(Buffer.from("not a picture"))))).code, "picture-type");
+});
+
+test("upload: busy is about pictures there, as it may be the member's own in another tab; an answer before all is sent ends it", async () => {
+  const { service, register } = pair();
+  service.fail("pictures", { error: "busy", retryAfter: 5 });
+  assert.equal((await fails(register.picture(file()))).text, "Another picture is being uploaded right now, maybe by you in another tab. Try again in 5 seconds.");
+  const seen = [];
+  class Early extends service.XHR {
+    send() {
+      this.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 4 });
+      Object.assign(this, { status: 503, response: new Blob([JSON.stringify({ error: "storage" })]) });
+      this.onload();
+    }
+  }
+  const early = createRegister({ signIn: async () => service.token(), maps: () => KEYS, fetchImpl: service.fetchImpl, XHR: Early });
+  assert.equal((await fails(early.picture(file(), { onProgress: (share) => seen.push(share) }))).code, "storage");
+  assert.deepEqual(seen, [0.25]);
+});
+test("upload: the page waits longer than the service may take, a minute to arrive and about 20 seconds after that", () => {
+  assert.ok(UPLOAD_MS >= 95_000);
 });
 
 // ---- the answers ----------------------------------------------------------------------------------------------------------------------

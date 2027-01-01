@@ -62,11 +62,11 @@ export function readFiefs(raw, mapKeys) {
   return { list: each ? { v: 2, fiefs } : { v: 1, map: raw.map, ...(sietch ? { sietch } : {}), fiefs }, skipped };
 }
 
-const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+export const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 // Does this belong on what is shown: this map, and the sietch of this name? `of` is what says the map and the sietch: a version 1 list, or one sub-fief of
 // version 2. A sietch whose name is not known (null) gets only what names no sietch.
-export const fiefsBelong = (of, mapKey, sietchName) => Boolean(of) && of.map === mapKey && (!of.sietch || (typeof sietchName === "string" && same(of.sietch, sietchName)));
+export const fiefsBelong = (of, mapKey, sietchName) => Boolean(of) && of.map === mapKey && (!of.sietch || (typeof sietchName === "string" && sameName(of.sietch, sietchName)));
 
 // Those of `places` (one for each sub-fief of the list, in its order) that belong on what is shown.
 export const placesHere = (list, places, mapKey, sietchName) => places.filter((_, i) => fiefsBelong(list.v === 1 ? list : list.fiefs[i], mapKey, sietchName));

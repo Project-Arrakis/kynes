@@ -172,6 +172,8 @@ The folder (`KYNES_FIEFS_DIR`) holds `fiefs.json` and a folder `pictures`:
 
 A site that serves the page's files itself, with its map data from another service (see [embedding.md](embedding.md)), does not need the setting. It puts `data-fiefs="1"` on the page's `<html>` and answers `/api/map/fiefs` (the file) and `/api/map/fiefs/<name>` (the pictures, as `image/webp` with `X-Content-Type-Options: nosniff`) from its own folder. The page checks the list itself in the same way. Do not pass these two addresses on to the other service.
 
+Such a site can also let its members add, change and remove their own sub-fiefs in the map's window (#482). That needs a service of the site's own, so this service has no setting for it: see "A sub-fief register of your own" in [embedding.md](embedding.md).
+
 ## Encrypted private links (TLS 1.3, pinned certificate)
 
 The bearer tokens on the two private links (map service to Console, map service to feed reader) can travel inside TLS instead of plain http. A **pin** makes the link trust one certificate only: set `KYNES_CONSOLE_CERT_FILE` (and `KYNES_FEED_CERT_FILE`) to a file holding the server's certificate in PEM (public, not secret). Then the service

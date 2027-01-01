@@ -36,11 +36,22 @@ export function h(tag, props = {}, ...kids) {
 
 const $ = (id) => document.getElementById(id);
 
+// #482: the pictures this member has just sent, by the place they belong to. The list names a new picture only minutes later, and until then the map serves none.
+const ownPictures = new Map(); // the place's uid -> { name, src }; another name means that the picture was changed again, elsewhere
+export function keepPicture(uid, name, src) {
+  const before = ownPictures.get(uid);
+  if (before) URL.revokeObjectURL(before.src);
+  ownPictures.set(uid, { name, src });
+}
+function ownPicture(item) {
+  const own = ownPictures.get(item.uid);
+  return own && (!item.picture || item.picture === own.name) ? own.src : null;
+}
 // #449: a member's picture, or null. The address is the map's own and is made from a checked name (fiefs.js); one that cannot be shown is taken out.
 export function fiefPicture(item, cls) {
-  const path = picturePath(item);
-  if (!path) return null;
-  const img = h("img", { class: cls, src: path, alt: `Picture of ${item.title}`, decoding: "async", draggable: "false", referrerpolicy: "no-referrer" });
+  const src = item.src ?? ownPicture(item) ?? picturePath(item);
+  if (!src) return null;
+  const img = h("img", { class: cls, src, alt: `Picture of ${item.title}`, decoding: "async", draggable: "false", referrerpolicy: "no-referrer" });
   img.addEventListener("error", () => img.remove());
   return img;
 }

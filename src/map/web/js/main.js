@@ -20,6 +20,7 @@ import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
 import { afterStop, afterRefused, defaultPartition, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, mapChoices, resolveStart, shownWords } from "./sietch.js";
 import { setupNotes } from "./notes.js";
+import { FIEF_KIND, sameName } from "./fiefs.js";
 import { signInWith, takeToken } from "./fiefToken.js";
 import { createMapPicker } from "./mapPicker.js";
 import { connectHost } from "./hostLayers.js";
@@ -61,7 +62,7 @@ let toastTimer = null;
 
 const app = {
   store, view, cam,
-  register: null, // the client of a sub-fief register (#479), on a page that has one: startRegister()
+  fiefs: null, // the panel of a sub-fief register (#482), on a page that has one: startRegister()
   invalidate() { dirty = true; },
   // The filters changed: draw again and put them in the page link.
   filtersChanged() { dirty = true; scheduleHash(); store.ensureNodes(); },
@@ -73,6 +74,7 @@ const app = {
   copyLink() { writeHash(); app.copy(location.href, "Link copied"); },
   select(uid) {
     view.host?.select(null); // #445: one thing is picked at a time, the map's or the framing page's
+    if (uid) app.fiefs?.close({ quiet: true }); // #482: and one thing is open at the right
     view.selectedRow = uid && (store.s.byUid.has(uid) ? uid : store.rowOf(uid)); // the place picked, so the selection and the link outlive a bloom (#377)
     uid = store.s.covered.get(uid)?.uid ?? uid; // a field the live feed shows: its card, not the row's
     view.selectedUid = uid; view.selectedWorld = null;
@@ -93,6 +95,7 @@ const app = {
       return;
     }
     view.host?.select(null);
+    app.fiefs?.close({ quiet: true });
     view.selectedRow = store.s.byUid.has(item.uid) ? item.uid : store.rowOf(item.uid); // #377, as in select()
     item = store.s.covered.get(item.uid) || item;
     view.selectedUid = item.uid; view.selectedWorld = null;
@@ -139,7 +142,7 @@ function writeHash() {
   history.replaceState(null, "", `#${p}`);
 }
 // After the view stops changing: the link is written and, if the map has keyboard focus, the view is described to a screen reader.
-const scheduleHash = () => { clearTimeout(hashTimer); hashTimer = setTimeout(() => { writeHash(); if (document.activeElement === canvas && stepper.fromKeyboard()) stepper.announceView(); }, 500); };
+const scheduleHash = () => { clearTimeout(hashTimer); hashTimer = setTimeout(() => { writeHash(); if (document.activeElement === canvas && stepper.fromKeyboard() && !view.pick?.active()) stepper.announceView(); }, 500); };
 
 // ---- skin ------------------------------------------------------------------------------
 // The paint (one of four) comes from the theme and the mode together; every colour of the page and of the chart follows it.
@@ -168,7 +171,7 @@ DARK.addEventListener?.("change", () => { if (view.mode === "system") applyLook(
 const lookBtn = $("look-btn"); const lookSheet = $("look");
 function setLookOpen(open) {
   lookSheet.hidden = !open; lookBtn.setAttribute("aria-expanded", String(open));
-  if (open) { closeSheets(); lookSheet.querySelector('[aria-pressed="true"]')?.focus(); } // the Look panel and a sheet are never open together (#127)
+  if (open) { closeSheets(); if (PHONE.matches) app.fiefs?.close({ quiet: true }); lookSheet.querySelector('[aria-pressed="true"]')?.focus(); } // the Look panel and a sheet are never open together (#127)
 }
 lookBtn.addEventListener("click", () => setLookOpen(lookSheet.hidden));
 $("look-close").addEventListener("click", () => { setLookOpen(false); lookBtn.focus(); });
@@ -266,6 +269,7 @@ async function switchMap(key, { keepView = false, partition = null } = {}) {
   warnedStopped = false;
   const opening = store.openMap(def.key, partition);
   refreshSietch();
+  app.fiefs?.mapChanged();
   panels.refreshAll();
   paintLoading();
   if (!def.image && !app.warnedNoArt) { app.warnedNoArt = true; app.toast("Map pictures are not installed on this server. Showing places on a blank chart."); }
@@ -297,7 +301,7 @@ canvas.addEventListener("pointerdown", (e) => {
   pointers.set(e.pointerId, { x, y });
   fingerDown = e.pointerType === "touch";
   // #445: a press while picking stops a move of the view, so the point is what was under the pointer
-  const picking = Boolean(view.host?.picking());
+  const picking = Boolean(view.host?.picking() || view.pick?.active()); // #482: or a member sets the pin of a sub-fief
   if (picking) { cam.anim = null; view.followUid = null; }
   if (pointers.size === 1) {
     drag = { x, y, sx: x, sy: y, moved: false };
@@ -338,7 +342,9 @@ function endPointer(e) {
   pointers.delete(e.pointerId);
   if (pointers.size < 2) pinch = null;
   canvas.classList.remove("dragging");
-  if (wasClick && view.host?.picking()) { // #445: the click the framing page asked for, before anything is selected
+  if (wasClick && view.pick?.active()) { // #482: a tap sets the pin, a drag only moves the map
+    if (!(e.button > 0) && !spentAt(x, y)) { spent = { x, y, t: performance.now() }; app.fiefs.tap(x, y); dirty = true; }
+  } else if (wasClick && view.host?.picking()) { // #445: the click the framing page asked for, before anything is selected
     const [wx, wy] = cam.toWorld(x, y);
     const gave = e.button > 0 ? null : view.host.point(wx, wy);
     if (gave === "sent") spent = { x, y, t: performance.now() };
@@ -369,8 +375,8 @@ canvas.addEventListener("wheel", (e) => {
   cam.zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)), x, y);
   view.followUid = null; dirty = true; scheduleHash();
 }, { passive: false });
-canvas.addEventListener("dblclick", (e) => { const [x, y] = localXY(e); if (spentAt(x, y)) return; cam.zoomAt(2, x, y); dirty = true; scheduleHash(); });
-canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); if (fingerDown && view.host?.picking()) return; const [x, y] = localXY(e); const [wx, wy] = cam.toWorld(x, y); app.setOrigin({ x: wx, y: wy }); });
+canvas.addEventListener("dblclick", (e) => { const [x, y] = localXY(e); if (spentAt(x, y) || view.pick?.active()) return; cam.zoomAt(2, x, y); dirty = true; scheduleHash(); });
+canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); if (view.pick?.active() || (fingerDown && view.host?.picking())) return; const [x, y] = localXY(e); const [wx, wy] = cam.toWorld(x, y); app.setOrigin({ x: wx, y: wy }); });
 
 // ---- hover, tooltip, status bar ---------------------------------------------------------------------
 const tip = $("tip");
@@ -409,6 +415,7 @@ function hover(x, y, e) {
   const line = inside && sector ? sectorText(sector, sectorTable()) : "—";
   const cell = $("sector-read");
   if (cell.textContent !== line) { cell.textContent = line; cell.title = line === "—" ? "" : line; }
+  if (view.pick?.active()) { if (view.hoverUid) { view.hoverUid = null; dirty = true; } hideTip(); canvas.classList.remove("pick"); return; } // #482: nothing under the pointer is to be opened now
   const hit = renderer?.pick(x, y, e.pointerType === "touch" ? TOUCH_SLACK : 5);
   const uid = hit?.item?.uid || null;
   if (uid !== view.hoverUid) { view.hoverUid = uid; dirty = true; }
@@ -448,9 +455,14 @@ function placeTip(e) {
 const chartSr = $("chart-sr");
 function say(text) { if (chartSr.textContent !== text) chartSr.textContent = text; }
 const stepper = createStepper({ renderer: () => renderer, view, cam, app, say, where: nearWords, markDirty: () => { dirty = true; }, leave: () => $("q").focus() });
-canvas.addEventListener("focus", stepper.focus);
+canvas.addEventListener("focus", () => { if (!view.pick?.active()) stepper.focus(); });
 canvas.addEventListener("blur", stepper.blur);
-canvas.addEventListener("keydown", stepper.keydown);
+canvas.addEventListener("keydown", (e) => {
+  if (!view.pick?.active()) { stepper.keydown(e); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey || !app.fiefs.key(e)) return; // #482: the arrows, Enter, Tab and Escape are the pin's; the other keys work as always
+  e.preventDefault(); e.stopPropagation();
+  view.followUid = null; dirty = true; scheduleHash();
+});
 
 // ---- keyboard ---------------------------------------------------------------------------------------
 document.addEventListener("keydown", (e) => {
@@ -556,14 +568,21 @@ PHONE.addEventListener("change", placePrescience);
 function visibleSheet() {
   const b = document.body.classList;
   if (b.contains("sheet-dossier") && !$("dossier").hidden) return $("dossier");
+  if (app.fiefs?.isOpen()) return app.fiefs.box();
   if (b.contains("sheet-atlas")) return $("atlas");
   if (b.contains("sheet-presc")) return $("prescience");
   return null;
 }
 // The camera centres on what the open sheet leaves visible, and the picture does not jump.
 function syncSheetInset() {
-  const el = PHONE.matches ? visibleSheet() : null;
-  cam.setSheet(el ? el.offsetHeight : 0);
+  const own = app.fiefs?.box();
+  const beside = own && (!PHONE.matches || own.offsetWidth < window.innerWidth * 0.8); // #482: at the right edge, on a wide window and on a phone held wide
+  const el = PHONE.matches && !beside ? visibleSheet() : null;
+  const cover = () => {
+    cam.setSheet(!el ? 0 : el === own ? cam.h - cam.inset.b - el.offsetTop : el.offsetHeight); // #482: the pin has to be in what this sheet leaves free, so it is measured exactly
+    cam.setSide(beside && app.fiefs.placing() ? window.innerWidth - own.getBoundingClientRect().left - cam.inset.r : 0);
+  };
+  if (view.pick) view.pick.cover(cover); else cover();
   dirty = true;
 }
 function syncNav() {
@@ -576,6 +595,7 @@ function closeSheets() {
 }
 function toggleSheet(name) {
   const cls = `sheet-${name}`;
+  app.fiefs?.close({ quiet: true });
   const open = document.body.classList.contains(cls);
   document.body.classList.remove("sheet-atlas", "sheet-presc", "sheet-full");
   if (!open) { setLookOpen(false); if (view.selectedUid) app.select(null); document.body.classList.add(cls); }
@@ -642,6 +662,7 @@ function frame(perf) {
   if (document.hidden || !renderer) return;
   view.host?.tick(); // #445: before the check for reduced motion below, so layers that ran out ask for this very frame
   const moving = cam.step(perf);
+  view.pick?.tick();
   if (view.followUid) {
     const o = [...store.s.live.values()].find((l) => l.uid === view.followUid);
     if (o && !cam.anim) {
@@ -745,10 +766,10 @@ function initHost(cfg) {
     onChange: () => {
       hostPanel?.refresh();
       if (hostPanel) refreshFound();
-      canvas.classList.toggle("picking", Boolean(view.host?.picking()));
+      canvas.classList.toggle("picking", Boolean(view.host?.picking() || view.pick?.active()));
       dirty = true;
     },
-    onPick: () => { hideTip(); if (PHONE.matches) closeSheets(); say("Pick a point: click or tap the map. Escape cancels."); },
+    onPick: () => { app.fiefs?.close({ quiet: true }); hideTip(); if (PHONE.matches) closeSheets(); say("Pick a point: click or tap the map. Escape cancels."); },
     onFocus: (mark) => {
       app.select(null);
       view.host.select(mark, { tell: false }); // the framing page named it: it is not told its own choice
@@ -765,12 +786,42 @@ function initHost(cfg) {
   document.addEventListener("visibilitychange", () => view.host.tick()); // a hidden tab draws nothing and its timers are held back
 }
 
-// ---- a sub-fief register of the site's own (#479): only on a page that is marked for one -------------------------------------------------
+// ---- a sub-fief register of the site's own (#479, #482): only on a page that is marked for one ---------------------------------------------
+// Shows a map, and the sietch of this name while it runs. `moved`: another one was shown before. `missing`: no sietch of this name runs now.
+async function showFor(key, sietch) {
+  const copies = key === store.s.mapKey ? sietchList() : instancesOf(store.s.config, key);
+  const copy = sietch ? copies.find((c) => sameName(c.name, sietch)) : null;
+  const here = key === store.s.mapKey && (!copy || copies.length < 2 || copy.partition === currentSietch());
+  if (!here) await pickMap(key, copies.length < 2 ? null : copy?.partition ?? defaultPartition(store.s.config, key));
+  return { moved: !here, missing: Boolean(sietch) && !copy };
+}
 async function startRegister() {
-  if (document.documentElement.dataset.fiefRegister !== "1") return; // the client is not even loaded
-  const { createRegister } = await import("./fiefRegister.js");
-  app.register = createRegister({ signIn: signInWith(fiefToken), maps: () => (store.s.config?.maps || []).map((m) => m.key), onMine: store.settleFiefs });
-  if (fiefToken) app.register.mine().catch(() => {}); // a token does not live long, so it is used now; what went wrong is said when something is asked of the register
+  if (document.documentElement.dataset.fiefRegister !== "1") return; // neither the panel nor the client is even loaded
+  const [{ createFiefPanel }, { createPointPicker }] = await Promise.all([import("./fiefPanel.js"), import("./pointPicker.js")]);
+  const signIn = signInWith(fiefToken);
+  let tries = 0;
+  const client = async () => {
+    const { createRegister } = await (tries++ ? import(`./fiefRegister.js?try=${tries}`) : import("./fiefRegister.js")); // a browser may remember that a file did not come: the next try has another address
+    return createRegister({ signIn, maps: () => (store.s.config?.maps || []).map((m) => m.key), onMine: store.settleFiefs });
+  };
+  const picker = createPointPicker({ cam, reduced: () => view.reduced, onChange: () => { app.fiefs.pinChanged(); dirty = true; } });
+  let tabStorage = null;
+  try { tabStorage = window.sessionStorage; } catch { /* blocked: the entries are kept while the page is open */ }
+  app.fiefs = createFiefPanel({
+    rail: $("rail"), nav: $("mobile-nav"), canvas, icon: (size) => icons().node(FIEF_KIND, size), client, picker, storage: tabStorage, toast: app.toast, registerHint: document.documentElement.dataset.fiefCharacters,
+    map: {
+      key: () => store.s.mapKey, label: (key) => store.s.config.maps.find((m) => m.key === key)?.label || key, show: showFor, narrow: () => PHONE.matches,
+      flyTo: (fief) => app.flyTo(fief.x, fief.y, null), showFief: store.showFief, hideFief: store.hideFief,
+      // the member must see what was just saved: its kind is switched on, and a search that would hide it is cleared
+      reveal() { if (view.query) { $("q").value = ""; setQuery(""); } if (view.off.delete(FIEF_KIND)) app.filtersChanged(); panels.refreshLayers(); }
+    },
+    beforeOpen() { view.host?.cancelPick(); hideHint(); setLookOpen(false); closeSheets(); pendingSel = null; if (view.selectedUid) app.select(null); },
+    onLayout() { canvas.classList.toggle("picking", Boolean(view.host?.picking() || picker.active())); syncNav(); syncSheetInset(); }
+  });
+  view.pick = picker; // from here on the map's clicks and keys ask it, and the panel is there to answer
+  new ResizeObserver(syncSheetInset).observe($("rail").querySelector(".fiefs"));
+  if (fiefToken) void app.fiefs.warm(); // a token does not live long, so it is used now; what went wrong is said when the panel is opened
+  else app.fiefs.forget(); // opened signed out: what a member typed before in this tab is not for the next one
 }
 
 // ---- boot -------------------------------------------------------------------------------------------------------------
@@ -838,7 +889,7 @@ async function boot() {
     await switchMap(type, { keepView: true, partition: back.partition });
   });
   setInterval(() => { panels.refreshPrescience(); }, 1000);
-  startRegister().catch(() => {}); // the map works without it
+  startRegister().catch((error) => console.error(error)); // the map works without it
 
   requestAnimationFrame(frame);
   initSignIn();

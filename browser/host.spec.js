@@ -2,6 +2,7 @@
 // own pixels, by a colour nothing else on the page has. The unit tests (test/map-host-layers.test.js) hold every refusal; here is the real frame.
 
 import { test, expect, hideHint } from "./fixtures.js";
+import { withRegister } from "./register.js";
 
 const ORIGIN = "http://127.0.0.1:8082"; // the third server of playwright.config.js
 const COLOR = "#ff00ff";
@@ -223,6 +224,16 @@ test("focus moves to a mark; a click on it, the search and the keyboard each sel
   expect(await data(page, "refused")).toEqual([]);
 });
 
+test("pick: a member who opens My sub-fiefs ends it, and the host is told: the next click is the member's own (#482)", async ({ page }) => {
+  await withRegister(page, { origin: ORIGIN });
+  const frame = await openHost(page);
+  await copyShown(page);
+  await say(page, { type: "pick", on: true });
+  await expect(frame.locator("#table")).toHaveClass(/picking/);
+  await frame.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
+  await expect.poll(() => data(page, "pick")).toEqual([{ kynes: 1, type: "pick", on: false }]);
+  await expect(frame.locator("#table")).not.toHaveClass(/picking/);
+});
 test("pick: one click gives the point and ends the mode; Escape ends it without one", async ({ page }) => {
   const frame = await openHost(page);
   const partition = await copyShown(page);

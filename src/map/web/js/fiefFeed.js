@@ -7,8 +7,9 @@ export const EVERY_MS = 60_000; // also how long a block may take to reach an op
 export const SPREAD_MS = 10_000; // pages that were opened together do not ask together
 const AGAIN_MS = [5_000, 15_000, 30_000, 60_000]; // after a failure, when the service does not say how long to wait
 const APART_MS = 5_000; // and a little more, by chance, so that all who were refused do not come back at once
-// What the page waits after a call that failed: never less than the service asked for.
-export const waitAfter = (error, times, random) => Math.max((error.retryAfter ?? 0) * 1000, AGAIN_MS[Math.min(times, AGAIN_MS.length) - 1]) + random() * APART_MS;
+const LONGEST_MS = 86_400_000; // a timer cannot wait longer than some 24 days
+// What the page waits after a call that failed: never less than the service asked for, up to a day.
+export const waitAfter = (error, times, random) => Math.max(Math.min((error.retryAfter ?? 0) * 1000, LONGEST_MS), AGAIN_MS[Math.min(times, AGAIN_MS.length) - 1]) + random() * APART_MS;
 
 const SHUT = { "no-token": "out", "sign-in": "refused", session: "ended", over: "ended", blocked: "blocked" };
 

@@ -409,6 +409,18 @@ test("not signed in, a refused token, and a sign-in that did not get through", a
   assert.equal((await fails(blocked.register.picture(file()))).code, "blocked");
   assert.deepEqual(blocked.routes(), ["session"]);
 
+  const during = pair(); // a block does not end the session: every call says why it is refused
+  await during.register.mine();
+  const { draft } = await during.register.picture(file());
+  during.service.block("one");
+  for (const call of [during.register.mine(), during.register.picture(file()), during.register.claim(claimOf(draft)), during.register.relinquish("0".repeat(16))]) assert.equal((await fails(call)).code, "blocked");
+  assert.equal(during.routes().filter((r) => r === "session").length, 1);
+
+  const refused = pair(); // a token that was refused for a block is not used up
+  refused.service.block("one");
+  const signIn = () => refused.service.fetchImpl("/api/fief-register/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: refused.given[0] }) });
+  assert.deepEqual([await (await signIn()).json(), await (await signIn()).json()], [{ error: "blocked" }, { error: "blocked" }]);
+
   const again = pair({ tokens: 2 });
   again.service.fail("session", { error: "sign-in" });
   await fails(again.register.mine());

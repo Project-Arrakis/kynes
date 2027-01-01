@@ -108,9 +108,9 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
     session({ headers, body }) {
       const { token } = fields(headers, body, { token: "string" });
       const { who, until } = tokens.get(token) ?? {};
-      tokens.delete(token);
       if (!who || until <= now() || token.length > 4096) throw new Refused("sign-in");
-      if (blocked.has(who)) throw new Refused("blocked");
+      if (blocked.has(who)) throw new Refused("blocked"); // and the token is not used up
+      tokens.delete(token);
       const session = hex(32);
       sessions.set(session, { who, until: now() + SESSION_MS });
       return [200, { session, expiresAt: now() + SESSION_MS, ...mine(who) }];
@@ -257,7 +257,7 @@ export function createFakeRegister({ now = () => Date.now(), members = FAKE_MEMB
     token: (who = "one") => { const token = `fake.${hex(24)}`; tokens.set(token, { who, until: now() + TOKEN_MS }); return token; },
     fail: (route, how, times = 1) => { for (let i = 0; i < times; i++) planned.push({ route, how }); },
     endSessions: () => sessions.clear(),
-    block: (who) => { blocked.add(who); for (const [key, one] of sessions) if (one.who === who) sessions.delete(key); },
+    block: (who) => { blocked.add(who); }, // the session stays: whatever it asks for from now on is refused with the reason
     change: (id, fields) => { const found = fiefs.find((f) => f.fief.id === id); found.fief = { ...found.fief, ...fields }; }, // as an admin does
     remove: (id) => { const at = fiefs.findIndex((f) => f.fief.id === id); if (at >= 0) fiefs.splice(at, 1); },
     arrival: (ms) => { arrival = ms; }, // from now on a picture takes this long to arrive

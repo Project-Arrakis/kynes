@@ -641,6 +641,7 @@ for (const [what, go] of [
     await go(page, service);
     await heading(page, "You can't add sub-fiefs");
     await nothingOf(page);
+    await expect(panel(page).getByRole("button", { name: "Check my list" })).toHaveCount(0); // there is none to check
     expect(await stored(page)).toBeNull();
   });
 }
@@ -752,7 +753,134 @@ test("closed while it is saved, and it is refused: a line says so, and the panel
   await expect(page.locator("#toast")).toHaveText("Example Camp wasn't saved. Open My sub-fiefs to see why.");
   await openPanel(page);
   await expect(panel(page).getByText(/^Pin set\./)).toBeVisible();
-  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("The map has no room for more sub-fiefs right now. Tell an admin, or try again later.");
+  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Example Camp wasn't saved. The map has no room for more sub-fiefs right now. Tell an admin, or try again later.");
+});
+const said = (page) => panel(page).getByRole("alert").filter({ hasText: /\S/ });
+for (const [what, how, words] of [
+  ["refused", { error: "full" }, "Example Camp wasn't saved. The map has no room for more sub-fiefs right now. Tell an admin, or try again later."],
+  ["without an answer", "page", "It isn't clear whether Example Camp was saved. Check your list before you try again.Check my list"]
+]) {
+  test(`closed and opened again while it is saved, and that is ${what}: it says so with the name`, async ({ page }) => {
+    const service = await open(page, { slow: { claim: 2500 } });
+    await toPreview(page);
+    service.fail("claim", how);
+    await press(page, "Confirm");
+    await press(page, "Close my sub-fiefs");
+    await openPanel(page);
+    await heading(page, "Saving…");
+    await heading(page, "Show where your base is");
+    await expect(said(page)).toHaveText(words);
+  });
+}
+for (const [route, words, go] of [
+  ["claim", "Your sub-fief wasn't saved.", async (page) => { await fill(page); await press(page, "Next"); await heading(page, "Show where your base is"); await setPin(page); await press(page, "Next"); await press(page, "Confirm"); }],
+  ["replace", "Your new picture wasn't saved.", async (page) => { await press(page, "Back"); await press(page, "Back"); await press(page, "Add a picture to Example Camp"); await choose(page); await expect(panel(page).getByRole("img", { name: PICTURE_ALT })).toBeVisible(); await press(page, "Save"); }],
+  ["relinquish", "Your sub-fief wasn't removed.", async (page) => { await press(page, "Back"); await press(page, "Back"); await press(page, "Remove Example Camp"); await press(page, "Remove"); }]
+]) {
+  test(`closed and opened again, and the session ends during it (${route}): it says what was not done, and shows no name`, async ({ page }) => {
+    const service = await open(page, { prepare: ownTwo, slow: { [route]: 2500 } });
+    await toDetails(page);
+    service.fail(route, { error: "session" });
+    await go(page);
+    await press(page, "Close my sub-fiefs");
+    await openPanel(page);
+    await heading(page, "You're signed out");
+    await expect(said(page)).toContainText(/^Your (sub-fief|new picture) wasn't (saved|removed)\. Your session has ended\./);
+    await expect(said(page)).toContainText(words);
+    await nothingOf(page);
+    await press(page, "Close");
+    await openPanel(page);
+    await heading(page, "You're signed out");
+    await expect(said(page)).not.toContainText(words); // said once
+  });
+}
+for (const [when, wait] of [["at once", false], ["later", true]]) {
+  test(`the answer to a removal is lost, and the panel is closed and opened again ${when}: the list does not have it, and says that it was removed`, async ({ page }) => {
+    const service = await open(page, { prepare: ownTwo, slow: { relinquish: wait ? 0 : 2500 } });
+    await openPanel(page);
+    await press(page, "Remove Example Camp");
+    service.fail("relinquish", "lost");
+    if (wait) await page.evaluate(() => { const box = document.querySelector(".fiefs"); [...box.querySelectorAll("button")].find((b) => b.textContent === "Remove").click(); box.querySelector(".close").click(); });
+    else { await press(page, "Remove"); await press(page, "Close my sub-fiefs"); }
+    if (wait) await expect(page.locator("#toast")).toHaveText("It isn't clear whether Example Camp was removed. Open My sub-fiefs to check.");
+    await openPanel(page);
+    await heading(page, "1 of 30 sub-fiefs");
+    await expect(panel(page).getByText("Example Camp was removed. Other people may still see it for a few minutes.")).toBeVisible();
+    await expect(said(page)).toHaveCount(0);
+  });
+}
+test("the answer to a removal is lost and it was not done: the list still has it, and nothing says that it was removed", async ({ page }) => {
+  const service = await open(page, { prepare: ownTwo, slow: { relinquish: 2500 } });
+  await openPanel(page);
+  await press(page, "Remove Example Camp");
+  service.fail("relinquish", "page");
+  await press(page, "Remove");
+  await press(page, "Close my sub-fiefs");
+  await openPanel(page);
+  await heading(page, "2 of 30 sub-fiefs");
+  await expect(said(page)).toHaveText("It isn't clear whether Example Camp was removed. Check your list.");
+});
+test("the answer to a new picture is lost, and the panel is closed and opened again: the list has it, and says that it was saved", async ({ page }) => {
+  const service = await open(page, { prepare: ownTwo, slow: { replace: 2500 } });
+  await openPanel(page);
+  await press(page, "Add a picture to Example Camp");
+  await choose(page);
+  await expect(panel(page).getByRole("img", { name: PICTURE_ALT })).toBeVisible();
+  service.fail("replace", "lost");
+  await press(page, "Save");
+  await press(page, "Close my sub-fiefs");
+  await openPanel(page);
+  await heading(page, "2 of 30 sub-fiefs");
+  await expect(panel(page).getByText("The new picture of Example Camp was saved.")).toBeVisible();
+  await expect(said(page)).toHaveCount(0);
+});
+test("the service says that a sub-fief is gone, and its list still has it: the sentence has its name", async ({ page }) => {
+  const service = await open(page, { prepare: ownTwo, slow: { relinquish: 2500 } });
+  await openPanel(page);
+  await press(page, "Remove Example Camp");
+  service.fail("relinquish", { error: "fief" });
+  await press(page, "Remove");
+  await press(page, "Close my sub-fiefs");
+  await openPanel(page);
+  await heading(page, "2 of 30 sub-fiefs");
+  await expect(said(page)).toHaveText("Example Camp doesn't exist any more. Check your list.");
+});
+test("Escape closes the panel while something is saved, as the close button does", async ({ page }) => {
+  const service = await open(page, { slow: { claim: 1500 } });
+  await toPreview(page);
+  await press(page, "Confirm");
+  await panel(page).getByRole("heading", { level: 3 }).press("Escape");
+  await expect(panel(page)).toBeHidden();
+  await expect(page.locator("#toast")).toHaveText("Example Camp was saved.");
+  expect(claims(service)).toHaveLength(1);
+});
+test("what was said to a screen reader on one screen is not left standing on the next", async ({ page }) => {
+  const slow = {};
+  const service = await open(page, { slow });
+  const live = panel(page).locator('.sr[role="status"]');
+  await toDetails(page);
+  await fill(page);
+  await expect(live).toHaveText("Your picture is ready.");
+  await press(page, "Back"); await press(page, "Back");
+  await heading(page, "You have no sub-fiefs yet");
+  await expect(live).toBeEmpty();
+  await press(page, "Continue"); await press(page, "Next");
+  await choose(page);
+  await expect(live).toHaveText("Your picture is ready.");
+  await press(page, "Close my sub-fiefs");
+  slow.mine = 1500;
+  await openPanel(page);
+  await heading(page, "Loading your sub-fiefs…");
+  await expect(live).toBeEmpty();
+  await heading(page, "Name your base and add a picture");
+  await choose(page);
+  await expect(live).toHaveText("Your picture is ready.");
+  await press(page, "Close my sub-fiefs");
+  slow.mine = 0;
+  service.fail("mine", "lost");
+  await openPanel(page);
+  await heading(page, "Your sub-fiefs can't be shown");
+  await expect(live).toBeEmpty();
 });
 test("refused after the panel was closed: a click on the map is a click on the map, and sets no pin", async ({ page }) => {
   const service = await open(page, { slow: { claim: 1500 } });
@@ -1410,6 +1538,22 @@ for (const [step, go] of [["the pin", async (page) => { await toPin(page); await
     });
   }
 }
+for (const [step, go] of [["the pin", async (page) => { await toPin(page); await setPin(page); }], ["the preview", toPreview]]) {
+  test(`closed at ${step}, and the pin's own map does not load: after a few seconds it goes on, and says nothing that is not true`, async ({ page }) => {
+    await open(page);
+    await go(page);
+    await press(page, "Close my sub-fiefs");
+    await goTo(page, "PolarCap");
+    const come = await hold(page, "HaggaBasin-1");
+    await openPanel(page);
+    await heading(page, "Loading Hagga Basin…"); // the list is there by now: it is the map that is waited for
+    await expect(panel(page).getByRole("heading", { level: 3 })).toHaveText("Show where your base is", { timeout: 9000 });
+    await expect(panel(page).getByText(/^Pin set\./)).toBeVisible();
+    await press(page, "Next");
+    await heading(page, "Check your sub-fief");
+    come();
+  });
+}
 for (const [step, go, next] of [["the name", async (page) => { await toDetails(page); await fill(page); }, "Name your base and add a picture"], ["the preview", toPreview, "Show where your base is"]]) {
   test(`opened again at ${step}: until the service has answered there is no name and no pin, and when it does not answer neither`, async ({ page }) => {
     const slow = {};
@@ -1487,12 +1631,15 @@ test("a token that is refused: the panel shows nothing of what the tab's storage
   await again("two");
   await expect.poll(() => stored(page)).toBeNull();
 });
-test("blocked in the middle: the session is over, and after the next sign-in it says why", async ({ page }) => {
+test("blocked in the middle: it says so at once, nothing that was entered stays, and the next sign-in says the same", async ({ page }) => {
   const service = await open(page);
   await toPreview(page);
   service.block("one");
   await press(page, "Confirm");
-  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Your session has ended. What you entered is kept, except the picture. Sign in again on the website this map belongs to, then open the map again.");
+  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("You're not allowed to add or change sub-fiefs. If you think this is a mistake, contact an admin.");
+  await heading(page, "You can't add sub-fiefs");
+  await nothingOf(page);
+  expect(await stored(page)).toBeNull();
   expect(service.list().fiefs).toHaveLength(0);
   await page.goto("about:blank");
   await page.goto(`${ORIGIN}/#map=HaggaBasin&fief-token=${service.token()}`);

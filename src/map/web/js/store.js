@@ -95,10 +95,12 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   const checkReady = () => { if ((s.loadedStaticOnce || s.noStatic) && s.snapSeen) setReady(); };
 
   async function getJson(url, headers, cache = "no-store") {
-    const response = await fetchImpl(url, { headers, cache });
+    // #471: a request that failed or timed out is marked, so the start can tell it from an answer that cannot be read and from a fault of our own
+    const unanswered = (e) => { if (e.name !== "SyntaxError") e.unanswered = true; throw e; };
+    const response = await fetchImpl(url, { headers, cache }).catch(unanswered);
     if (response.status === 304) return { notModified: true };
     if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
-    return { body: await response.json(), etag: response.headers.get("etag") };
+    return { body: await response.json().catch(unanswered), etag: response.headers.get("etag") };
   }
 
   // #445: stopped copies are offered only to a page framed for host layers; any other page never sees them.

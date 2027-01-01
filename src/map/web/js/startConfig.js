@@ -3,8 +3,9 @@
 // The pauses before the next try, in ms. Together they are longer than the server's one-minute request window. After the last the page stops.
 export const START_DELAYS = Object.freeze([2000, 5000, 10000, 20000, 40000]);
 
-// A refusal that may pass: no answer at all, a request limit, a timeout, or a server that is failing. Anything else would be answered the same way again.
-const mayPass = (e) => !e?.status || e.status === 408 || e.status === 429 || e.status >= 500;
+// A refusal that may pass: a request that failed or timed out (store.js marks it), a request limit, or a server that is failing. Anything else, a
+// broken answer or a fault of our own among them, would come out the same way again.
+const mayPass = (e) => e?.unanswered === true || e?.status === 408 || e?.status === 429 || e?.status >= 500;
 
 // `load` is tried until it answers. Each pause is up to half as long again, by chance, so pages refused together do not come back together.
 export async function askAgain(load, { onWait = () => {}, wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), random = Math.random } = {}) {

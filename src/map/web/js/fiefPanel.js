@@ -96,6 +96,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   let missed = null; // the same, for what went wrong while the panel was closed
   let ended = false; // the session is over, and nothing has been read since
   let stored = false; // the entries are in the tab's storage, so they outlive this page
+  let sentNew = null; // the picture of the last Save of a new picture, until the list is known to have it or not
   let sentDraft = null; // the picture that went with entry.sent. After the page is loaded anew it is not known: then every picture is another one
   let twin = ""; // the id of the sub-fief this member was told of, as it has the same name and place
   let note = ""; // something to know on this screen
@@ -475,8 +476,11 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       if (screen === "remove" && chosen && !now) removed(chosen);
       else if (screen === "remove" && now) setTrouble({ text: `${now.name} wasn't removed. Press Remove to try again.` });
       else if (screen === "replace" && chosen && !now) lost(chosen);
-      else if (screen === "replace" && now && now.picture && now.picture !== chosen.picture) finish(now, false, "replace"); // every new picture has a name of its own
-      else if (screen === "replace" && now) setTrouble({ text: "This sub-fief doesn't have your new picture. Press Save to try again." });
+      else if (screen === "replace" && now && now.picture && now.picture !== chosen.picture) { // every new picture has a name of its own
+        if (shot?.draft === sentNew) { finish(now, false, "replace"); return; }
+        chosen = now; sentNew = null;
+        setTrouble({ text: `${now.name} has the picture you sent before. Press Save to use this one instead.` });
+      } else if (screen === "replace" && now) setTrouble({ text: "This sub-fief doesn't have your new picture. Press Save to try again." });
       else toList();
     });
   }
@@ -486,7 +490,17 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       parts.choose.focus(); return;
     }
     await during("Saving…", async () => {
-      try { const { fief, published } = await register.replace({ id: chosen.id, draft: shot.draft }); finish(fief, published, "replace"); } catch (error) {
+      try {
+        if (sentNew && sentNew !== shot.draft) { // the one before may have been saved: from here on a new name in the list must mean this one
+          await readNewest();
+          const now = mine.fiefs.find((f) => f.id === chosen.id);
+          if (!now) { lost(chosen); return; }
+          chosen = now;
+        }
+        sentNew = shot.draft;
+        const { fief, published } = await register.replace({ id: chosen.id, draft: shot.draft });
+        finish(fief, published, "replace");
+      } catch (error) {
         away(unclear(error) ? `It isn't clear whether the new picture of ${chosen.name} was saved.` : `The new picture of ${chosen.name} wasn't saved.`);
         if (error.code === "other-member") await otherMember(error);
         else if (error.code === "fief") await gone(error);
@@ -554,7 +568,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
         h("div", {}, h("b", {}, fief.name), h("span", { class: "muted" }, [fief.character, placeWords(fief)].filter(Boolean).join(" · ")))),
       h("div", { class: "fiefs-row" },
         act("Show", ` ${fief.name} on the map`, () => { trouble = null; void toPlace(fief); }),
-        act(fief.picture ? "Replace picture" : "Add a picture", ` ${fief.picture ? "of" : "to"} ${fief.name}`, () => { chosen = fief; dropShot(); trouble = null; go("replace"); }),
+        act(fief.picture ? "Replace picture" : "Add a picture", ` ${fief.picture ? "of" : "to"} ${fief.name}`, () => { chosen = fief; sentNew = null; dropShot(); trouble = null; go("replace"); }),
         act("Remove", ` ${fief.name}`, () => { chosen = fief; trouble = null; go("remove"); })));
   }
   const SCREENS = {

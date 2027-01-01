@@ -1,4 +1,4 @@
-// Members' sub-fiefs (#449, KYNES_FIEFS_DIR). The list and the pictures were written by members of a community: untrusted input. Here: every refusal of the
+// Members' sub-fiefs (#449, KYNES_FIEFS_DIR; version 2 of the list: #475). The list and the pictures were written by members of a community: untrusted input. Here: every refusal of the
 // list, what the folder reader serves and never serves, that the last good list outlives a broken one and a removed one goes, the routes, and which map and
 // sietch the page draws them on. browser/fiefs.spec.js looks at the page itself. All names and places are invented.
 import test from "node:test";
@@ -12,6 +12,8 @@ import { SETTING_NAMES } from "../src/map/env.js";
 import { CHECK_MS, createFiefs, isWebp, MAX_LIST_BYTES, MAX_PICTURE_BYTES, MAX_READS } from "../src/map/fiefs.js";
 import { createMapApp, renderIndex } from "../src/map/server.js";
 import { fiefItem, fiefsBelong, FIEF_KIND, MAX_AXIS, MAX_FIEFS, picturePath, readFiefs } from "../src/map/web/js/fiefs.js";
+import { fiefCard } from "../src/map/web/js/panels.js";
+import * as fiefWords from "../src/map/web/js/fiefs.js";
 import { describeMark } from "../src/map/web/js/describe.js";
 import { buildTree, linkedPlace, rankResults } from "../src/map/web/js/filters.js";
 import { createCamera } from "../src/map/web/js/camera.js";
@@ -38,7 +40,7 @@ test("list: a good one is taken, with the listed fields only", () => {
 });
 
 test("list: each thing that is wrong refuses all of it, with a fixed word", () => {
-  for (const raw of [null, undefined, 1, "x", [], {}, listOf({ v: 2 }), listOf({ v: "1" })]) assert.equal(reasonOf(raw), "version", JSON.stringify(raw));
+  for (const raw of [null, undefined, 1, "x", [], {}, listOf({ v: 3 }), listOf({ v: 0 }), listOf({ v: "1" }), listOf({ v: "2" })]) assert.equal(reasonOf(raw), "version", JSON.stringify(raw));
   for (const map of [undefined, "Nowhere", "constructor", "__proto__", 1, ["HaggaBasin"]]) assert.equal(reasonOf(listOf({ map })), "map", String(map));
   for (const sietch of ["", "  ", "\u202e\u0000", 5, {}, false]) assert.equal(reasonOf(listOf({ sietch })), "sietch", "an unreadable sietch must not become every sietch");
   for (const fiefs of [undefined, null, {}, "x"]) assert.equal(reasonOf(listOf({ fiefs })), "fiefs");
@@ -73,12 +75,90 @@ test("where: only the list's map, and its sietch by name in any letter case; a s
   assert.equal(fiefsBelong(null, "HaggaBasin", "x"), false);
 });
 
+// ---- version 2 (#475): each sub-fief names its map, and may name its sietch and its character --------------------------------------------
+
+const V2 = JSON.parse(read("test/fixtures/fiefs-v2.json"));
+const V2_KEYS = ["HaggaBasin", "DeepDesert", "PolarCap"];
+const two = (over = {}) => ({ ...one(), map: "HaggaBasin", sietch: "Sietch Example", character: "Example Pilot", ...over });
+const list2 = (...fiefs) => ({ v: 2, fiefs });
+const read2 = (...fiefs) => readFiefs(list2(...fiefs), V2_KEYS);
+const without = (f, ...names) => Object.fromEntries(Object.entries(f).filter(([k]) => !names.includes(k)));
+
+test("version 1: what comes out is, to the letter, what came out before version 2; the new fields mean nothing in it", () => {
+  const raw = { ...listOf(), fiefs: [{ ...one(), map: "DeepDesert", sietch: "Sietch Other", character: "Example Pilot" }, { id: "2", name: "No picture", x: 0, y: 0 }] };
+  const { list } = readFiefs(raw, KEYS);
+  assert.equal(JSON.stringify(list), `{"v":1,"map":"HaggaBasin","sietch":"Sietch Example","fiefs":[{"id":"1","name":"Example Hold","member":"example","x":10,"y":-20,"picture":"${FAKE_PICTURE_NAME}"},{"id":"2","name":"No picture","x":0,"y":0}]}`);
+  assert.deepEqual(fiefItem(list.fiefs[0]), {
+    uid: "m:1", kk: FIEF_KIND, sz: "", cs: "", ul: false, group: "fief", kindLabel: "Member sub-fief", live: false, cat: "fief",
+    title: "Example Hold", kind: "Sub-fief", x: 10, y: -20, z: 0, sector: null, subtype: "", sub: "", confidence: "", name: "Example Hold", step: 0, spent: false,
+    member: "example", picture: FAKE_PICTURE_NAME, hay: "example hold example member sub-fief subfief fief base", raw: {}
+  });
+});
+
+test("version 2: a good list is taken with the listed fields only; one for a map that is not here is passed over and counted", () => {
+  const { list, skipped, reason } = readFiefs({ ...V2, map: 5, sietch: 5, extra: 1 }, V2_KEYS);
+  assert.equal(reason, undefined, "a map or a sietch beside the list is an unknown field");
+  assert.deepEqual(list, { v: 2, fiefs: V2.fiefs.slice(0, 4) });
+  assert.equal(skipped, 1);
+  assert.deepEqual(read2({ ...two(), owner: "x", phone: "x" }).list.fiefs, [two()]);
+  assert.deepEqual(read2().list, { v: 2, fiefs: [] });
+  assert.equal(read2(two()).skipped, 0);
+  assert.deepEqual(readFiefs(JSON.parse(JSON.stringify(list)), V2_KEYS).list, list, "the page reads what the service sends as the service read it");
+});
+
+test("version 2: a page that has no maps yet refuses it, as it does version 1, and does not take it for an empty list", () => {
+  assert.equal(readFiefs(V2, []).reason, "map");
+  assert.equal(readFiefs(listOf(), []).reason, "map");
+});
+
+test("version 2: each thing that is wrong refuses all of it, with the same words as version 1", () => {
+  const why = (over) => read2(two({ id: "good" }), two(over)).reason;
+  for (const fiefs of [undefined, null, {}, "x"]) assert.equal(readFiefs({ v: 2, fiefs }, V2_KEYS).reason, "fiefs");
+  for (const f of [null, 1, "x", []]) assert.equal(read2(f).reason, "fief");
+  for (const id of [undefined, null, 1, "", "a b", "../x", "x".repeat(41), "x\n"]) assert.equal(why({ id }), "id", String(id));
+  for (const map of [undefined, null, 1, "", "Hagga Basin", "Hagga-1", "__proto__", "é", "x".repeat(41), "HaggaBasin\n", ["HaggaBasin"]]) assert.equal(why({ map }), "map", String(map));
+  for (const sietch of ["", "  ", "\u202e\u0000", 5, {}, false]) assert.equal(why({ sietch }), "sietch", "an unreadable sietch must not become every sietch");
+  for (const name of [undefined, null, 1, {}]) assert.equal(why({ name }), "name");
+  for (const member of [null, 1, {}]) assert.equal(why({ member }), "member");
+  for (const character of [null, 1, {}, ["x"]]) assert.equal(why({ character }), "character");
+  for (const v of [undefined, null, "1", NaN, Infinity, MAX_AXIS + 1, -MAX_AXIS - 1]) for (const axis of ["x", "y"]) assert.equal(why({ [axis]: v }), "position", `${axis} ${v}`);
+  for (const picture of [null, "", "a.webp", `../${FAKE_PICTURE_NAME}`, FAKE_PICTURE_NAME.toUpperCase(), `${FAKE_PICTURE_NAME}\n`, `a${FAKE_PICTURE_NAME}`]) assert.equal(why({ picture }), "picture", String(picture));
+  assert.equal(read2(two(), two({ map: "PolarCap" })).reason, "repeated-id", "once in the file, not once on a map");
+});
+
+test("version 2: an entry for a map that is not here is still checked: its faults and its id count", () => {
+  const far = two({ id: "far", map: "SomeOtherMap" });
+  assert.equal(read2(two(), far).list.fiefs.length, 1);
+  assert.equal(read2(two(), { ...far, x: "0" }).reason, "position");
+  assert.equal(read2(two(), { ...far, id: "1" }).reason, "repeated-id");
+  for (const map of ["constructor", "toString", "haggabasin"]) assert.equal(read2(two({ map })).skipped, 1, map);
+});
+
+test("version 2: every limit, at it and over it", () => {
+  const at = two({ id: "x".repeat(40), name: "n".repeat(64), member: "m".repeat(64), character: "c".repeat(64), x: MAX_AXIS, y: -MAX_AXIS });
+  assert.deepEqual(read2(at).list.fiefs, [at]);
+  const over = read2(two({ name: "n".repeat(65), member: "m".repeat(65), character: "c".repeat(65) })).list.fiefs[0];
+  assert.deepEqual([over.name.length, over.member.length, over.character.length], [64, 64, 64], "cut, as in version 1");
+  assert.equal(read2(two({ map: "M".repeat(40) })).skipped, 1);
+  const many = (n) => Array.from({ length: n }, (_, i) => two({ id: `${i}`, map: i % 2 ? "HaggaBasin" : "SomeOtherMap" }));
+  assert.equal(readFiefs(list2(...many(MAX_FIEFS)), V2_KEYS).list.fiefs.length, MAX_FIEFS / 2);
+  assert.equal(readFiefs(list2(...many(MAX_FIEFS + 1)), V2_KEYS).reason, "too-many", "the ones passed over count too");
+});
+
+test("version 2: what may be left out is left out, and text is cleaned as in version 1", () => {
+  const bare = without(two(), "sietch", "member", "character", "picture");
+  assert.deepEqual(read2(bare).list.fiefs, [bare]);
+  assert.deepEqual(read2({ ...bare, sietch: null, member: "\u200b", character: " \u202e " }).list.fiefs, [bare]);
+  const f = read2(two({ name: "\u200b", character: "\u202eEvil\u0000 <img src=x onerror=1>" })).list.fiefs[0];
+  assert.deepEqual([f.name, f.character], ["Unnamed sub-fief", "Evil <img src=x onerror=1>"]);
+});
+
 // ---- the folder ----------------------------------------------------------------------------------------------------------------------
 
-function reader(t, dir) {
+function reader(t, dir, mapKeys = KEYS) {
   const said = [];
   const clock = { t: 0 };
-  const fiefs = createFiefs(dir, { mapKeys: KEYS, now: () => clock.t, log: (event, fields) => said.push([event, fields]) });
+  const fiefs = createFiefs(dir, { mapKeys, now: () => clock.t, log: (event, fields) => said.push([event, fields]) });
   const later = async () => { clock.t += CHECK_MS; return await fiefs.current(); };
   return { fiefs, said, later };
 }
@@ -121,6 +201,50 @@ test("folder: a broken list keeps the last good one and is logged once, by a wor
   assert.equal(await fiefs.picture(FAKE_PICTURE_NAME), null);
   writeFakeFiefs(dir);
   assert.equal((await later()).etag, good.etag, "and it comes back");
+});
+
+test("folder: a version 2 list is served as version 2, with its pictures; the log counts what was passed over and names nothing", async (t) => {
+  const dir = writeFakeFiefs(tmp(t), V2);
+  const { fiefs, said } = reader(t, dir, V2_KEYS);
+  assert.deepEqual(JSON.parse((await fiefs.current()).json), { v: 2, fiefs: V2.fiefs.slice(0, 4) });
+  assert.deepEqual((await fiefs.picture(FAKE_PICTURE_NAME)).bytes, FAKE_PICTURE);
+  assert.deepEqual(said, [["map.fiefs_read", { fiefs: 4, skipped: 1 }]]);
+  const old = reader(t, writeFakeFiefs(tmp(t)), V2_KEYS);
+  await old.fiefs.current();
+  assert.deepEqual(old.said, [["map.fiefs_read", { fiefs: 2 }]], "version 1 logs what it did");
+});
+
+test("folder: a picture that only an entry for another map names is not served", async (t) => {
+  const { fiefs } = reader(t, writeFakeFiefs(tmp(t), list2(two({ map: "SomeOtherMap" }))), V2_KEYS);
+  assert.ok(await fiefs.current());
+  assert.equal(await fiefs.picture(FAKE_PICTURE_NAME), null);
+});
+
+test("folder: a good version 2 list outlives a broken one and a slow drive, in both directions between the versions; a removed one clears", async (t) => {
+  const dir = writeFakeFiefs(tmp(t), V2);
+  const { fiefs, said, later } = reader(t, dir, V2_KEYS);
+  const good = await fiefs.current();
+  const put = (list) => writeFileSync(join(dir, "fiefs.json"), typeof list === "string" ? list : JSON.stringify(list));
+  for (const [why, body] of [["not-json", '{"v":2,'], ["position", list2(two({ x: "0" }))], ["version", { ...V2, v: 3 }], ["too-large", " ".repeat(MAX_LIST_BYTES + 1)]]) {
+    put(body);
+    assert.equal(await later(), good, why);
+    assert.equal(said.at(-1)[1].why, why);
+  }
+  put(fakeFiefs());
+  assert.equal(JSON.parse((await later()).json).v, 1, "back to version 1");
+  put(V2);
+  assert.equal((await later()).etag, good.etag);
+  rmSync(join(dir, "fiefs.json"));
+  assert.equal(await later(), null);
+  assert.equal(await fiefs.picture(FAKE_PICTURE_NAME), null);
+
+  let hang = false;
+  const slow = slowReader(t, () => (hang ? new Promise(() => {}) : Promise.resolve(Buffer.from(JSON.stringify(list2(two()))))));
+  const first = await slow.fiefs.current();
+  hang = true;
+  slow.clock.t += CHECK_MS;
+  assert.equal(await slow.fiefs.current(), first);
+  assert.equal(slow.said.at(-1)[1].why, "slow");
 });
 
 test("folder: a picture is read from the disk once while the list stays the same", async (t) => {
@@ -364,12 +488,12 @@ test("routes: a list that is not there is a 404 that says nothing of why", async
 const COPIES = [{ key: "HaggaBasin-1", partition: 1, name: "Sietch Example", default: true }, { key: "HaggaBasin-37", partition: 37, name: "Sietch Other", default: false }];
 const json = (body, headers = {}) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json", ...headers } });
 
-async function page(t, { fiefs = true, list = () => json(listOf(), { etag: "f1" }), data = () => json({ rows: [], instance: 1 }, { etag: "d" }), copies = COPIES } = {}) {
+async function page(t, { fiefs = true, list = () => json(listOf(), { etag: "f1" }), data = () => json({ rows: [], instance: 1 }, { etag: "d" }), copies = COPIES, maps = ["HaggaBasin", "DeepDesert"] } = {}) {
   const asked = [];
   const sources = [];
   const fetchImpl = async (url, o) => {
     asked.push([String(url), o?.headers]);
-    if (String(url).endsWith("/config")) return json({ maps: [{ key: "HaggaBasin", bounds: { minX: 0, maxX: 1, minY: 0, maxY: 1 } }, { key: "DeepDesert", bounds: { minX: 0, maxX: 1, minY: 0, maxY: 1 } }], kinds: [], instances: { HaggaBasin: copies } });
+    if (String(url).endsWith("/config")) return json({ maps: maps.map((key) => ({ key, bounds: { minX: 0, maxX: 1, minY: 0, maxY: 1 } })), kinds: [], instances: { HaggaBasin: copies } });
     if (/\/fiefs$/.test(url)) return list(o);
     if (/\/data/.test(url)) return data(url);
     return json({ frames: [] });
@@ -416,6 +540,75 @@ test("page: a sietch that gets its name later, or loses it, is followed", async 
   p.snap({ instance: 1, instances: [COPIES[0]] });
   assert.deepEqual(p.mine(), ["Example Hold"]);
   p.snap({ instance: 1, instances: [{ ...COPIES[0], name: "Sietch Renamed" }] });
+  assert.deepEqual(p.mine(), []);
+});
+
+const names2 = { hagga: "Example Hold", named: "Example Tower", other: "Example Cellar", polar: "<b>Example</b> Ice Hold" };
+
+test("page: version 2: each map shows its own sub-fiefs, and a named sietch only its own, whichever comes first, the list or the places", async (t) => {
+  for (const early of [true, false]) {
+    const p = await page(t, { maps: V2_KEYS, list: () => json(V2, { etag: "v2" }) });
+    if (early) await p.store.loadFiefs();
+    await p.store.openMap("HaggaBasin");
+    if (!early) await p.store.loadFiefs();
+    assert.deepEqual(p.mine(), [names2.hagga, names2.named], `list first: ${early}`);
+    await p.store.openMap("HaggaBasin", 37);
+    assert.deepEqual(p.mine(), [names2.hagga, names2.other]);
+    await p.store.openMap("PolarCap");
+    assert.deepEqual(p.mine(), [names2.polar]);
+    assert.equal(p.store.s.byUid.has("m:7"), false);
+    await p.store.openMap("DeepDesert");
+    assert.deepEqual(p.mine(), []);
+    await p.store.openMap("HaggaBasin", 1);
+    assert.deepEqual(p.mine(), [names2.hagga, names2.named]);
+  }
+});
+
+test("page: version 2: while the sietch has no known name only the sub-fiefs of every sietch are drawn; its name brings the rest", async (t) => {
+  const p = await page(t, { maps: V2_KEYS, list: () => json(V2), copies: [] });
+  await p.store.loadFiefs();
+  await p.store.openMap("HaggaBasin");
+  assert.deepEqual(p.mine(), [names2.hagga]);
+  p.snap({ instance: 1, instances: COPIES });
+  assert.deepEqual(p.mine(), [names2.hagga, names2.named]);
+  p.snap({ instance: 1, instances: [{ ...COPIES[0], name: "Sietch Renamed" }] });
+  assert.deepEqual(p.mine(), [names2.hagga]);
+});
+
+test("page: what is drawn is put together again only when other sub-fiefs are to be shown, and a place stays the same object", async (t) => {
+  for (const [list, renamed] of [[V2, 1], [listOf({ sietch: undefined }), 0]]) {
+    const p = await page(t, { maps: V2_KEYS, list: () => json(list) });
+    await p.store.loadFiefs();
+    await p.store.openMap("HaggaBasin");
+    p.snap({ instance: 1, instances: COPIES });
+    let drawn = 0;
+    p.store.on("static", () => { drawn += 1; });
+    const before = p.store.s.fiefItems;
+    for (let i = 0; i < 3; i++) p.snap({ instance: 1, instances: COPIES });
+    assert.equal(drawn, 0, `version ${list.v}: a snapshot that changes nothing`);
+    assert.equal(p.store.s.fiefItems, before);
+    p.snap({ instance: 1, instances: [{ ...COPIES[0], name: "Sietch Renamed" }] });
+    assert.equal(drawn, renamed, `version ${list.v}: another name for the sietch`);
+    assert.equal(p.store.s.fiefItems[0], before[0], "an open card of it is not drawn again");
+  }
+});
+
+test("page: version 2: a later list that is broken, or a busy service, changes nothing; the next good one, of either version, is taken; a list that is gone clears", async (t) => {
+  let answer = () => json(V2, { etag: "a" });
+  const p = await page(t, { maps: V2_KEYS, list: () => answer() });
+  await p.store.openMap("HaggaBasin");
+  await p.store.loadFiefs();
+  const shown = [names2.hagga, names2.named];
+  for (const bad of [() => json(list2(two({ character: 5 }))), () => json({ ...V2, v: 3 }), () => new Response("no", { status: 503 }), () => new Response("<html>"), () => { throw new Error("offline"); }]) { answer = bad; await p.store.loadFiefs(); assert.deepEqual(p.mine(), shown); }
+  answer = () => json(listOf());
+  await p.store.loadFiefs();
+  assert.deepEqual(p.mine(), ["Example Hold"]);
+  assert.equal(p.store.s.byUid.has("m:7"), false);
+  answer = () => json(list2(two({ id: "9", name: "Second Hold" })));
+  await p.store.loadFiefs();
+  assert.deepEqual(p.mine(), ["Second Hold"]);
+  answer = () => new Response("{}", { status: 404 });
+  await p.store.loadFiefs();
   assert.deepEqual(p.mine(), []);
 });
 
@@ -487,6 +680,32 @@ test("page: a row of its own, found by either name, described with its member; t
   assert.equal(picturePath(item), `/api/map/fiefs/${FAKE_PICTURE_NAME}`);
   assert.equal(picturePath({ picture: "javascript:1" }), null);
   assert.equal(picturePath({}), null);
+});
+
+test("page: the character is found by the search and said with the member; the link still holds no name", () => {
+  const item = fiefItem(two({ character: "Example Pilot", member: "Somebody" }));
+  assert.equal(item.uid, "m:1");
+  const find = (q) => rankResults({ cands: [{ item, x: 0, y: 0 }], ref: { x: 0, y: 0 }, tokens: tokensOf(q), off: new Set() }).total;
+  for (const q of ["EXAMPLE pilot", "pilot", "somebody", "pilot somebody", "example hold", "sub-fief"]) assert.equal(find(q), 1, q);
+  assert.equal(find("nothing"), 0);
+  for (const [over, owner] of [[{}, "Example Pilot (example)"], [{ member: undefined }, "Example Pilot"], [{ character: undefined }, "example"], [{ member: undefined, character: undefined }, ""]]) {
+    const one = fiefItem(two(over));
+    assert.equal(fiefWords.fiefOwner(one), owner);
+    assert.equal(describeMark({ item: one }, "").detail, owner ? `Sub-fief of ${owner}` : "Sub-fief");
+  }
+  assert.equal(fiefWords.fiefOwner({}), "", "any other place has none");
+});
+
+test("page: the card under the pointer says the name, whose it is and what it is, as text; version 1's is as it was", (t) => {
+  const before = globalThis.document;
+  t.after(() => { globalThis.document = before; });
+  const node = (tag) => ({ nodeType: 1, tag, kids: [], setAttribute() {}, addEventListener() {}, append(k) { this.kids.push(k); } });
+  globalThis.document = { createElement: node, createTextNode: (text) => ({ nodeType: 3, text }) };
+  const words = (n) => (n.nodeType === 3 ? [n.text] : n.kids.flatMap(words));
+  const card = (over) => words(fiefCard(fiefItem(two(over)), node("i")));
+  assert.deepEqual(card({ character: undefined }), ["Example Hold", "example", "Member sub-fief"]);
+  assert.deepEqual(card({ character: undefined, member: undefined }), ["Example Hold", "Member sub-fief"]);
+  assert.deepEqual(card({ character: "<i>Example</i> Pilot" }), ["Example Hold", "<i>Example</i> Pilot (example)", "Member sub-fief"]);
 });
 
 test("icon: a claim plate in every look, in its own colours, readable, never a danger; its source is on record", () => {

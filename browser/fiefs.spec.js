@@ -1,6 +1,9 @@
 // Members' sub-fiefs (#449) in the real page: an invented list (scripts/fake-fiefs.js) from KYNES_FIEFS_DIR.
 
+import { readFileSync } from "node:fs";
 import { test, expect, hideHint, ready } from "./fixtures.js";
+
+const V2 = readFileSync(new URL("../test/fixtures/fiefs-v2.json", import.meta.url), "utf8"); // an invented list of version 2 (#475)
 
 const ORIGIN = "http://127.0.0.1:8083"; // the fourth server of playwright.config.js
 const open = async (page, extra = "") => {
@@ -65,4 +68,40 @@ test("on a phone the card shows the picture", async ({ browser }) => {
   await expect(page.locator("#dossier h3")).toHaveText("Sandstone Hold");
   await expect.poll(() => page.locator("#dossier img").evaluate((i) => i.naturalWidth)).toBe(320);
   await context.close();
+});
+
+// Version 2 (#475): the same page and service, with the list of test/fixtures/fiefs-v2.json in place of the folder's.
+test("version 2: the card and the search show the character, and each map shows its own sub-fiefs", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.route("**/api/map/fiefs", (route) => route.fulfill({ status: 200, contentType: "application/json", body: V2 }));
+  await open(page);
+  const at = await hoverMarker(page);
+  const tip = page.locator("#tip");
+  await expect(tip).toContainText("Example Hold");
+  await expect(tip).toContainText("Example Pilot (example-one)");
+  await page.mouse.click(at.x, at.y);
+  const card = page.locator("#dossier");
+  await expect(card.locator("dt", { hasText: "Character" }).locator("xpath=following-sibling::dd[1]")).toHaveText("Example Pilot");
+  await expect(card.locator("dt", { hasText: "Member" }).locator("xpath=following-sibling::dd[1]")).toHaveText("example-one");
+  await expect.poll(() => card.locator("img").evaluate((i) => i.naturalWidth)).toBe(320);
+
+  const results = page.locator("#results");
+  await page.fill("#q", "example pilot");
+  await expect(results.locator("button")).toHaveCount(1);
+  await expect(results).toContainText("Sub-fief of Example Pilot (example-one)");
+  await page.fill("#q", "cellar"); // on a sietch that is not the one shown
+  await expect(results).toContainText("Nothing matches");
+  await page.fill("#q", "smith"); // on the Polar Sink
+  await expect(results).toContainText("Nothing matches");
+
+  await page.goto("about:blank"); // another map in the link is another load of the page
+  await page.goto(`${ORIGIN}/#map=PolarCap&sel=m%3A12`);
+  await ready(page);
+  await expect(card.locator("h3")).toHaveText("<b>Example</b> Ice Hold");
+  await expect(card.locator("dd", { hasText: "Smith" })).toHaveText("<i>Example</i> Smith");
+  await expect(card.locator("h3 b, dd i")).toHaveCount(0); // markup in a name is only text
+  await page.fill("#q", "example pilot"); // on the Hagga Basin
+  await expect(results).toContainText("Nothing matches");
+  expect(errors).toEqual([]);
 });

@@ -520,6 +520,23 @@ test("closed at the preview and opened again on another map: the pin is shown ag
   await press(page, "Next");
   await confirm(page);
 });
+test("the map was moved while the panel was closed, and the pin is behind it now: it is brought into sight", async ({ page }) => {
+  await open(page);
+  await toPin(page);
+  await setPin(page);
+  const right = (await panel(page).boundingBox()).x + 100;
+  const [x] = await freeSpot(page);
+  await press(page, "Close my sub-fiefs");
+  await page.mouse.move(500, 250);
+  await page.mouse.down();
+  await page.mouse.move(500 + right - x, 250, { steps: 8 });
+  await page.mouse.up();
+  await openPanel(page);
+  await heading(page, "Show where your base is");
+  await expect(panel(page).getByText(/^Pin set\./)).toBeVisible();
+  await press(page, "Next");
+  await heading(page, "Check your sub-fief");
+});
 test("a sub-fief on a sietch that is not running: Show says so", async ({ page }) => {
   await open(page, { prepare: (s) => s.add("one", { id: "a1", map: "HaggaBasin", sietch: "Sietch Example", name: "Example Camp", character: "Example Pilot", x: 0, y: 0 }) });
   await openPanel(page);

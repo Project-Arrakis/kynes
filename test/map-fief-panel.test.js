@@ -71,6 +71,21 @@ test("pin: a move that was stopped leaves it not exact, until the view is close 
   assert.equal(picker.exact(), true);
 });
 
+test("pin: one that lies behind the panel has not been seen: it is not exact, and it is shown again", () => {
+  for (const [size, cover] of [["desktop", (cam) => cam.setSide(352)], ["phone", (cam) => cam.setSheet(300)]]) {
+    const { cam, picker } = picking(size);
+    picker.tap(cam.ox, cam.oy); picker.tick();
+    const pin = picker.pin();
+    cam.panBy(...(size === "desktop" ? [cam.w - 100 - cam.ox, 0] : [0, cam.h - 260 - cam.oy])); // where the panel will be
+    cover(cam);
+    picker.start(BOUNDS, pin);
+    const [sx, sy] = cam.toScreen(pin.x, pin.y);
+    assert.ok(Math.abs(sx - cam.ox) < 1 && Math.abs(sy - cam.oy) < 1, `${size}: in the middle of what is free`);
+    picker.tick();
+    assert.equal(picker.exact(), true, size);
+  }
+});
+
 test("pin: close up, a tap is the place under it, a whole unit, and the next tap moves it", () => {
   const { cam, picker } = picking();
   picker.tap(700, 400); picker.tick();

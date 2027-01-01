@@ -125,6 +125,5 @@ test("version 2: the longest names, with no space in them, stay inside the cards
   const near = card.locator("li button", { hasText: "W".repeat(64) });
   await expect(near).toHaveCount(1);
   expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-  const distance = near.locator(".muted");
-  expect(await distance.evaluate((el) => el.getClientRects().length && el.scrollHeight <= 1.5 * parseFloat(getComputedStyle(el).fontSize) * 1.5)).toBe(true); // on one line
+  expect(await near.locator(".muted").evaluate((el) => el.offsetHeight / parseFloat(getComputedStyle(el).fontSize))).toBeLessThan(2); // the distance is on one line
 });

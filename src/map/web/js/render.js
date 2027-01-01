@@ -9,6 +9,7 @@
 // drawn from real positions; under prefers-reduced-motion it becomes static.
 
 import { CATEGORIES } from "./names.js";
+import { FIEF_KIND } from "./fiefs.js";
 import { at } from "./base.js";
 import { PAINT, PLATE_PAINT, badgeText, dotPaint, isHostile, isLandmark, markLift } from "./icons.js";
 import { icons } from "./iconPaint.js";
@@ -567,8 +568,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     if (notice) drawNotice(S, (x0 + x1) / 2, noticeTop, notice);
     // In the middle of the free area, not of the chart: it must be in sight wherever the view is (#445), below the chart's own notice if that is there too.
     const hostTop = cam.inset.t + 10;
-    const hostLine = view.host?.picking() ? "Pick a point: click or tap the map. Esc cancels." : host?.paused && host.items.length ? `This site's layers were read at ${readTime(host.readAt)}` : "";
-    if (hostLine) drawNotice(S, cam.ox, notice && noticeTop < hostTop + 32 ? noticeTop + 32 : hostTop, hostLine, cam.fw - 8);
+    const pick = view.pick?.drawable() || null; // #482: the pin of a sub-fief that is being added
+    if (pick) drawPick(pick, S);
+    const hostLine = pick?.asks ? (pick.mark ? "Press Enter to set the pin here." : "Click or tap the map where your base stands.") : view.host?.picking() ? "Pick a point: click or tap the map. Esc cancels." : host?.paused && host.items.length ? `This site's layers were read at ${readTime(host.readAt)}` : "";
+    if (hostLine) drawNotice(S, cam.ox, notice && noticeTop < hostTop + 32 ? noticeTop + 32 : hostTop, hostLine, cam.fw - cam.side - 8);
   }
 
   // Ruled lines across the whole table, anchored on the chart centre.
@@ -1310,6 +1313,28 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     for (const p of rings) {
       ctx.strokeStyle = `${S.ripple}${(reduced ? 0.5 : (1 - p) * 0.6).toFixed(3)})`;
       ctx.beginPath(); ctx.arc(sx, sy, 8 + p * maxR, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // #482: the pin as it will stand, larger and lit, its tip on the place; and the mark in the middle that the arrow keys move the map under.
+  function drawPick({ pin, mark }, S) {
+    if (pin) {
+      const size = 46;
+      const [sx, sy] = cam.toScreen(pin.x, pin.y);
+      const up = sy - markLift(FIEF_KIND) * size;
+      glow(sx, up, size * 0.9);
+      drawMark(FIEF_KIND, sx, up, size, false);
+    }
+    if (!mark) return;
+    const x = cam.ox; const y = cam.oy;
+    ctx.save();
+    for (const [width, colour] of [[5, S.base], [2, S.accent]]) {
+      ctx.lineWidth = width; ctx.strokeStyle = colour;
+      ctx.beginPath();
+      ctx.arc(x, y, 13, 0, TAU);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + dx * 5, y + dy * 5); ctx.lineTo(x + dx * 22, y + dy * 22); }
+      ctx.stroke();
     }
     ctx.restore();
   }

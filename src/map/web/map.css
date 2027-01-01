@@ -298,6 +298,71 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .dossier li button:hover { color: var(--accent); }
 .dossier .note { font-size: 0.8125rem; color: var(--ink-2); margin: 6px 0 0; }
 
+/* ---- My sub-fiefs (#482): where members put their own, on a page with a register. In the rail on a wide window, a sheet on a narrow one. ---- */
+.fiefs-open { display: flex; align-items: center; gap: 8px; align-self: flex-end; flex: none; pointer-events: auto; background: var(--solid-2); border-color: var(--accent); font-weight: 600; box-shadow: var(--shadow); }
+.fiefs-open .ico, .fiefs .ico { flex: none; width: 22px; height: 22px; }
+body.has-fiefs .hint { top: calc(var(--bar-h) + 2 * var(--gap) + var(--tap)); } /* the first-visit card lies below the button */
+.rail > .fiefs { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; padding: 0; overflow: hidden; }
+.fiefs > * { flex: none; margin: 0; padding: 0 14px; }
+.fiefs .grab { display: none; }
+.fiefs header { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding-right: 6px; border-bottom: 1px solid var(--line); }
+.fiefs header h2 { margin: 0; }
+.fiefs .close { width: var(--tap); height: var(--tap); border: 0; border-radius: 8px; background: none; color: var(--ink-2); font-size: 1.5rem; line-height: 1; }
+.fiefs .close:hover { color: var(--accent); background: var(--chip); }
+.fiefs-who { padding-top: 8px; font-size: 0.75rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.fiefs-who b { color: var(--ink); }
+.fiefs-steps { display: flex; align-items: center; gap: 12px; padding-top: 8px; font-size: 0.75rem; color: var(--ink-2); }
+.fiefs-bars { display: flex; flex: 1; gap: 5px; }
+.fiefs-bars i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+.fiefs-bars i.on { background: var(--accent); }
+.fiefs .fiefs-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; margin-top: 8px; padding-top: 4px; padding-bottom: 14px; display: flex; flex-direction: column; gap: 10px; }
+.fiefs-body > * { flex: none; }
+.fiefs-body h3 { margin: 0; font-size: 1.125rem; line-height: 1.2; overflow-wrap: anywhere; outline: none; }
+.fiefs-body p { margin: 0; }
+.fiefs-body > .link { align-self: flex-start; }
+.fiefs .link { position: relative; font-size: 0.8125rem; min-height: 0; }
+.fiefs .link::after { content: ""; position: absolute; inset: -13px -6px; } /* a finger's size, without the height of it in the text */
+.fiefs-note { padding: 8px 12px; border-left: 3px solid var(--accent); border-radius: 4px 8px 8px 4px; background: var(--chip); font-size: 0.8125rem; }
+.fiefs-hint { font-size: 0.8125rem; color: var(--ink-2); }
+.fiefs-fault:empty, .fiefs-trouble:empty { display: none; }
+.fiefs-fault, .fiefs-trouble { padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--card-2); font-size: 0.8125rem; font-weight: 600; }
+.fiefs-trouble p + .link { display: block; margin: 8px 0 4px; }
+.fiefs-field .fiefs-fault { margin: 6px 0; }
+.fiefs-label { display: block; margin-bottom: 5px; font-size: 0.75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.fiefs-field .fiefs-hint { margin: 5px 0 0; font-size: 0.75rem; }
+.fiefs-field input[type="text"] { display: block; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--ink-2); border-radius: 8px; background: var(--card-2); color: var(--ink); font: inherit; font-size: 1rem; }
+.fiefs-field input[aria-invalid="true"] { border: 2px solid var(--accent); padding: 9px 11px; }
+.fiefs .look-opt { min-height: 48px; font-size: 0.9375rem; overflow-wrap: anywhere; }
+.fiefs .look-opt:disabled { cursor: default; opacity: 1; border-style: dashed; background: none; color: var(--ink-2); }
+.fiefs-frame { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; aspect-ratio: 16 / 9; width: 100%; border: 1px dashed var(--ink-2); border-radius: 8px; background: var(--chip); font-size: 0.875rem; overflow: hidden; }
+.fiefs-frame.has { border-style: solid; border-color: var(--line); }
+.fiefs-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fiefs-frame .ico { width: 40px; height: 40px; opacity: .8; }
+.fiefs-bar { display: block; width: 70%; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.fiefs-bar i { display: block; width: 0; height: 100%; border-radius: 3px; background: var(--accent); transition: width .2s linear; }
+.fiefs-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.fiefs-field .fiefs-row { margin-top: 8px; }
+.fiefs-field .fiefs-row .btn { flex: 1 1 auto; }
+.fiefs .fief-card { border: 1px solid var(--accent); border-radius: 8px; background: var(--card-2); overflow: hidden; }
+.fiefs .fief-pic { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+.fiefs .fief-words .ico { width: 28px; height: 28px; }
+.fiefs-pinned { font-weight: 600; }
+.fiefs-list { list-style: none; margin: 0; padding: 0; }
+.fiefs-list li { padding: 10px 0; border-top: 1px solid var(--line); }
+.fiefs-list li:first-child { border-top: 0; padding-top: 0; }
+.fiefs-item { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.fiefs-item > div { min-width: 0; overflow-wrap: anywhere; }
+.fiefs-item .muted { display: block; font-size: 0.75rem; }
+.fiefs-thumb { position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 72px; height: 41px; border: 1px solid var(--line); border-radius: 6px; background: var(--chip); overflow: hidden; }
+.fiefs-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.fiefs-list .btn { flex: 1 1 auto; padding: 4px 9px; font-size: 0.8125rem; }
+.fiefs-wait { display: grid; gap: 10px; }
+.fiefs-wait i { display: block; height: 41px; border-radius: 8px; background: var(--chip); border: 1px solid var(--line); }
+.fiefs .fiefs-foot { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--card-2); }
+.fiefs-foot .btn { flex: 0 1 auto; }
+.fiefs-foot .btn.primary { flex: 1 1 auto; font-weight: 700; }
+.fiefs-foot .btn[aria-disabled="true"] { cursor: progress; opacity: .85; }
+
 /* ---- Alerts: the soonest spice field about to erupt, over the map, under the panels (#175) ---- */
 /* The strip and the first-visit card share one holder (#199). Here it makes no box: the strip sits at the left, the card at the right. On a phone it is one column, the card under the strip. */
 /* #328: a map not read yet says so over the blank chart; nothing under it is blocked. */
@@ -355,7 +420,7 @@ body.atlas-shut .strip { left: 0; }
 .fief-pic { display: block; width: 258px; height: 145px; object-fit: cover; background: var(--chip); }
 .fief-words { display: flex; align-items: center; gap: 8px; padding: 7px 10px 8px; }
 .fief-words > div { min-width: 0; overflow-wrap: anywhere; }
-.fief-words b { font-size: 0.9375rem; line-height: 1.2; }
+.fief-words b { display: block; font-size: 0.9375rem; line-height: 1.2; }
 .fief-words .muted { display: block; font-size: 0.75rem; }
 .dossier .dossier-pic { display: block; width: 100%; height: auto; max-height: 46vh; object-fit: contain; border-radius: 8px; background: var(--chip); }
 .toast { position: fixed; z-index: 9; left: 50%; bottom: calc(var(--dock-h) + var(--strip-h) + 24px); transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow); max-width: calc(100vw - 24px); text-align: center; }
@@ -455,6 +520,21 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .presc .presc-body { display: block; padding-left: calc(12px + env(safe-area-inset-left, 0px)); padding-right: calc(12px + env(safe-area-inset-right, 0px)); }
   .presc .presc-list li, .presc .presc-list .presc-go { padding: 10px 2px; min-height: 44px; }
   .presc .presc-list li.go { padding: 0; }
+  /* My sub-fiefs: a sheet as the others, and the button for it is in the dock */
+  .fiefs-open { display: none; }
+  body.has-fiefs .hint { top: auto; }
+  .rail > .fiefs { --room: calc(100vh - var(--bar-h) - var(--dock-h) - var(--strip-h) - 16px); max-height: min(72vh, var(--room)); overflow: hidden; }
+  .rail > .fiefs[data-screen="pin"] { max-height: min(46vh, var(--room)); }
+  .rail > .fiefs:is([data-screen="check"], [data-screen="saved"]) { max-height: min(72vh, calc(var(--room) - 48px)); } /* the pin stays in sight above it */
+  body.sheet-fiefs .fiefs { transform: none; visibility: visible; transition: transform .25s ease, visibility 0s; }
+  body.sheet-fiefs .maptools { visibility: hidden; }
+  .fiefs > * { padding-left: calc(14px + env(safe-area-inset-left, 0px)); padding-right: calc(14px + env(safe-area-inset-right, 0px)); }
+  .fiefs .grab { display: flex; position: static; transform: none; width: auto; height: 14px; padding-top: 8px; }
+  .rail > .fiefs.typing { bottom: var(--keys); max-height: calc(100vh - var(--keys) - 8px); z-index: 8; } /* above the phone's keyboard, and over the bar if it must */
+  .fiefs .btn { min-height: 44px; }
+  .fiefs-frame { width: min(100%, 17.5rem); margin: 0 auto; }
+  .fiefs .fief-card { align-self: center; width: min(100%, 260px); } /* the size the card has on the map */
+  .mobile-nav button { padding: 0 6px; }
   .dossier .grab { display: block; position: relative; left: auto; transform: none; width: 100%; height: 22px; padding-top: 10px; }
   .dossier .grab i { margin: 0 auto; }
   .dossier header { margin-top: 0; }
@@ -516,6 +596,18 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .map-notes > .hint { min-height: 0; overflow-y: auto; } /* narrowed by a notch at a large text size, the first-visit card scrolls rather than run out of the window (#155) */
 }
 
+/* A short window: a phone held wide, or with its keyboard up. The bars and a sheet do not fit together, so the panel lies over the bars, and while the pin is being set
+   it is a column at the right edge, so the map is there to be tapped (#482). */
+@media (max-width: 900px) and (max-height: 30em), (max-width: 56.25em) and (max-height: 30em) {
+  .rail > .fiefs, .rail > .fiefs.typing, .rail > .fiefs[data-screen] { top: 0; bottom: 0; max-height: none; z-index: 8; border-radius: 0; }
+  .rail > .fiefs[data-screen="pin"] { left: auto; width: max(11rem, 44vw); max-width: 20rem; }
+  .fiefs[data-screen="pin"] .btn { padding: 0 8px; }
+  .fiefs .grab { display: none; }
+  .fiefs .fiefs-body { flex: 1 1 auto; }
+  .rail > .fiefs.typing { bottom: var(--keys); }
+  .fiefs-field .fiefs-frame { width: min(100%, 60vh); }
+}
+
 /* The narrowest phones (in em, so a larger text size gets this sooner): the status pill and the version chip shared one column too narrow for both, and the
    pill was crushed. The chip goes (Help names the version) and the pill's unit word is for screen readers only. */
 @media (max-width: 23em) {
@@ -532,9 +624,11 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .look-btn-label { letter-spacing: .02em; } /* the status pill keeps its room at 320 px with 150 % text (#195) */
 }
 
+@media (hover: none) { .fiefs-keys { display: none; } } /* a phone has no arrow keys */
+
 @media (prefers-reduced-motion: reduce) {
   .pill.live::before { animation: none; }
-  .panel { transition: none !important; }
+  .panel, .fiefs-bar i { transition: none !important; }
 }
 
 /* A touch screen of any size (a tablet held wide is over 900px): every control is at least 44 by 44, as on a phone. */

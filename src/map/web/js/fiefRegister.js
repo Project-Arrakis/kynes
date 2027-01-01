@@ -35,6 +35,17 @@ const NAME = {
   letters: "This base name has no letters or digits. Add at least one."
 };
 
+// A base name by the service's rules, so most faults are said while the member is still typing (#482): { name } tidied as the service does it, or { why }. The
+// service has the last word.
+export function readName(raw) {
+  const name = raw.normalize("NFC").replace(/[\u2018\u2019]/g, "'").trim().replace(/ +/g, " ");
+  const length = Array.from(name).length;
+  if (length < 2) return { why: "short" };
+  if (length > 40) return { why: "long" };
+  if (!/^[\p{L}\p{M}\p{Nd} '\-.,&!()]+$/u.test(name) || /\p{M}{3}/u.test(name)) return { why: "characters" };
+  return /[\p{L}\p{Nd}]/u.test(name) ? { name } : { why: "letters" };
+}
+
 // A new token comes only from the site around the map: to load this page again brings none, and loses the picture. So these do not say "reload".
 const ENDED = "Your session has ended. Sign in again on the website this map belongs to, then open the map again.";
 
@@ -284,6 +295,11 @@ export function createRegister({ signIn, maps, onMine = () => {}, now = () => Da
   };
 
   return {
+    // The name as it will be saved, or the sentence that says what is wrong with it.
+    name(raw) {
+      const { name, why } = readName(raw);
+      return why ? { fault: fault("name", { why }).text } : { name };
+    },
     // What is the member's. Signs in first when there is no session yet.
     async mine() {
       if (!session) return (await start()).mine;

@@ -12,6 +12,7 @@ export function createCamera() {
     cx: 0, cy: 0, zoom: 0.001, w: 800, h: 600, bounds: null, fitZoom: 0.001,
     // The free area: left/top/right/bottom insets in CSS px, plus an extra bottom inset while a phone sheet is open.
     inset: { l: 0, t: 0, r: 0, b: 0 }, sheet: 0,
+    side: 0, // and an extra right inset while a panel over the map is part of pointing at a place (#482)
     fw: 800, fh: 600, ox: 400, oy: 300,
     anim: null,
     // True while the view is still the automatic fit, so a resize refits it. Any pan or zoom clears it.
@@ -23,7 +24,7 @@ export function createCamera() {
     const i = cam.inset;
     cam.fw = Math.max(80, cam.w - i.l - i.r);
     cam.fh = Math.max(80, cam.h - i.t - i.b);
-    cam.ox = i.l + cam.fw / 2;
+    cam.ox = i.l + Math.max(40, cam.fw - cam.side) / 2;
     cam.oy = i.t + Math.max(40, cam.fh - cam.sheet) / 2;
   };
   cam.resize = (w, h, inset) => {
@@ -44,6 +45,17 @@ export function createCamera() {
     if (!cam.bounds) return;
     if (cam.fitted && (next === 0 || next <= cam.h * 0.4)) cam.fit(); // a peek keeps the whole map in sight
     else if (!cam.anim) cam.cy += (cam.oy - oy0) / cam.zoom;
+  };
+  // The same for a panel at the right edge: the middle the view aims at is the middle of what the panel leaves free.
+  cam.setSide = (px) => {
+    const next = Math.max(0, Math.round(px));
+    if (next === cam.side) return;
+    const ox0 = cam.ox;
+    cam.side = next;
+    cam.layout();
+    if (!cam.bounds) return;
+    if (cam.fitted) cam.fit();
+    else if (!cam.anim) cam.cx += (cam.ox - ox0) / cam.zoom;
   };
   // A shared link's zoom is relative to the fit. When the free area changes size after it was restored (the ruler strip appears once the map is known), the
   // fit changes with it: keptZoom() reads the relative zoom before the change and restoreZoom() puts it back after, for a view that is not the automatic fit.
@@ -71,7 +83,7 @@ export function createCamera() {
     cam.cx = (b.minX + b.maxX) / 2;
     cam.cy = (b.minY + b.maxY) / 2;
     const b2 = cam.bounds;
-    const room = Math.min(cam.fw / (b2.maxX - b2.minX), Math.max(60, cam.fh - cam.sheet) / (b2.maxY - b2.minY));
+    const room = Math.min(Math.max(60, cam.fw - cam.side) / (b2.maxX - b2.minX), Math.max(60, cam.fh - cam.sheet) / (b2.maxY - b2.minY));
     cam.zoom = Math.min(cam.maxZoom, Math.max(cam.minZoom, room * 0.97));
     cam.anim = null;
     cam.fitted = true;

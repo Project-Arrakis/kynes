@@ -238,7 +238,7 @@ export function createPanels(app) {
     const cb = h("input", { type: "checkbox", class: "tsw", checked: !row.switchedOff && !view.off.has(row.key), disabled: row.switchedOff === true, onchange: (e) => { if (e.target.checked) view.off.delete(row.key); else view.off.add(row.key); changed(); } });
     const empty = row.n === 0;
     const sp = live ? 0 : row.sp || 0;
-    const liveWords = live ? (row.key === "live-ship" && notPerSietch() ? { count: "not per sietch yet", title: NOT_PER_SIETCH } : liveCountText(row)) : null; // a live row: its count (the Ships row says landed · falling · waiting, filters.js)
+    const liveWords = live ? (row.key === "live-ship" && notPerSietch() ? { count: "not per sietch yet", title: NOT_PER_SIETCH } : liveCountText(row)) : null; // a live row: its count (the Ships row says crashed · falling · waiting, filters.js)
     const count = (live ? liveWords.count : shownText(row.v, row.n, emptyWords)) + (sp ? ` · ${sp} spent` : "");
     const title = (live ? liveWords.title : shownTitle(row.v, row.n, emptyWords)) + (sp ? `. ${spentText(row.n, sp)}; spent nodes are back in about 40 to 50 minutes` : "");
     // a live row's tooltip is its description and then what the server reports now (the Ships row: crashed, falling, waiting)

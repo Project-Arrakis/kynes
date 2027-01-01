@@ -67,7 +67,7 @@ test("0.3.4 notes: a patch release, so no 'Embedding contract:' line", () => {
 test("0.3.4 known issues: the feed frame drop (#210), the ship words, the phone items (#201, #204), no real phone or other browser, and the older items", () => {
   const issues = part("Known issues");
   assert.match(issues, /^- \*\*One bad object in a feed snapshot can drop the whole snapshot, and a snapshot without an object list clears the feed's marks\*\* \(#210\)/m);
-  assert.match(issues, /^- \*\*A fallen ship has a state and nothing more\.\*\*[^\n]*"waiting" \(to crash\)/m);
+  assert.match(issues, /^- \*\*A fallen ship has a state and nothing more\.\*\*[^\n]*"waiting" \(to land\)/m);
   assert.doesNotMatch(issues, /no waiting state/, "the 0.3.3 wording said the feed sends no waiting state; 0.3.4 accepts it");
   assert.match(issues, /^- \*\*On a 320 px phone at 150 percent text, the first-visit card hides the zoom card while the Alerts strip shows\*\* \(#201\)/m);
   assert.match(issues, /^- \*\*On a phone with a notch held wide, the top bar, the Alerts strip, the first-visit card and the open sheets still use no side safe-area inset\*\* \(#204\)/m);

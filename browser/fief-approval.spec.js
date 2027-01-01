@@ -90,7 +90,7 @@ test("saved: the sub-fief is on the map without its picture, and only the panel 
   await press(page, "Confirm");
   await heading(page, "Your sub-fief is on the map");
   await expect(panel(page).locator(".fiefs-state")).toHaveText("Picture waiting for approval. It isn't on the map yet.");
-  await text(page, "Other members will see your sub-fief within about 5 minutes.");
+  await text(page, "Other members will see your sub-fief in about a minute.");
   await loaded(panel(page).locator(".fief-card img"));
   const [fief] = service.list().fiefs;
   expect(Object.keys(fief)).not.toContain("picture");
@@ -223,7 +223,7 @@ test("a service that has no approval: the words of before, and the picture is th
   await toPreview(page, "This is how other members will see it.");
   await text(page, "Every signed-in member will see this: your base, your character and Discord name, the place and the picture.");
   await press(page, "Confirm");
-  await text(page, "Other members will see it within about 5 minutes.");
+  await text(page, "Other members will see it in about a minute.");
   await press(page, "Done");
   await press(page, "Replace picture of Example Camp");
   await choose(page, "This is how other members will see it.");

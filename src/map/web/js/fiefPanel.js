@@ -5,7 +5,6 @@
 // is lost by an error or by closing the panel: the entries stay in this tab's storage until they are saved, all but the picture. Never the token, the session or
 // who is signed in.
 
-import { FIEF_KIND } from "./fiefs.js";
 import { fiefCard, fiefPicture, h, keepPicture } from "./panels.js";
 
 export const FIEF_MAPS = ["HaggaBasin", "PolarCap"]; // where the button is. The service says on which of them it takes new ones; the member's list is on both
@@ -101,8 +100,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
 
   const button = (text, onclick, more = {}) => h("button", { type: "button", class: "btn", onclick, ...more }, text);
   const link = (text, onclick) => h("button", { type: "button", class: "link", onclick }, text);
-  // A fault with no words of its own is one of the page, not of the service: the browser's console has it.
-  const textOf = (error) => { if (!error?.text) console.error(error); return error?.text ?? BROKEN; };
+  const textOf = (error) => error?.text ?? BROKEN;
   const tell = (text) => { live.textContent = ""; live.textContent = text; };
   const label = (key) => map.label(key);
   const openMaps = () => mine?.maps.map((m) => m.map) ?? FIEF_MAPS;
@@ -138,6 +136,8 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     paintOpener();
     return true;
   }
+  // For a question only the newest list can answer: overtaken by another reading, it reads once more.
+  async function readNewest() { while (!(await read())); }
   async function begin() {
     const before = JSON.stringify(mine);
     try { if (!(await read())) return; } catch (error) {
@@ -236,12 +236,13 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     try { return await map.show(key, sietch); } finally { moving = false; }
   }
   async function toPin() {
+    if (!open) return; // refused after the panel was closed: the map stays where it is, and opening the panel comes back here
     const target = entry.pin?.map ?? map.key();
     const place = whereOf(target);
     if (!place) { entry.pin = null; go("pin"); return; } // the map shown takes no sub-fiefs: the step says where they go
     const byKey = canvas.ownerDocument.activeElement?.matches(":focus-visible") ?? false;
     const { moved, missing } = await move(target, place.sietch);
-    if (!open || !entry || entry.step !== "pin") return; // closed meanwhile: the map's clicks are the map's again, and opening the panel comes back here
+    if (!open || !entry || entry.step !== "pin") return; // closed meanwhile: the map's clicks are the map's again
     if (place.sietch && missing) note = `${place.sietch} isn't running right now. You can add your sub-fief, and the map will show it when ${place.sietch} is back.`;
     else if (place.sietch && moved) note = `The map now shows ${place.sietch}, because sub-fiefs on ${label(target)} belong there.`;
     picker.start(place.bounds, entry.pin, byKey);
@@ -340,7 +341,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       const asked = { character: entry.character, name: entry.name, ...entry.pin, draft: shot.draft };
       try {
         const { sent } = entry;
-        if (sent) { await read(); const there = findClaimed(mine.fiefs, sent.before, sent.asked); if (there) { finish(there, true, "claim"); return; } }
+        if (sent) { await readNewest(); const there = findClaimed(mine.fiefs, sent.before, sent.asked); if (there) { finish(there, true, "claim"); return; } }
         remember(sentOf(mine.fiefs.map((f) => f.id), asked)); // before it is sent: the page may be closed before the answer comes
         try {
           const { fief, published } = await register.claim(asked);
@@ -377,10 +378,10 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   }
   async function checkList() {
     await during("Checking…", async () => {
-      try { await read(); } catch (error) { if (error.code === "other-member") await otherMember(error); else setTrouble({ text: textOf(error), check: true }); return; }
-      if (screen === "check" && entry) {
+      try { await readNewest(); } catch (error) { if (error.code === "other-member") await otherMember(error); else setTrouble({ text: textOf(error), check: true }); return; }
+      if (entry && screen !== "remove" && screen !== "replace") {
         const there = entry.sent && findClaimed(mine.fiefs, entry.sent.before, entry.sent.asked);
-        if (there) finish(there, true, "claim"); else { remember(null); setTrouble({ text: "Your sub-fief wasn't saved. Press Confirm to try again." }); }
+        if (there) finish(there, true, "claim"); else { remember(null); if (screen === "check") setTrouble({ text: "Your sub-fief wasn't saved. Press Confirm to try again." }); }
         return;
       }
       const now = chosen && mine.fiefs.find((f) => f.id === chosen.id);
@@ -424,7 +425,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   // The service does not have this sub-fief any more. The list is read again before anything is said.
   async function gone(error) {
     const { id, name } = chosen;
-    try { await read(); } catch (next) { if (next.code === "other-member") await otherMember(next); else setTrouble({ text: textOf(next) }); return; }
+    try { await readNewest(); } catch (next) { if (next.code === "other-member") await otherMember(next); else setTrouble({ text: textOf(next) }); return; }
     if (mine.fiefs.some((f) => f.id === id)) { setTrouble({ text: textOf(error) }); return; }
     map.hideFief(id);
     toList(`${name} was already removed.`);
@@ -589,7 +590,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     }
     if (entry?.pin && entry.pin.map !== map.key()) {
       entry.pin = null; keep();
-      if (screen === "pin" || screen === "check") { picker.stop(); void toStep("pin").then(() => { if (!whereOf(map.key())) return; note = `You changed the map, so set your pin again on ${label(map.key())}.`; go("pin"); }); return; }
+      if (screen === "pin" || screen === "check") { picker.stop(); void toStep("pin").then(() => { if (!open || !entry || !whereOf(map.key())) return; note = `You changed the map, so set your pin again on ${label(map.key())}.`; go("pin"); }); return; }
     }
     if (screen === "pin") void toStep("pin");
     else if (screen === "list" && parts.addable !== canAddHere()) paint();

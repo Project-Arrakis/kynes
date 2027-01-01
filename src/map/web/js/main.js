@@ -881,7 +881,7 @@ async function boot() {
     await switchMap(type, { keepView: true, partition: back.partition });
   });
   setInterval(() => { panels.refreshPrescience(); }, 1000);
-  startRegister().catch(() => {}); // the map works without it
+  startRegister().catch((error) => console.error(error)); // the map works without it
 
   requestAnimationFrame(frame);
   initSignIn();

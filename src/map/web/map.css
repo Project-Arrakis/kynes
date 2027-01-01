@@ -533,7 +533,7 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: cent
   .fiefs .btn { min-height: 44px; }
   .fiefs-frame { width: min(100%, 17.5rem); margin: 0 auto; }
   .fiefs .fief-card { align-self: center; width: min(100%, 260px); } /* the size the card has on the map */
-  .mobile-nav button { padding: 0 6px; }
+  [data-fief-register="1"] .mobile-nav button { padding: 0 6px; }
   .dossier .grab { display: block; position: relative; left: auto; transform: none; width: 100%; height: 22px; padding-top: 10px; }
   .dossier .grab i { margin: 0 auto; }
   .dossier header { margin-top: 0; }

@@ -18,6 +18,10 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ### Fixed
 
+#### Map
+
+- **Spice and flour sand fields of a deleted copy are gone (#514).** After one of two Deep Deserts was deleted, its last fields were drawn as active on the one that still runs, so two large fields could be up at once. The same could happen with a deleted sietch. They now leave the map, also on a page that is open, at its next reading. Nothing changes with an older Console that does not say which copy a field is on.
+
 #### Look and feel
 
 - **On a phone, a short message no longer lies over the zoom buttons (#482).** It now stands above them, and it is as wide as its words.

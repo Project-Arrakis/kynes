@@ -35,6 +35,8 @@ export function sanitizeRow(row, publicTypes) {
   const x = Number(row.x);
   const y = Number(row.y);
   if (!Number.isFinite(x) || !Number.isFinite(y) || row.id === undefined || row.id === null) return null;
+  // #514: the game's database keeps the fields of a copy that was deleted. The Console finds no copy for them and says so: null. They are on no map.
+  if (PER_INSTANCE_TYPES.has(row.type) && row.partition_id === null) return null;
   const z = Number(row.z);
   const out = { id: String(row.id).slice(0, 64), type: row.type, x: Math.round(x), y: Math.round(y) };
   if (Number.isFinite(z) && row.z !== null) out.z = Math.round(z);
@@ -57,7 +59,8 @@ export function sanitizeRow(row, publicTypes) {
   // Only a resource node can be spent, and only a plain `true` says so.
   if (row.spent === true && RESOURCE_TYPES.has(row.type)) out.spent = true;
   // An active spice field and a flour sand field belong to one running instance of the map (#213): the Console's row carries its
-  // partition_id (from the field's map and dimension). It travels as `pt`; a row whose partition is not known has none.
+  // partition_id (from the field's map and dimension). It travels as `pt`; a row of an older Console, which does not
+  // say it, has none.
   if (PER_INSTANCE_TYPES.has(row.type) && typeof row.partition_id === "number") {
     const pt = partitionOf(row.partition_id);
     if (pt !== null) out.pt = pt;
@@ -67,7 +70,7 @@ export function sanitizeRow(row, publicTypes) {
 
 // The Console's row types that belong to one instance (#213). Every other row is a fixed place of the map type, the same in every copy of it.
 export const PER_INSTANCE_TYPES = new Set(["spice_active", "flour_sand"]);
-// Is a row shown on instance `partition` (null: no instance known)? `untagged`: rows whose instance is not known are shown, and with no instance
+// Is a row shown on instance `partition` (null: no instance known)? `untagged`: rows that do not say their instance are shown, and with no instance
 // known every row of one is, which is right only on a map with at most one instance (review of #336).
 // The feed resource list's tag: null when it has none; a tag that is present but not a partition id is -1, which names no copy, so the list is
 // used on none (delta review N9: never shown as untagged on the default copy, it may be another copy's).

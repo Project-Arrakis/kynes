@@ -4,6 +4,17 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Added
+
+#### For operators
+
+- **Members can put their own sub-fiefs on the map, off by default (#482).** On a page marked `data-fief-register="1"` a button "My sub-fiefs" on the Hagga Basin and the Polar Sink opens a panel in the map's window. Three steps: the character, the base name with a picture, and the pin, set by mouse, by touch or with the keyboard. Then a preview of the card as others will see it; nothing is published before Confirm. Members can also give a sub-fief a new picture or remove it. An error keeps what was entered. It needs a service of the site's own (see "A sub-fief register of your own" in `docs/embedding.md`); without the mark nothing changes and nothing more is loaded.
+- **Upgrade path.** Nothing to do: no setting, format or default changes, and a page without the mark is as before.
+
+#### For contributors
+
+- **Embedding contract:** the page knows the mark `data-fief-register="1"` and the calls under `/api/fief-register/`, answered by a service of the site's own; `docs/embedding.md` says what they need, and that a new sign-in token needs the frame loaded anew. Nothing listed before was changed or removed (#482).
+
 ## [0.9.0] - 2026-12-31
 
 ### Added
@@ -11,14 +22,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 #### For operators
 
 - **Sub-fiefs on more than one map, with the character that holds them (#475).** The list of members' sub-fiefs (`KYNES_FIEFS_DIR`) may now be version 2: each sub-fief names its own map, and may name its sietch and its character. The cards show the character with the member, and the search finds both. An entry for a map the page does not have is passed over and counted in the log. A version 1 list works exactly as before, and nothing is shown unless the setting is on.
-- **Members can put their own sub-fiefs on the map, off by default (#482).** On a page marked `data-fief-register="1"` a button "My sub-fiefs" on the Hagga Basin and the Polar Sink opens a panel in the map's window. Three steps: the character, the base name with a picture, and the pin, set by mouse, by touch or with the keyboard. Then a preview of the card as others will see it; nothing is published before Confirm. Members can also give a sub-fief a new picture or remove it. An error keeps what was entered. It needs a service of the site's own (see "A sub-fief register of your own" in `docs/embedding.md`); without the mark nothing changes and nothing more is loaded.
 - **Upgrade path.** Nothing to do. Kynes 0.8.1 and older refuse a version 2 list, so change to version 2 only after every copy of the page has been updated, and put a version 1 list back before you go back to an older Kynes (see "Members' sub-fiefs" in `docs/map.md`).
 
 #### For contributors
 
 - **Embedding contract:** the page reads a version 1 or a version 2 list at `/api/map/fiefs`, and the service answers in the version of the file. Nothing listed before was changed or removed (#475).
-- **Embedding contract:** the page knows the mark `data-fief-register="1"` and the calls under `/api/fief-register/`, answered by a service of the site's own; `docs/embedding.md` says what they need, and that a new sign-in token needs the frame loaded anew. Nothing listed before was changed or removed (#482).
-- **The client of a sub-fief register (#479).** `fiefRegister.js` signs in to a service where members put their own sub-fiefs on the map, and makes its calls: read, send a picture, claim, replace, remove. Each refusal and each failure has a plain sentence with a next step. A member's own change shows at once. Only a page marked `data-fief-register="1"` loads it. A sign-in token (`fief-token`) is taken out of the address of every page, and is used only in a frame or on a local address.
+- **The client of a sub-fief register, without a screen (#479).** `fiefRegister.js` signs in to a service where members put their own sub-fiefs on the map, and makes its calls: read, send a picture, claim, replace, remove. Each refusal and each failure has a plain sentence with a next step. A member's own change shows at once. Nothing uses it yet: only a page marked `data-fief-register="1"` loads it, and no page is marked. A sign-in token (`fief-token`) is taken out of the address of every page, and is used only in a frame or on a local address.
 
 ### Fixed
 

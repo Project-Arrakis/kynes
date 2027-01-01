@@ -230,7 +230,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     screen = name;
     if (!open) return;
     paint();
-    if (name === "pin") { canvas.focus({ preventScroll: true }); tell(`Step 3 of 3. ${parts.heading.textContent}.`); } else parts.heading.focus({ preventScroll: true }); // the map takes the keyboard, so the heading is said
+    if (name === "pin" && picker.active()) { canvas.focus({ preventScroll: true }); tell(`Step 3 of 3. ${parts.heading.textContent}.`); } else parts.heading.focus({ preventScroll: true }); // the map takes the keyboard, so the heading is said
     body.scrollTop = 0;
   }
   function paint() {
@@ -255,7 +255,9 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   }
   function setTrouble(next) { trouble = next; paintTrouble(); layout(); }
   // What the service said. When the session is over, the button that would try again gives way to one that closes the panel.
-  const troubleOf = (error) => ({ text: textOf(error), code: error.code, check: Boolean(error.perhaps), over: OVER.includes(error.code) });
+  // An error without a code is a fault of this page, and the service may have done its part by then.
+  const unclear = (error) => Boolean(error.perhaps) || !error.code;
+  const troubleOf = (error) => ({ text: textOf(error), code: error.code, check: unclear(error), over: OVER.includes(error.code) });
   function fail(next) {
     if (!next.over) { setTrouble(next); return; }
     trouble = next; ended = true;
@@ -418,7 +420,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
         try {
           const { fief, published } = await register.claim(asked);
           if (other && !sameBase(fief, asked)) found(fief, true); else finish(fief, published, "claim"); // the same picture is claimed once: the answer is the earlier sub-fief
-        } catch (error) { if (!error.perhaps) remember(null); throw error; }
+        } catch (error) { if (!unclear(error)) remember(null); throw error; }
       } catch (error) { await claimFailed(error, asked.name); }
     });
   }
@@ -431,7 +433,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     toList(`${unsaved(fief.name)} To change its name or place, remove it and add it again.`);
   }
   async function claimFailed(error, name) {
-    away(error.perhaps ? `It isn't clear whether ${name} was saved. Open My sub-fiefs to check.` : `${name} wasn't saved. Open My sub-fiefs to see why.`);
+    away(unclear(error) ? `It isn't clear whether ${name} was saved. Open My sub-fiefs to check.` : `${name} wasn't saved. Open My sub-fiefs to see why.`);
     if (error.code === "other-member") { await otherMember(error); return; }
     const step = stepOf(error.code ?? "");
     const words = troubleOf(error);
@@ -485,7 +487,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     }
     await during("Saving…", async () => {
       try { const { fief, published } = await register.replace({ id: chosen.id, draft: shot.draft }); finish(fief, published, "replace"); } catch (error) {
-        away(error.perhaps ? `It isn't clear whether the new picture of ${chosen.name} was saved.` : `The new picture of ${chosen.name} wasn't saved.`);
+        away(unclear(error) ? `It isn't clear whether the new picture of ${chosen.name} was saved.` : `The new picture of ${chosen.name} wasn't saved.`);
         if (error.code === "other-member") await otherMember(error);
         else if (error.code === "fief") await gone(error);
         else if (stepOf(error.code ?? "") === "details") { dropShot(); paintShot(); parts.shotFault.textContent = textOf(error); } else fail(troubleOf(error));
@@ -496,7 +498,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     await during("Removing…", async () => {
       const one = chosen;
       try { await register.relinquish(one.id); } catch (error) {
-        if (error.code !== "fief") away(error.perhaps ? `It isn't clear whether ${one.name} was removed. Open My sub-fiefs to check.` : `${one.name} wasn't removed.`);
+        if (error.code !== "fief") away(unclear(error) ? `It isn't clear whether ${one.name} was removed. Open My sub-fiefs to check.` : `${one.name} wasn't removed.`);
         if (error.code === "other-member") await otherMember(error);
         else if (error.code === "fief") await gone(error);
         else fail(troubleOf(error));

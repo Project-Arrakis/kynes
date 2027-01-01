@@ -18,7 +18,7 @@ import { breachLabel } from "./breach.js";
 import { roamWords } from "./roam.js";
 import { plantsThinnedText } from "./resources.js";
 import { NOT_PER_SIETCH, feedNotes } from "./sietch.js";
-import { picturePath } from "./fiefs.js";
+import { fiefOwner, picturePath } from "./fiefs.js";
 import { areasOf, rowCounts } from "./hazards.js";
 
 export function h(tag, props = {}, ...kids) {
@@ -45,7 +45,7 @@ export function fiefPicture(item, cls) {
   return img;
 }
 // The card a sub-fief shows under the pointer: the picture, the name, and whose it is.
-export const fiefCard = (item, icon) => h("div", { class: "fief-card" }, fiefPicture(item, "fief-pic"), h("div", { class: "fief-words" }, icon, h("div", {}, h("b", {}, item.title), item.member || null, h("span", { class: "muted" }, "Member sub-fief"))));
+export const fiefCard = (item, icon) => h("div", { class: "fief-card" }, fiefPicture(item, "fief-pic"), h("div", { class: "fief-words" }, icon, h("div", {}, h("b", {}, item.title), fiefOwner(item) || null, h("span", { class: "muted" }, "Member sub-fief"))));
 
 export function fmtDist(uu) {
   const m = uu / 100;
@@ -178,7 +178,7 @@ export function createPanels(app) {
       };
       rows.push(h("li", { class: c.on ? "" : "off" }, h("button", { type: "button", [GO]: "1", title: c.on ? `${item.title}, ${item.kindLabel || item.kind}, ${where(item, c.x, c.y)}` : "Click to switch its kind on and go there", onclick: go },
         item.host ? shapeNode(item.layer) : iconEl(item),
-        h("span", { class: "txt" }, h("span", { class: "t" }, `${item.title}${c.on ? "" : " (off)"}`), h("span", { class: "s" }, `${isChart() ? item.kindLabel : item.kind}${item.member ? ` of ${item.member}` : ""} · ${whereShort(item, c.x, c.y)}`)),
+        h("span", { class: "txt" }, h("span", { class: "t" }, `${item.title}${c.on ? "" : " (off)"}`), h("span", { class: "s" }, `${isChart() ? item.kindLabel : item.kind}${fiefOwner(item) ? ` of ${fiefOwner(item)}` : ""} · ${whereShort(item, c.x, c.y)}`)),
         !isChart() && h("span", { class: "d" }, `${fmtDist(c.d)} ${bearing(c.x - ref.x, c.y - ref.y)}`))));
     }
     if (r.more) rows.push(h("li", { class: "more" }, `+${r.more} more. Narrow the search.`));
@@ -472,6 +472,7 @@ export function createPanels(app) {
       const info = CATEGORIES[item.cat];
       const dd = [];
       if (shownName(item)) dd.push(h("dt", {}, "Name"), h("dd", {}, shownName(item)));
+      if (item.character) dd.push(h("dt", {}, "Character"), h("dd", {}, item.character)); // #475
       if (item.member) dd.push(h("dt", {}, "Member"), h("dd", {}, item.member)); // #449
       if (item.cat === "storm") {
         const sizeNote = stormSizeNote(mapKey(), item.h);

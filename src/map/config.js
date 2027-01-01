@@ -335,7 +335,7 @@ export function parseFiefsDir(value) {
 // Members' names and where they live are shown to everybody who can open the map (#449): said once at start.
 export function fiefsWarning(config) {
   if (!config?.fiefsDir) return null;
-  return "KYNES_FIEFS_DIR is set: everybody who can open this map sees the sub-fiefs in that folder, with the members' names, positions and pictures";
+  return "KYNES_FIEFS_DIR is set: everybody who can open this map sees the sub-fiefs in that folder, with the members' names, characters, positions and pictures";
 }
 
 export function loadMapConfig(rawEnv = process.env, { readFile, readPlain = readFileSync } = {}) {

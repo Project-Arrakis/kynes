@@ -8,7 +8,7 @@ import { at } from "./base.js";
 import { apiMapKey, defaultPartition, instancesOf, offered } from "./sietch.js";
 import { dynamicOfCat, switchedOff } from "./dynamics.js";
 import { createLivePoller } from "./live.js";
-import { fiefItem, fiefsBelong, readFiefs } from "./fiefs.js";
+import { fiefItem, placesHere, readFiefs } from "./fiefs.js";
 
 const HISTORY_KINDS = new Set(["worm", "storm", "coriolis", "breach"]);
 const FRAME_MS = 5000;
@@ -134,13 +134,21 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
   const rowOf = (uid) => { for (const [row, live] of s.covered) if (live.uid === uid) return row; return null; };
   const shownUid = (uid) => s.covered.get(uid)?.uid ?? (s.byUid.has(uid) ? uid : null);
 
-  // #449: the members' sub-fiefs of the map and sietch on the screen. The list names its sietch; until the page knows the name of the one shown, none is drawn.
-  let fiefPlaces = [];
+  // #449: the members' sub-fiefs of the map and sietch on the screen. A list, or each of its sub-fiefs, may name a sietch; until the page knows the name of the one shown, none of those is drawn.
+  let fiefPlaces = []; // every sub-fief of the list as a place, made once for a list: an open card compares them by identity
+  let fiefsShown = { of: null, places: [] }; // the ones of the map and sietch named in `of`; the same array as long as they are the same ones, which fitFiefs() goes by
   function fiefsHere() {
     if (!s.fiefs) return [];
     const partition = s.instance ?? s.shown ?? s.placesOf ?? defaultPartition(s.config, s.mapKey);
     const copies = Array.isArray(s.instances) ? s.instances : instancesOf(s.config, s.mapKey);
-    return fiefsBelong(s.fiefs, s.mapKey, copies.find((i) => i.partition === partition)?.name ?? null) ? fiefPlaces : [];
+    const name = copies.find((i) => i.partition === partition)?.name ?? null;
+    const of = `${s.mapKey}|${name ?? ""}`;
+    if (of !== fiefsShown.of) {
+      const places = placesHere(s.fiefs, fiefPlaces, s.mapKey, name);
+      const sameOnes = places.length === fiefsShown.places.length && places.every((p, i) => p === fiefsShown.places[i]);
+      fiefsShown = { of, places: sameOnes ? fiefsShown.places : places };
+    }
+    return fiefsShown.places;
   }
   // The list, the sietch shown or its name changed: the places are put together again when that changes what is drawn.
   function fitFiefs() {
@@ -160,6 +168,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       fiefsTag = r.etag;
       s.fiefs = list;
       fiefPlaces = list.fiefs.map(fiefItem);
+      fiefsShown = { of: null, places: [] };
     } catch (e) {
       if (e?.status !== 404) { answered = false; return; } // the network, or a busy service: what is shown stays
       fiefsTag = null; s.fiefs = null; fiefPlaces = []; // there is no list any more

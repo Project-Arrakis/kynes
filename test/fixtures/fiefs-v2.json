@@ -1,0 +1,7 @@
+{"v":2,"fiefs":[
+ {"id":"5f0c9a1be2d34417","map":"HaggaBasin","name":"Example Hold","member":"example-one","character":"Example Pilot","x":-95000,"y":-70000,"picture":"0123456789abcdef0123456789abcdef.webp"},
+ {"id":"7","map":"HaggaBasin","sietch":"Sietch Example","name":"Example Tower","character":"Example Scout","x":-50000,"y":-70000},
+ {"id":"8","map":"HaggaBasin","sietch":"Sietch Other","name":"Example Cellar","member":"example-three","x":150000,"y":120000},
+ {"id":"12","map":"PolarCap","name":"<b>Example</b> Ice Hold","member":"example-two","character":"<i>Example</i> Smith","x":1200,"y":-3400},
+ {"id":"13","map":"SomeOtherMap","name":"Example Far Hold","x":0,"y":0}
+]}

@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { createCamera } from "../src/map/web/js/camera.js";
 import { createPointPicker } from "../src/map/web/js/pointPicker.js";
 import { findClaimed, readEntry, resumeStep, shrinkPicture, stepOf } from "../src/map/web/js/fiefPanel.js";
+import { PAINT } from "../src/map/web/js/icons.js";
 import { keepPicture } from "../src/map/web/js/panels.js";
 import { readName, REGISTER_CODES } from "../src/map/web/js/fiefRegister.js";
 import { cleanName, NAME_FAULTS } from "../scripts/fake-register.js";
@@ -143,6 +144,39 @@ test("pin: one that was set before is shown again close up; held it is only show
   assert.deepEqual([picker.active(), picker.drawable(), picker.pin()], [false, null, null]);
 });
 
+test("pin: a panel that grows over it does not hide it, and leaves it alone otherwise", () => {
+  const { cam, picker } = picking("phone");
+  const offset = () => { const [sx, sy] = cam.toScreen(picker.pin().x, picker.pin().y); return [Math.round(sx - cam.ox), Math.round(sy - cam.oy)]; };
+  picker.cover(() => cam.setSheet(260));
+  assert.equal(picker.pin(), null);
+  picker.tap(cam.ox, cam.oy); picker.tick();
+  cam.panBy(0, 100);
+  const where = offset();
+  picker.cover(() => cam.setSheet(280));
+  assert.notDeepEqual(offset(), [0, 22], "still in sight: the view is left alone");
+  assert.ok(Math.abs(offset()[1] - where[1] - 10) <= 1);
+  picker.cover(() => cam.setSheet(470));
+  assert.deepEqual(offset(), [0, 22], "it would be hidden: back into the middle, the drawn pin around it");
+  cam.panBy(0, 2000);
+  const away = offset();
+  picker.cover(() => cam.setSheet(300));
+  assert.ok(offset()[1] - away[1] > 0 && offset()[1] > 1000, "the member moved it out of sight: that is left alone");
+  picker.goToPin(); picker.tick(); picker.hold();
+  picker.cover(() => cam.setSheet(420));
+  assert.deepEqual(offset(), [0, 22], "at the preview it is always in the middle");
+  cam.panBy(30, 0);
+  picker.cover(() => cam.setSheet(420));
+  assert.deepEqual(offset(), [30, 22], "nothing grew");
+});
+
+test("pin: a place that is no number is no place", () => {
+  const { cam, picker } = picking();
+  picker.tap(cam.ox, cam.oy); picker.tick();
+  const pin = picker.pin();
+  assert.equal(picker.tap(NaN, 3), "outside");
+  assert.deepEqual(picker.pin(), pin);
+});
+
 test("camera: a panel at the right moves the middle the view aims at, and the picture stays where it is", () => {
   const cam = createCamera();
   cam.setBounds(BOUNDS);
@@ -172,10 +206,10 @@ test("entries: they come back as they were, and only these fields", () => {
 });
 
 test("entries: a claim that may have been saved is remembered, without the draft; a damaged one is not", () => {
-  const asked = { name: "Example Camp", map: "HaggaBasin", x: 1, y: 2 };
+  const asked = { character: "Example Pilot", name: "Example Camp", map: "HaggaBasin", x: 1, y: 2 };
   const back = (sent) => readEntry(JSON.stringify({ ...ENTRY, sent }), ["Example Pilot"]);
   assert.deepEqual(back({ before: ["a1"], asked: { ...asked, draft: "d" } }), { ...ENTRY, sent: { before: ["a1"], asked } });
-  for (const sent of [null, 3, {}, { before: "a1", asked }, { before: [1], asked }, { before: [], asked: null }, { before: [], asked: { ...asked, x: "1" } }, { before: [], asked: { ...asked, name: 2 } }]) assert.deepEqual(back(sent), ENTRY);
+  for (const sent of [null, 3, {}, { before: "a1", asked }, { before: [1], asked }, { before: [], asked: null }, { before: [], asked: { ...asked, x: "1" } }, { before: [], asked: { ...asked, name: 2 } }, { before: [], asked: { ...asked, character: undefined } }]) assert.deepEqual(back(sent), ENTRY);
 });
 
 test("entries: another member's, and anything that is not entries, are not used", () => {
@@ -202,9 +236,8 @@ test("a claim whose answer was lost is found in the list by what was asked, neve
   const fief = (id, over) => ({ id, name: "Example Camp", map: "HaggaBasin", x: 1, y: 2, ...over });
   assert.equal(findClaimed([fief("old"), fief("new")], ["old"], asked).id, "new");
   assert.equal(findClaimed([fief("old")], ["old"], asked), null);
-  // an admin may have changed it since: its name or its place is enough, and never neither
-  for (const over of [{ name: "Example Hold" }, { x: 2 }, { y: 3 }]) assert.equal(findClaimed([fief("new", over)], [], asked).id, "new");
-  for (const over of [{ map: "PolarCap" }, { name: "Example Hold", x: 2 }]) assert.equal(findClaimed([fief("new", over)], [], asked), null);
+  // the name or the place alone is not enough: the member may have added that one from another device
+  for (const over of [{ name: "Example Hold" }, { x: 2 }, { y: 3 }, { map: "PolarCap" }, { name: "Example Hold", x: 2 }]) assert.equal(findClaimed([fief("new", over)], [], asked), null);
 });
 
 test("a small picture is sent as it is, and so is a large one that cannot be made smaller", async () => {
@@ -235,6 +268,14 @@ test("a base name is judged as the service judges it", () => {
     seen.add(theirs.why);
   }
   assert.deepEqual([...seen].filter(Boolean).sort(), [...NAME_FAULTS].sort(), "every fault is in the table");
+});
+
+// ---- the looks ------------------------------------------------------------------------------------------------------------------------
+
+test("the colour of Remove is the one each look has for a danger", () => {
+  const css = read("src/map/web/map.css");
+  const own = (rule) => css.slice(css.indexOf(`${rule} { --danger: `)).match(/--danger: (#[0-9a-f]{6})/)[1];
+  for (const [rule, skin] of [[".skin-survey", "survey"], [".skin-survey.lk-dark", "survey-dark"], [".skin-thumper", "thumper"], [".skin-thumper.lk-light", "thumper-light"]]) assert.equal(own(rule), PAINT[skin].hostile, skin);
 });
 
 // ---- the page -------------------------------------------------------------------------------------------------------------------------

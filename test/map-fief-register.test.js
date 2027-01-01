@@ -144,13 +144,13 @@ const SENTENCES = {
   "picture-slow": "This picture took too long to process. Choose a smaller one.",
   "upload-slow": "Your picture took too long to send. Choose a smaller one, or try again on a faster connection.",
   "slow-down": "You're doing that too often. Wait a few minutes, then try again.",
-  busy: "The sub-fief service is busy right now. Wait a few minutes, then try again.",
-  storage: "The sub-fief service can't save anything right now. Try again in a few minutes.",
+  busy: "Too many people are saving sub-fiefs right now. Try again in a few minutes.",
+  storage: "Sub-fiefs can't be saved right now. Try again in a few minutes.",
   "no-token": "You're not signed in to the website this map belongs to. Sign in there, then open the map again.",
   "other-member": "You're now signed in as a different member. Check your list, then try again.",
   offline: "You're offline. Check your internet connection, then try again.",
   timeout: "The sub-fief service took too long to answer. Try again in a few minutes.",
-  down: "The sub-fief service isn't available right now. Try again in a few minutes.",
+  down: "Sub-fiefs can't be saved or loaded right now. Try again in a few minutes.",
   answer: "Something went wrong. Try again in a few minutes.",
   cancelled: "The upload was cancelled. Choose a picture to start again."
 };
@@ -177,7 +177,7 @@ test("sentences: a name that is refused says why; a wait is said in words and is
   assert.equal(name("letters"), "This base name has no letters or digits. Add at least one.");
   for (const why of [undefined, "constructor", 5, { toString: 1 }, ["short"]]) assert.equal(name(why), SENTENCES.name);
   for (const [seconds, words] of [[1, "1 second"], [59, "59 seconds"], [60, "1 minute"], [61, "2 minutes"], [600, "10 minutes"], [3600, "60 minutes"], [3601, "a few minutes"], [0, "a few minutes"], [-5, "a few minutes"], [1.5, "a few minutes"], ["30", "a few minutes"]]) {
-    assert.equal(new RegisterError("busy", { retryAfter: seconds }).text, `The sub-fief service is busy right now. Wait ${words}, then try again.`, String(seconds));
+    assert.equal(new RegisterError("busy", { retryAfter: seconds }).text, `Too many people are saving sub-fiefs right now. Try again in ${words}.`, String(seconds));
   }
 });
 
@@ -429,7 +429,7 @@ test("no answer, a page instead of one, and an answer that is not understood", a
     claim: "Your sub-fief may already be saved, so check your list before you try again.", replace: "Your new picture may already be saved, so check your list before you try again.",
     relinquish: "Your sub-fief may already have been removed, so check your list before you try again."
   };
-  const first = { down: "The sub-fief service isn't available right now.", timeout: "The sub-fief service took too long to answer.", answer: "Something went wrong." };
+  const first = { down: "Something went wrong.", timeout: "The sub-fief service took too long to answer.", answer: "Something went wrong." };
   const call = { claim: (r) => r.claim(claimOf("0".repeat(32))), replace: (r) => r.replace({ id: "1", draft: "0".repeat(32) }), relinquish: (r) => r.relinquish("1") };
   for (const route of Object.keys(call)) {
     for (const [how, code, perhaps] of [

@@ -98,14 +98,14 @@ test("the button is on the Hagga Basin and the Polar Sink, and on no other map",
 
 // ---- a whole claim --------------------------------------------------------------------------------------------------------------------
 
-for (const [map, where, sietch] of [["HaggaBasin", "Hagga Basin, Sietch Tabr", SIETCH], ["PolarCap", "Polar Sink", undefined]]) {
+for (const [map, where, sietch] of [["HaggaBasin", "in Hagga Basin, Sietch Tabr", SIETCH], ["PolarCap", "at the Polar Sink", undefined]]) {
   test(`with the mouse: a claim on ${map}; its pin is there within a second`, async ({ page }) => {
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
     const service = await open(page, { map });
     await openPanel(page);
-    await heading(page, "You have no sub-fiefs yet.");
+    await heading(page, "You have no sub-fiefs yet");
     await expect(panel(page).getByText("Signed in as example-one")).toBeVisible();
     await press(page, "Add a sub-fief");
     await expect(panel(page).getByRole("button", { name: "Example Pilot" })).toHaveAttribute("aria-pressed", "true"); // the only one that can be used is chosen
@@ -113,11 +113,12 @@ for (const [map, where, sietch] of [["HaggaBasin", "Hagga Basin, Sietch Tabr", S
     await press(page, "Next");
     await fill(page);
     await press(page, "Next");
-    await expect(panel(page).getByText(`Your sub-fief will be on ${where}.`)).toBeVisible();
+    await expect(panel(page).getByText(`Your sub-fief will be ${where}.`)).toBeVisible();
     await setPin(page);
     await press(page, "Next");
     await expect(panel(page).locator(".fief-card")).toContainText("Example Camp");
     await expect(panel(page).locator(".fief-card")).toContainText("Example Pilot (example-one)");
+    await expect(panel(page).getByText(`It will be ${where}, at the pin.`)).toBeVisible();
     expect(claims(service)).toEqual([]); // nothing is published before Confirm
     await confirm(page);
     const [claim] = claims(service);
@@ -171,7 +172,7 @@ test("by touch alone, on a phone: every control is a finger's size, and a drag m
     expect(small, screen).toEqual([]);
   };
   await page.getByRole("button", { name: "Sub-fiefs", exact: true }).tap();
-  await heading(page, "You have no sub-fiefs yet."); await sizes("list");
+  await heading(page, "You have no sub-fiefs yet"); await sizes("list");
   await tap("Add a sub-fief"); await sizes("character");
   await tap("Next");
   await fill(page); await sizes("details");
@@ -206,7 +207,7 @@ test("with the keyboard alone", async ({ page }) => {
   const tabTo = async (name) => { for (let i = 0; i < 25 && !(await panel(page).getByRole("button", { name, exact: true }).evaluate((b) => b === document.activeElement)); i++) await key("Tab"); await at(name); };
   await page.getByRole("button", { name: "My sub-fiefs", exact: true }).focus();
   await key("Enter");
-  await heading(page, "You have no sub-fiefs yet.");
+  await heading(page, "You have no sub-fiefs yet");
   await tabTo("Add a sub-fief"); await key("Enter");
   await tabTo("Next"); await key("Enter");
   await heading(page, "Name your base and add a picture");
@@ -220,6 +221,8 @@ test("with the keyboard alone", async ({ page }) => {
   await tabTo("Next"); await key("Enter");
   await heading(page, "Show where your base is");
   await expect(page.locator("#table")).toBeFocused(); // the map has the keyboard, and the arrows are the pin's
+  await expect(page.locator("#table")).toHaveAttribute("aria-label", "Map. Arrow keys move the mark, with Shift in small steps. Enter sets the pin. Tab goes to the panel, Escape goes back.");
+  await expect(panel(page).getByText("Step 3 of 3. Show where your base is.")).toBeAttached(); // said, as the heading does not get the keyboard here
   await key("ArrowRight"); await key("ArrowUp"); await key("Enter");
   await expect(panel(page).getByText(/^Pin set\./)).toBeVisible();
   const kept = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("kynes.fief-entry")).pin);
@@ -285,6 +288,28 @@ test("the switch for sub-fiefs was off and a search was on: what was just saved 
   await expect(own).toBeChecked();
 });
 
+test("the map says what its keys do: its own words come back in every way out of the pin step", async ({ page }) => {
+  await open(page);
+  const map = page.locator("#table");
+  const usual = await map.getAttribute("aria-label");
+  expect(usual).toContain("Enter steps through the places");
+  await toPin(page);
+  const pinned = () => expect(map).toHaveAttribute("aria-label", /Enter sets the pin\./);
+  const normal = () => expect(map).toHaveAttribute("aria-label", usual);
+  await pinned();
+  await press(page, "Back"); await normal();
+  await press(page, "Next"); await pinned();
+  await map.press("Escape"); await heading(page, "Name your base and add a picture"); await normal();
+  await press(page, "Next"); await pinned();
+  await press(page, "Close my sub-fiefs"); await normal();
+  await openPanel(page); await pinned();
+  await goTo(page, "DeepDesert"); await normal();
+  await goTo(page, "HaggaBasin"); await openPanel(page); await pinned();
+  await setPin(page);
+  await press(page, "Next"); await heading(page, "Check your sub-fief"); await normal();
+  await press(page, "Back"); await pinned();
+});
+
 // ---- who, and where -------------------------------------------------------------------------------------------------------------------
 
 const people = (...characters) => ({ one: { name: "example-one", characters } });
@@ -299,7 +324,7 @@ test("two characters that can be used: none is chosen for the member", async ({ 
   await press(page, "Next");
   await heading(page, "Name your base and add a picture");
 });
-for (const [what, characters, words] of [["none", [], /^You haven't registered a character yet\./], ["none that is found", [{ name: "Example Pilot", slot: 0, found: false }], /^None of your characters can be used right now\./]]) {
+for (const [what, characters, words] of [["none", [], /^You haven't registered a character yet\. Register one on the website this map belongs to, then open the map again\.$/], ["none that is found", [{ name: "Example Pilot", slot: 0, found: false }], /^None of your characters were found on the game server\./]]) {
   test(`characters: ${what}`, async ({ page }) => {
     await open(page, { members: people(...characters) });
     await openPanel(page);
@@ -307,11 +332,16 @@ for (const [what, characters, words] of [["none", [], /^You haven't registered a
     await expect(panel(page).getByRole("button", { name: "Add a sub-fief" })).toHaveCount(0);
   });
 }
+test("characters: none, and the site says in its own words where one is registered", async ({ page }) => {
+  await open(page, { members: people(), hint: "Register your character with the example bot, then open the map again." });
+  await openPanel(page);
+  await expect(panel(page).getByText("You haven't registered a character yet. Register your character with the example bot, then open the map again.")).toBeVisible();
+});
 
 test("while the service takes the Hagga Basin only, the Polar Sink says so and leads there; the preview shows the Discord name alone", async ({ page }) => {
   await open(page, { list: 1, map: "PolarCap", members: ONE });
   await openPanel(page);
-  await expect(panel(page).getByText("Sub-fiefs can only be added on Hagga Basin right now.")).toBeVisible();
+  await expect(panel(page).getByText("Sub-fiefs can only be added in Hagga Basin right now.")).toBeVisible();
   await press(page, "Go to Hagga Basin");
   await expect(page).toHaveURL(/map=HaggaBasin/);
   await press(page, "Add a sub-fief");
@@ -334,19 +364,75 @@ test("another map in the middle: the entries are kept and the pin is asked for a
   await toPin(page);
   await setPin(page);
   await goTo(page, "PolarCap");
-  await expect(panel(page).getByText("You changed the map, so set your pin again on Polar Sink.")).toBeVisible();
-  await expect(panel(page).getByText("Your sub-fief will be on Polar Sink.")).toBeVisible();
+  await expect(panel(page).getByText("You changed the map, so set your pin again at the Polar Sink.")).toBeVisible();
+  await expect(panel(page).getByText("Your sub-fief will be at the Polar Sink.")).toBeVisible();
   await press(page, "Next");
   await expect(panel(page).getByRole("alert")).toHaveText("Set the pin on the map first.");
   await goTo(page, "DeepDesert");
   await expect(panel(page)).toBeHidden();
-  await expect(page.locator("#toast")).toHaveText("Your entries are kept. Open Hagga Basin or Polar Sink to continue.");
+  await expect(page.locator("#toast")).toHaveText("What you entered is kept. Open Hagga Basin or the Polar Sink to continue.");
   await goTo(page, "HaggaBasin");
   await openPanel(page);
-  await expect(panel(page).getByText(`Your sub-fief will be on Hagga Basin, ${SIETCH}.`)).toBeVisible();
+  await expect(panel(page).getByText(`Your sub-fief will be in Hagga Basin, ${SIETCH}.`)).toBeVisible();
   await setPin(page);
   await press(page, "Next");
   await expect(panel(page).locator(".fief-card")).toContainText("Example Camp");
+});
+
+test("another map at an earlier step: the pin is gone, and a line says so", async ({ page }) => {
+  await open(page);
+  await toPin(page);
+  await setPin(page);
+  await press(page, "Back");
+  await goTo(page, "PolarCap");
+  await expect(page.locator("#toast")).toHaveText("You changed the map, so your pin was removed. Set it again in step 3.");
+  await filled(page);
+  await press(page, "Next");
+  await expect(panel(page).getByText("Your sub-fief will be at the Polar Sink.")).toBeVisible();
+  await expect(panel(page).getByText(/^Click or tap the map/)).toBeVisible();
+});
+test("another map is chosen while the pin's own map is still opening: the pin is set on the one that is shown, within its bounds", async ({ page }) => {
+  await open(page);
+  await toPin(page);
+  await setPin(page);
+  await page.goto("about:blank");
+  let come;
+  const held = new Promise((done) => { come = done; });
+  const service = await withRegister(page, { origin: ORIGIN, sietch: SIETCH });
+  await page.route(/\/api\/map\/data\?map=HaggaBasin/, async (route) => { await held; await route.continue().catch(() => {}); });
+  await page.goto(`${ORIGIN}/#map=PolarCap&fief-token=${service.token()}`);
+  await ready(page);
+  await openPanel(page);
+  await filled(page);
+  await choose(page);
+  await expect(panel(page).getByText("This is how other people will see it.")).toBeAttached();
+  await press(page, "Next");
+  await expect.poll(() => page.url()).toContain("map=HaggaBasin");
+  await goTo(page, "PolarCap");
+  come();
+  await heading(page, "Show where your base is");
+  await expect(panel(page).getByText("Your sub-fief will be at the Polar Sink.")).toBeVisible();
+  await setPin(page);
+  await press(page, "Next");
+  await confirm(page);
+  const [claim] = claims(service);
+  expect(claim.map).toBe("PolarCap");
+  expect(Math.max(Math.abs(claim.x), Math.abs(claim.y))).toBeLessThan(203200);
+});
+test("the pin is on a map that the service does not take any more: it is set anew on the map that is shown", async ({ page }) => {
+  await open(page, { map: "PolarCap" });
+  await toPin(page);
+  await setPin(page);
+  await page.goto("about:blank");
+  await open(page, { list: 1 });
+  await openPanel(page);
+  await choose(page);
+  await expect(panel(page).getByText("This is how other people will see it.")).toBeAttached();
+  await press(page, "Next");
+  await heading(page, "Show where your base is");
+  await setPin(page);
+  await press(page, "Next");
+  await heading(page, "Check your sub-fief");
 });
 
 test("a place outside the map is refused", async ({ page }) => {
@@ -372,7 +458,7 @@ test("the page is loaded anew in the middle: everything but the picture is still
   await ready(page);
   await openPanel(page);
   await heading(page, "Name your base and add a picture");
-  await expect(panel(page).getByText("Your entries are still here. Choose your picture again.")).toBeVisible();
+  await expect(panel(page).getByText("What you entered is still here. Choose your picture again.")).toBeVisible();
   await filled(page);
   await choose(page);
   await expect(panel(page).getByText("This is how other people will see it.")).toBeVisible();
@@ -387,7 +473,7 @@ test("the page is loaded anew in the middle: everything but the picture is still
 // Each refusal of a claim: the step where it can be put right, its words, and the entries.
 const REFUSED = [
   ["character", "Which character owns this base?"], ["name", "Name your base and add a picture", { why: "long" }], ["draft", "Name your base and add a picture"], ["place", "Show where your base is"], ["map", "Show where your base is"],
-  ["limit", "Check your sub-fief"], ["full", "Check your sub-fief"], ["busy", "Check your sub-fief", { retryAfter: 30 }], ["storage", "Check your sub-fief"], ["slow-down", "Check your sub-fief", { retryAfter: 60 }], ["blocked", "Check your sub-fief"]
+  ["limit", "Check your sub-fief"], ["full", "Check your sub-fief"], ["busy", "Check your sub-fief", { retryAfter: 30 }], ["storage", "Check your sub-fief"], ["slow-down", "Check your sub-fief", { retryAfter: 60 }]
 ];
 for (const [code, step, more] of REFUSED) {
   test(`Confirm is refused (${code}): the member is at the right step, with words and the entries`, async ({ page }) => {
@@ -421,7 +507,7 @@ for (const way of ["Check my list", "Confirm"]) {
     await press(page, "Confirm");
     await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible();
     await press(page, way);
-    await heading(page, "Your sub-fief is on the map");
+    await heading(page, "Your sub-fief is saved"); // whether others see it yet is not known
     expect(service.list().fiefs).toHaveLength(1);
     expect(claims(service)).toHaveLength(1);
   });
@@ -450,8 +536,129 @@ test("closed and opened again while the list is checked: a sub-fief that was sav
   await press(page, "Check my list");
   await press(page, "Close my sub-fiefs");
   await openPanel(page);
-  await heading(page, "Your sub-fief is on the map");
+  await heading(page, "Your sub-fief is saved");
   expect(claims(service)).toHaveLength(1);
+});
+
+const lostClaim = async (page, service) => {
+  await toPreview(page);
+  service.fail("claim", "lost");
+  await press(page, "Confirm");
+  await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible();
+};
+const WITHOUT = "Example Camp was already saved, without your latest changes. To change its name or place, remove it and add it again.";
+const another = (page) => expect(panel(page).locator(".fiefs-frame img")).toBeVisible();
+for (const [what, change] of [
+  ["the name", async (page) => { await press(page, "Back"); await press(page, "Back"); await panel(page).getByLabel("Base name").fill("Example Hold"); await press(page, "Next"); await expect(panel(page).getByText(/^Pin set\./)).toBeVisible(); }],
+  ["the pin", async (page) => { await press(page, "Back"); await expect(panel(page).getByText(/^Pin set\./)).toBeVisible(); await setPin(page, 60); }],
+  ["the picture", async (page) => { await press(page, "Back"); await press(page, "Back"); const old = await panel(page).locator(".fiefs-frame img").getAttribute("src"); await choose(page); await expect(panel(page).locator(".fiefs-frame img")).not.toHaveAttribute("src", old); await another(page); await press(page, "Next"); await expect(panel(page).getByText(/^Pin set\./)).toBeVisible(); }]
+]) {
+  test(`the answer to Confirm is lost, then ${what} is changed: it says that it was saved without the change`, async ({ page }) => {
+    const service = await open(page);
+    await lostClaim(page, service);
+    const [was] = service.list().fiefs;
+    await change(page);
+    await press(page, "Next");
+    await heading(page, "Check your sub-fief");
+    await press(page, "Confirm");
+    await heading(page, "1 of 30 sub-fiefs");
+    await expect(panel(page).getByText(WITHOUT)).toBeVisible();
+    await expect(panel(page).locator('img[src^="blob:"]')).toHaveCount(0); // not the picture that was never saved
+    expect(service.list().fiefs).toEqual([was]);
+    expect(claims(service)).toHaveLength(1);
+    expect(await page.evaluate(() => sessionStorage.getItem("kynes.fief-entry"))).toBeNull();
+  });
+}
+test("the list cannot be read at Confirm: nothing is sent, and the next press saves it", async ({ page }) => {
+  const service = await open(page);
+  await toPreview(page);
+  service.fail("mine", "page");
+  await press(page, "Confirm");
+  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Sub-fiefs can't be saved or loaded right now. Try again in a few minutes.");
+  expect(claims(service)).toHaveLength(0);
+  await confirm(page);
+});
+test("blocked at Confirm: it says so, and there is nothing to confirm any more", async ({ page }) => {
+  const service = await open(page);
+  await toPreview(page);
+  service.fail("claim", { error: "blocked" });
+  await press(page, "Confirm");
+  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("You're not allowed to add or change sub-fiefs. If you think this is a mistake, contact an admin.");
+  await expect(panel(page).getByRole("button", { name: "Confirm" })).toHaveCount(0);
+  await expect(panel(page).getByRole("button", { name: "Close", exact: true })).toBeVisible();
+});
+test("the answer to Confirm is lost, the name is changed and the page is loaded anew: it does not say that the change was saved", async ({ page }) => {
+  const service = await open(page);
+  await lostClaim(page, service);
+  await press(page, "Back"); await press(page, "Back");
+  await panel(page).getByLabel("Base name").fill("Example Hold");
+  await page.goto("about:blank");
+  await page.goto(`${ORIGIN}/#map=HaggaBasin&fief-token=${service.token()}`);
+  await ready(page);
+  await openPanel(page);
+  await heading(page, "1 of 30 sub-fiefs");
+  await expect(panel(page).getByText(WITHOUT)).toBeVisible();
+});
+test("a claim does not arrive, and another device adds one with the same name: it is not taken for this one", async ({ page }) => {
+  const service = await open(page);
+  await toPreview(page);
+  service.fail("claim", "page");
+  await press(page, "Confirm");
+  service.add("one", { id: "a1", map: "HaggaBasin", sietch: SIETCH, name: "Example Camp", character: "Example Pilot", x: 1000, y: 2000 });
+  await press(page, "Check my list");
+  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Your list has no sub-fief with this name at this place. Press Confirm to try again.");
+  await confirm(page);
+  expect(service.list().fiefs).toHaveLength(2);
+});
+test("another tab has saved the same sub-fief: Confirm asks once before it adds a second one", async ({ page }) => {
+  const service = await open(page);
+  await toPreview(page);
+  const { x, y } = await page.evaluate(() => JSON.parse(sessionStorage.getItem("kynes.fief-entry")).pin);
+  service.add("one", { id: "a1", map: "HaggaBasin", sietch: SIETCH, name: "Example Camp", character: "Example Pilot", x, y });
+  await press(page, "Confirm");
+  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("You already have a sub-fief with this name at this place. To add another one, press Confirm again.");
+  expect(claims(service)).toHaveLength(0);
+  await confirm(page);
+  expect(service.list().fiefs).toHaveLength(2);
+});
+test("saved, but not in the list that others get yet: it does not say that it is on the map", async ({ page }) => {
+  const service = await open(page);
+  service.holdList();
+  await toPreview(page);
+  await press(page, "Confirm");
+  await heading(page, "Your sub-fief is saved");
+  await expect(panel(page).getByText("It may take a few minutes until other people see it.")).toBeVisible();
+});
+
+// ---- closed while something is under way ----------------------------------------------------------------------------------------------
+
+test("closed while it is saved: a line says so, and the map and the search stay as they are", async ({ page }) => {
+  const service = await open(page, { slow: { claim: 1500 } });
+  await toPreview(page);
+  await press(page, "Confirm");
+  await press(page, "Close my sub-fiefs");
+  await page.fill("#q", "nothing like this");
+  await page.mouse.move(700, 400); await page.mouse.wheel(0, 600); // the member looks at something else
+  await page.waitForTimeout(700);
+  const view = page.url();
+  await expect(page.locator("#toast")).toHaveText("Example Camp was saved.");
+  await page.waitForTimeout(700); // the link is written half a second after the view has moved
+  expect(page.url()).toBe(view);
+  await expect(page.locator("#q")).toHaveValue("nothing like this");
+  expect(service.list().fiefs).toHaveLength(1);
+  await openPanel(page);
+  await heading(page, "1 of 30 sub-fiefs");
+});
+test("closed while it is saved, and it is refused: a line says so, and the panel says why when it is opened", async ({ page }) => {
+  const service = await open(page, { slow: { claim: 1500 } });
+  await toPreview(page);
+  service.fail("claim", { error: "full" });
+  await press(page, "Confirm");
+  await press(page, "Close my sub-fiefs");
+  await expect(page.locator("#toast")).toHaveText("Example Camp wasn't saved. Open My sub-fiefs to see why.");
+  await openPanel(page);
+  await expect(panel(page).getByText(/^Pin set\./)).toBeVisible();
+  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("The map has no room for more sub-fiefs right now. Tell an admin, or try again later.");
 });
 test("refused after the panel was closed: a click on the map is a click on the map, and sets no pin", async ({ page }) => {
   const service = await open(page, { slow: { claim: 1500 } });
@@ -657,7 +864,7 @@ test("removed by an admin while the panel says that it is saved: the list does n
   await confirm(page);
   service.remove(service.list().fiefs[0].id);
   await press(page, "Done");
-  await heading(page, "You have no sub-fiefs yet.");
+  await heading(page, "You have no sub-fiefs yet");
   await expect(panel(page).getByText("Your list has changed.")).toBeVisible();
 });
 test("the character is gone while its entries are open: back to the list, which says so", async ({ page }) => {
@@ -668,7 +875,7 @@ test("the character is gone while its entries are open: back to the list, which 
   members.one.characters = [{ name: "Example Smith", slot: 1, found: true }];
   await openPanel(page);
   await heading(page, "Name your base and add a picture");
-  await heading(page, "You have no sub-fiefs yet.");
+  await heading(page, "You have no sub-fiefs yet");
   await expect(panel(page).getByText("The character you chose can't be used any more.")).toBeVisible();
   expect(routes(service)).not.toContain("claim");
 });
@@ -725,7 +932,7 @@ test("the answer to Confirm is lost, and an admin changed or removed the sub-fie
   const [{ id }] = service.list().fiefs;
   service.remove(id);
   await press(page, "Check my list");
-  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Your sub-fief isn't in your list. Press Confirm to try again.");
+  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Your list has no sub-fief with this name at this place. Press Confirm to try again.");
   await press(page, "Confirm"); // its picture went with it
   await heading(page, "Name your base and add a picture");
   await expect(panel(page).getByText("The picture you uploaded is no longer available. Choose it again.")).toBeVisible();
@@ -752,7 +959,7 @@ test("blocked in the middle: the session is over, and after the next sign-in it 
   await toPreview(page);
   service.block("one");
   await press(page, "Confirm");
-  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Your session has ended. Sign in again on the website this map belongs to, then open the map again.");
+  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Your session has ended. What you entered is kept, except the picture. Sign in again on the website this map belongs to, then open the map again.");
   expect(service.list().fiefs).toHaveLength(0);
   await page.goto("about:blank");
   await page.goto(`${ORIGIN}/#map=HaggaBasin&fief-token=${service.token()}`);
@@ -760,7 +967,36 @@ test("blocked in the middle: the session is over, and after the next sign-in it 
   await openPanel(page);
   await heading(page, "You can't add sub-fiefs");
   await expect(panel(page).getByText("You're not allowed to add or change sub-fiefs. If you think this is a mistake, contact an admin.")).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("kynes.fief-entry"))).toBeNull(); // nothing of this member is left for the next one
 });
+test("the session ends at the preview: nothing to confirm any more, and after the next sign-in the entries are there", async ({ page }) => {
+  const service = await open(page);
+  await toPreview(page);
+  service.endSessions();
+  await press(page, "Confirm");
+  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toContainText("Your session has ended. What you entered is kept, except the picture.");
+  await expect(panel(page).getByRole("button", { name: "Confirm" })).toHaveCount(0);
+  await expect(panel(page).getByRole("button", { name: "Close", exact: true })).toBeFocused();
+  await press(page, "Close");
+  await openPanel(page);
+  await heading(page, "You're signed out");
+  await expect(panel(page).getByText(/What you entered is kept, except the picture\./)).toBeVisible();
+  await page.goto("about:blank");
+  await page.goto(`${ORIGIN}/#map=HaggaBasin&fief-token=${service.token()}`);
+  await ready(page);
+  await openPanel(page);
+  await filled(page);
+});
+for (const [who, next] of [["another member signs in", (page, service) => page.goto(`${ORIGIN}/#map=HaggaBasin&fief-token=${service.token("two")}`)], ["the map is opened signed out", (page) => page.goto(`${ORIGIN}/#map=HaggaBasin`)]]) {
+  test(`${who} in the same tab: what was entered before is deleted, before the panel is even opened`, async ({ page }) => {
+    const service = await open(page);
+    await toPreview(page);
+    await page.goto("about:blank");
+    await next(page, service);
+    await ready(page);
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem("kynes.fief-entry"))).toBeNull();
+  });
+}
 test("the session ends while the list is up: what may be out of date is not left standing", async ({ page }) => {
   const service = await open(page, { prepare: ownTwo });
   await openPanel(page);
@@ -782,7 +1018,7 @@ test("a service that is down: Try again reads the list", async ({ page }) => {
   await openPanel(page);
   await heading(page, "Your sub-fiefs can't be shown");
   await press(page, "Try again");
-  await heading(page, "You have no sub-fiefs yet.");
+  await heading(page, "You have no sub-fiefs yet");
 });
 test("closed and opened again while the first answer is still on its way: the list comes, and nothing breaks", async ({ page }) => {
   const errors = [];
@@ -804,7 +1040,7 @@ test("opened before the client's file is there: one client signs in, once", asyn
   await openPanel(page);
   await heading(page, "Loading your sub-fiefs…");
   come();
-  await heading(page, "You have no sub-fiefs yet.");
+  await heading(page, "You have no sub-fiefs yet");
   await press(page, "Add a sub-fief");
   await press(page, "Next");
   await fill(page); // and the session it got is the one that is used
@@ -818,7 +1054,59 @@ test("the client's file does not come: it says so, and the next try gets it", as
   await expect(panel(page).getByText("This panel couldn't be loaded. Check your internet connection, then try again.")).toBeVisible();
   refuse = false;
   await press(page, "Try again");
-  await heading(page, "You have no sub-fiefs yet.");
+  await heading(page, "You have no sub-fiefs yet");
+});
+
+// ---- what an error covers -------------------------------------------------------------------------------------------------------------
+
+test("on a phone an error takes room, and the pin, the heading and the words stay in sight", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await asVisitor(page);
+  const service = await open(page);
+  // the place of the map that is under a point of the window, as the page itself says it
+  const under = async (x, y) => { await page.mouse.move(x, y); return (await page.locator("#cursor").textContent()).replace(/^.* · /, "").split(", ").map((v) => Number(v.replaceAll(",", ""))); };
+  const seen = async (screen) => {
+    const pin = await page.evaluate(() => JSON.parse(sessionStorage.getItem("kynes.fief-entry"))?.pin);
+    const box = await panel(page).boundingBox();
+    const bar = await page.locator("#bar").boundingBox();
+    if (pin) {
+      const [[, y1], [, y2]] = [await under(180, 180), await under(180, 220)];
+      const tip = 180 + ((pin.y - y1) / (y2 - y1)) * 40;
+      expect(tip, `${screen}: the tip of the pin`).toBeLessThan(box.y - 4);
+      expect(tip, `${screen}: the head of the pin`).toBeGreaterThan(bar.y + bar.height + 40);
+    }
+    const head = await panel(page).getByRole("heading", { level: 3 }).boundingBox();
+    const body = await panel(page).locator(".fiefs-body").boundingBox();
+    expect(head.y, `${screen}: the heading`).toBeGreaterThanOrEqual(body.y);
+    const words = await panel(page).getByRole("alert").filter({ hasText: /\S/ }).first().boundingBox();
+    expect(words.y >= body.y && words.y + words.height <= box.y + box.height, `${screen}: the words`).toBe(true);
+  };
+  await toDetails(page);
+  service.fail("pictures", { error: "picture-damaged" });
+  await panel(page).getByLabel("Base name").fill("Example Camp");
+  await choose(page);
+  await expect(panel(page).getByText(/This picture is damaged/)).toBeVisible();
+  await seen("the picture");
+  await fill(page);
+  await press(page, "Next");
+  await heading(page, "Show where your base is");
+  await press(page, "Next");
+  await seen("no pin");
+  await setPin(page);
+  await press(page, "Next");
+  service.fail("claim", { error: "busy", retryAfter: 30 });
+  await press(page, "Confirm");
+  await seen("busy");
+  service.fail("claim", "lost");
+  await press(page, "Confirm");
+  await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible();
+  await seen("the answer is lost");
+  service.endSessions();
+  await press(page, "Confirm");
+  await expect(panel(page).getByText(/^Your session has ended\./)).toBeVisible();
+  await seen("the session is over");
+  await context.close();
 });
 
 // ---- every window and every look ------------------------------------------------------------------------------------------------------
@@ -831,7 +1119,7 @@ for (const [theme, mode] of LOOKS) {
       const page = await context.newPage();
       await asVisitor(page);
       await page.addInitScript(([t, m]) => { localStorage.setItem("arrakisSurvey.skin", t); localStorage.setItem("arrakisSurvey.mode", m); }, [theme, mode]);
-      await open(page);
+      const service = await open(page);
       const sound = async (screen) => {
         const wrong = await panel(page).evaluate((box, least) => {
           const r = box.getBoundingClientRect();
@@ -851,14 +1139,16 @@ for (const [theme, mode] of LOOKS) {
         await page.evaluate(() => { document.querySelector("#table").style.visibility = ""; });
         expect(violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(" ")}: ${n.failureSummary}`)), screen).toEqual([]);
       };
-      await openPanel(page); await heading(page, "You have no sub-fiefs yet."); await sound("empty");
+      await openPanel(page); await heading(page, "You have no sub-fiefs yet"); await sound("empty");
       await press(page, "Add a sub-fief"); await sound("character");
       await press(page, "Next"); await sound("details");
       await press(page, "Next"); await sound("details, with faults");
       await fill(page); await sound("details, filled");
       await press(page, "Next"); await heading(page, "Show where your base is"); await sound("pin");
+      await press(page, "Next"); await sound("pin, missing");
       await setPin(page); await sound("pin set");
       await press(page, "Next"); await sound("check");
+      service.fail("claim", "page"); await press(page, "Confirm"); await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible(); await sound("check, failed");
       await confirm(page); await sound("saved");
       await press(page, "Done"); await heading(page, "1 of 30 sub-fiefs"); await sound("list");
       await press(page, "Remove Example Camp"); await sound("remove");

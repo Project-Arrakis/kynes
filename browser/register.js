@@ -4,14 +4,15 @@
 import { createFakeRegister } from "../scripts/fake-register.js";
 import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
 
-export const marked = (html) => html.replace('<html lang="en"', '<html lang="en" data-fief-register="1"');
+export const marked = (html, hint = "") => html.replace('<html lang="en"', `<html lang="en" data-fief-register="1"${hint ? ` data-fief-characters="${hint}"` : ""}`);
 
 // `calls`: the ones the service answers, if not all. The other options are the stand-in's own. `slow`: how long each answer takes, by route, in milliseconds.
-export async function withRegister(page, { origin, calls = "**", slow = {}, ...options }) {
+// `hint`: the site's own words on where a character is registered.
+export async function withRegister(page, { origin, calls = "**", slow = {}, hint, ...options }) {
   const service = createFakeRegister({ origin, ...options });
   await page.route(`${origin}/`, async (route) => {
     const response = await route.fetch();
-    await route.fulfill({ response, body: marked(await response.text()) });
+    await route.fulfill({ response, body: marked(await response.text(), hint) });
   });
   await page.route(`**/api/fief-register/${calls}`, async (route) => {
     const request = route.request();

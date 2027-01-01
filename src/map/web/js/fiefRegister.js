@@ -53,9 +53,13 @@ export function readName(raw) {
 }
 
 // What only reads says nothing of saving. The sign-in comes before both.
-const WRITES = ["pictures", "claim", "replace", "relinquish"];
+const WRITES = ["pictures", "claim", "replace", "relinquish", "decide"];
 const reads = (route) => route !== undefined && !WRITES.includes(route);
-const notNow = (route, when = "a few minutes") => `${reads(route) && route !== "session" ? "Your sub-fiefs can't be loaded" : "Sub-fiefs can't be saved or loaded"} right now. Try again in ${when}.`;
+function notNow(route = "", when = "a few minutes") {
+  const what = route === "" || route === "session" ? "Sub-fiefs can't be saved or loaded" : route === "decide" ? "Your decision can't be saved" : route === "waiting" ? "The pictures to check can't be loaded"
+    : route.startsWith("picture/") ? "This picture can't be loaded" : reads(route) ? "Your sub-fiefs can't be loaded" : "Sub-fiefs can't be saved or loaded";
+  return `${what} right now. Try again in ${when}.`;
+}
 
 // One for each code of the service: what happened, and what to do next.
 const REFUSED = {
@@ -67,6 +71,7 @@ const REFUSED = {
   session: () => `Your session has ended. ${OPEN_AGAIN}`,
   origin: () => "Sub-fiefs can't be changed from this web address. Open the map from its usual website and try again.",
   blocked: () => "You can't see members' sub-fiefs, and you can't add or change your own. If you think this is a mistake, contact an admin.",
+  approver: () => "You can't approve pictures any more.",
   fief: () => "This sub-fief doesn't exist any more. Check your list.",
   picture: () => "This picture isn't there any more.",
   draft: () => "The picture you uploaded is no longer available. Choose it again.",
@@ -84,9 +89,10 @@ const REFUSED = {
   "upload-slow": () => "Your picture took too long to send. Choose a smaller one, or try again on a faster connection.",
   // for pictures the service counts both, how many there were and how long they took to arrive, and does not say which of them it was
   "slow-down": ({ retryAfter, route }) => route === "pictures" ? `Your uploads in the last ten minutes took too long, or there were too many. Try again in ${wait(retryAfter)}.` : `You're doing that too often. Wait ${wait(retryAfter)}, then try again.`,
-  "too-many": ({ retryAfter }) => `Too many requests from your network right now. Try again in ${wait(retryAfter)}.`, // the proxy's: it counts all who share an address
-  busy: ({ retryAfter, route }) => reads(route) ? notNow(route, wait(retryAfter)) : route === "pictures" ? `Another picture is being uploaded right now, maybe by you in another tab. Try again in ${wait(retryAfter)}.` : `Too many people are saving sub-fiefs right now. Try again in ${wait(retryAfter)}.`,
-  storage: ({ route }) => (reads(route) ? notNow(route) : "Sub-fiefs can't be saved right now. Try again in a few minutes.")
+  // of a decision the service says it too, for more than 60 in ten minutes
+  "too-many": ({ retryAfter, route }) => `Too many requests${route === "decide" ? "" : " from your network"} right now. Try again in ${wait(retryAfter)}.`, // the proxy's: it counts all who share an address
+  busy: ({ retryAfter, route }) => reads(route) || route === "decide" ? notNow(route, wait(retryAfter)) : route === "pictures" ? `Another picture is being uploaded right now, maybe by you in another tab. Try again in ${wait(retryAfter)}.` : `Too many people are saving sub-fiefs right now. Try again in ${wait(retryAfter)}.`,
+  storage: ({ route }) => (reads(route) || route === "decide" ? notNow(route) : "Sub-fiefs can't be saved right now. Try again in a few minutes.")
 };
 // The calls that got no good answer and may have been done all the same, in the words that come first.
 const LOST = {
@@ -112,7 +118,8 @@ export const REGISTER_CODES = Object.freeze({ refused: Object.freeze(Object.keys
 const PERHAPS = {
   claim: "Your sub-fief may already be saved, so check your list before you try again.",
   replace: "Your new picture may already be saved, so check your list before you try again.",
-  relinquish: "Your sub-fief may already have been removed, so check your list before you try again."
+  relinquish: "Your sub-fief may already have been removed, so check your list before you try again.",
+  decide: "Your decision may already be saved, so check before you decide again."
 };
 
 // `text` is what the member reads. `perhaps`: the service may have done it all the same. The message is the code alone, so nothing private reaches a log.
@@ -142,6 +149,7 @@ function mayBeDone(error, call) {
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isText = (v) => typeof v === "string" && v.length >= 1 && v.length <= 1024;
 const isCount = (v) => Number.isSafeInteger(v) && v > 0;
+const isNumber = (v) => v === 0 || isCount(v);
 const isList = (v, each) => Array.isArray(v) && v.length <= 100 && v.every(each);
 const DRAFT = /^[0-9a-f]{32}$/;
 const MEMBER_KEY = /^[0-9a-f]{32}$/;
@@ -167,6 +175,7 @@ export function readMine(raw, maps) {
   if (!isList(raw.characters, isCharacter) || !isList(raw.maps, isOpenMap)) return null;
   if (!isObject(raw.limits) || !isCount(raw.limits.fiefs) || !isCount(raw.limits.pictureBytes)) return null;
   if (raw.approval !== undefined && typeof raw.approval !== "boolean") return null;
+  if (raw.toCheck !== undefined && !isNumber(raw.toCheck)) return null;
   const fiefs = readOwn(raw.fiefs, maps);
   if (!fiefs) return null;
   return {
@@ -176,7 +185,17 @@ export function readMine(raw, maps) {
     limits: { fiefs: raw.limits.fiefs, pictureBytes: raw.limits.pictureBytes },
     list: raw.list, // what other members see beside a sub-fief: the member's name only (1), or the character too (2)
     approval: raw.approval === true, // other members see a picture only when it has been approved (#509)
+    ...(raw.toCheck === undefined ? {} : { toCheck: raw.toCheck }), // how many pictures wait for this member to approve them. Only a member who may has it, also when it is 0
     fiefs
+  };
+}
+// The pictures that wait, the oldest first and not all of them when there are many: { total, pictures }, or null. Their words were written by members; a member or a character that is not known is "".
+const isWaiting = (p) => isObject(p) && typeof p.picture === "string" && PICTURE_NAME.test(p.picture) && ["name", "map"].every((k) => isText(p[k])) && ["member", "character"].every((k) => p[k] === undefined || typeof p[k] === "string") && Number.isFinite(p.since);
+export function readWaiting(raw) {
+  if (!isObject(raw) || !isNumber(raw.total) || !isList(raw.pictures, isWaiting) || raw.pictures.length > raw.total || (raw.total > 0 && !raw.pictures.length)) return null;
+  return {
+    total: raw.total,
+    pictures: raw.pictures.map(({ picture, name, member, character, map, since }) => ({ picture, name: cleanText(name) || "Unnamed sub-fief", member: cleanText(member ?? ""), character: cleanText(character ?? ""), map, since }))
   };
 }
 
@@ -237,7 +256,7 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
     // A 429 says that there were too many requests, whatever comes with it: it may be from something before the service (#503). Nothing was done.
     if (status === 429 && code !== "slow-down" && code !== "too-many") return fault("too-many", { retryAfter: seconds429(body?.retryAfter), route });
     const closed = status === 401 || status === 403;
-    const reason = route === "session" ? ["sign-in", "blocked"] : ["session", "blocked"];
+    const reason = route === "session" ? ["sign-in", "blocked"] : ["session", "blocked", ...(route === "waiting" ? ["approver"] : [])]; // not to approve any more takes nothing else away (#509)
     if (closed && reads(route) && !reason.includes(code)) return Object.assign(fault("denied"), { refused: route });
     // Any other 4xx was refused: nothing was done. A 401 or a 403 that is not in the service's words is somebody else's, and nobody knows what the service has done.
     const sent = status < 400 || status >= 500 || (closed && code === null);
@@ -452,6 +471,17 @@ export function createRegister({ signIn, maps, onMine = () => {}, onState = () =
     // Resolve to { fief, published }; `published` false: it is saved, and the map's list follows in a few minutes. The same call with the same draft makes nothing new.
     claim: ({ character, name, map, x, y, draft }) => write("claim", { character, name, map, x: Math.round(x), y: Math.round(y), draft }, readDone({ map })),
     replace: ({ id, draft }) => write("replace", { id, draft }, readDone({ id })),
+    // For a member who may approve (#509): { total, pictures }, the pictures that wait. Both calls reject with "approver" when the member may not, or not any more.
+    async waiting() {
+      const got = readWaiting(await seen((key) => ask("waiting", { key })));
+      if (!got) throw fault("answer");
+      return got;
+    },
+    // Says of one waiting picture, by its name, whether others may see it. Resolves to { toCheck }, how many wait now. Rejects with "picture" when it does not wait any more.
+    decide: ({ picture, approve }) => write("decide", { picture, approve }, (answer) => {
+      if (!isObject(answer) || !isNumber(answer.toCheck)) throw fault("answer", { sent: true });
+      return { toCheck: answer.toCheck };
+    }),
     // Resolves to { removed, published }. Rejects with "fief" when the service has no such sub-fief of this member: read mine() again before you say anything.
     relinquish: (id) => write("relinquish", { id }, (answer) => {
       if (!isObject(answer) || answer.removed !== id || typeof answer.published !== "boolean") throw fault("answer", { sent: true });

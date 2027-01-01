@@ -371,6 +371,23 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .fiefs-state { padding-left: 10px; border-left: 3px solid var(--ink); font-size: 0.8125rem; } /* of the member's own picture (#509). In Survey the accent is too near the colour of a danger */
 .fiefs-state.refused { border-color: var(--danger); }
 .fiefs-list .fiefs-state { margin-bottom: 8px; }
+.fiefs-mark { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font: 700 0.75rem/1 var(--font); letter-spacing: 0; font-variant-numeric: tabular-nums; } /* how many pictures wait for who may approve them (#509) */
+button[data-sheet="fiefs"] .fiefs-mark { margin-left: 5px; }
+button[data-sheet="fiefs"][aria-expanded="true"] .fiefs-mark { background: var(--accent-ink); color: var(--accent); }
+.fiefs .fiefs-checks { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; text-align: left; }
+.fiefs-checks .sub-note { display: block; }
+.fiefs-tally { display: flex; justify-content: space-between; gap: 10px; font-size: 0.75rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.fiefs-facts { font-size: 0.875rem; overflow-wrap: anywhere; }
+.fiefs-facts .muted { display: block; font-size: 0.75rem; }
+.fiefs .fiefs-judge { aspect-ratio: auto; width: 100%; min-height: 180px; padding: 10px; }
+.fiefs .fiefs-judge.has { min-height: 0; padding: 0; }
+.fiefs-judge img { height: auto; max-height: min(40vh, 34rem); object-fit: contain; } /* the whole picture is judged, so nothing of it is cut off */
+.fiefs-judge p { text-align: center; }
+.fiefs-judge .fiefs-row { justify-content: center; }
+.fiefs[data-screen="judge"] .fiefs-foot .btn { padding-inline: 8px; white-space: nowrap; }
+.fiefs[data-screen="judge"] .fiefs-foot .btn:first-child { padding-inline: 14px; }
+.fiefs[data-screen="judge"] .fiefs-foot .btn:not(:first-child) { flex: 1 1 0; } /* neither button moves when the other one changes its words */
+.fiefs:has(.fiefs-judge:not(.has)) .fiefs-foot .primary { opacity: .5; cursor: default; } /* nobody approves a picture they have not seen */
 .fiefs-thumb { position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 72px; height: 41px; border: 1px solid var(--line); border-radius: 6px; background: var(--chip); overflow: hidden; }
 .fiefs-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .fiefs-list .btn { flex: 1 1 auto; padding: 4px 9px; font-size: 0.8125rem; }

@@ -6,13 +6,14 @@
 // who is signed in.
 //
 // Where the service has pictures approved first (#509), a sub-fief is on the map at once and its new picture is not. Only this panel shows the owner a picture that
-// waits, and says so beside it. The card on the map shows them what other members see.
+// waits, and says so beside it. The card on the map shows them what other members see. Who may approve has one more entry here, "Pictures to check": one picture at a
+// time, and each decision names the very picture that was on the screen.
 
-import { eachOf, FIEF_MAPS } from "./fiefs.js"; // where the button is. The service says on which of them it takes new ones; the member's list is on both
+import { eachOf, FIEF_MAPS, fiefOwner } from "./fiefs.js"; // where the button is. The service says on which of them it takes new ones; the member's list is on both
 import { fiefCard, fiefPicture, h, keepPicture } from "./panels.js";
 
 const STEPS = ["character", "details", "pin", "check"];
-const ASIDE = ["replace", "remove", "saved"]; // screens about a sub-fief that is in the list already
+const ASIDE = ["replace", "remove", "saved", "judge"]; // screens about a sub-fief that is in the list already, or about somebody else's picture
 const ENTRY_KEY = "kynes.fief-entry";
 const SHRINK_OVER = 3 * 1024 * 1024;
 const LONG_SIDE = 1600; // what the service makes of a picture
@@ -56,6 +57,13 @@ export function pictureState({ picture, waiting, refused }) {
 // Whether the list has a new picture of this sub-fief: one that `one`, the sub-fief as it was before, did not have. A waiting one keeps its name when it is approved.
 // One that was not approved has no name any more, so the list cannot say which one that was.
 export const hasNewPicture = (now, one) => [now.waiting, now.picture].some((name) => Boolean(name) && name !== one.waiting && name !== one.picture);
+// How long a picture has waited. A page's clock may be wrong, so it is never less than nothing.
+export function waitWords(ms) {
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  const [n, unit] = minutes < 60 ? [minutes, "minute"] : minutes < 2 * 24 * 60 ? [Math.floor(minutes / 60), "hour"] : [Math.floor(minutes / (24 * 60)), "day"];
+  return n ? `Waiting for ${n} ${unit}${n === 1 ? "" : "s"}` : "Waiting for less than a minute";
+}
+const countWords = (n) => `${n === 0 ? "No" : n} picture${n === 1 ? "" : "s"} to check`;
 // Whether two lists say the same of the same sub-fiefs, in any order.
 const sameList = (a, b) => {
   const told = (list) => JSON.stringify(list.map((f) => [f.id, f.name, f.map, f.x, f.y, f.picture ?? "", f.waiting ?? "", Boolean(f.refused)]).sort((one, other) => (one[0] < other[0] ? -1 : 1)));
@@ -93,11 +101,12 @@ const LOADING = "Loading your sub-fiefs…";
 const TWIN = "You already have a sub-fief with this name at this place. To add another one, press Confirm again.";
 const unsaved = (name) => `${name} was already saved, without your latest changes.`;
 // What came of a save, when the session ended or the member was refused before its answer: no name, as somebody else may be looking by then (#501).
-const DONE = { claim: "Your sub-fief was saved.", replace: "Your new picture was saved.", remove: "Your sub-fief was removed." };
-const NOT_DONE = { claim: "Your sub-fief wasn't saved.", replace: "Your new picture wasn't saved.", remove: "Your sub-fief wasn't removed." };
-const UNCLEAR = { claim: "It isn't clear whether your sub-fief was saved.", replace: "It isn't clear whether your new picture was saved.", remove: "It isn't clear whether your sub-fief was removed." };
+const DONE = { claim: "Your sub-fief was saved.", replace: "Your new picture was saved.", remove: "Your sub-fief was removed.", decide: "Your decision was saved." };
+const NOT_DONE = { claim: "Your sub-fief wasn't saved.", replace: "Your new picture wasn't saved.", remove: "Your sub-fief wasn't removed.", decide: "Your decision wasn't saved." };
+const UNCLEAR = { claim: "It isn't clear whether your sub-fief was saved.", replace: "It isn't clear whether your new picture was saved.", remove: "It isn't clear whether your sub-fief was removed.", decide: "It isn't clear whether your decision was saved." };
 const swapWords = (fief) => (fief.picture || fief.waiting ? "Replace picture" : "Add a picture");
 const putRight = (other, fief) => (other === "picture" ? `To change its picture, use ${swapWords(fief)}.` : `To change its ${other}, remove it and add it again.`);
+const HOLD_MS = 500; // so long after a picture came up, or after the question, a press is the second half of the one before, or a slip of the finger
 const ABOVE = 4; const BELOW = 14; // what scrolls has this much empty room at its start and its end (.fiefs-body)
 
 // `client()` resolves to the register's client, and rejects when its file cannot be loaded. `map` is the page's map: key(), label(key), show(map, sietch), shows(map,
@@ -136,6 +145,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   const followed = new Set(); // those of them that the member's own list was read again for
   // What is waited for may come when the member has gone on. So whatever goes on after a wait asks first: is it still the same screen (stay()), the same opening
   // of the panel and the same member (the job of during())? And it holds on to the sub-fief, the picture and the entries it began with (#497).
+  let judged = null; // the pictures that wait for approval, while that screen is up: { at, one, last, pictures }
   let screens = 0;
   let visits = 0;
   const stay = () => { const began = screens; return () => open && screens === began; };
@@ -154,11 +164,20 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   const box = h("section", { class: "panel fiefs", "aria-label": "My sub-fiefs", hidden: true }, h("div", { class: "grab", "aria-hidden": "true" }, h("i")), h("header", {}, title, closeButton), who, steps, body, h("div", { class: "fiefs-told" }, told), foot, live);
   const opener = h("button", { type: "button", class: "btn fiefs-open", onclick: () => show() }, icon(22), "My sub-fiefs");
   const tab = h("button", { type: "button", "data-sheet": "fiefs", "aria-expanded": "false", onclick: () => (open ? close() : show()) }, "Sub-fiefs");
+  const marks = [opener, tab].map((place) => [place, place.textContent, h("span", { class: "fiefs-mark", "aria-hidden": "true" })]);
   rail.prepend(opener, box);
   nav.append(tab);
 
   const button = (text, onclick, more = {}) => h("button", { type: "button", class: "btn", onclick, ...more }, text);
   const link = (text, onclick) => h("button", { type: "button", class: "link", onclick }, text);
+  // How many pictures wait for this member to approve them, on both buttons of the map.
+  function paintMarks() {
+    const n = mine?.toCheck ?? 0;
+    for (const [place, name, mark] of marks) {
+      mark.textContent = n > 99 ? "99+" : n;
+      if (n) { place.append(mark); place.setAttribute("aria-label", `${name}, ${countWords(n)}`); } else { mark.remove(); place.removeAttribute("aria-label"); }
+    }
+  }
   const textOf = (error) => {
     const text = error?.text ?? BROKEN;
     return error?.code === "session" && entry && stored ? text.replace("Your session has ended.", `Your session has ended. ${KEPT}`) : text;
@@ -239,6 +258,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     } finally { reading--; }
     if (turn !== reads) return false;
     mine = next; unsure = "";
+    paintMarks();
     if (entry?.character && !mine.characters.some((c) => c.name === entry.character)) dropEntry();
     if (!entry) { entry = kept(); stored = Boolean(entry); if (!entry) keep(); } // what does not fit this member is somebody else's: it goes
     paintOpener();
@@ -288,7 +308,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   // What is the member's leaves the screen and the memory. The entries stay, all but the picture: only the same member gets them back.
   function letAllGo() {
     mine = null; chosen = null; saved = null; onMap = new Set(); followed.clear();
-    eachOf(() => picker.stop(), dropShot, dropSwap, ...(open ? [] : [who, body, told, live]).map((part) => () => part.replaceChildren())); // closed, it still has the last screen in it
+    eachOf(paintMarks, dropJudged, () => picker.stop(), dropShot, dropSwap, ...(open ? [] : [who, body, told, live]).map((part) => () => part.replaceChildren())); // closed, it still has the last screen in it
   }
   // Nothing of the member may be shown any more. `came`: what came of what was being saved.
   function end(error, came = "") {
@@ -371,10 +391,11 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     body.scrollTop = 0;
   }
   function paint() {
-    const { heading, kids = [], back = null, step = 0, ...rest } = SCREENS[screen]();
+    const { heading, kids = [], back = null, step = 0, first = null, other = null, about = null, ...rest } = SCREENS[screen]();
     const main = trouble?.over ? ["Close", () => close()] : rest.main; // to try again would only be refused again
     parts = { ...parts, heading: h("h3", { tabindex: "-1" }) };
     entitle(heading);
+    if (about) parts.heading.setAttribute("aria-describedby", about); // read out with it, as it gets the keyboard
     box.dataset.screen = screen;
     const known = mine && screen !== "loading" && screen !== "fault"; // until the service has answered, nobody knows who is looking
     who.replaceChildren(...(known ? ["Signed in as ", h("b", {}, mine.member.name)] : []));
@@ -383,10 +404,11 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     steps.hidden = !step;
     steps.replaceChildren(...(step ? [h("span", {}, step > 3 ? "Preview" : `Step ${step} of 3`), h("span", { class: "fiefs-bars", "aria-hidden": "true" }, [1, 2, 3].map((n) => h("i", { class: n <= step ? "on" : "" })))] : []));
     const said = screen === "loading" ? "" : note; // it waits for the screen it is for
-    body.replaceChildren(...[parts.heading, parts.note = said && h("p", { class: "fiefs-note" }, said), ...kids].flat().filter(Boolean));
+    body.replaceChildren(...[first, parts.heading, parts.note = said && h("p", { class: "fiefs-note" }, said), ...kids].flat().filter(Boolean));
     if (said) note = "";
     parts.main = main && button(main[0], () => { if (!busy) void main[1](); }, { class: `btn big ${main[2] ?? "primary"}` });
-    foot.replaceChildren(...[back && button("Back", () => { if (!busy) void back(); }, { class: "btn big" }), parts.main].filter(Boolean));
+    parts.other = other && !trouble?.over && button(other[0], () => { if (!busy) void other[1](); }, { class: "btn big" });
+    foot.replaceChildren(...[back && button("Back", () => { if (!busy) void back(); }, { class: "btn big" }), parts.other, parts.main].filter(Boolean));
     foot.hidden = !foot.firstChild;
     paintTrouble();
     layout();
@@ -407,12 +429,12 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   // One thing at a time: while it runs its button says so, and a second press does nothing. The panel can be closed and opened again meanwhile. Then it says what it is
   // doing and nothing else can be begun, and when that is over the list is read as at any opening. `work` gets the job: here() is whether the member still is where
   // they pressed the button. That it still is the same member is the client's to know: it refuses what somebody before them asked for with "other-member" (#501).
-  async function during(words, work) {
+  async function during(words, work, main = parts.main) {
     if (busy) return;
     busy = words; turned = false;
     const visit = visits;
     const job = { here: () => open && visits === visit };
-    const main = parts.main; const before = main?.textContent;
+    const before = main?.textContent;
     if (main) { main.textContent = words; main.setAttribute("aria-disabled", "true"); }
     tell(words);
     setTrouble(null);
@@ -775,6 +797,135 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
   function lost({ id, name }) { map.hideFief(id); away(`${name} was already removed.`); toList(`${name} was already removed.`); }
   function toList(words = "") { chosen = null; doubt = false; dropSwap(); trouble = null; note = words; go("list"); if (open) void begin(); }
 
+  // ---- pictures to check, for who may approve them (#509) ----
+  // `judged.pictures`: the one on the screen and the one after it, each { name, blob, error, stop }. The next one is fetched while this one is looked at.
+  function dropJudged() { for (const one of judged?.pictures ?? []) one.stop.abort(); judged = null; }
+  function openJudge() { trouble = null; judged = { at: "reading", one: null, last: "", pictures: [], skipped: new Set() }; go("judge"); void nextPicture(); }
+  // Asks for what waits, when the part is opened and after each decision, and shows the oldest that was not skipped. `before`: one that may not wait any more, which is
+  // said then; `still`, what to say when it does: the service keeps a picture waiting whose file is lost, and it can only be deleted.
+  async function nextPicture(before = null, still = "") {
+    const here = stay();
+    let got;
+    try { got = await register.waiting(); } catch (error) {
+      if (!here() || GONE.includes(error.code) || error.code === "other-member") return; // heard() has said it, or the job does
+      if (error.code === "approver") { noApprover(); return; }
+      judged.at = "failed"; trouble = { text: textOf(error), code: error.code };
+      go("judge");
+      return;
+    }
+    if (!here()) return;
+    unsure = ""; trouble = null;
+    mine.toCheck = got.total; paintMarks();
+    const waits = (p) => p.picture === before?.picture;
+    note = !before ? "" : got.pictures.some(waits) ? still : goneWords(before); // it was among the oldest, so the list has it if it waits
+    let left = got.pictures.filter((p) => !judged.skipped.has(p.picture));
+    if (!left.length) { judged.skipped.clear(); left = got.pictures; } // only skipped ones are left: they come once more
+    const [one = null, after] = left;
+    const wanted = [one, after].filter(Boolean).map((p) => p.picture);
+    for (const old of judged.pictures) if (!wanted.includes(old.name) || old.name === before?.picture) old.stop.abort();
+    Object.assign(judged, { at: one ? "one" : "none", one, next: after?.picture, pictures: judged.pictures.filter((p) => wanted.includes(p.name) && p.name !== before?.picture && !p.error) });
+    go("judge");
+    if (one) void fetchPicture(one.picture);
+  }
+  const goneWords = ({ name }) => `The picture of ${name} isn't waiting for approval any more.`;
+  function noApprover() { dropJudged(); delete mine.toCheck; paintMarks(); toList("You can't approve pictures any more."); }
+  async function fetchPicture(name) {
+    const of = judged;
+    if (of.pictures.some((p) => p.name === name)) { if (name === of.one.picture && of.next) void fetchPicture(of.next); return; }
+    const one = { name, blob: null, error: null, stop: new AbortController() };
+    of.pictures.push(one);
+    try { one.blob = await register.image(name, { signal: one.stop.signal }); } catch (error) { one.error = error; }
+    if (judged !== of || one.stop.signal.aborted) return;
+    if (name !== of.one?.picture) { if (one.error) of.pictures = of.pictures.filter((p) => p !== one); return; } // the next one is asked for again when it is its turn
+    paintJudged();
+    if (one.blob && of.next) void fetchPicture(of.next);
+  }
+  // Puts the picture into its frame. Only when it is seen there, whole, can it be approved.
+  function paintJudged() {
+    if (!open || screen !== "judge" || judged?.at !== "one" || !parts.frame?.isConnected || parts.frame.dataset.of !== judged.one.picture) return;
+    if (!parts.seen) parts.main.setAttribute("aria-disabled", "true");
+    const { one, pictures } = judged;
+    const { blob, error } = pictures.find((p) => p.name === one.picture) ?? {};
+    const broken = (words) => {
+      parts.frame.classList.remove("has");
+      parts.frame.replaceChildren(h("p", { role: "alert" }, words), h("div", { class: "fiefs-row" }, button("Try again", () => { if (!busy) void nextPicture(one); }),
+        mine.toCheck > 1 && button("Skip for now", () => { if (!busy) { judged.skipped.add(one.picture); void nextPicture(); } })));
+      layout();
+    };
+    if (error) { broken(error.code === "picture" ? "This picture can't be loaded." : textOf(error)); return; } // it waits all the same, so it is not gone
+    if (!blob) return;
+    const src = URL.createObjectURL(blob);
+    const img = h("img", { alt: `Picture of ${one.name}`, decoding: "async", draggable: "false", "data-member": "" });
+    img.addEventListener("error", () => { URL.revokeObjectURL(src); if (img.isConnected && judged) { judged.pictures = judged.pictures.filter((p) => p.name !== one.picture); broken("This picture can't be loaded."); } });
+    img.addEventListener("load", () => {
+      URL.revokeObjectURL(src);
+      const { main } = parts;
+      setTimeout(() => { if (img.isConnected && parts.main === main && judged?.at === "one") { parts.seen = one.picture; if (!busy) main.removeAttribute("aria-disabled"); } }, HOLD_MS);
+    });
+    img.src = src;
+    parts.frame.classList.add("has");
+    parts.frame.replaceChildren(img);
+  }
+  // Not to approve deletes the picture for good, so that alone asks once more, on the same button: "Approve" keeps its place and its meaning, whatever the finger does.
+  function refuse() {
+    if (!parts.asked) {
+      parts.asked = Date.now();
+      parts.other.textContent = "Delete picture"; parts.other.classList.add("danger");
+      setTrouble({ text: "This deletes the picture for good. To confirm, press Delete picture." });
+    } else if (Date.now() - parts.asked >= HOLD_MS) { calmDown(); void decide(false); }
+  }
+  function calmDown() {
+    parts.asked = 0;
+    parts.other.textContent = "Don't approve"; parts.other.classList.remove("danger");
+    setTrouble(null);
+  }
+  async function decide(approve) {
+    const { one } = judged;
+    if (approve && parts.seen !== one.picture) return;
+    await during(approve ? "Approving…" : "Deleting…", async (job) => {
+      let toCheck;
+      try { ({ toCheck } = await register.decide({ picture: one.picture, approve })); } catch (error) { await undecided(one, approve, error, job); return; }
+      unsure = "";
+      if (cut(DONE.decide)) return;
+      mine.toCheck = toCheck; paintMarks();
+      away(`The picture of ${one.name} was ${approve ? "approved" : "deleted"}.`);
+      if (!job.here()) return;
+      judged.last = approve ? "approved" : "not approved";
+      await nextPicture();
+    }, approve ? parts.main : parts.other);
+  }
+  async function undecided(one, approve, error, job) {
+    if (error.code === "other-member") { await otherMember(error); return; }
+    if (error.code === "approver") { if (job.here()) noApprover(); else { delete mine.toCheck; paintMarks(); away(textOf(error)); } return; }
+    if (error.code === "picture") { if (job.here()) { judged.last = ""; await nextPicture(one, `This picture couldn't be ${approve ? "approved" : "deleted"}.`); } else away(`Your decision about the picture of ${one.name} wasn't saved.`); return; }
+    const lost = unclear(error);
+    if (lost) unsure = UNCLEAR.decide;
+    const words = (lost ? UNCLEAR : NOT_DONE).decide;
+    if (cut(words, error)) return;
+    if (!job.here()) { away(words); missed = { text: lost ? `${words} Pictures to check shows what is still waiting.` : `${words} ${textOf(error)}` }; return; }
+    if (!lost) { if (parts.seen) parts.main.removeAttribute("aria-disabled"); setTrouble({ text: textOf(error) }); return; }
+    judged.at = "unclear"; trouble = { text: textOf(error) }; // no second decision before the page knows what came of this one
+    go("judge");
+  }
+  // The entry in the list, and the screen behind it.
+  const judgeEntry = () => mine.toCheck !== undefined && button([h("span", {}, "Pictures to check", h("span", { class: "sub-note" }, mine.toCheck ? "" : "Nothing to check right now")), mine.toCheck ? h("span", { class: "fiefs-mark" }, String(mine.toCheck)) : null].filter(Boolean), openJudge, { class: "btn fiefs-checks", id: "fiefs-checks" });
+  function judgeScreen() {
+    const { at: now, one, last } = judged;
+    const back = () => { if (parts.asked) { calmDown(); parts.other.focus(); } else { dropJudged(); toList(); } };
+    parts.asked = 0; parts.seen = null;
+    const count = now === "one" || now === "unclear" ? countWords(mine.toCheck) : "";
+    const tally = (count || last) && h("p", { class: "fiefs-tally", id: "fiefs-tally" }, h("span", {}, count), last && h("span", {}, `Last one: ${last}`));
+    if (now === "reading") return { heading: "Pictures to check", kids: [h("div", { class: "fiefs-wait", "aria-hidden": "true" }, h("i"), h("i"), h("i"))], back };
+    if (now === "failed") return { first: tally, heading: "Pictures to check", kids: [], back, main: ["Try again", () => openJudge()] };
+    if (now === "none") return { first: tally, heading: "No pictures to check", kids: [h("p", {}, "No picture is waiting for approval right now.")], main: ["Done", () => { dropJudged(); toList(); }] };
+    parts.frame = h("div", { class: "fiefs-frame fiefs-judge", "data-of": one.picture }, h("p", { class: "fiefs-hint" }, "Loading the picture…"));
+    queueMicrotask(paintJudged);
+    return { first: tally, heading: ["Picture of ", named(one.name)], about: "fiefs-facts fiefs-tally", back, kids: [
+      h("p", { class: "fiefs-facts", id: "fiefs-facts" }, h("b", {}, fiefOwner(one) || "Unnamed member"), " ", h("span", { class: "muted" }, `${map.label(one.map)} · ${waitWords(Date.now() - one.since)}`)),
+      now === "one" && parts.frame],
+      ...(now === "unclear" ? { main: ["Check", () => during("Checking…", () => nextPicture(one, "This picture is still waiting for approval."))] } : { other: ["Don't approve", refuse], main: ["Approve", () => decide(true)] }) };
+  }
+
   // ---- the screens ----
   // The picture the owner sees here: the one that waits, or the approved one. One that waits is kept under a name of its own, where the map does not find it.
   const faceOf = ({ id, picture, waiting }) => (waiting ? { uid: `waiting:${id}`, picture: waiting } : picture ? { uid: `m:${id}`, picture } : { uid: id ? `m:${id}` : "" });
@@ -822,8 +973,9 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     list() {
       const more = addPart();
       parts.addable = canAddHere();
-      if (!mine.fiefs.length) return { heading: "You have no sub-fiefs yet", kids: [h("p", { class: "muted" }, "Put your base on the map with a name and a picture, so other members can find it."), ...(more.kids ?? [])], main: more.main };
-      return { heading: `${mine.fiefs.length} of ${mine.limits.fiefs} sub-fiefs`, kids: [h("ul", { class: "fiefs-list" }, mine.fiefs.map(rowOf)), ...(more.kids ?? [])], main: more.main };
+      const first = judgeEntry();
+      if (!mine.fiefs.length) return { first, heading: "You have no sub-fiefs yet", kids: [h("p", { class: "muted" }, "Put your base on the map with a name and a picture, so other members can find it."), ...(more.kids ?? [])], main: more.main };
+      return { first, heading: `${mine.fiefs.length} of ${mine.limits.fiefs} sub-fiefs`, kids: [h("ul", { class: "fiefs-list" }, mine.fiefs.map(rowOf)), ...(more.kids ?? [])], main: more.main };
     },
     character() {
       const pick = (c) => h("button", { type: "button", class: "look-opt", "aria-pressed": String(entry.character === c.name), disabled: !c.found, onclick: (e) => {
@@ -883,6 +1035,7 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
       ].filter(Boolean).join(" ");
       return { heading: [chosen.picture || chosen.waiting ? "Replace the picture of " : "Add a picture to ", named(chosen.name)], kids: [h("p", { class: "muted" }, "The pin and the name stay the same."), waits && h("p", {}, waits), field], back: () => toList(), main: ["Save", replace] };
     },
+    judge: judgeScreen,
     remove: () => ({ heading: ["Remove ", named(chosen.name), "?"], kids: [h("p", {}, `This removes the sub-fief and its ${chosen.picture && chosen.waiting ? "pictures" : "picture"}. It can't be undone.`)], back: () => toList(), main: ["Remove", remove, "danger"] })
   };
 
@@ -932,10 +1085,10 @@ export function createFiefPanel({ rail, nav, canvas, icon, client, map, picker, 
     if (!open) return;
     open = false;
     height = box.getBoundingClientRect().height;
-    picker.stop();
+    picker.stop(); dropJudged();
     box.hidden = true;
     canvas.ownerDocument.body.classList.remove("sheet-fiefs");
-    if (!busy) { trouble = null; note = ""; chosen = null; dropSwap(); if (screen === "saved" || screen === "remove" || screen === "replace") screen = "list"; }
+    if (!busy) { trouble = null; note = ""; chosen = null; dropSwap(); if (ASIDE.includes(screen)) screen = "list"; }
     paintOpener();
     layout();
     if (!quiet) (tab.offsetParent ? tab : opener.hidden ? canvas : opener).focus({ preventScroll: true });

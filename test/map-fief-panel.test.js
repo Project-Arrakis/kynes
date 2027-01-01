@@ -163,7 +163,7 @@ test("entries: another member's, and anything that is not entries, are not used"
 
 test("entries: without the picture they go on at the step that asks for it", () => {
   assert.deepEqual(["character", "details", "pin", "check"].map((step) => resumeStep({ ...ENTRY, step }, false)), ["character", "details", "details", "details"]);
-  assert.deepEqual(["character", "details", "pin", "check"].map((step) => resumeStep({ ...ENTRY, step }, true)), ["character", "details", "pin", "check"]);
+  assert.deepEqual(["character", "details", "pin", "check"].map((step) => resumeStep({ ...ENTRY, step }, true)), ["character", "details", "pin", "pin"], "the pin is seen again before the preview");
 });
 
 test("every refusal belongs to the step where it can be put right", () => {

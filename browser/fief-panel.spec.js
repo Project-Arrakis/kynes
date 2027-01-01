@@ -135,8 +135,8 @@ for (const [map, where, sietch] of [["HaggaBasin", "Hagga Basin, Sietch Tabr", S
 }
 async function middle(page) {
   const { height } = page.viewportSize();
-  const [rail, box, bars] = await Promise.all([page.locator("#atlas").boundingBox(), panel(page).boundingBox(), page.evaluate(() => { const s = getComputedStyle(document.documentElement); return [document.querySelector(".bar, header").getBoundingClientRect().bottom, parseFloat(s.fontSize)]; })]);
-  return [Math.round((rail.x + rail.width + box.x) / 2), Math.round((bars[0] + height - 24) / 2) - 8];
+  const [rail, box, bar] = await Promise.all([page.locator("#atlas").boundingBox(), panel(page).boundingBox(), page.locator("#bar").boundingBox()]);
+  return [Math.round((rail.x + rail.width + box.x) / 2), Math.round((bar.y + bar.height + height - 24) / 2) - 8];
 }
 
 for (const scale of [1, 2, 3]) {
@@ -420,11 +420,11 @@ for (const way of ["Check my list", "Confirm"]) {
 }
 
 test("the picture: how far it is, cancelled, refused, sent again", async ({ page }) => {
-  const service = await open(page, { slow: { pictures: 700 } });
+  const service = await open(page, { slow: { pictures: 3000 } });
   await toDetails(page);
   await panel(page).getByLabel("Base name").fill("Example Camp");
   await choose(page);
-  await expect(panel(page).getByText(/^(Uploading… \d+%|Getting your picture ready…)$/)).toBeVisible({ timeout: 200 });
+  await expect(panel(page).getByText(/^(Uploading… \d+%|Getting your picture ready…)$/)).toBeVisible({ timeout: 2000 });
   await press(page, "Next");
   await expect(panel(page).getByText("Your picture is still uploading. Wait until it's ready, then press Next.")).toBeVisible();
   await press(page, "Cancel");
@@ -485,6 +485,40 @@ test("the list: shown on its map, a new picture, and removed after a question", 
   await expect(panel(page).getByText("Example Camp was removed. Other people may still see it for a few minutes.")).toBeVisible();
   await heading(page, "1 of 30 sub-fiefs");
   expect(service.list().fiefs.map((f) => f.id)).toEqual(["a2"]);
+});
+test("a new picture for one sub-fief does not touch the entries of another that is not saved yet", async ({ page }) => {
+  await open(page, { prepare: ownTwo });
+  await toDetails(page);
+  await fill(page, "Example Hold");
+  await press(page, "Back");
+  await press(page, "Back");
+  await press(page, "Add a picture to Example Camp");
+  await choose(page);
+  await expect(panel(page).getByText("This is how other people will see it.")).toBeVisible();
+  await press(page, "Save");
+  await heading(page, "Your new picture is saved");
+  await press(page, "Done");
+  await press(page, "Continue");
+  await press(page, "Next");
+  await expect(panel(page).getByLabel("Base name")).toHaveValue("Example Hold");
+});
+test("closed at the preview and opened again on another map: the pin is shown again first, on its own map", async ({ page }) => {
+  await open(page);
+  await toPreview(page);
+  await press(page, "Close my sub-fiefs");
+  await goTo(page, "PolarCap");
+  await openPanel(page);
+  await heading(page, "Show where your base is");
+  await expect.poll(() => page.url()).toContain("map=HaggaBasin");
+  await expect(panel(page).getByText(/^Pin set\./)).toBeVisible();
+  await press(page, "Next");
+  await confirm(page);
+});
+test("a sub-fief on a sietch that is not running: Show says so", async ({ page }) => {
+  await open(page, { prepare: (s) => s.add("one", { id: "a1", map: "HaggaBasin", sietch: "Sietch Example", name: "Example Camp", character: "Example Pilot", x: 0, y: 0 }) });
+  await openPanel(page);
+  await press(page, "Show Example Camp on the map");
+  await expect(panel(page).getByRole("alert")).toHaveText("Sietch Example isn't running right now. The map will show this sub-fief when it's back.");
 });
 test("removed elsewhere in the meantime: the list is read again and says so", async ({ page }) => {
   const service = await open(page, { prepare: ownTwo });

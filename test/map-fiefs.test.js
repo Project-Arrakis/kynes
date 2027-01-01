@@ -712,6 +712,26 @@ test("own change: the list is asked for sooner until it has the change, and afte
   assert.equal(await after(200_000), before + 1, "the list has it: no more");
 });
 
+test("own change: a second change while the list is being asked for after the first does not double the asking", async (t) => {
+  let hold = null;
+  const p = await page(t, { maps: V2_KEYS, list: () => (hold ? new Promise((ok) => hold.push(ok)) : json({ v: 2, fiefs: [] })) });
+  await p.store.openMap("HaggaBasin");
+  await p.store.loadFiefs();
+  const reads = () => p.asked.filter(([u]) => /\/fiefs$/.test(u)).length;
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  hold = [];
+  p.store.showFief(OWN);
+  t.mock.timers.tick(2_000);
+  await settled();
+  p.store.showFief({ ...OWN, id: "own2" }); // the first read is still out
+  hold[0](json({ v: 2, fiefs: [] }));
+  hold = null;
+  await settled();
+  const before = reads();
+  for (const ms of [2_000, 35_000, 60_000, 600_000]) { t.mock.timers.tick(ms); await settled(); }
+  assert.equal(reads() - before, 3, "the three of the second change, and none of the first");
+});
+
 test("page: the answer of an earlier read that comes after a later one is not used", async (t) => {
   const waiting = [];
   const p = await page(t, { maps: V2_KEYS, list: () => new Promise((ok) => waiting.push(ok)) });

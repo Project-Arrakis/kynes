@@ -3,8 +3,9 @@
 // browser/fief-register.spec.js runs the same client in the real page. All names and places are invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
+import { setBase } from "../src/map/web/js/base.js";
 import { createRegister, readMine, REGISTER_CODES, RegisterError, signInWith, takeToken } from "../src/map/web/js/fiefRegister.js";
 import { CODES, createFakeRegister, NAME_FAULTS } from "../scripts/fake-register.js";
 import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
@@ -73,6 +74,8 @@ test("token: the page takes it only when it is marked for a register, and before
   assert.ok(taken > 0);
   for (const later of ["location.hash", "location.search", "history.replaceState", "createStore({"]) assert.ok(main.indexOf(later) > taken, later);
   assert.ok(!/fief-register/.test(read("src/map/web/index.html")), "the page ships unmarked");
+  // the other scripts run before main.js: none of them may look at the link
+  for (const f of readdirSync(new URL("../src/map/web/js/", import.meta.url)).filter((n) => n.endsWith(".js") && n !== "main.js" && n !== "fiefRegister.js")) assert.doesNotMatch(read(`src/map/web/js/${f}`), /location\.(hash|href)|\bhistory\.|hashchange/, f);
 });
 
 test("token and session: each goes only where it belongs, and no error repeats them", async () => {
@@ -241,6 +244,32 @@ test("a renewed session of another member does not do what the first one asked f
   assert.equal((await fails(register.claim(claimOf("0".repeat(32))))).code, "other-member");
   assert.deepEqual(service.calls.map((c) => c.route), ["session", "claim", "session"]);
   assert.equal((await register.mine()).member.name, "example-two");
+});
+
+test("a sign-in before the page knows its maps does not use up the token", async () => {
+  const service = createFakeRegister();
+  let keys = [];
+  const register = createRegister({ signIn: signInWith(service.token()), maps: () => keys, fetchImpl: service.fetchImpl, isOnline: () => true });
+  assert.equal((await fails(register.mine())).code, "down");
+  assert.deepEqual(service.calls, []);
+  keys = KEYS;
+  assert.equal((await register.mine()).member.name, "example-one");
+});
+
+test("every call goes under the page's path prefix", async () => {
+  const service = createFakeRegister();
+  const asked = [];
+  class XHR extends service.XHR { open(method, path) { asked.push(path); super.open(method, path); } }
+  const register = createRegister({ signIn: signInWith(service.token()), maps: () => KEYS, isOnline: () => true, XHR, fetchImpl: (path, o) => { asked.push(path); return service.fetchImpl(path, o); } });
+  setBase("/atlas");
+  try {
+    await register.mine();
+    await register.mine();
+    const { fief } = await register.claim(claimOf((await register.picture(file())).draft));
+    await register.replace({ id: fief.id, draft: (await register.picture(file())).draft });
+    await register.relinquish(fief.id);
+  } finally { setBase(""); }
+  assert.deepEqual(asked, ["session", "mine", "pictures", "claim", "pictures", "replace", "relinquish"].map((r) => `/atlas/api/fief-register/${r}`));
 });
 
 test("not signed in, a refused token, and a sign-in that did not get through", async () => {

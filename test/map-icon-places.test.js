@@ -221,13 +221,13 @@ test("the selected place's group also leaves its spot when another place of the 
 test("moving the map moves no icon on it: which of two gives way does not depend on what is in view", () => {
   const [, bounds] = FRAMES[0];
   const { cam } = draw([], bounds, { z: 1 });
-  // a row of twelve kinds, each a little nearer to the last than half a picture: every one gives way to the one before it
-  const items = Array.from({ length: 12 }, (_, i) => res(`res-kind${String(i).padStart(2, "0")}`, 0, Math.round((i * 9.5) / cam.zoom), 0));
+  // a row of twenty kinds, each a little nearer to the last than half a picture: every one gives way to the one before it
+  const items = Array.from({ length: 20 }, (_, i) => res(`res-kind${String(i).padStart(2, "0")}`, 0, Math.round((i * 9.5) / cam.zoom), 0));
   const offs = (left) => new Map(draw(items, bounds, { z: 1, centre: [(600 - left) / cam.zoom, 0] }).marks.map((m) => { const [x] = cam.toScreen(m.x, 0); const [x0] = cam.toScreen(0, 0); return [m.kk, m.sx - left - (x - x0)]; }));
   const whole = offs(300);
-  assert.equal(whole.size, 12);
+  assert.equal(whole.size, 20);
   assert.ok(Math.max(...whole.values()) > 3, "they do give way");
-  for (let left = 20; left > -95; left -= 7) {
+  for (let left = 20; left > -155; left -= 7) {
     for (const [kk, off] of offs(left)) assert.ok(Math.abs(off - whole.get(kk)) < 0.01, `${kk} with the row at ${left}: ${off} px, not ${whole.get(kk)}`);
   }
 });

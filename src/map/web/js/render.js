@@ -1120,7 +1120,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
             drawn.push({ cluster: true, fold: true, kk: "fold", topKk: g.topKk, topN: g.topN, topLabel: g.topItem ? (g.topItem.kindLabel || g.topItem.title) : "", n: g.n, kinds: g.kinds, label: `${g.kinds} more kinds`, items: [], sx, sy, r: Math.max(fr + 6, 14), x: g.x, y: g.y });
             continue;
           }
-          const on = g.n === 1 ? !spotlight || lit(first) : hoverHas(g.kk, first.sz);
+          const on = hoverHas(g.kk, g.items?.[0]?.sz);
           let alpha = on ? 1 : 0.16;
           alpha *= stormFade(g.x, g.y, storms);
           if (!level.dots && markLift(g.kk)) {

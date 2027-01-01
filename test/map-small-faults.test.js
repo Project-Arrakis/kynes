@@ -110,7 +110,7 @@ test("#471: the page says that it is trying again, and says it is connecting onc
   assert.match(main, /"The map can't be loaded\. Reload the page in a few minutes\."/);
 });
 
-// #457: sub-fiefs close together are one marker; beside a marker of another kind it is moved aside from its place.
+// #457: sub-fiefs close together are one marker; on the spot of a marker of another kind it is moved aside from its place.
 const fief = (id, x, y) => fiefItem({ id, name: `Example Hold ${id}`, x, y });
 const cave = (id, x, y) => ({ uid: id, kk: "poi-cave", cat: "cave", group: "poi", title: "Cave", kindLabel: "Cave", x, y });
 const FIEFS = [fief("1", 1000, 2000), fief("2", 3000, 2000)];
@@ -131,7 +131,7 @@ function pointer(t, items) {
 }
 
 test("#457: a sub-fief pointer that markers fan out is tied to its place by a line", (t) => {
-  const fanned = pointer(t, [...FIEFS, cave("c1", 2000, 4000), cave("c2", 5000, 4000)]);
+  const fanned = pointer(t, [...FIEFS, cave("c1", 1000, 2000), cave("c2", 3000, 2000)]);
   assert.ok(fanned.off > 5, `the marker is moved aside (${fanned.off} px)`);
   assert.equal(fanned.led, true);
 });

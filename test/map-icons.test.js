@@ -670,7 +670,8 @@ test("chart: a crowded cell shows four markers and one '+N' plate, a danger is n
   assert.ok(entries.some((s) => s.fold && /^\d+ more kinds$/.test(s.label)), "a plate for the folded kinds");
   assert.ok(entries.some((s) => s.kk === "enemy-enemycamp" && !s.fold), "the camp keeps its own marker");
   assert.ok(plates.some((p) => /^\+\d+$/.test(p.text) && p.must));
-  assert.equal(sumOf(plates.filter((p) => !p.text.startsWith("+")).map((p) => p.text)) + Number(plates.find((p) => p.text.startsWith("+")).text.slice(1)), items.length, "the plates and the folded count add up to every place");
+  assert.equal(entries.reduce((n, s) => n + s.n, 0), items.length, "the markers and the folded ones add up to every place"); // a number that would lie under a bigger one is left out
+  assert.equal(Number(plates.find((p) => p.text.startsWith("+")).text.slice(1)), entries.find((s) => s.fold).n);
   // a whole map of many kinds: the markers in view stay within the budget (the cell grows)
   const kinds = ["res-azurite", "res-basalt", "res-bauxite", "res-dolomite", "res-erythrite", "res-jasmium", "res-magnetite", "res-rhyolite", "res-stravidium", "res-titanium", "res-primrose", "res-brittlebush", "res-saguaro", "res-scrapmetal", "res-fuelcell", "res-flour"];
   let seed = 11;

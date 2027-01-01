@@ -116,12 +116,13 @@ test("hover (#129): a marker inside a grid square is picked at every zoom, the n
   const items = [marker("a", "res-azurite", ex, ey), marker("b", "res-basalt", ex + 4000, ey), marker("corner", "poi-cave", cornerX, cornerY)];
   for (const z of [1, 3, 8]) {
     const { renderer, cam } = chart(items, { z, centre: [ex, ey] });
-    const at = (it) => cam.toScreen(it.x, it.y);
+    // where it is drawn: of two that would cover one another, one gives way by half a picture at the most (#513)
+    const at = (it) => { const s = renderer.stops().find((m) => m.item?.uid === it.uid); return s ? [s.sx, s.sy] : cam.toScreen(it.x, it.y); };
     for (const it of items) {
       const [sx, sy] = at(it);
       if (sx < 0 || sy < 0 || sx > W || sy > H) continue;
       const hit = renderer.pick(sx, sy, 5);
-      assert.ok(hit, `z${z}: ${it.uid} is hit at its own spot`);
+      assert.ok(hit, `z${z}: ${it.uid} is hit where it is drawn`);
       const got = hit.cluster ? null : hit.item.uid;
       if (!hit.cluster) assert.equal(got, it.uid, `z${z}: the pointer on ${it.uid} picks ${it.uid}, not a grid square`);
     }

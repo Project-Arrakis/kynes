@@ -575,7 +575,7 @@ for (const [what, change] of [
     await press(page, "Confirm");
     await heading(page, "1 of 30 sub-fiefs");
     await expect(panel(page).getByText(what === "the picture" ? WITHOUT_PICTURE : without(what.replace("the pin", "the place").replace("the ", "")))).toBeVisible();
-    await expect(panel(page).locator('img[src^="blob:"]')).toHaveCount(0); // not the picture that was never saved
+    await expect.poll(() => routes(service)).toContain("picture"); // the one in the list is asked for, and is not the one from this page that was never saved
     expect(service.list().fiefs).toEqual([was]);
     expect(claims(service)).toHaveLength(1);
     expect(await page.evaluate(() => sessionStorage.getItem("kynes.fief-entry"))).toBeNull();
@@ -600,7 +600,7 @@ test("the list cannot be read at Confirm: nothing is sent, and the next press sa
   await toPreview(page);
   service.fail("mine", "page");
   await press(page, "Confirm");
-  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Sub-fiefs can't be saved or loaded right now. Try again in a few minutes.");
+  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Your sub-fiefs can't be loaded right now. Try again in a few minutes.");
   expect(claims(service)).toHaveLength(0);
   await confirm(page);
 });
@@ -609,7 +609,7 @@ test("blocked at Confirm: it says so, and there is nothing to confirm any more",
   await toPreview(page);
   service.fail("claim", { error: "blocked" });
   await press(page, "Confirm");
-  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("You're not allowed to add or change sub-fiefs. If you think this is a mistake, contact an admin.");
+  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Your sub-fief wasn't saved. You can't see members' sub-fiefs, and you can't add or change your own. If you think this is a mistake, contact an admin.");
   await expect(panel(page).getByRole("button", { name: "Confirm" })).toHaveCount(0);
   await expect(panel(page).getByRole("button", { name: "Close", exact: true })).toBeVisible();
   await nothingOf(page);
@@ -800,6 +800,71 @@ for (const [route, words, go] of [
     await expect(said(page)).not.toContainText(words); // said once
   });
 }
+// #501: the session ends, or the member is blocked, while something is being saved. Its answer comes all the same: the member is told of it, without a name, and then
+// nothing of theirs stays, in sight or out of it.
+const OWN = { id: "a1", map: "HaggaBasin", sietch: SIETCH, name: "Example Camp", member: "example-one", character: "Example Pilot", x: -120000, y: 60000, picture: `${"c".repeat(32)}.webp` };
+const SAVES = {
+  claim: { done: { status: 201, body: { fief: { ...OWN, id: "a9" }, published: true } }, words: ["Your sub-fief was saved.", "Your sub-fief wasn't saved."], prepare: () => {}, go: async (page) => { await toPreview(page); return "Confirm"; } },
+  replace: { done: { status: 200, body: { fief: OWN, published: true } }, words: ["Your new picture was saved.", "Your new picture wasn't saved."], prepare: (s) => ownTwo(s), go: async (page) => { await openPanel(page); await press(page, "Add a picture to Example Camp"); await choose(page); await expect(panel(page).getByRole("img", { name: PICTURE_ALT })).toBeVisible(); return "Save"; } },
+  relinquish: { done: { status: 200, body: { removed: "a1", published: true } }, words: ["Your sub-fief was removed.", "Your sub-fief wasn't removed."], prepare: (s) => ownTwo(s), go: async (page) => { await openPanel(page); await press(page, "Remove Example Camp"); return "Remove"; } }
+};
+const ENDS = {
+  "the session ends": { end: (service) => service.endSessions(), title: "You're signed out", why: (kept) => `Your session has ended. ${kept ? "What you entered is kept, except the picture. " : ""}Reload the page, then sign in again if you need to.` },
+  "the member is blocked": { end: (service) => service.block("one"), title: "You can't add sub-fiefs", why: () => "You can't see members' sub-fiefs, and you can't add or change your own. If you think this is a mistake, contact an admin." }
+};
+const lookAgain = (page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+// The addresses of pictures in memory that the page has not let go of.
+const countBlobs = (page) => page.addInitScript(() => {
+  window.blobs = new Set();
+  const { createObjectURL: make, revokeObjectURL: drop } = URL;
+  URL.createObjectURL = (blob) => { const url = make.call(URL, blob); window.blobs.add(url); return url; };
+  URL.revokeObjectURL = (url) => { window.blobs.delete(url); drop.call(URL, url); };
+});
+for (const [route, { done, words, prepare, go }] of Object.entries(SAVES)) for (const [what, { end, title, why }] of Object.entries(ENDS)) {
+  for (const closed of [false, true]) for (const [i, how] of [done, { error: "busy", retryAfter: 30 }].entries()) {
+    test(`${what} while a ${route} is on its way, the panel is ${closed ? "closed" : "open"}, and it is ${i ? "refused" : "done"}: it says so without a name, and nothing of the member stays`, async ({ page }) => {
+      await countBlobs(page);
+      const service = await open(page, { prepare, slow: { [route]: 2000 } });
+      const button = await go(page);
+      service.fail(route, how);
+      const sent = page.waitForRequest((r) => r.url().endsWith(`/${route}`));
+      await press(page, button);
+      await sent;
+      if (closed) await press(page, "Close my sub-fiefs");
+      end(service);
+      await lookAgain(page);
+      await expect(page.locator("#layers .grp", { hasText: "Member sub-fiefs" })).toContainText("not shown"); // the page knows, and the answer is still on its way
+      if (closed) await expect(page.locator("#toast")).toHaveText(words[i]);
+      else {
+        await heading(page, title);
+        await expect(said(page)).toHaveText(`${words[i]} ${why(route === "claim" && i)}`);
+      }
+      const nothing = async () => {
+        expect(await page.evaluate(() => /Example (Camp|Ice Camp|Pilot|Smith)|example-one/.test(document.documentElement.outerHTML))).toBe(false);
+        await expect(page.locator("img[data-member]")).toHaveCount(0);
+        expect(await page.evaluate(() => [...window.blobs])).toEqual([]);
+      };
+      await nothing();
+      if (closed) { await openPanel(page); await heading(page, title); }
+      await nothingOf(page);
+      await nothing();
+    });
+  }
+}
+test("the list is refused without a reason while a claim is on its way: what came of it is said, and stays said when the list can be read again", async ({ page }) => {
+  const service = await open(page, { slow: { claim: 2000 } });
+  await toPreview(page);
+  const sent = page.waitForRequest((r) => r.url().endsWith("/claim"));
+  await press(page, "Confirm");
+  await sent;
+  service.fail("list", { status: 403, body: "<html>" });
+  await lookAgain(page);
+  await heading(page, "Your sub-fiefs can't be shown");
+  await expect(said(page)).toHaveText("Your sub-fief was saved. Your sub-fiefs can't be loaded right now. Try again in a few minutes.");
+  await nothingOf(page);
+  await expect(panel(page).getByRole("heading", { level: 3 })).toHaveText("1 of 30 sub-fiefs", { timeout: 15_000 }); // it asks again by itself
+  await expect(panel(page).getByText("Your sub-fief was saved.")).toBeVisible();
+});
 for (const [when, wait] of [["at once", false], ["later", true]]) {
   test(`the answer to a removal is lost, and the panel is closed and opened again ${when}: the list does not have it, and says that it was removed`, async ({ page }) => {
     const service = await open(page, { prepare: ownTwo, slow: { relinquish: wait ? 0 : 2500 } });
@@ -826,7 +891,7 @@ test("the answer to a removal is lost and it was not done: the list still has it
   await heading(page, "2 of 30 sub-fiefs");
   await expect(said(page)).toHaveText("It isn't clear whether Example Camp was removed. Check your list.");
 });
-test("the answer to a new picture is lost, and the panel is closed and opened again: the list has it, and says that it was saved", async ({ page }) => {
+test("the answer to a new picture is lost, and the panel is closed and opened again: the list has a new one, and the panel says that and no more", async ({ page }) => {
   const service = await open(page, { prepare: ownTwo, slow: { replace: 2500 } });
   await openPanel(page);
   await press(page, "Add a picture to Example Camp");
@@ -837,7 +902,7 @@ test("the answer to a new picture is lost, and the panel is closed and opened ag
   await press(page, "Close my sub-fiefs");
   await openPanel(page);
   await heading(page, "2 of 30 sub-fiefs");
-  await expect(panel(page).getByText("The new picture of Example Camp was saved.")).toBeVisible();
+  await expect(panel(page).getByText("Example Camp has a new picture now.")).toBeVisible();
   await expect(said(page)).toHaveCount(0);
 });
 test("the service says that a sub-fief is gone, and its list still has it: the sentence has its name", async ({ page }) => {
@@ -1026,8 +1091,7 @@ for (const [what, how] of [["was done", "lost"], ["was not done", "page"]]) {
     await press(page, "Save");
     await press(page, "Check my list");
     if (!done) { await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("This sub-fief doesn't have your new picture. Press Save to try again."); await press(page, "Save"); }
-    await heading(page, "Your new picture is saved");
-    await press(page, "Done");
+    if (done) { await heading(page, "2 of 30 sub-fiefs"); await expect(panel(page).getByText("Example Camp has a new picture now.")).toBeVisible(); } else { await heading(page, "Your new picture is saved"); await press(page, "Done"); }
     await press(page, "Remove Example Camp");
     service.fail("relinquish", how);
     await press(page, "Remove");
@@ -1427,6 +1491,55 @@ test("the answer to a new picture is lost, and an admin took the sub-fief or its
   await expect(panel(page).getByText("Example Camp was already removed.")).toBeVisible();
   await heading(page, "1 of 30 sub-fiefs");
 });
+// #501: an answer was lost, and a second tab changed the same sub-fief meanwhile. Every new picture has a name of its own, so the list cannot say whose it is.
+test("the answer to a new picture is lost, it never arrived, and a second tab saved another one: it is not called the one that was sent", async ({ page }) => {
+  const service = await open(page, { prepare: ownTwo });
+  await openPanel(page);
+  await press(page, "Add a picture to Example Camp");
+  await choose(page);
+  await expect(panel(page).getByText("This is how other members will see it.")).toBeVisible();
+  service.fail("replace", "page");
+  await press(page, "Save");
+  service.change("a1", { picture: `${"ab".repeat(16)}.webp` });
+  await press(page, "Check my list");
+  await heading(page, "2 of 30 sub-fiefs");
+  await expect(panel(page).getByText("Example Camp has a new picture now.")).toBeVisible();
+  await expect(panel(page)).not.toContainText("saved");
+});
+// #501: the first try was done and its answer lost, and what comes after it is refused, or the session is over.
+const first = {
+  replace: async (page, service) => { await press(page, "Add a picture to Example Camp"); await choose(page); await expect(panel(page).getByText("This is how other members will see it.")).toBeVisible(); service.fail("replace", "lost"); await press(page, "Save"); await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible(); return "Save"; },
+  relinquish: async (page, service) => { await press(page, "Remove Example Camp"); service.fail("relinquish", "lost"); await press(page, "Remove"); await expect(panel(page).getByRole("button", { name: "Check my list" })).toBeVisible(); return "Remove"; }
+};
+for (const [route, words] of [["replace", "Example Camp has a new picture now."], ["relinquish", "Example Camp was removed. Other members may still see it for a few minutes."]]) {
+  test(`${route}: done, its answer lost, and the next try is refused: the page does not say that it was not done, and the list settles it`, async ({ page }) => {
+    const service = await open(page, { prepare: ownTwo, slow: { [route]: 300 } });
+    await openPanel(page);
+    const again = await first[route](page, service);
+    service.fail(route, { error: "busy", retryAfter: 30 });
+    await press(page, again);
+    const alert = panel(page).getByRole("alert").filter({ hasText: /\S/ });
+    await expect(alert).toContainText("Too many people are saving sub-fiefs right now.");
+    await expect(alert).not.toContainText("wasn't");
+    service.fail(route, { error: "busy", retryAfter: 30 }); // and once more, with the panel closed during it
+    await press(page, again);
+    await press(page, "Close my sub-fiefs");
+    await openPanel(page);
+    await expect(panel(page).getByText(words)).toBeVisible();
+    await expect(panel(page)).not.toContainText("wasn't");
+  });
+  test(`${route}: done, its answer lost, and the session ends at the next try: the page does not say that it was not done`, async ({ page }) => {
+    const service = await open(page, { prepare: ownTwo, slow: { [route]: 2500 } });
+    await openPanel(page);
+    const again = await first[route](page, service);
+    service.fail(route, { error: "session" });
+    await press(page, again);
+    await press(page, "Close my sub-fiefs");
+    await openPanel(page);
+    await heading(page, "You're signed out");
+    await expect(said(page)).toHaveText(`It isn't clear whether your ${route === "replace" ? "new picture was saved" : "sub-fief was removed"}. Your session has ended. Reload the page, then sign in again if you need to.`);
+  });
+}
 test("the answer to a new picture is lost, and another one is chosen: the first is not shown as the second", async ({ page }) => {
   const service = await open(page, { prepare: ownTwo });
   const again = async () => { await choose(page); await expect(panel(page).getByText("This is how other members will see it.")).toBeVisible(); };
@@ -1438,7 +1551,7 @@ test("the answer to a new picture is lost, and another one is chosen: the first 
   await lose("lost"); // saved, but the page does not know
   await again();
   await press(page, "Check my list");
-  await says("Example Camp has the picture you sent before. Press Save to use this one instead.");
+  await says("Example Camp has a new picture now. Press Save to use this one instead.");
   await lose("page"); // this one is not saved, and the list has the first one
   await press(page, "Check my list");
   await says("This sub-fief doesn't have your new picture. Press Save to try again.");
@@ -1544,6 +1657,27 @@ for (const [step, go] of [["the pin", async (page) => { await toPin(page); await
     });
   }
 }
+for (const [what, { end, title }] of Object.entries(ENDS)) {
+  test(`${what} while the pin's own map is still loading: it says so at once, and the pin does not come up`, async ({ page }) => {
+    const service = await open(page);
+    await toPin(page);
+    await setPin(page);
+    await press(page, "Close my sub-fiefs");
+    await goTo(page, "PolarCap");
+    const come = await hold(page, "HaggaBasin-1");
+    await openPanel(page);
+    await heading(page, "Loading Hagga Basin…"); // the member's list is there by now, and nothing of theirs is being read
+    end(service);
+    await lookAgain(page);
+    await expect(panel(page).getByRole("heading", { level: 3 })).toHaveText(title, { timeout: 2500 }); // the map is given up after some seconds, and the pin would come up then
+    await nothingOf(page);
+    come();
+    await page.waitForTimeout(1000);
+    await heading(page, title);
+    await nothingOf(page);
+    await expect(page.locator("#table")).not.toHaveClass(/picking/);
+  });
+}
 for (const [step, go] of [["the pin", async (page) => { await toPin(page); await setPin(page); }], ["the preview", toPreview]]) {
   test(`closed at ${step}, and the pin's own map does not load: after a few seconds it goes on, and says nothing that is not true`, async ({ page }) => {
     await open(page);
@@ -1642,7 +1776,7 @@ test("blocked in the middle: it says so at once, nothing that was entered stays,
   await toPreview(page);
   service.block("one");
   await press(page, "Confirm");
-  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("You're not allowed to add or change sub-fiefs. If you think this is a mistake, contact an admin.");
+  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Your sub-fief wasn't saved. You can't see members' sub-fiefs, and you can't add or change your own. If you think this is a mistake, contact an admin.");
   await heading(page, "You can't add sub-fiefs");
   await nothingOf(page);
   expect(await stored(page)).toBeNull();
@@ -1652,7 +1786,7 @@ test("blocked in the middle: it says so at once, nothing that was entered stays,
   await ready(page);
   await openPanel(page);
   await heading(page, "You can't add sub-fiefs");
-  await expect(panel(page).getByText("You're not allowed to add or change sub-fiefs. If you think this is a mistake, contact an admin.")).toBeVisible();
+  await expect(panel(page).getByText("You can't see members' sub-fiefs, and you can't add or change your own. If you think this is a mistake, contact an admin.")).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem("kynes.fief-entry"))).toBeNull(); // nothing of this member is left for the next one
 });
 test("blocked, and then unblocked: the old session has ended, and after the next sign-in everything works again", async ({ page }) => {
@@ -1677,9 +1811,10 @@ test("the session ends at the preview: nothing to confirm any more, and after th
   await toPreview(page);
   service.endSessions();
   await press(page, "Confirm");
-  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toContainText("Your session has ended. What you entered is kept, except the picture.");
+  await expect(panel(page).getByRole("alert").filter({ hasText: /\S/ })).toHaveText("Your sub-fief wasn't saved. Your session has ended. What you entered is kept, except the picture. Reload the page, then sign in again if you need to.");
   await expect(panel(page).getByRole("button", { name: "Confirm" })).toHaveCount(0);
-  await expect(panel(page).getByRole("button", { name: "Close", exact: true })).toBeFocused();
+  await expect(panel(page).getByRole("heading", { level: 3 })).toBeFocused();
+  await nothingOf(page);
   await press(page, "Close");
   await openPanel(page);
   await heading(page, "You're signed out");
@@ -1807,7 +1942,7 @@ test("on a phone an error takes room, and the pin, the heading and the words sta
   await seen("the answer is lost");
   service.endSessions();
   await press(page, "Confirm");
-  await expect(panel(page).getByText(/^Your session has ended\./)).toBeVisible();
+  await expect(panel(page).getByText(/^It isn't clear whether your sub-fief was saved\. Your session has ended\./)).toBeVisible();
   await seen("the session is over");
   await context.close();
 });

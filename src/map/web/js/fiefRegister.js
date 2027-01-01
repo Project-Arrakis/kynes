@@ -1,4 +1,4 @@
-// fiefRegister.js -- the page's client of a sub-fief register (#479): the sign-in, the six calls, and what to say when one of them fails. No DOM. The token comes
+// fiefRegister.js -- the page's client of a sub-fief register (#479): the sign-in, the calls, and what to say when one of them fails. No DOM. The tokens come
 // from fiefToken.js.
 //
 // A register is a small service of the operator's own beside the map, where members put their sub-fiefs on it. A page talks to one only when its <html> says
@@ -6,6 +6,10 @@
 //
 // The token and the session are kept in memory only: never in an address, in storage, in a log or in an error. The token goes into the one request that signs
 // in, the session into a header of the other calls. What the service answers is checked before it is used.
+//
+// Only a signed-in member sees anything of a register (#501). When the session is over, a member is blocked or somebody else signs in, the client says so at once
+// (`onState`), and whatever it was still reading for them is stopped and never handed on. It says so too when a call that reads is refused with a 401 or a 403 and
+// no reason the page knows: nobody can tell then whether the member may still see them.
 
 import { at } from "./base.js";
 import { readFiefs } from "./fiefs.js";
@@ -14,6 +18,8 @@ import { cleanText } from "./hostLayers.js";
 const address = (route) => at(`/api/fief-register/${route}`);
 const MAX_PICTURE = 1024 * 1024; // a finished picture, as the map serves it
 export const CALL_MS = 20_000;
+export const SPARE_MS = 35 * 60_000; // a new token is used only when the session has no more than this left: the site around the map brings one every 30 minutes
+const SESSION_S = 7200; // no session counts for longer, whatever its answer says
 export const UPLOAD_MS = 100_000; // the service gives a picture 60 seconds to arrive, and its answer may take about 20 more: this is for a line that went dead
 
 // ---- what to say ----------------------------------------------------------------------------------------------------------------------
@@ -46,8 +52,14 @@ export function readName(raw) {
   return /[\p{L}\p{Nd}]/u.test(name) ? { name } : { why: "letters" };
 }
 
-// A new token comes only from the site around the map: to load this page again brings none, and loses the picture. So these do not say "reload".
-const ENDED = "Your session has ended. Sign in again on the website this map belongs to, then open the map again.";
+// A new token comes only from the site around the map. A browser's Reload loads that site with the map in it, and a member who is still signed in there is signed in
+// here again; anybody else has to sign in there first. The filters say the same (FIEF_NOTES in fiefs.js).
+const ENDED = "Your session has ended. Reload the page, then sign in again if you need to.";
+
+// What only reads says nothing of saving. The sign-in comes before both.
+const WRITES = ["pictures", "claim", "replace", "relinquish"];
+const reads = (route) => route !== undefined && !WRITES.includes(route);
+const notNow = (route, when = "a few minutes") => `${reads(route) && route !== "session" ? "Your sub-fiefs can't be loaded" : "Sub-fiefs can't be saved or loaded"} right now. Try again in ${when}.`;
 
 // One for each code of the service: what happened, and what to do next.
 const REFUSED = {
@@ -58,8 +70,9 @@ const REFUSED = {
   "sign-in": () => "You couldn't be signed in. Wait a minute, then open the map again from the website it belongs to. If that doesn't help, sign in there again.", // the token was too old, or from before the service was restored
   session: () => ENDED,
   origin: () => "Sub-fiefs can't be changed from this web address. Open the map from its usual website and try again.",
-  blocked: () => "You're not allowed to add or change sub-fiefs. If you think this is a mistake, contact an admin.",
+  blocked: () => "You can't see members' sub-fiefs, and you can't add or change your own. If you think this is a mistake, contact an admin.",
   fief: () => "This sub-fief doesn't exist any more. Check your list.",
+  picture: () => "This picture isn't there any more.",
   draft: () => "The picture you uploaded is no longer available. Choose it again.",
   character: () => "This character can't be used right now. Choose another one, or try again later.",
   limit: ({ limits }) => `${limits ? `You've reached your limit of ${limits.fiefs} sub-fief${limits.fiefs === 1 ? "" : "s"}.` : "You've reached your limit of sub-fiefs."} Remove one before you add another.`,
@@ -75,8 +88,9 @@ const REFUSED = {
   "upload-slow": () => "Your picture took too long to send. Choose a smaller one, or try again on a faster connection.",
   // for pictures the service counts both, how many there were and how long they took to arrive, and does not say which of them it was
   "slow-down": ({ retryAfter, route }) => route === "pictures" ? `Your uploads in the last ten minutes took too long, or there were too many. Try again in ${wait(retryAfter)}.` : `You're doing that too often. Wait ${wait(retryAfter)}, then try again.`,
-  busy: ({ retryAfter, route }) => route === "pictures" ? `Another picture is being uploaded right now, maybe by you in another tab. Try again in ${wait(retryAfter)}.` : `Too many people are saving sub-fiefs right now. Try again in ${wait(retryAfter)}.`,
-  storage: () => "Sub-fiefs can't be saved right now. Try again in a few minutes."
+  "too-many": ({ retryAfter }) => `Too many requests from your network right now. Try again in ${wait(retryAfter)}.`, // the proxy's: it counts all who share an address
+  busy: ({ retryAfter, route }) => reads(route) ? notNow(route, wait(retryAfter)) : route === "pictures" ? `Another picture is being uploaded right now, maybe by you in another tab. Try again in ${wait(retryAfter)}.` : `Too many people are saving sub-fiefs right now. Try again in ${wait(retryAfter)}.`,
+  storage: ({ route }) => (reads(route) ? notNow(route) : "Sub-fiefs can't be saved right now. Try again in a few minutes.")
 };
 // The calls that got no good answer and may have been done all the same, in the words that come first.
 const LOST = {
@@ -91,7 +105,8 @@ const FOUND = {
   "other-member": () => "You're now signed in as a different member. Check your list, then try again.",
   offline: () => `${LOST.offline} Check your internet connection, then try again.`,
   timeout: () => `${LOST.timeout} Try again in a few minutes.`,
-  down: () => "Sub-fiefs can't be saved or loaded right now. Try again in a few minutes.",
+  down: ({ route }) => notNow(route),
+  denied: () => notNow("list"),
   answer: () => `${LOST.answer} Try again in a few minutes.`,
   cancelled: () => "The upload was cancelled. Choose a picture to start again."
 };
@@ -133,6 +148,7 @@ const isList = (v, each) => Array.isArray(v) && v.length <= 100 && v.every(each)
 const DRAFT = /^[0-9a-f]{32}$/;
 const MEMBER_KEY = /^[0-9a-f]{32}$/;
 const SESSION = /^[A-Za-z0-9._~+/=-]{1,512}$/; // what may stand in an Authorization header
+const ETAG = /^(?:W\/)?"[\x21\x23-\x7e]{1,200}"$/;
 const isBounds = (b) => isObject(b) && ["minX", "maxX", "minY", "maxY"].every((k) => Number.isFinite(b[k])) && b.minX < b.maxX && b.minY < b.maxY;
 const isCharacter = (c) => isObject(c) && isText(c.name) && typeof c.found === "boolean";
 const isOpenMap = (m) => isObject(m) && isText(m.map) && isBounds(m.bounds) && (m.sietch === null || (isText(m.sietch) && cleanText(m.sietch) !== ""));
@@ -157,50 +173,100 @@ export function readMine(raw, maps) {
 }
 
 const parsed = (text) => { try { return JSON.parse(text); } catch { return undefined; } };
+// A finished picture, or null. Its type is said here, so it is never taken for anything else.
+async function readPicture(blob) {
+  const head = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+  const word = (from) => String.fromCharCode(...head.slice(from, from + 4));
+  return blob.size <= MAX_PICTURE && word(0) === "RIFF" && word(8) === "WEBP" ? blob.slice(0, blob.size, "image/webp") : null;
+}
 
 // ---- the client -----------------------------------------------------------------------------------------------------------------------
 
 // `signIn()` resolves to a token, or to null when nobody is signed in. `maps()` is the keys of this page's maps. Every call resolves to its checked answer or
 // rejects with a RegisterError. `onMine` hears each list of the member's own sub-fiefs, the time it was asked for, and whether it is the first one of
-// another member than before.
-export function createRegister({ signIn, maps, onMine = () => {}, now = () => Date.now(), fetchImpl = (...a) => fetch(...a), XHR = globalThis.XMLHttpRequest, isOnline = () => globalThis.navigator?.onLine !== false, callMs = CALL_MS, uploadMs = UPLOAD_MS }) {
-  let session = null; // { key, member }
+// another member than before. `onState` hears "in" after each sign-in, and the moment nothing of the member before may be shown any more "session" (the service
+// said that it has ended), "over" (its time is over), "blocked", "denied" (a 401 or a 403 that does not say why) or "other-member", with the error that says it. After
+// "denied" the session is kept to ask again with, and the first good answer says "in".
+export function createRegister({ signIn, maps, onMine = () => {}, onState = () => {}, now = () => Date.now(), fetchImpl = (...a) => fetch(...a), XHR = globalThis.XMLHttpRequest, isOnline = () => globalThis.navigator?.onLine !== false, callMs = CALL_MS, uploadMs = UPLOAD_MS }) {
+  let session = null; // { key, member, ends, blocked }. A block does not end it: the service goes on saying why it refuses, until an unblock ends it
   let member = null; // the key of the last one who signed in: it outlives the session
   let refusal = null; // why the last token was not taken: said again until there is a new one
   let signing = null; // the sign-in under way: calls made at the same time wait for the one
   let token = null; // one the service has not answered for yet: a sign-in that did not get through is tried again with it
   let limits = null;
+  let clock = null; // rings when the session is over
+  let denied = false; // the last answer to a call that reads was a 401 or a 403 without a reason
+  const running = new Set(); // the calls under way: { stop(code), write }
 
   const fault = (code, more) => new RegisterError(code, { limits, ...more });
+  const valid = () => session !== null && !session.blocked && now() < session.ends;
+  // Nothing of this member may be shown from now on. What is being read for them is stopped. What is being saved is not, as only its answer says what came of it,
+  // unless it is somebody else who would hear that.
+  function shut(code, state = code) {
+    for (const call of [...running]) if (!call.write || code === "other-member") call.stop(code);
+    onState(state, fault(code));
+  }
+  function deny() { if (session?.blocked) return; denied = true; shut("denied"); }
+  // The time is over. The service decides, and the page does not wait to hear it: it may be the very thing that cannot be reached.
+  function check() {
+    if (session === null || now() < session.ends) return;
+    const { blocked } = session;
+    session = null;
+    if (blocked) refusal = "blocked"; else shut("session", "over");
+  }
+  function setClock() {
+    clearTimeout(clock);
+    clock = setTimeout(() => { check(); if (session) setClock(); }, Math.min(session.ends - now(), 2 ** 31 - 1)); // a clock that was set back: once more
+    clock?.unref?.();
+  }
 
   // An answer that is not a good one. What is not JSON did not come from the service but from what stands before it.
   function refused(route, status, body) {
-    const sent = status < 400 || status >= 500; // a 4xx was refused: nothing was done
-    if (body === undefined) return fault(status === 413 ? (route === "pictures" ? "too-large" : "answer") : status === 429 ? "slow-down" : "down", { sent });
-    const known = isObject(body) && typeof body.error === "string" && Object.hasOwn(REFUSED, body.error);
-    return known ? fault(body.error, { why: body.why, retryAfter: body.retryAfter, route }) : fault("answer", { sent });
+    const code = isObject(body) && typeof body.error === "string" && Object.hasOwn(REFUSED, body.error) ? body.error : null;
+    const closed = status === 401 || status === 403;
+    const reason = route === "session" ? ["sign-in", "blocked"] : ["session", "blocked"];
+    if (closed && reads(route) && !reason.includes(code)) return fault("denied");
+    // Any other 4xx was refused: nothing was done. A 401 or a 403 that is not in the service's words is somebody else's, and nobody knows what the service has done.
+    const sent = status < 400 || status >= 500 || (closed && code === null);
+    if (body === undefined) return fault(status === 413 ? (route === "pictures" ? "too-large" : "answer") : status === 429 ? "too-many" : "down", { sent, route });
+    return code ? fault(code, { why: body.why, retryAfter: body.retryAfter, route }) : fault("answer", { sent });
   }
 
-  async function ask(route, { body, key }) {
+  // `tag`: of the answer the page has already; then { notModified } when it is still the same. `as` "picture": the answer is one, and not JSON. `write`: it changes
+  // something.
+  async function ask(route, { body, key, tag, as, signal, write = false }) {
     const stop = new AbortController();
     const sent = isOnline();
-    let late = false;
-    const timer = setTimeout(() => { late = true; stop.abort(); }, callMs);
-    let status, text;
+    let why = null;
+    const call = { write, stop(code) { why ??= code; stop.abort(); } };
+    const cancel = () => call.stop("cancelled");
+    if (signal?.aborted) throw fault("cancelled");
+    signal?.addEventListener("abort", cancel, { once: true });
+    const timer = setTimeout(() => call.stop("timeout"), callMs);
+    if (route !== "session") running.add(call);
+    let status, text, blob, etag;
     try {
       const response = await fetchImpl(address(route), {
         method: body === undefined ? "GET" : "POST", cache: "no-store", redirect: "error", signal: stop.signal,
-        headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
+        headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), ...(tag ? { "if-none-match": tag } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) })
       });
       status = response.status;
-      text = await response.text();
+      etag = response.headers.get("etag");
+      if (as === "picture" && status === 200) blob = await response.blob(); else text = await response.text();
     } catch {
-      throw fault(late ? "timeout" : isOnline() ? "down" : "offline", { sent });
-    } finally { clearTimeout(timer); }
+      throw fault(why ?? (isOnline() ? "down" : "offline"), { sent, route });
+    } finally { clearTimeout(timer); signal?.removeEventListener("abort", cancel); running.delete(call); }
+    if (why) throw fault(why, { sent });
+    if (tag && status === 304) return { notModified: true };
+    if (blob) return blob;
     const answer = parsed(text);
-    if (status < 200 || status > 299 || answer === undefined) throw refused(route, status, answer);
-    return answer;
+    if (status < 200 || status > 299 || answer === undefined) {
+      const error = refused(route, status, answer);
+      if (error.code === "denied") deny();
+      throw error;
+    }
+    return route === "list" ? { answer, etag } : answer;
   }
 
   async function begin() {
@@ -210,22 +276,29 @@ export function createRegister({ signIn, maps, onMine = () => {}, now = () => Da
       if (!token) throw fault(refusal ?? (member ? "session" : "no-token"));
     }
     const asked = now();
+    const going = session !== null; // it is renewed, and until it is over its own answers say what the member is told, not a refused token
     let answer;
     try { answer = await ask("session", { body: { token } }); } catch (error) {
-      if (error.code === "sign-in" || error.code === "blocked" || error.code === "answer") { token = null; refusal = error.code === "blocked" ? "blocked" : "sign-in"; }
+      if (error.code === "sign-in" || error.code === "blocked" || error.code === "answer") { token = null; if (!going) refusal = error.code === "blocked" ? "blocked" : "sign-in"; }
+      if (error.code === "blocked") block(session);
+      if (error.code === "sign-in" && valid()) deny(); // the session that still runs has to show that it is good
       error.sent = false; // the call this sign-in was for has not been made
       throw error;
     }
     token = null; // it is good for one sign-in
-    refusal = "sign-in";
+    if (!going) refusal = "sign-in";
     const mine = readMine(answer, maps());
-    if (!mine || typeof answer.session !== "string" || !SESSION.test(answer.session)) throw fault("answer");
+    if (!mine || typeof answer.session !== "string" || !SESSION.test(answer.session) || !isCount(answer.expiresIn)) throw fault("answer");
     refusal = null;
     const before = member;
+    const another = before !== null && before !== mine.member.key;
+    if (another) { session = null; shut("other-member"); } // all of the one before goes first
     member = mine.member.key;
-    session = { key: answer.session, member };
-    const another = before !== null && before !== member;
+    session = { key: answer.session, member, ends: now() + Math.min(answer.expiresIn, SESSION_S) * 1000, blocked: false };
+    denied = false;
+    setClock();
     const own = heard(mine, asked, another);
+    onState("in");
     // Somebody else than before: whatever was asked for, the member before asked for it. Said once; from now on it is the new one who asks.
     if (another) throw fault("other-member");
     return { session, mine: own };
@@ -236,12 +309,21 @@ export function createRegister({ signIn, maps, onMine = () => {}, now = () => Da
     return { member: { name }, ...mine };
   }
   const start = () => { signing ??= begin().finally(() => { signing = null; }); return signing; };
-  const ready = async () => session ?? (await start()).session;
+  const ready = async () => { check(); return session ?? (await start()).session; };
+  function block(one) { if (!one || one.blocked) return; one.blocked = true; shut("blocked"); }
 
-  // Makes a call with the session. One that has ended is renewed once and the call is made once more: it was refused, so nothing was done.
+  // Makes a call with the session. One that has ended is renewed once and the call is made once more: it was refused, so nothing was done. An answer for a member
+  // who is not the one signed in any more is nobody's.
   async function signedIn(call) {
     const run = async (one) => {
-      try { return await call(one.key); } catch (error) { if (error.code === "session" && session === one) session = null; throw error; }
+      let answer;
+      try { answer = await call(one.key); } catch (error) {
+        if (error.code === "session" && session === one) { session = null; refusal = null; shut("session"); }
+        if (error.code === "blocked" && session === one) block(one);
+        throw error;
+      }
+      if (one.member !== member) throw fault("other-member");
+      return answer;
     };
     const first = await ready();
     try { return await run(first); } catch (error) {
@@ -250,6 +332,13 @@ export function createRegister({ signIn, maps, onMine = () => {}, now = () => Da
       if (next.member !== first.member) throw fault("other-member"); // another call has signed in meanwhile
       return await run(next);
     }
+  }
+
+  // The same for a call that reads: the first good answer after "denied" shows that the member may see them.
+  async function seen(call) {
+    const answer = await signedIn(call);
+    if (denied) { denied = false; onState("in"); }
+    return answer;
   }
 
   // `asked`: what the sub-fief in the answer must have as it was asked for, its id or its map
@@ -264,8 +353,11 @@ export function createRegister({ signIn, maps, onMine = () => {}, now = () => Da
     return new Promise((yes, no) => {
       if (signal?.aborted) { no(fault("cancelled")); return; }
       const xhr = new XHR();
+      let why = "cancelled";
+      const call = { write: true, stop(code) { why = code; xhr.abort(); } };
       const cancel = () => xhr.abort();
-      const end = (settle, value) => { signal?.removeEventListener("abort", cancel); settle(value); };
+      const end = (settle, value) => { running.delete(call); signal?.removeEventListener("abort", cancel); settle(value); };
+      running.add(call);
       xhr.open("POST", address("pictures"));
       xhr.responseType = "blob";
       xhr.timeout = uploadMs;
@@ -276,7 +368,7 @@ export function createRegister({ signIn, maps, onMine = () => {}, now = () => Da
       xhr.onload = () => end(yes, { status: xhr.status, draft: xhr.getResponseHeader("x-fief-draft"), blob: xhr.response ?? new Blob([]) });
       xhr.onerror = () => end(no, fault(isOnline() ? "down" : "offline"));
       xhr.ontimeout = () => end(no, fault("upload-slow"));
-      xhr.onabort = () => end(no, fault("cancelled"));
+      xhr.onabort = () => end(no, fault(why));
       signal?.addEventListener("abort", cancel, { once: true });
       xhr.send(file);
     });
@@ -285,15 +377,14 @@ export function createRegister({ signIn, maps, onMine = () => {}, now = () => Da
     if (file.size > limits.pictureBytes) throw fault("too-large"); // not sent only to be refused
     const { status, draft, blob } = await upload(file, key, options);
     if (status < 200 || status > 299) throw refused("pictures", status, parsed(await blob.slice(0, 8192).text()));
-    const head = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
-    const word = (from) => String.fromCharCode(...head.slice(from, from + 4));
-    if (!DRAFT.test(draft ?? "") || blob.size > MAX_PICTURE || word(0) !== "RIFF" || word(8) !== "WEBP") throw fault("answer");
+    const picture = await readPicture(blob);
+    if (!DRAFT.test(draft ?? "") || !picture) throw fault("answer");
     if (options.signal?.aborted) throw fault("cancelled"); // while the answer was being read
-    return { draft, picture: blob.slice(0, blob.size, "image/webp") }; // its type is said here, so it is never taken for anything else
+    return { draft, picture };
   }
 
   const write = async (call, body, read) => {
-    try { return read(await signedIn((key) => ask(call, { key, body }))); } catch (error) { throw mayBeDone(error, call); }
+    try { return read(await signedIn((key) => ask(call, { key, body, write: true }))); } catch (error) { throw mayBeDone(error, call); }
   };
 
   return {
@@ -302,11 +393,40 @@ export function createRegister({ signIn, maps, onMine = () => {}, now = () => Da
       const { name, why } = readName(raw);
       return why ? { fault: fault("name", { why }).text } : { name };
     },
+    // Whether anything can be asked for: there is a session, or a token that has not been used.
+    can: () => session !== null || token !== null,
+    valid,
+    check, // the page is looked at again: a timer may not have run meanwhile
+    // A new token from the site around the map. It is dropped unused while the session has enough time left. Otherwise, or without a valid session, it signs in at once.
+    // A session that still runs stays in use when that does not work.
+    async renew(next) {
+      await signing?.catch(() => {});
+      check();
+      if (valid() && session.ends - now() > SPARE_MS) return;
+      token = next;
+      try { await start(); } catch (error) { if (error.code !== "other-member" && !valid()) throw error; } // the new member has heard it by onState
+    },
+    // Everybody's sub-fiefs, as the map shows them: { list, etag }, or { notModified } when it is still the one with this `tag`.
+    async list(tag = null) {
+      const got = await seen((key) => ask("list", { key, tag }));
+      if (got.notModified) return got;
+      const { list } = readFiefs(got.answer, maps());
+      if (!list) throw fault("answer");
+      return { list, etag: ETAG.test(got.etag ?? "") ? got.etag : null };
+    },
+    // The picture of a sub-fief in the list, by its name there.
+    async image(name, { signal } = {}) {
+      const picture = await readPicture(await seen((key) => ask(`picture/${name.replace(/\.webp$/, "")}`, { key, as: "picture", signal })));
+      if (signal?.aborted) throw fault("cancelled");
+      if (!picture) throw fault("answer");
+      return picture;
+    },
     // What is the member's. Signs in first when there is no session yet.
     async mine() {
+      check();
       if (!session) return (await start()).mine;
       const asked = now();
-      const mine = readMine(await signedIn((key) => ask("mine", { key })), maps());
+      const mine = readMine(await seen((key) => ask("mine", { key })), maps());
       if (!mine || mine.member.key !== member) throw fault("answer");
       return heard(mine, asked);
     },

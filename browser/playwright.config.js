@@ -34,6 +34,7 @@ export default defineConfig({
   },
   projects: [
     { name: "page", testIgnore: "layout.spec.js" },
+    ...["firefox", "webkit"].map((browserName) => ({ name: `renewal-${browserName}`, testMatch: "fief-renewal.spec.js", use: { browserName } })), // the one check that browsers may answer differently (#501)
     layoutProject(16),
     layoutProject(20),
     layoutProject(24)

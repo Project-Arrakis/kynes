@@ -172,7 +172,7 @@ The folder (`KYNES_FIEFS_DIR`) holds `fiefs.json` and a folder `pictures`:
 
 A site that serves the page's files itself, with its map data from another service (see [embedding.md](embedding.md)), does not need the setting. It puts `data-fiefs="1"` on the page's `<html>` and answers `/api/map/fiefs` (the file) and `/api/map/fiefs/<name>` (the pictures, as `image/webp` with `X-Content-Type-Options: nosniff`) from its own folder. The page checks the list itself in the same way. Do not pass these two addresses on to the other service.
 
-Such a site can also let its members add, change and remove their own sub-fiefs in the map's window (#482). That needs a service of the site's own, so this service has no setting for it: see "A sub-fief register of your own" in [embedding.md](embedding.md).
+Such a site can also let its members add, change and remove their own sub-fiefs in the map's window (#482). Then only members who are signed in see the sub-fiefs: the page reads the list and the pictures through the register and never from the two addresses above. That needs a service of the site's own, so this service has no setting for it: see "A sub-fief register of your own" in [embedding.md](embedding.md).
 
 ## Encrypted private links (TLS 1.3, pinned certificate)
 

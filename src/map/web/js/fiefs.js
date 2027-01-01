@@ -13,6 +13,7 @@ import { cleanText } from "./hostLayers.js";
 export const MAX_FIEFS = 2000;
 export const MAX_AXIS = 2_000_000; // world units: beyond every map of the game. Not the picture's own frame, which a better picture may move
 export const FIEF_KIND = "fief-member"; // the row of the filter panel, and the icon
+export const FIEF_MAPS = ["HaggaBasin", "PolarCap"]; // where a register takes them (#482)
 export const PICTURE_NAME = /^[0-9a-f]{32}\.webp$/;
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 const MAP_NAME = /^[A-Za-z]{1,40}$/;
@@ -83,4 +84,13 @@ export function fiefItem(f) {
 }
 // Whose it is, in words: "Example Pilot (example-one)", the one of the two that is known, or "".
 export const fiefOwner = ({ character, member }) => (character && member ? `${character} (${member})` : character || member || "");
+// What the filter panel says under the row of the members' sub-fiefs on a page with a register, while there are none to show (#501). They are for signed-in members.
+export const FIEF_NOTES = Object.freeze({
+  loading: "Loading…",
+  out: "To see members' sub-fiefs, sign in on the website this map belongs to.",
+  refused: "You couldn't be signed in, so members' sub-fiefs are hidden. Reload the page to try again.",
+  ended: "Your session has ended, so members' sub-fiefs are hidden. Reload the page, then sign in again if you need to.",
+  blocked: "You can't see members' sub-fiefs. If you think this is a mistake, contact an admin.",
+  down: "Members' sub-fiefs can't be loaded right now."
+});
 export const picturePath = (item) => (PICTURE_NAME.test(item?.picture || "") ? at(`/api/map/fiefs/${item.picture}`) : null);

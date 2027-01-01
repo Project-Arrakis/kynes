@@ -50,9 +50,10 @@ const FIEFS_MS = 300_000; // how often the members' sub-fiefs are asked for agai
 const OWN_FIEF_MS = 900_000; // the longest a member's own change is shown while the list says otherwise (#479)
 const CATCH_UP_MS = [2_000, 35_000, 60_000]; // after such a change the list is asked for sooner: a service looks at its file every 30 seconds
 
-// `fiefs`: whether this service has a list of members' sub-fiefs (#449).
+// `fiefs`: whether this service has a list of members' sub-fiefs (#449). `readFiefList`: on a page with a register, how it is read (#501): gets the tag of the list
+// that is here, and resolves to { list, etag } or { notModified }. Then the page never asks the open address, and it says itself when to read (loadFiefs).
 // `liveMs`: null to hold the live stream, or how often (ms) to ask for the shared live picture instead (#384, live.js).
-export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl = globalThis.EventSource, now = () => Date.now(), liveMs = null, fiefs = false, isHidden = () => false, timers = undefined, framed = () => Boolean(globalThis.window) && globalThis.window.parent !== globalThis.window } = {}) {
+export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl = globalThis.EventSource, now = () => Date.now(), liveMs = null, fiefs = false, readFiefList = null, isHidden = () => false, timers = undefined, framed = () => Boolean(globalThis.window) && globalThis.window.parent !== globalThis.window } = {}) {
   const handlers = new Map();
   const on = (name, fn) => { (handlers.get(name) || handlers.set(name, new Set()).get(name)).add(fn); return () => handlers.get(name).delete(fn); };
   const emit = (name, arg) => { for (const fn of handlers.get(name) || []) fn(arg); };
@@ -182,11 +183,11 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     let answered = true;
     const turn = ++fiefsAsked;
     try {
-      const r = await getJson(at("/api/map/fiefs"), fiefsTag ? { "if-none-match": fiefsTag } : undefined);
+      const r = readFiefList ? await readFiefList(fiefsTag) : await getJson(at("/api/map/fiefs"), fiefsTag ? { "if-none-match": fiefsTag } : undefined);
       if (turn < fiefsRead) return;
       fiefsRead = turn;
       if (r.notModified) return;
-      const { list } = readFiefs(r.body, (s.config?.maps || []).map((m) => m.key));
+      const list = r.list ?? readFiefs(r.body, (s.config?.maps || []).map((m) => m.key)).list;
       if (!list) return; // not understood: what is shown stays
       fiefsTag = r.etag;
       s.fiefs = list;
@@ -205,8 +206,21 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
       if (first && s.loadedStaticOnce) emit("static", s); // a link that waited for them is settled now
     }
   }
+  // #501: nobody is signed in any more, or somebody else is: all of it goes at once, the member's own changes too, and so does whatever is still on its way.
+  function dropFiefs() {
+    clearTimeout(catching);
+    change++;
+    fiefsRead = ++fiefsAsked; // the answer of every read from before is an old one now
+    fiefsTag = null; s.fiefs = null; fiefPlaces = [];
+    ownFiefs.clear();
+    settleOwn();
+    const waited = s.fiefsAwaited;
+    s.fiefsAwaited = false;
+    fitFiefs();
+    if (waited && s.loadedStaticOnce) emit("static", s); // a link to one is given up
+  }
   function startFiefs() {
-    if (!fiefs) return;
+    if (!fiefs || readFiefList) return;
     const soon = async (wait) => { await loadFiefs(); if (s.fiefsAwaited) setTimeout(() => void soon(wait * 3), wait)?.unref?.(); };
     void soon(5000);
     setInterval(() => { if (!isHidden()) void loadFiefs(); }, FIEFS_MS)?.unref?.();
@@ -777,5 +791,5 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
 
   const wake = () => s.es?.wake?.(); // the page is looked at again
 
-  return { wake, s, on, serverNow, breachAge, startFiefs, loadFiefs, showFief, hideFief, settleFiefs, loadConfig, openMap, prefetch, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen), ensureNodes, setWantsNodes, rowOf, shownUid };
+  return { wake, s, on, serverNow, breachAge, startFiefs, loadFiefs, dropFiefs, showFief, hideFief, settleFiefs, loadConfig, openMap, prefetch, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen), ensureNodes, setWantsNodes, rowOf, shownUid };
 }

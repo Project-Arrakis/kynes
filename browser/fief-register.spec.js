@@ -16,6 +16,7 @@ const noteWritten = (page) => page.addInitScript(() => {
 
 test("the token leaves the address before the map writes its link, and is nowhere afterwards", async ({ page }) => {
   const service = await withRegister(page, { origin: ORIGIN });
+  service.add("two", { id: "r1", map: "HaggaBasin", name: "Example Tower", character: "Example Trader", x: -95000, y: -70000 });
   const token = service.token();
   const seen = [];
   page.on("console", (m) => seen.push(m.text()));
@@ -27,13 +28,13 @@ test("the token leaves the address before the map writes its link, and is nowher
   });
   await noteWritten(page);
   await hideHint(page);
-  await page.goto(`${ORIGIN}/#map=HaggaBasin&x=-95000&y=-70000&z=6&fief-token=${token}&sel=m%3A1`);
+  await page.goto(`${ORIGIN}/#map=HaggaBasin&x=-95000&y=-70000&z=6&fief-token=${token}&sel=m%3Ar1`);
   await ready(page);
-  await expect(page.locator("#dossier h3")).toHaveText("Sandstone Hold"); // the rest of the link still counts
+  await expect(page.locator("#dossier h3")).toHaveText("Example Tower"); // the rest of the link still counts
   await page.locator("#dossier").getByRole("button", { name: "Copy link" }).click();
-  await expect.poll(() => service.calls.map((c) => c.route)).toEqual(["session"]); // soon after the page loads: a token does not live long
+  await expect.poll(() => service.calls.map((c) => c.route)).toEqual(["session", "list"]); // soon after the page loads: a token does not live long
   const written = await page.evaluate(() => window.written);
-  expect(written[0]).toBe(`${ORIGIN}/#map=HaggaBasin&x=-95000&y=-70000&z=6&sel=m%3A1`);
+  expect(written[0]).toBe(`${ORIGIN}/#map=HaggaBasin&x=-95000&y=-70000&z=6&sel=m%3Ar1`);
   expect(written.join()).not.toContain("fief-token");
   expect(page.url()).not.toContain("fief-token");
   const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, history.state, document.documentElement.outerHTML]));
@@ -82,7 +83,7 @@ test("in a frame of a site, whose own address is not local, the token signs in",
   const answered = page.waitForResponse(`${SITE}/api/fief-register/session`);
   await page.goto(`${SITE}/host.html`);
   expect((await answered).status()).toBe(200);
-  expect(service.calls.map((c) => c.route)).toEqual(["session"]);
+  await expect.poll(() => service.calls.map((c) => c.route)).toEqual(["session", "list"]);
   expect(page.frames()[1].url()).not.toContain("fief-token");
   await page.unrouteAll({ behavior: "wait" });
 });

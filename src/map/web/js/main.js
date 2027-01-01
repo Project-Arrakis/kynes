@@ -6,7 +6,7 @@ import { askAgain } from "./startConfig.js";
 import { liveInterval } from "./live.js";
 import { createCamera } from "./camera.js";
 import { createRenderer } from "./render.js";
-import { createPanels, fiefCard, fmtDist, h } from "./panels.js";
+import { createPanels, dropOwnPictures, fiefCard, fmtDist, h, usePictures } from "./panels.js";
 import { SPENT_WORDS, tokensOf } from "./names.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { cursorText, sectorTally, sectorText, zoomPercent } from "./strip.js";
@@ -20,8 +20,8 @@ import { DEFAULT_OFF } from "./kinds.js";
 import { MODES, STORAGE, THEMES, THEME_COLOR, readChoice, resolveLook, startingTheme, styleName } from "./look.js";
 import { afterStop, afterRefused, defaultPartition, heldNotice, defaultMovedNotice, instancesOf, linkMapKey, mapChoices, resolveStart, shownWords } from "./sietch.js";
 import { setupNotes } from "./notes.js";
-import { FIEF_KIND, sameName } from "./fiefs.js";
-import { signInWith, takeToken } from "./fiefToken.js";
+import { FIEF_KIND, FIEF_NOTES, sameName } from "./fiefs.js";
+import { signInWith, takeToken, watchTokens } from "./fiefToken.js";
 import { createMapPicker } from "./mapPicker.js";
 import { connectHost } from "./hostLayers.js";
 import { createHostPanel } from "./hostPanel.js";
@@ -32,8 +32,13 @@ const $ = (id) => document.getElementById(id);
 const canvas = $("table");
 setBase(document.documentElement.dataset.base); // the path prefix the server put on <html> (KYNES_BASE_PATH), before anything asks for an address
 const fiefToken = takeToken(window); // #479: a sign-in token leaves the address first, before anything below reads or writes the link; only a page with a register uses it
-const store = createStore({ liveMs: liveInterval(document.documentElement.dataset.live), fiefs: document.documentElement.dataset.fiefs === "1", isHidden: () => document.hidden }); // #384: a page behind a shared cache says data-live="poll"
-document.addEventListener("visibilitychange", () => { if (!document.hidden) store.wake(); }); // a shared picture is not asked for while hidden
+const hasRegister = document.documentElement.dataset.fiefRegister === "1";
+if (hasRegister) watchTokens(window, (token) => { newToken(token); scheduleHash(); }); // #501: the ones that come later
+let earlyToken = null; // one that came before the register's files were here
+let fiefFeed = null; // #501: on a page with a register the members' sub-fiefs are read through it, and only for who is signed in: startRegister()
+const store = createStore({ liveMs: liveInterval(document.documentElement.dataset.live), fiefs: hasRegister || document.documentElement.dataset.fiefs === "1", readFiefList: hasRegister ? (tag) => fiefFeed.read(tag) : null, isHidden: () => document.hidden }); // #384: a page behind a shared cache says data-live="poll"
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { store.wake(); void fiefFeed?.wake(); } }); // a shared picture is not asked for while hidden
+if (hasRegister) for (const back of ["pageshow", "focus"]) window.addEventListener(back, () => void fiefFeed?.wake(5000)); // after Back, and after sleep: nothing was hidden then
 const cam = createCamera();
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -49,12 +54,14 @@ const view = {
   layers: { ...OPT_DEFAULTS }, off: new Set(DEFAULT_OFF), open: new Set(["live", "creatures", "weather", "ships", "spice"]), hoverKind: null,
   mine: [], tokens: [], query: "", selectedUid: null, selectedRow: null, hoverUid: null, followUid: null, origin: null,
   reduced: motion.matches, selectedWorld: null, selectedItem: null,
-  host: null // the link with the page that frames the map (#445), when the install allows one
+  host: null, // the link with the page that frames the map (#445), when the install allows one
+  fiefNote: hasRegister ? FIEF_NOTES.loading : "" // #501: why no member's sub-fief is shown, on a page with a register
 };
 motion.addEventListener?.("change", () => { view.reduced = motion.matches; dirty = true; });
 
 let dirty = true;
 let panels = null;
+let fiefPictures = null; // #501: the pictures of the members' sub-fiefs, on a page with a register
 let renderer = null;
 let pendingSel = null;
 let pendingFilters = null;
@@ -126,6 +133,7 @@ let hashTimer = null;
 function writeHash() {
   const p = new URLSearchParams();
   if (!store.s.mapKey || view.host) return; // #445: with a host the page writes no link
+  if (hasRegister) newToken(takeToken(window)); // #501: one may have come a moment ago, and its event is still on its way
   // the sietch is named in the link only where the map has two or more running (#213); an older link (a map type) still opens the default one
   p.set("map", linkMapKey({ instances: { [store.s.mapKey]: sietchList() } }, store.s.mapKey, store.s.instance)); // a copy only when one was picked: a map-type link stays the type (review H1)
   p.set("x", Math.round(cam.cx)); p.set("y", Math.round(cam.cy)); p.set("z", (cam.zoom / cam.fitZoom).toFixed(2));
@@ -382,7 +390,7 @@ canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); if (view.pic
 
 // ---- hover, tooltip, status bar ---------------------------------------------------------------------
 const tip = $("tip");
-function hideTip() { tip.hidden = true; tipOf = null; }
+function hideTip() { tip.hidden = true; tipOf = null; fiefPictures?.look(); }
 let tipOf = null; // the sub-fief whose card is up: it is built once, not again at every move, so its picture does not blink
 // Where a group of places is, in words: its grid square when the map has one, else a point of the compass.
 function nearWords(wx, wy) {
@@ -789,6 +797,25 @@ function initHost(cfg) {
 }
 
 // ---- a sub-fief register of the site's own (#479, #482): only on a page that is marked for one ---------------------------------------------
+// The site around the map hands over a new sign-in token while the map is open (#501).
+function newToken(token) {
+  if (!token) return;
+  if (fiefFeed) void fiefFeed.renew(token); else earlyToken = token;
+}
+// Nobody who may see them is signed in any more: the members' sub-fiefs, their pictures and every word about one leave the page together.
+function clearFiefs() {
+  store.dropFiefs(); // the places, the search results and the open card, by way of "static"
+  fiefPictures.clear();
+  dropOwnPictures();
+  hideTip();
+  tip.replaceChildren(); // what is hidden has their names in it all the same
+  if ($("dossier").hidden) $("dossier").replaceChildren();
+  $("toast").hidden = true; $("toast").textContent = "";
+  view.hoverUid = null;
+  say("");
+  dirty = true;
+  scheduleHash(); // the link does not go on naming the one that was open
+}
 const copiesFor = (key, sietch) => {
   const copies = key === store.s.mapKey ? sietchList() : instancesOf(store.s.config, key);
   return { copies, copy: sietch ? copies.find((c) => sameName(c.name, sietch)) : null };
@@ -814,14 +841,19 @@ async function showFor(key, sietch) {
   return { moved: !here, missing: Boolean(sietch) && !copy, left };
 }
 async function startRegister() {
-  if (document.documentElement.dataset.fiefRegister !== "1") return; // neither the panel nor the client is even loaded
-  const [{ createFiefPanel }, { createPointPicker }] = await Promise.all([import("./fiefPanel.js"), import("./pointPicker.js")]);
+  if (!hasRegister) return; // neither the panel nor the client is even loaded
+  const [{ createFiefPanel }, { createPointPicker }, { createFiefFeed }, { createFiefPictures }] = await Promise.all([import("./fiefPanel.js"), import("./pointPicker.js"), import("./fiefFeed.js"), import("./fiefPictures.js")]);
   const signIn = signInWith(fiefToken);
   let tries = 0;
-  const client = async () => {
+  const load = async () => {
     const { createRegister } = await (tries++ ? import(`./fiefRegister.js?try=${tries}`) : import("./fiefRegister.js")); // a browser may remember that a file did not come: the next try has another address
-    return createRegister({ signIn, maps: () => (store.s.config?.maps || []).map((m) => m.key), onMine: store.settleFiefs });
+    return createRegister({ signIn, maps: () => (store.s.config?.maps || []).map((m) => m.key), onMine: store.settleFiefs, onState: (code, error) => { fiefFeed.heard(code); app.fiefs.heard(code, error); } });
   };
+  let loaded = null; // one client for the page: the token signs in once, so a second one would be signed out
+  const client = () => (loaded ??= load().catch((error) => { loaded = null; throw error; }));
+  fiefPictures = createFiefPictures({ image: async (name, options) => (await client()).image(name, options) });
+  usePictures(fiefPictures);
+  fiefFeed = createFiefFeed({ client, load: store.loadFiefs, clear: clearFiefs, isHidden: () => document.hidden, onNote: (words) => { view.fiefNote = words; panels.refreshLayers(); }, onFault: (error) => console.error(error) });
   const picker = createPointPicker({ cam, reduced: () => view.reduced, onChange: () => { app.fiefs.pinChanged(); dirty = true; } });
   let tabStorage = null;
   try { tabStorage = window.sessionStorage; } catch { /* blocked: the entries are kept while the page is open */ }
@@ -829,7 +861,7 @@ async function startRegister() {
     rail: $("rail"), nav: $("mobile-nav"), canvas, icon: (size) => icons().node(FIEF_KIND, size), client, picker, storage: tabStorage, toast: app.toast, registerHint: document.documentElement.dataset.fiefCharacters,
     map: {
       key: () => store.s.mapKey, label: (key) => store.s.config.maps.find((m) => m.key === key)?.label || key, show: showFor, shows: showsNow, narrow: () => PHONE.matches,
-      flyTo: (fief) => app.flyTo(fief.x, fief.y, null), showFief: store.showFief, hideFief: store.hideFief,
+      flyTo: (fief) => app.flyTo(fief.x, fief.y, null), showFief: (fief) => { if (fiefFeed.open()) store.showFief(fief); }, hideFief: store.hideFief,
       // the member must see what was just saved: its kind is switched on, and a search that would hide it is cleared
       reveal() { if (view.query) { $("q").value = ""; setQuery(""); } if (view.off.delete(FIEF_KIND)) app.filtersChanged(); panels.refreshLayers(); }
     },
@@ -840,6 +872,8 @@ async function startRegister() {
   new ResizeObserver(syncSheetInset).observe($("rail").querySelector(".fiefs"));
   if (fiefToken) void app.fiefs.warm(); // a token does not live long, so it is used now; what went wrong is said when the panel is opened
   else app.fiefs.forget(); // opened signed out: what a member typed before in this tab is not for the next one
+  void fiefFeed.start();
+  newToken(earlyToken);
 }
 
 // ---- boot -------------------------------------------------------------------------------------------------------------
@@ -907,7 +941,7 @@ async function boot() {
     await switchMap(type, { keepView: true, partition: back.partition });
   });
   setInterval(() => { panels.refreshPrescience(); }, 1000);
-  startRegister().catch((error) => console.error(error)); // the map works without it
+  startRegister().catch((error) => { view.fiefNote = FIEF_NOTES.down; store.dropFiefs(); panels.refreshLayers(); console.error(error); }); // the map works without it
 
   requestAnimationFrame(frame);
   initSignIn();

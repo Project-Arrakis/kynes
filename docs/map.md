@@ -137,7 +137,7 @@ With `KYNES_HOST_LAYERS=1` a page of the same origin that shows the map in a fra
 
 An operator who keeps a list of members' sub-fiefs can show it on the map: a marker with the name, the member's name and a picture (#449). Off by default. The service reads a folder and nothing else: it fetches nothing and writes nothing. The marker is a plate with a pointer, and the tip of the pointer is the place.
 
-**Everybody who can open the map sees the list.** Names, positions and pictures of people's bases are shown to every visitor. Get the members' agreement first, and take an entry out when a member asks. The service says so once at start (`map.fiefs_on`).
+**Everybody who can open the map sees the list.** Names, characters, positions and pictures of people's bases are shown to every visitor. Get the members' agreement first, and take an entry out when a member asks. The service says so once at start (`map.fiefs_on`).
 
 The folder (`KYNES_FIEFS_DIR`) holds `fiefs.json` and a folder `pictures`:
 
@@ -156,7 +156,7 @@ The folder (`KYNES_FIEFS_DIR`) holds `fiefs.json` and a folder `pictures`:
 - `KYNES_FIEFS_DIR` itself may be a link to a folder of its own. Inside it nothing may be one: a linked `fiefs.json`, `pictures` folder or picture is refused, so a link never shows a file from elsewhere. The log says `link` or `system-folder` and what to do (`map.fiefs_refused` for the list, `map.fiefs_picture_refused` for a picture, once for each list).
 - To change the list, write the new one beside it and rename it over `fiefs.json`. No restart: the service looks every 30 seconds and an open page asks every five minutes. An entry that is gone leaves the map, and its picture is no longer served, also not from a browser's own copy. Deleting `fiefs.json` takes everything off.
 
-**Version 2: more than one map, and the character (#475).** In a version 2 list each sub-fief says its own map, and may name its sietch and the character that holds it. Everything above holds for both versions, but for what this part says. The map reads either version; it never changes your file.
+**Version 2: more than one map, and the character (#475).** In a version 2 list each sub-fief says its own map, and may name its sietch and the character that holds it. Everything above holds for both versions, except where this part says otherwise. The map reads either version; it never changes your file.
 
 ```json
 { "v": 2, "fiefs": [
@@ -168,7 +168,7 @@ The folder (`KYNES_FIEFS_DIR`) holds `fiefs.json` and a folder `pictures`:
 - `sietch` works as in version 1, for its own entry. Leave it out for a sub-fief that belongs on every sietch of its map.
 - `character` may be left out. The cards and the search result show it with the member, as "Example Pilot (example-one)", and the search finds both. **It puts a character and a member's name side by side for everybody who can open the map**, so ask the members about that too.
 - Each `id` is used once in the whole file, not once for each map.
-- Kynes 0.8.1 and older read version 1 only. They refuse a version 2 list (`version`): a service keeps its last good list until it is restarted and then shows none, a page that is open keeps what it shows, and a newly opened page shows none. Change to version 2 after every copy of the page has been updated, and go back to a version 1 list before you go back to an older Kynes.
+- Kynes 0.8.1 and older read version 1 only. They refuse a version 2 list (`version`). A service keeps its last good list until it is restarted and then has none: a page that is open keeps what it shows until the service is restarted. Where a site serves the file itself, a page that is open keeps what it shows and a newly opened page shows none. Change to version 2 after every copy of the page has been updated, and go back to a version 1 list before you go back to an older Kynes.
 
 A site that serves the page's files itself, with its map data from another service (see [embedding.md](embedding.md)), does not need the setting. It puts `data-fiefs="1"` on the page's `<html>` and answers `/api/map/fiefs` (the file) and `/api/map/fiefs/<name>` (the pictures, as `image/webp` with `X-Content-Type-Options: nosniff`) from its own folder. The page checks the list itself in the same way. Do not pass these two addresses on to the other service.
 

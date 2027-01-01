@@ -64,12 +64,13 @@ export function createFiefFeed({ client, load, clear, onNote, isHidden = () => f
   }
   async function run() {
     if (loading) return;
-    register?.check();
-    if (!isHidden() && !(out && !register?.can())) { // signed out: there is nothing to ask with before the next token
-      loading = true; asked = now();
-      try { do { again = false; await load(); } while (again); } finally { loading = false; }
-    }
-    plan();
+    try {
+      register?.check();
+      if (!isHidden() && !(out && !register?.can())) { // signed out: there is nothing to ask with before the next token
+        loading = true; asked = now();
+        do { again = false; await load(); } while (again);
+      }
+    } catch (error) { console.error(error); } finally { loading = false; plan(); } // an error of the page itself: the next list is read all the same, as it may say that a member is blocked
   }
 
   return {

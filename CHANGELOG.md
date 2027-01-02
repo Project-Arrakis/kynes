@@ -4,6 +4,11 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+- **The Deep Desert keeps its layout while its server is off (#525).** The map showed the plain picture and none of the week's places until the Deep Desert was started, also after a restart of the map. It now takes the week's layout from the Coriolis seed, which the other servers state too, and never shows it past the end of its week.
+  - **For operators:** nothing to do, no new setting or request. `map.dd_layout_changed` now says whether the number came from the layout or the seed. `KYNES_DD_LAYOUT` still overrides; if you set it to cover this gap, remove it.
+
 ## [0.10.0] - 2027-01-01
 
 ### Added

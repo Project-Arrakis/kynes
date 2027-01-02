@@ -88,7 +88,7 @@ test("a change is logged once, with the layout number only; the same answer agai
   const { client } = fake([{ coriolisLayout: null }, { coriolisLayout: 6 }, { coriolisLayout: 6 }, { coriolisLayout: 7, secret: "TEXT-FROM-CONSOLE" }, { coriolisLayout: null }]);
   const src = createLayoutSource({ client, log: (event, fields) => logs.push([event, fields]), timers: idle });
   for (let i = 0; i < 5; i += 1) await src.refresh();
-  assert.deepEqual(logs, [["map.dd_layout_changed", { layout: 6, from: null }], ["map.dd_layout_changed", { layout: 7, from: 6 }], ["map.dd_layout_changed", { layout: null, from: 7 }]]);
+  assert.deepEqual(logs, [["map.dd_layout_changed", { layout: 6, from: null, source: "layout" }], ["map.dd_layout_changed", { layout: 7, from: 6, source: "layout" }], ["map.dd_layout_changed", { layout: null, from: 7 }]]);
   assert.ok(!JSON.stringify(logs).includes("TEXT-FROM-CONSOLE"));
 });
 
@@ -211,4 +211,151 @@ test("docs: the restart remedy is named, the row says the setting once, the expi
   assert.match(map, /restart[^\n]*`KYNES_DD_LAYOUT`|`KYNES_DD_LAYOUT`[^\n]*restart/i);
   assert.match(map, /map\.dd_layout_expired/);
   assert.match(text("CHANGELOG.md").split("\n## [0.3.8]")[0], /#283\b/);
+});
+
+// #525: the Console reads `coriolisLayout` from the Deep Desert server, so it is null while that server is off. `coriolisSeed` comes from every server of the farm,
+// and on a multiplayer server its number is the layout's. Invented dates and numbers only.
+const NOW = Date.parse("2030-01-02T12:00:00.000Z");
+const END = "2030-01-05T03:00:00.000Z";
+const NEXT_END = "2030-01-12T03:00:00.000Z";
+const ended = Date.parse(END);
+const off = (seed, extra = {}) => ({ coriolisLayout: null, coriolisSeed: seed, coriolisNextCycleAt: END, coriolisSeedStaleSince: "", ...extra });
+
+function at(answers, start = NOW) {
+  const clock = { t: start };
+  const logs = [];
+  const { client, calls } = fake(answers);
+  const src = createLayoutSource({ client, now: () => clock.t, log: (event, fields) => logs.push([event, fields]), timers: idle });
+  return { src, clock, logs, calls };
+}
+
+test("#525 the Deep Desert is off: the seed's number is the layout, and the log says it came from the seed", async () => {
+  const { src, logs } = at([off("cor-9", { rows: ["TEXT-FROM-CONSOLE"] })]);
+  await src.refresh();
+  assert.equal(src.current(), 9);
+  assert.deepEqual(logs, [["map.dd_layout_changed", { layout: 9, from: null, source: "seed" }]]);
+});
+
+test("#525 a restart of the map service while the Deep Desert is off: the first read gives the layout, also without a coriolisLayout field", async () => {
+  const { coriolisLayout, ...missing } = off("cor-4");
+  assert.equal(coriolisLayout, null);
+  for (const [body, want] of [[off("cor-9"), 9], [missing, 4], [off("cor-11"), 11]]) {
+    const { src } = at([body]);
+    assert.equal(src.current(), null);
+    await src.refresh();
+    assert.equal(src.current(), want);
+  }
+});
+
+test("#525 layout 0: from the seed and from the Console", async () => {
+  for (const body of [off("cor-0"), off("", { coriolisLayout: 0 })]) {
+    const { src } = at([body]);
+    await src.refresh();
+    assert.equal(src.current(), 0);
+  }
+});
+
+test("#525 bad seeds and bad dates give no layout", async () => {
+  const seeds = ["", "cor-12", "cor--1", "cor-+1", "cor-9x", "cor-09", "cor- 9", "cor-9\n", "COR-9", "9", 9, { toString: "cor-9" }, ["cor-9"], null, undefined, `cor-${"1".repeat(100_000)}`];
+  const dates = ["", "soon", "2030-01-05", "2030-13-05T03:00:00.000Z", "2030-01-01T03:00:00.000Z", new Date(NOW).toISOString(), ended, null, undefined];
+  const bodies = [...seeds.map((seed) => off(seed)), ...dates.map((d) => off("cor-9", { coriolisNextCycleAt: d })), off("cor-9", { coriolisSeedStaleSince: "2030-01-01T03:00:00.000Z" }), off("cor-9", { coriolisSeedStaleSince: undefined })];
+  for (const body of bodies) {
+    const { src } = at([body]);
+    await src.refresh();
+    assert.equal(src.current(), null, String(JSON.stringify(body)).slice(0, 200));
+  }
+  // A coriolisLayout that is there but not a layout is not replaced by the seed.
+  const { src } = at([off("cor-9", { coriolisLayout: 12 }), off("cor-9")]);
+  await src.refresh();
+  assert.equal(src.current(), null);
+  await src.refresh();
+  assert.equal(src.current(), 9, "and the same seed with a null layout is read");
+});
+
+test("#525 the week is over by the clock: no layout from then on, while reads fail or answer 304, and one line says so", async () => {
+  for (const source of [off("cor-9"), off("cor-9", { coriolisLayout: 9 })]) {
+    for (const later of ["304", Object.assign(new Error("secret"), { status: 503 })]) {
+      const { src, clock, logs } = at([source, later, later], ended - 60_000);
+      await src.refresh();
+      assert.equal(src.current(), 9);
+      clock.t = ended - 1;
+      assert.equal(src.current(), 9, "the last moment of the week");
+      clock.t = ended;
+      assert.equal(src.current(), null);
+      await src.refresh();
+      assert.equal(src.current(), null);
+      clock.t += 60_000;
+      await src.refresh();
+      assert.equal(src.current(), null);
+      assert.deepEqual(logs.filter(([e]) => e === "map.dd_layout_week_over"), [["map.dd_layout_week_over", { layout: 9 }]]);
+    }
+  }
+});
+
+test("#525 the week ends between two reads: a 304 does not bring the layout back, though nobody asked in between", async () => {
+  const { src, clock } = at([off("cor-9"), "304"], ended - 30_000);
+  await src.refresh();
+  assert.equal(src.current(), 9);
+  clock.t = ended + 30_000;
+  await src.refresh();
+  assert.equal(src.current(), null);
+});
+
+test("#525 the Console marks the seed as of a week that is over: the layout goes", async () => {
+  const { src, logs } = at([off("cor-9"), off("cor-9", { coriolisSeedStaleSince: END, coriolisNextCycleAt: "" })]);
+  await src.refresh();
+  assert.equal(src.current(), 9);
+  await src.refresh();
+  assert.equal(src.current(), null);
+  assert.deepEqual(logs.at(-1), ["map.dd_layout_changed", { layout: null, from: 9 }]);
+});
+
+test("#525 the Console's own layout with an end that has passed is not used, and one without an end is kept as before", async () => {
+  const past = at([off("cor-9", { coriolisLayout: 9 })], ended + 1);
+  await past.src.refresh();
+  assert.equal(past.src.current(), null);
+  assert.deepEqual(past.logs, []);
+  const open = at([{ coriolisLayout: 5 }, "304"]);
+  await open.src.refresh();
+  open.clock.t += 30 * 24 * 3_600_000;
+  await open.src.refresh();
+  assert.equal(open.src.current(), 5);
+});
+
+test("#525 a new week with a new seed is the new layout", async () => {
+  const { src, clock, logs } = at([off("cor-9"), off("cor-2", { coriolisNextCycleAt: NEXT_END })]);
+  await src.refresh();
+  clock.t = ended + 60_000;
+  assert.equal(src.current(), null);
+  await src.refresh();
+  assert.equal(src.current(), 2);
+  assert.deepEqual(logs.at(-1), ["map.dd_layout_changed", { layout: 2, from: null, source: "seed" }]);
+});
+
+test("#525 when layout and seed differ the layout wins, and the log says so once for each change, numbers only", async () => {
+  const both = (layout, seed) => off(seed, { coriolisLayout: layout, note: "TEXT-FROM-CONSOLE" });
+  const { src, logs } = at([both(3, "cor-9"), both(3, "cor-9"), "304", both(3, "cor-8"), both(3, "cor-3"), both(3, "cor-8"), off("cor-9x", { coriolisLayout: 3 })]);
+  for (let i = 0; i < 7; i += 1) {
+    await src.refresh();
+    assert.equal(src.current(), 3);
+  }
+  assert.deepEqual(logs.filter(([e]) => e === "map.dd_layout_differs_from_seed").map(([, f]) => f), [{ layout: 3, seed: 9 }, { layout: 3, seed: 8 }, { layout: 3, seed: 8 }]);
+  assert.ok(!JSON.stringify(logs).includes("TEXT"));
+});
+
+test("#525 the override still wins over the seed", async () => {
+  const { client, calls } = fake([off("cor-9")]);
+  const src = createLayoutSource({ client, override: 3, now: () => ended + 1, timers: idle });
+  await src.refresh();
+  assert.equal(src.current(), 3);
+  assert.equal(calls.length, 0);
+});
+
+test("#525 docs: the seed, the end of the week and the single player limit are written down", () => {
+  const map = text("docs/map.md");
+  assert.match(map, /`coriolisSeed`/);
+  assert.match(map, /single player[^\n]*not the seed's number/i);
+  assert.match(map, /map\.dd_layout_week_over/);
+  assert.match(map, /map\.dd_layout_differs_from_seed/);
+  assert.match(text("CHANGELOG.md").split("\n## [0.10.0]")[0], /#525\b/);
 });

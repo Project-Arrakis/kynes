@@ -9,11 +9,11 @@ Kynes is built so the Console can offer it without any coupling.
 - These routes, all `GET`:
   - `/api/map/poi` and `/api/map/spice`: the fixed places;
   - `/api/realtime/stream`: the live stream (server-sent events), and `/api/realtime/objects`: the storms and the Coriolis storm, polled;
-  - `/api/map/markers`: for the live Deep Desert layout and for each map's picture name and rectangle;
+  - `/api/map/markers`: for the live Deep Desert layout (with the Coriolis seed and the end of its week) and for each map's picture name and rectangle;
   - `/api/map/partitions`: the running sietches and their names;
   - `/api/map/owned`: only when sign-in is switched on, with a second key scoped `ownedmap:read`.
 
-Kynes never calls the routes for players, bases, storage or vehicles. The answer of `/api/map/markers` holds rows of those too: Kynes reads only the layout and the pictures' entries from it, and copies, logs and serves nothing else. It writes nothing to the Console.
+Kynes never calls the routes for players, bases, storage or vehicles. The answer of `/api/map/markers` holds rows of those too: Kynes reads only the layout, the Coriolis seed with its two dates and the pictures' entries from it, and copies, logs and serves nothing else. It writes nothing to the Console.
 
 The Console is the one required source. Kynes can also read an optional **feed reader** that runs on the game host (worm breaches, bubbling spice fields, fallen ships, the complete resource lists); it is a separate program, set with `KYNES_FEED_URL`, and not something the Console has to provide.
 

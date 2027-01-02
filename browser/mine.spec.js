@@ -39,6 +39,14 @@ async function screenAt(page, place, [w, h]) {
   return { x: ax + (place.x - a.wx) * zoom, y: ay + (place.y - a.wy) * zoom };
 }
 
+// The card of a sub-fief under the pointer, with its picture loaded (#533).
+async function cardUnderPointer(page, at, picture) {
+  await page.mouse.move(at.x, at.y);
+  await expect(page.locator("#tip")).toContainText("Member sub-fief");
+  await expect.poll(() => page.locator("#tip img").evaluateAll((all) => all.every((img) => img.complete))).toBe(true);
+  await expect(page.locator("#tip")).toHaveScreenshot(picture, { maxDiffPixelRatio: 0.002 });
+}
+
 for (const look of LOOKS) {
   const name = look.join("-");
   for (const [view, gap, z] of [["near", 9000, 12], ["far", 110000, 1]]) {
@@ -68,6 +76,7 @@ for (const look of LOOKS) {
       const at = await screenAt(page, FIEF, [1440, 900]);
       await page.mouse.move(2, 890);
       await expect(page).toHaveScreenshot(`mine-over-fief-${name}.png`, { clip: { x: Math.max(0, at.x - 60), y: Math.max(0, at.y - 60), width: 120, height: 100 }, maxDiffPixelRatio: 0.002, timeout: 15_000 });
+      await cardUnderPointer(page, at, `mine-over-fief-tip-${name}.png`); // it says that the base is there too (#533)
     } finally {
       server.stop();
     }
@@ -114,6 +123,8 @@ for (const look of LOOKS) {
     try {
       await open(page, look, [1440, 900], server.url, { gap: 9000, z: 12 });
       await toastGone(page);
+      const alone = await screenAt(page, FIEF, [1440, 900]);
+      await cardUnderPointer(page, alone, `mine-fief-tip-${name}.png`); // no base on its spot: the card as it was
       const shared = await screenAt(page, { x: FIEF.x - 9000, y: FIEF.y }, [1440, 900]);
       await page.mouse.move(shared.x, shared.y);
       await expect(page.locator("#tip")).toContainText("Invented Neighbour Hold");

@@ -1,7 +1,8 @@
 // mine.js -- the signed-in player's places as /api/map/owned sends them: which each one is, and on which copy of a map it stands. No DOM.
 // A private list: it is drawn and said, never stored, searched, logged or written into a link.
 
-import { SHARED_KIND } from "./icons.js";
+import { OWN_CLAIM, SHARED_KIND } from "./icons.js";
+import { FIEF_KIND } from "./fiefs.js";
 
 const BASE_WORDS = Object.freeze({ owner: "Your base", "co-owner": "Your base (co-owner)", shared: "Shared with you" });
 export const VEHICLE_WORDS = "Your vehicle";
@@ -23,6 +24,9 @@ export function onCopy(p, { partition, count }) {
   if (Number.isInteger(p.partition_id) && Number.isInteger(partition)) return p.partition_id === partition;
   return count < 2;
 }
+
+// The mark of the player's own and co-owned bases: the claim plate, with its pip where members' sub-fiefs are on the map too.
+export const ownKind = (fiefsOnMap) => (fiefsOnMap ? OWN_CLAIM : FIEF_KIND);
 
 // The places to draw on the map and copy shown, as things the chart can pick. Shared bases first, so that the player's own lie on top of them.
 export function minePlaces(points, mapKey, copy) {

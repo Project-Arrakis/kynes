@@ -14,6 +14,12 @@
       "what": "the outline of the game's base glyph, traced by this project, on a plate and pointer drawn by this project; no picture file is shipped"
     },
     {
+      "kind": "mine-claim",
+      "drawn": "TILES in js/icons.js",
+      "texture": "T_UI_IconMapMarkerBase_D",
+      "what": "the claim plate of fief-member with a pip of this project's own: a signed-in player's own or co-owned base where members' sub-fiefs are shown too (without them the plate of fief-member is used as it is); no picture file is shipped"
+    },
+    {
       "kind": "mine-shared",
       "drawn": "TILES in js/icons.js",
       "texture": "T_UI_IconMapMarkerBase_D",

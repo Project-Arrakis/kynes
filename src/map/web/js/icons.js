@@ -149,7 +149,11 @@ export const PLATE_PAINT = Object.freeze({
 // traced one above. The middle of the diamond is the place, as the middle of the player's own square is. The roof line and the size keep it apart
 // from a member's claim plate, which has the same glyph, and from the diamonds of the resources.
 export const SHARED_KIND = "mine-shared";
+// The player's own and co-owned bases are the claim plate of a sub-fief (PLATES). On a map that also shows members' sub-fiefs theirs carry a pip at the
+// top right corner, a shape that tells the two apart without colour.
+export const OWN_CLAIM = "mine-claim";
 export const TILES = Object.freeze({
+  [OWN_CLAIM]: Object.freeze({ ...PLATES["fief-member"], pip: Object.freeze([55, 11, 9]) }),
   [SHARED_KIND]: Object.freeze({
     plate: "M32 13 L51 32 L32 51 L13 32 Z", roof: "M32 1 L59 28 L55 32 L32 9 L9 32 L5 28 Z", frameWidth: 2.6,
     glyph: PLATES["fief-member"].glyph, glyphAt: Object.freeze([18.98, 17.98, 0.2034]), glyphTop: 37, glyphFoot: 91, fit: Object.freeze([0, 0, 1])
@@ -259,6 +263,7 @@ export function tintPixels(data, rgb, { lit = false } = {}) {
 // A danger is not told by its colour alone: it gets a thick ring (a glyph) or a ring round the badge, a shape cue that survives
 // colour blindness. In Thumper the Sietch, which shares its glyph with the Cave, gets a double thin ring.
 export function paintPlan(kk, skin, look = "desert", area = false) {
+  if (kk === OWN_CLAIM) return { file: null, style: "plate", shape: TILES[kk], ...PLATE_PAINT[Object.hasOwn(PLATE_PAINT, skin) ? skin : "survey"], recolour: false };
   if (Object.hasOwn(TILES, kk)) return { file: null, style: "plate", shape: TILES[kk], ...TILE_PAINT[Object.hasOwn(TILE_PAINT, skin) ? skin : "survey"], recolour: false };
   if (Object.hasOwn(PLATES, kk)) return { file: null, style: "plate", shape: PLATES[kk], ...PLATE_PAINT[Object.hasOwn(PLATE_PAINT, skin) ? skin : "survey"], recolour: false };
   if (area && Object.hasOwn(AREA_SYMBOLS, kk)) {

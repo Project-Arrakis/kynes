@@ -935,7 +935,7 @@ async function boot() {
   // the copy shown changed under a map-type view (#344): what was picked or followed belongs to the other one
   store.on("moved", () => { view.selectedUid = null; view.followUid = null; panels.showDossier(null); paintLoading(); panels.refreshAll(); dirty = true; });
   store.on("static", () => {
-    paintLoading(); panels.refreshResults(); panels.refreshLayers(); dirty = true;
+    paintLoading(); panels.refreshResults(); panels.refreshLayers(); panels.refreshMine(); dirty = true; // an own plate wears its pip among sub-fiefs
     if (view.selectedUid?.startsWith("m:")) { const mine = store.s.byUid.get(view.selectedUid); if (mine) panels.refreshFief(mine); else app.select(null); } // #449: a sub-fief that is gone takes its card with it
     if (view.selectedUid?.startsWith("l:")) view.selectedRow = store.rowOf(view.selectedUid) ?? view.selectedRow; // a row's uid changes when its field goes from idle to active
     const now = view.selectedUid && store.shownUid(view.selectedRow || view.selectedUid); // the picked field started or stopped showing live: the card follows (#377)

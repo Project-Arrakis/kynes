@@ -190,7 +190,7 @@ Making the certificate is an operator step on the server that will present it (n
 
 ## Sign-in: your bases and vehicles
 
-Optional. Off unless all three settings are present. The public map stays anonymous; a signed-in player additionally sees their own and co-owned bases (squares), their vehicles (diamonds) and the bases shared with them (a dark diamond with a roof line, after the game's marker for an authorised base), and nobody else's. Each is drawn on its own copy of the map only (#337); a legend in the panel says which mark is which, and a mark has a tooltip and a details card. Their places are never searched or written into a link.
+Optional. Off unless all three settings are present. The public map stays anonymous; a signed-in player additionally sees their own and co-owned bases (the claim plate of a sub-fief, its pointer on the place; with a small pip at a corner where members' sub-fiefs are on the same map), their vehicles (diamonds) and the bases shared with them (a dark diamond with a roof line, after the game's marker for an authorised base), and nobody else's. Each is drawn on its own copy of the map only (#337); a legend in the panel says which mark is which, and a mark has a tooltip and a details card. Their places are never searched or written into a link.
 
 How it works:
 

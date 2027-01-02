@@ -20,7 +20,7 @@ import { plantsThinnedText } from "./resources.js";
 import { NOT_PER_SIETCH, PAUSE_USUAL_MS, feedNotes, pausedLive } from "./sietch.js";
 import { FIEF_MAPS, fiefOwner, picturePath } from "./fiefs.js";
 import { areasOf, rowCounts } from "./hazards.js";
-import { MINE_ORDER, TRUNCATED_WORDS, minePlaces } from "./mine.js";
+import { MINE_ORDER, TRUNCATED_WORDS, minePlaces, ownKind } from "./mine.js";
 
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -507,8 +507,8 @@ export function createPanels(app) {
   // #449: the list was read again: an open card of a sub-fief shows what it says now
   let fiefShown = null;
   const refreshFief = (item) => { if (item !== fiefShown) showDossier(item); };
-  // The picture of one of the player's marks: the square and the diamond the chart draws (map.css), or the tile of a shared base.
-  const mineIcon = (shape, big = false) => (shape === "shared" ? icons().node(SHARED_KIND, big ? 40 : 24) : h("span", { class: `mine-ico ${shape}`, "aria-hidden": "true" }));
+  // The picture of one of the player's marks, as the chart draws it: the plate of an own base, the tile of a shared one, the vehicle's diamond (map.css).
+  const mineIcon = (shape, big = false) => (shape === "vehicle" ? h("span", { class: "mine-ico", "aria-hidden": "true" }) : icons().node(shape === "shared" ? SHARED_KIND : ownKind(Boolean(s.fiefItems?.length)), big ? 40 : 24));
 
   // ---- the signed-in player's places (#467): what each mark means, and how many are on the map shown ---------------------------
   function refreshMine() {

@@ -1,4 +1,4 @@
-// A signed-in player's bases on the map (#467): their own and co-owned keep the square, one shared with them has its own mark, and the panel, the
+// A signed-in player's bases on the map (#467): their own and co-owned are the claim plate (with a pip beside members' sub-fiefs), one shared with them has its own mark, and the panel, the
 // tooltip and the card say which is which. Pictured in each look, beside a member's sub-fief and a resource node. Everything here is invented; the
 // sign-in and the list are answered by the check itself.
 
@@ -51,7 +51,7 @@ for (const look of LOOKS) {
         await page.mouse.move(2, 890);
         const at = await screenAt(page, FIEF, [1440, 900]);
         await page.mouse.move(2, 890);
-        await expect(page).toHaveScreenshot(`mine-${view}-${name}.png`, { clip: { x: Math.max(0, at.x - 130), y: Math.max(0, at.y - 70), width: 340, height: 140 }, maxDiffPixelRatio: 0.002, timeout: 15_000 });
+        await expect(page).toHaveScreenshot(`mine-${view}-${name}.png`, { clip: { x: Math.max(0, at.x - 145), y: Math.max(0, at.y - 70), width: 500, height: 140 }, maxDiffPixelRatio: 0.002, timeout: 15_000 });
       } finally {
         server.stop();
       }
@@ -63,23 +63,23 @@ for (const look of LOOKS) {
     try {
       await open(page, look, [1440, 900], server.url, { gap: 9000, z: 12 });
       await toastGone(page);
-      // the page's own painter draws them on a sheet: far (top) and near (bottom): the player's square, a shared base, a sub-fief, three resource nodes
+      // the page's own painter draws them on a sheet: far (top) and near (bottom): a vehicle, a shared base, an own base beside members' sub-fiefs, a sub-fief, three resource nodes
       await page.evaluate(async () => {
         const { icons } = await import("/js/iconPaint.js");
         const css = getComputedStyle(document.body);
         const sheet = document.createElement("canvas");
         sheet.id = "sheet";
-        sheet.width = 360; sheet.height = 120;
+        sheet.width = 420; sheet.height = 120;
         Object.assign(sheet.style, { position: "fixed", left: "0", top: "0", zIndex: "50", background: css.getPropertyValue("--bg") });
         document.body.append(sheet);
         const g = sheet.getContext("2d");
         const draw = (now) => {
-          g.clearRect(0, 0, 360, 120);
+          g.clearRect(0, 0, 420, 120);
           let missing = 0;
           [[30, 30, 22], [90, 40, 30]].forEach(([y, plate, node]) => {
             g.fillStyle = css.getPropertyValue("--accent"); g.strokeStyle = css.getPropertyValue("--ink"); g.lineWidth = 2;
-            g.beginPath(); g.rect(23, y - 7, 14, 14); g.fill(); g.stroke();
-            [["mine-shared", 36], ["fief-member", plate], ["res-azurite", node], ["res-titanium", node], ["res-basalt", node]].forEach(([kk, px], i) => {
+            g.beginPath(); g.moveTo(30, y - 9); g.lineTo(38, y); g.lineTo(30, y + 9); g.lineTo(22, y); g.closePath(); g.fill(); g.stroke();
+            [["mine-shared", 36], ["mine-claim", plate], ["fief-member", plate], ["res-azurite", node], ["res-titanium", node], ["res-basalt", node]].forEach(([kk, px], i) => {
               const pic = now.bitmap(kk, undefined, 128);
               if (pic) g.drawImage(pic, 90 + i * 56 - px / 2, y - px / 2, px, px); else missing += 1;
             });

@@ -116,3 +116,16 @@ test("#453 a node and a plant in the strip the newer picture adds are shown when
   assert.equal(nodeVerdict("HaggaBasin", { type: "ore", subtype: "BasaltOre", x: 360000, y: 0 }), "outside");
   assert.equal(nodeVerdict("HaggaBasin", { type: "ore", subtype: "BasaltOre", x: 360000, y: 0 }, WIDE), "ok");
 });
+
+test("#533 the Console's rows are judged again when the drawn picture changes, without waiting for their next read", async () => {
+  let frame = null; let reads = 0;
+  const strip = { id: "c1", type: "ore", subtype: "BasaltOre", name: "BasaltOre", x: 360000, y: 0, z: 0 };
+  const store = createStaticStore({ client: { async getJson(route) { reads += 1; return { rows: route === "/api/map/poi" ? [strip] : [] }; } }, publicTypes: TYPES, layout: () => null, frame: () => frame });
+  assert.deepEqual((await store.get("HaggaBasin")).rows.map((r) => r.id), []);
+  const asked = reads;
+  frame = WIDE;
+  assert.deepEqual((await store.get("HaggaBasin")).rows.map((r) => r.id), ["c1"]);
+  frame = null;
+  assert.deepEqual((await store.get("HaggaBasin")).rows.map((r) => r.id), []);
+  assert.equal(reads, asked, "no read of the Console for it");
+});

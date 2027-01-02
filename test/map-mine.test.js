@@ -263,3 +263,31 @@ test("the roof line's rim is inside the mark's square", () => {
     assert.ok(shape.fit[1] + shape.fit[2] * 1 - (Math.max(...rims.map((r) => r[1])) * shape.fit[2]) / 2 >= 0, skin);
   }
 });
+
+test("#533 the sub-fief's tooltip says that the player's own base is there too", () => {
+  const fief = fiefItem({ id: "f1", name: "Invented Fief", x: 40, y: 0, member: "example-one" });
+  const renderer = chart([row({ id: "a", x: 0, y: 0, access: "co-owner" })], { partition: null, count: 1 }, [fief]);
+  const own = renderer.stops().find((s) => s.item.mine);
+  const hit = renderer.pick(own.sx, own.sy);
+  assert.equal(hit.item.uid, "m:f1");
+  assert.match(describeMark(hit, "").detail, / · Your base \(co-owner\)$/);
+  assert.match(describeMark(hit, "").spoken, /Your base \(co-owner\)$/);
+});
+
+test("#533 a change of copy through the real store changes the marks, and closes the card of one that went", async () => {
+  const instances = { HaggaBasin: [{ partition: 1, name: "One", default: true }, { partition: 7, name: "Seven" }] };
+  const store = createStore({ fetchImpl: () => Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ maps: [{ key: "HaggaBasin", label: "Hagga Basin" }], instances }) }), EventSourceImpl: class { addEventListener() {} close() {} } });
+  await store.loadConfig();
+  const points = [row({ id: "a", partition_id: 1 }), row({ id: "b", partition_id: 7 })];
+  const selected = [];
+  const view = { mine: points, selectedUid: "o:base:a" };
+  const context = vm.createContext({ view, store, minePlaces: mine.minePlaces, app: { select: (uid) => selected.push(uid) }, tipOf: null, hideTip() {}, panels: { refreshMine() {} }, dirty: false });
+  const changed = vm.runInContext(`${between("function mineChanged()", "async function loadMine()")}\nmineChanged`, context);
+  store.openMap("HaggaBasin", 1);
+  changed();
+  assert.deepEqual(selected, []);
+  store.openMap("HaggaBasin", 7);
+  assert.deepEqual(mine.minePlaces(points, "HaggaBasin", store.copyShown()).map((p) => p.uid), ["o:base:b"]);
+  changed();
+  assert.deepEqual(selected, [null]);
+});

@@ -493,3 +493,22 @@ test("at sign-out the hidden card, the tooltip and the screen reader's line let 
   assert.equal($("dossier").textContent, "");
   assert.equal($("chart-sr").textContent, "");
 });
+
+test("paused words that only change with the feed's worms are not said to a screen reader again (#533)", () => {
+  const { $, panels, s } = mount({ mapKey: "DeepDesert", sources: [{ partition: 2, ready: false, n: 0 }] });
+  const worm = classifyLive({ i: "f:worm:1", k: "worm", c: "SandwormArrakis", x: 0, y: 0, z: 0 });
+  const said = () => $("chart-sr").textContent;
+  const both = said();
+  assert.match(both, /^Live worms and sandstorms are paused/);
+  s.live.set("w", worm); panels.refreshLayers();
+  assert.match(said(), /^Live sandstorms are paused/, "the first change is said");
+  s.live.delete("w"); panels.refreshLayers();
+  assert.match(said(), /^Live sandstorms are paused/, "the way back is not: what stands there is still true");
+  s.live.set("w", worm); panels.refreshLayers();
+  assert.match(said(), /^Live sandstorms are paused/);
+});
+
+test("the half hour is counted from when the service saw the pause, not from when this page did (#533)", () => {
+  const { $ } = mount({ mapKey: "DeepDesert", sources: [{ partition: 2, ready: false, n: 0, since: 1_000_000 - 31 * 60_000 }] });
+  assert.match($("chart-sr").textContent, /They come back by themselves\.$/);
+});

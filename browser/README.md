@@ -9,6 +9,7 @@ and WebKit, because what it checks is up to the browser. All three come with the
 | `bar.spec.js` | The zoom card and the status bar: names, the Cursor and Sector cells, the zoom buttons, contrast in each look (ported from `scripts/map-bar-check.py`) |
 | `words.spec.js` | The words about live worms and sandstorms that are paused after a map restart, and a Prescience line under the pointer: pictured and read in each look |
 | `mine.spec.js` | A signed-in player's own and shared bases: the marks beside a sub-fief and resource nodes, the legend, the tooltip and the card, in each look |
+| `hovers.spec.js` | Controls under the pointer in the two light looks, whose hover colours were under 4.5:1 (#532). |
 | `notes-newer.spec.js` | A page left open across an update: the release notes panel says so, pictured in each look |
 | `screens.spec.js` | A screenshot of each look at 390, 1024 and 1440 px, with a fixed clock, reduced motion and a frozen world |
 | `fiefs.spec.js` | Members' sub-fiefs from an invented folder (`KYNES_FIEFS_DIR`): hover card, details card, search, switch, an entry that is taken away, and a version 2 list with characters on two maps |

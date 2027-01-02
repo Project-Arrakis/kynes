@@ -59,6 +59,7 @@ test("#465 GET /api/map/notes answers the running version's notes as plain text,
     assert.match(r.headers["content-type"], /^text\/plain; charset=utf-8/);
     assert.equal(r.headers["x-content-type-options"], "nosniff");
     assert.equal(r.text, releaseNotes(VERSION));
+    assert.equal(r.headers["x-kynes-version"], VERSION, "the answer says whose notes it is (#468)");
     assert.equal((await s.get("/api/map/notes", "POST")).status, 405);
   } finally { s.stop(); }
   const none = await app({ notesDir: dirUrl(tempDir()) });
@@ -283,4 +284,17 @@ test("#465 docs: the embedding page says how a site gives its own notes, and the
   const unreleased = text("CHANGELOG.md").split("\n## [0.7.9]")[0]; // above the last release: still found when a release commit moves it under its own heading
   assert.match(unreleased, /#465\b/);
   assert.match(unreleased, /\*\*Embedding contract:\*\*[^\n]*#465/);
+});
+
+test("#468 notes of a newer version are not shown under this page's number", async () => {
+  const from = (version) => ({ ...answer(200, "Notes of another."), headers: { get: (n) => ({ "content-type": "text/plain", "x-kynes-version": version })[n.toLowerCase()] ?? null } });
+  const p = page({ replies: [from("0.8.0")] });
+  await p.els.ver.click();
+  assert.equal(p.els["notes-title"].textContent, "Kynes v0.7.9");
+  assert.equal(p.els["notes-text"].textContent, "The map has been updated since this page was opened. Reload the page to read what is new in v0.8.0.");
+  for (const v of ["0.7.9", "0.7.9-rc.2", "junk"]) {
+    const q = page({ replies: [from(v)] });
+    await q.els.ver.click();
+    assert.equal(q.els["notes-text"].textContent, "Notes of another.", v);
+  }
 });

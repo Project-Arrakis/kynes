@@ -492,3 +492,10 @@ test("a page without the mark is as it was: the open list, its picture by its ad
   expect(asked).toContain("/api/map/fiefs");
   expect(asked.filter((path) => /fief-register|fief(Register|Feed|Pictures|Panel)|pointPicker/.test(path))).toEqual([]);
 });
+
+test("the count of unread answers also falls for an answer read another way (#522)", async ({ page }) => {
+  await open(page);
+  await shown(page);
+  await page.evaluate(() => fetch("/api/fief-register/list").then((r) => r.arrayBuffer()));
+  await answered(page);
+});

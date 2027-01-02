@@ -92,3 +92,26 @@ test("store: the feed's list is held to the same rule and counted", async () => 
   assert.deepEqual(data.rows.map((r) => r.id).sort(), ["r1"]);
   assert.deepEqual(store.dropped().DeepDesert.feed, { outside: 1, kind: 1, kinds: { "res-jasmium": 1, "res-titanium": 1 } });
 });
+
+// #453: with the newer Hagga Basin picture drawn, its rectangle is the one nodes and plants are judged by. The strip between the two is at most 66 m wide.
+const WIDE = { minX: -469392, maxX: 367792, minY: -469392, maxY: 367792 };
+
+test("#453 a node and a plant in the strip the newer picture adds are shown when that picture is drawn, and not with the older one", async () => {
+  const feed = [
+    { i: 1, t: "ore", s: "BasaltOre", x: 360000, y: 0, z: 0, sp: 0 },
+    { i: 2, t: "flora", s: "Primrose", x: 0, y: -460000, z: 0 }
+  ];
+  let frame = null;
+  const store = createStaticStore({
+    client: { async getJson() { return { rows: [] }; } }, publicTypes: TYPES, layout: () => null, frame: () => frame,
+    resources: { due: () => false, ensure: async () => {}, peek: () => ({ state: "live", copy: { rows: feed, omitted: 0 } }) }
+  });
+  const old = await store.get("HaggaBasin");
+  assert.deepEqual(old.rows.map((r) => r.id), [], "the older picture: as before");
+  frame = WIDE;
+  const wide = await store.get("HaggaBasin");
+  assert.deepEqual(wide.rows.map((r) => r.id).sort(), ["r1", "r2"], "the same feed copy is judged again when the drawn picture changes");
+  assert.deepEqual(wide.area.plantsByArea.frame, WIDE, "the plants' cells are laid over the same rectangle");
+  assert.equal(nodeVerdict("HaggaBasin", { type: "ore", subtype: "BasaltOre", x: 360000, y: 0 }), "outside");
+  assert.equal(nodeVerdict("HaggaBasin", { type: "ore", subtype: "BasaltOre", x: 360000, y: 0 }, WIDE), "ok");
+});

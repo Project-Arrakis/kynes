@@ -114,3 +114,15 @@ test("the service says since when a source has not been ready, and forgets it wh
   clock += 1000; snap(false);
   assert.equal(source().since, 5_601_000);
 });
+
+test("a source that left the snapshot while not ready starts its time anew when it comes back (#533)", () => {
+  let clock = 5_000_000;
+  const hub = createRealtimeHub({ client: {}, allowedKinds: DEFAULT_PUBLIC_KINDS, now: () => clock, log: () => {}, timers: { setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {} } });
+  const snap = (sources) => hub.ingest({ event: "snap", data: JSON.stringify({ sources, objects: [] }) });
+  const down = [{ map: "DeepDesert_1", partition: 0, ready: false, n: 0 }];
+  snap(down); snap([]);
+  clock += 3_600_000; snap(down);
+  const sent = [];
+  hub.subscribe({ map: "DeepDesert", send: (event, payload) => sent.push(payload) });
+  assert.equal(sent.find((p) => p?.sources).sources[0].since, 8_600_000);
+});

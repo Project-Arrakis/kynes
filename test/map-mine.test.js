@@ -291,3 +291,25 @@ test("#533 a change of copy through the real store changes the marks, and closes
   changed();
   assert.deepEqual(selected, [null]);
 });
+
+test("#533 the card under the pointer is built anew when the own base on the spot comes or goes", () => {
+  const fief = fiefItem({ id: "f1", name: "Invented Fief", x: 40, y: 0, member: "example-one" });
+  let hit = { item: fief };
+  const built = [];
+  const noop = () => {};
+  const context = vm.createContext({
+    cam: { toWorld: () => [0, 0] }, store: { s: { mapDef: null } }, $: () => ({}), cursorText: () => "", sectorText: () => "", sectorTable: noop,
+    view: { hoverUid: null, selectedUid: null }, renderer: { pick: () => ({ ...hit }) }, canvas: { classList: { toggle: noop, remove: noop } },
+    describeMark: () => ({ spoken: "" }), panels: {}, icons: () => ({ node: noop }), markIconKind: noop, h: noop,
+    fiefCard: (item, icon, also) => { built.push(also ?? ""); return "card"; },
+    tip: { replaceChildren: noop, classList: { toggle: noop } }, say: noop, placeTip: noop, hideTip: noop, dirty: false
+  });
+  const hover = vm.runInContext(`let tipOf = null; let tipAlso = "";\n${between("function hover(x, y, e)", "} else if (area) {")}}\n}\nhover`, context);
+  const move = () => hover(0, 0, { pointerType: "mouse" });
+  move(); move();
+  assert.deepEqual(built, [""], "once for one place");
+  hit = { item: fief, also: "Your base (owner)" }; move(); move();
+  assert.deepEqual(built, ["", "Your base (owner)"]);
+  hit = { item: fief }; move();
+  assert.deepEqual(built, ["", "Your base (owner)", ""]);
+});

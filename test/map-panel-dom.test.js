@@ -512,3 +512,12 @@ test("the half hour is counted from when the service saw the pause, not from whe
   const { $ } = mount({ mapKey: "DeepDesert", sources: [{ partition: 2, ready: false, n: 0, since: 1_000_000 - 31 * 60_000 }] });
   assert.match($("chart-sr").textContent, /They come back by themselves\.$/);
 });
+
+test("the wait for the half hour is set anew when the service's time arrives later (#533)", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { $, panels, store, s } = mount({ mapKey: "DeepDesert", sources: [{ partition: 2, ready: false, n: 0 }] });
+  s.sources = [{ partition: 2, ready: false, n: 0, since: 1_000_000 - 29 * 60_000 }]; panels.refreshLayers();
+  store.serverNow = () => 1_000_000 + 61_500;
+  t.mock.timers.tick(61_500);
+  assert.match($("chart-sr").textContent, /They come back by themselves\.$/);
+});

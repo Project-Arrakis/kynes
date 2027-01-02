@@ -17,16 +17,35 @@ const NOTES = {
 };
 const MINUTE = 60_000; // the clock jumps (fastForward): to run through an hour draws every frame of it, and a slow machine needs longer than a check may take
 
-const underWay = new WeakMap(); // page -> its calls to the register that have no answer yet
+// In the page: `unread` is how many calls to the register it has not read the answer of.
+function countUnread() {
+  const own = window.fetch;
+  window.unread = 0;
+  window.fetch = async (...call) => {
+    if (!String(call[0]).includes("/api/fief-register/")) return own(...call);
+    const read = () => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); window.unread--; }; port2.postMessage(0); }; // after all that the answer sets off at once
+    window.unread++;
+    let answer;
+    try { answer = await own(...call); } catch (error) { read(); throw error; }
+    for (const how of ["text", "blob"]) { const as = answer[how].bind(answer); answer[how] = () => as().finally(read); } // the page reads each answer in one of these two ways
+    return answer;
+  };
+}
+const answered = (page) => expect.poll(() => page.evaluate(() => window.unread)).toBe(0);
+// The clock jumps only when every answer has been read, however slow the machine is (#519). The page gives up a call after twenty seconds of its own clock, so an answer
+// that is on its way would never come; and a wait the service asks for begins when its answer is read.
+async function later(page, ms) {
+  await answered(page);
+  await page.clock.fastForward(ms);
+}
 // `asked`: the path of every request of the page, with how it signed in.
 async function open(page, { signed = true, hash = "#map=HaggaBasin&x=-95000&y=-70000&z=6", clock = false, prepare = () => {}, ...options } = {}) {
   const asked = [];
   page.on("request", (r) => asked.push(r.url()));
-  const under = new Set();
-  underWay.set(page, under);
-  page.on("request", (r) => { if (r.url().includes("/api/fief-register/")) under.add(r); });
-  for (const over of ["requestfinished", "requestfailed"]) page.on(over, (r) => under.delete(r));
-  if (clock) await page.clock.install();
+  if (clock) {
+    await page.clock.install();
+    await page.addInitScript(countUnread);
+  }
   const service = await withRegister(page, { origin: ORIGIN, ...options });
   service.add("two", { id: "r1", map: "HaggaBasin", name: "Example Tower", character: "Example Trader", x: -95000, y: -70000, picture: PICTURE });
   service.add("one", { id: "r2", map: "HaggaBasin", name: "Example Camp", character: "Example Pilot", x: -60000, y: -50000, picture: PICTURE });
@@ -91,13 +110,13 @@ test("a blocked member: everything goes within seventy seconds, and the layer sa
   const { service } = await open(page, { clock: true });
   await openCard(page);
   service.block("one");
-  await page.clock.fastForward(70_000);
+  await later(page, 70_000);
   await expect(row(page)).toContainText(NOTES.blocked);
   await nothingLeft(page);
   await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
   await expect(panel(page).getByRole("heading", { level: 3 })).toHaveText("You can't add sub-fiefs");
   service.unblock("one");
-  await page.clock.fastForward(70_000);
+  await later(page, 70_000);
   await expect(row(page)).toContainText(NOTES.ended);
   await hand(page, service.token());
   await shown(page);
@@ -113,13 +132,13 @@ test("blocked before the page is opened: nothing is ever shown", async ({ page }
 test("a page that stays open past the session: everything goes when the two hours are over, and the next token brings it back", async ({ page }) => {
   const { service, routes } = await open(page, { clock: true });
   await openCard(page);
-  await page.clock.fastForward(119 * MINUTE);
+  await later(page, 119 * MINUTE);
   await expect(page.locator("#dossier h3")).toHaveText("Example Tower");
-  await page.clock.fastForward(MINUTE);
+  await later(page, MINUTE);
   await expect(row(page)).toContainText(NOTES.ended);
   await nothingLeft(page);
   const asked = routes().length;
-  await page.clock.fastForward(10 * MINUTE);
+  await later(page, 10 * MINUTE);
   expect(routes().length).toBe(asked);
   await hand(page, service.token());
   await shown(page);
@@ -129,9 +148,9 @@ test("the service cannot be reached: what is shown stays, but not past the end o
   const { service } = await open(page, { clock: true });
   await openCard(page);
   service.fail("list", "page", 1000);
-  await page.clock.fastForward(118 * MINUTE);
+  await later(page, 118 * MINUTE);
   await expect(page.locator("#dossier h3")).toHaveText("Example Tower");
-  await page.clock.fastForward(2 * MINUTE);
+  await later(page, 2 * MINUTE);
   await expect(row(page)).toContainText(NOTES.ended);
   await nothingLeft(page);
 });
@@ -143,10 +162,9 @@ test("a picture that is refused for too many requests comes by itself, and not b
   const refused = page.waitForResponse((r) => r.status() === 429);
   await page.locator("#results button", { hasText: "Example Tower" }).click();
   await refused;
-  await page.waitForTimeout(300); // the page has read it, and its wait has begun
-  await page.clock.fastForward(19_000);
+  await later(page, 19_000);
   expect(routes()).not.toContain("picture");
-  await page.clock.fastForward(6_100); // 20 seconds, and up to five more by chance
+  await later(page, 6_100); // 20 seconds, and up to five more by chance
   await expect.poll(() => page.locator("#dossier img").evaluate((i) => i.naturalWidth)).toBe(320);
 });
 
@@ -155,13 +173,13 @@ test("too many requests, said by something before the service for ten minutes: t
   let over = false;
   await page.route("**/api/fief-register/picture/*", (route) => (over ? route.fallback() : route.fulfill({ status: 429, json: { success: false } })));
   await shown(page);
-  const refused = async (go) => { const told = page.waitForResponse((r) => r.status() === 429); await go(); await told; await page.waitForTimeout(150); }; // and the page has read it
+  const refused = async (go) => { const told = page.waitForResponse((r) => r.status() === 429); await go(); await told; await answered(page); };
   await refused(() => page.locator("#results button", { hasText: "Example Tower" }).click());
   const picture = page.locator("#dossier img");
-  for (let i = 0; i < 9; i++) await refused(() => page.clock.fastForward(65_100));
+  for (let i = 0; i < 9; i++) await refused(() => later(page, 65_100));
   await expect(picture).toHaveCount(1);
   over = true;
-  await page.clock.fastForward(65_100);
+  await later(page, 65_100);
   await expect.poll(() => picture.evaluate((i) => i.naturalWidth)).toBe(320);
 });
 
@@ -174,10 +192,10 @@ test("one picture is refused for too many requests: no other one is asked for be
   await refused;
   await page.locator("#results button", { hasText: "Example Camp" }).click();
   await expect(page.locator("#dossier h3")).toHaveText("Example Camp");
-  await page.clock.fastForward(19_000);
+  await later(page, 19_000);
   await page.waitForTimeout(300);
   expect(routes()).not.toContain("picture");
-  await page.clock.fastForward(6_100); // 20 seconds, and up to five more by chance
+  await later(page, 6_100); // 20 seconds, and up to five more by chance
   await expect.poll(() => page.locator("#dossier img").evaluate((i) => i.naturalWidth)).toBe(320);
 });
 
@@ -187,12 +205,12 @@ test("the list is refused with a page that gives no reason: everything goes at o
   await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
   await expect(panel(page)).toContainText("Example Camp");
   service.fail("list", { status: 403, body: "<html><body>Forbidden</body></html>" });
-  await page.clock.fastForward(70_000);
+  await later(page, 70_000);
   await expect(row(page)).toContainText(NOTES.down);
   await nothingLeft(page);
   await expect(panel(page).getByRole("heading", { level: 3 })).toHaveText("Your sub-fiefs can't be shown");
   await expect(panel(page)).toContainText("Your sub-fiefs can't be loaded right now. Try again in a few minutes.");
-  await page.clock.fastForward(10_100); // five seconds, and up to five more by chance
+  await later(page, 10_100); // five seconds, and up to five more by chance
   await expect(page.locator("#results button")).toHaveCount(2);
   await expect(panel(page)).toContainText("Signed in as example-one");
   await expect(panel(page)).toContainText("Example Camp");
@@ -207,12 +225,6 @@ async function refuses(page, what) {
   return () => { on = false; };
 }
 const count = (asked, what) => asked.filter((url) => url.includes(`/api/fief-register/${what}`)).length;
-// Every call has its answer, and the page has had a moment to read the last one. The page gives up a call after twenty seconds of its own clock: when the clock jumps
-// over an answer that is on its way, that answer never comes (#519).
-async function answered(page) {
-  await expect.poll(() => underWay.get(page).size).toBe(0);
-  await page.waitForTimeout(100);
-}
 // The sub-fiefs are back, and then three minutes, list after list: they are not gone for a moment, as every change of the results is looked at.
 async function stays(page) {
   await expect(page.locator("#results button")).toHaveCount(2);
@@ -223,9 +235,8 @@ async function stays(page) {
     return all;
   });
   for (let i = 0; i < 3; i++) {
-    await answered(page);
     const list = page.waitForResponse((r) => r.url().endsWith("/api/fief-register/list"));
-    await page.clock.fastForward(70_000);
+    await later(page, 70_000);
     await list;
     await page.waitForTimeout(400); // what the list sets off has been asked for by then
   }
@@ -240,11 +251,11 @@ for (const [whose, how] of [["the service", { error: "too-many", retryAfter: 10 
     await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
     await expect(panel(page)).toContainText("Too many requests from your network right now.");
     await page.locator("#q").focus();
-    await page.clock.fastForward(70_100);
+    await later(page, 70_100);
     await expect.poll(() => count(asked, "mine")).toBe(2);
     await answered(page); // it is refused once more
     await expect(panel(page)).toContainText("Too many requests from your network right now.");
-    await page.clock.fastForward(70_100);
+    await later(page, 70_100);
     await expect(panel(page)).toContainText("Example Camp");
     expect(count(asked, "mine")).toBe(3);
     await expect(page.locator("#q")).toBeFocused();
@@ -259,7 +270,7 @@ test("the member's own list is refused again and again: everybody's sub-fiefs co
   const title = panel(page).getByRole("heading", { level: 3 });
   await expect(title).toHaveText("Your sub-fiefs can't be shown");
   await nothingLeft(page);
-  await page.clock.fastForward(10_100);
+  await later(page, 10_100);
   await expect(page.locator("#results button")).toHaveCount(2);
   await stays(page);
   expect(count(asked, "mine")).toBe(1);
@@ -281,7 +292,7 @@ test("every picture is refused again and again: the sub-fiefs come back and stay
   await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
   await expect(row(page)).toContainText(NOTES.down);
   await nothingLeft(page);
-  await page.clock.fastForward(10_100);
+  await later(page, 10_100);
   await expect(page.locator("#results button")).toHaveCount(2);
   await expect(panel(page)).toContainText("Example Camp");
   await stays(page);
@@ -292,14 +303,14 @@ test("every picture is refused again and again: the sub-fiefs come back and stay
   await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
   await expect.poll(() => count(asked, "picture")).toBeGreaterThan(first);
   await nothingLeft(page);
-  await page.clock.fastForward(21_000); // the second time it waits longer
+  await later(page, 21_000); // the second time it waits longer
   await expect(page.locator("#results button")).toHaveCount(2);
   await panel(page).getByRole("button", { name: "Close my sub-fiefs" }).click();
   const second = count(asked, "picture");
   await page.locator("#results button", { hasText: "Example Tower" }).click(); // a card asks for its own one, once
   await expect.poll(() => count(asked, "picture")).toBe(second + 1);
   await nothingLeft(page);
-  await page.clock.fastForward(36_000);
+  await later(page, 36_000);
   await stays(page);
   expect(count(asked, "picture")).toBe(second + 1);
   allow();
@@ -312,13 +323,13 @@ test("pictures are refused, and then somebody signs in: they are asked for anew,
   const allow = await refuses(page, "picture/*");
   await page.getByRole("button", { name: "My sub-fiefs", exact: true }).click();
   await nothingLeft(page);
-  await page.clock.fastForward(10_100);
+  await later(page, 10_100);
   await stays(page);
   const first = count(asked, "picture");
   await hand(page, service.token("two"));
   await expect.poll(() => count(asked, "picture")).toBe(first + 1); // they have one sub-fief
   await nothingLeft(page);
-  await page.clock.fastForward(21_000);
+  await later(page, 21_000);
   await expect(panel(page)).toContainText("Signed in as example-two");
   await stays(page);
   expect(count(asked, "picture")).toBe(first + 1);
@@ -369,20 +380,20 @@ for (const back of ["focus", "pageshow"]) {
     const { service, routes } = await open(page, { clock: true });
     const look = () => page.evaluate((name) => window.dispatchEvent(new Event(name)), back);
     await shown(page);
-    await page.clock.fastForward(6_000);
+    await later(page, 6_000);
     const busy = page.waitForResponse((r) => r.status() === 503);
     service.fail("list", { error: "busy", retryAfter: 30 });
     await look();
     await busy;
-    await page.clock.fastForward(10_000);
+    await later(page, 10_000);
     const asked = routes().length;
     await look();
     await page.waitForTimeout(300);
     expect(routes().length).toBe(asked);
-    await page.clock.fastForward(26_000); // 30 seconds, and up to five more by chance
+    await later(page, 26_000); // 30 seconds, and up to five more by chance
     await expect.poll(() => routes().length).toBe(asked + 1);
     service.endSessions();
-    await page.clock.fastForward(6_000);
+    await later(page, 6_000);
     await look();
     await expect(row(page)).toContainText(NOTES.ended);
     await nothingLeft(page);

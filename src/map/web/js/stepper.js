@@ -2,6 +2,7 @@
 //
 // The model, in one line: Tab leaves the map as it does any control; Enter on the map starts stepping through the markers in view;
 // then Tab and Shift+Tab step, Enter zooms to a group or opens a place, and Escape (or Tab past either end) leaves.
+import { middleOf } from "./cluster.js";
 import { nextStopIndex, stepText, summaryText } from "./describe.js";
 
 // deps: renderer() -> the chart's renderer or null; view (gets `focus`); cam; app ({ flyTo, selectItem }); say(text) for the live
@@ -58,7 +59,7 @@ export function createStepper({ renderer, view, cam, app, say, where, markDirty,
         e.preventDefault();
         clear();
         if (!hit) return;
-        if (hit.cluster) app.flyTo(hit.x, hit.y, null, { zoomBoost: Math.max(cam.zoom / cam.fitZoom * 2.2, 2.6) });
+        if (hit.cluster) app.flyTo(...middleOf(hit), null, { zoomBoost: Math.max(cam.zoom / cam.fitZoom * 2.2, 2.6) });
         else app.selectItem(hit.item);
       } else if (e.key === "Escape" && at && !view.host?.picking()) { // while the framing page waits for a point (#445) Escape ends that first
         e.preventDefault();

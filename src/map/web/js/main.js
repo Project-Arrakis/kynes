@@ -5,6 +5,7 @@ import { createStore, LOAD_LIMIT_MS } from "./store.js";
 import { askAgain } from "./startConfig.js";
 import { liveInterval } from "./live.js";
 import { createCamera } from "./camera.js";
+import { middleOf } from "./cluster.js";
 import { createRenderer } from "./render.js";
 import { createPanels, dropOwnPictures, fiefCard, fmtDist, h, usePictures } from "./panels.js";
 import { SPENT_WORDS, tokensOf } from "./names.js";
@@ -365,7 +366,7 @@ function endPointer(e) {
     if (hit?.cluster) {
       // A finger has no hover: say what the group was, then zoom into it.
       if (touch) app.toast(describeMark(hit, nearWords(hit.x, hit.y)).spoken);
-      app.flyTo(hit.x, hit.y, null, { zoomBoost: Math.max(cam.zoom / cam.fitZoom * 2.2, 2.6) }); hideHint();
+      app.flyTo(...middleOf(hit), null, { zoomBoost: Math.max(cam.zoom / cam.fitZoom * 2.2, 2.6) }); hideHint();
     } else if (hit) {
       if (hit.item.cat === "fief") hideTip();
       // #445: a finger has no hover and the framing page's mark has no card here: say what was tapped

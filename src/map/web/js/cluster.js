@@ -42,6 +42,9 @@ export const fieldPx = (sub, z = 1) => Math.round(FIELD_PX[fieldClass(sub)] * fi
 export const groupMaxPx = (z = 1) => fieldPx("large", z);
 // The picture of a group of `n` places when a single place is `size` px, at zoom `z` (relative to the fitted view).
 export const groupPx = (size, n, z = 1) => Math.min(groupMaxPx(z), Math.round(size * groupScale(n)));
+// The same widths before they are rounded, for how far an icon gives way (offsetOf): the icon grows by whole pixels while the map is zoomed, its place must not jump by them.
+export const fieldWidth = (sub, z = 1) => FIELD_PX[fieldClass(sub)] * fieldScale(z);
+export const groupWidth = (size, n, z = 1) => Math.min(fieldWidth("large", z), size * groupScale(n));
 // Groups are told apart by kind. A spice field is never grouped (there are a few hundred, each a landmark of its own size class), so
 // every one has a key of its own and is drawn where it is.
 // A cave of the game's large size class (#124) is drawn LARGE_CAVE_PLUS px larger than an ordinary cave at the same zoom (a landmark gets 6). It has a group of its own, so
@@ -82,50 +85,122 @@ export function cellWorld(px, zoom, prev = 0) {
 // part with the most places is followed until one place is left (of parts with as many, the first in a fixed order). The grids of the zoom steps are
 // nested, so the place found for a cell is the place of one of the groups it splits into: from step to step a marker stays where it is or goes into a bigger one.
 // Where it is depends on the places of the cell alone, not on their order or on what else is on the map. `items` has one place or more.
-export function anchorOf(items, cell) {
-  let list = items;
-  for (let half = cell / 2; list.length > 1 && half >= 0.5; half /= 2) {
-    const part = (i) => (Math.floor(i.x / half) & 1) * 2 + (Math.floor(i.y / half) & 1);
-    let a = 0; let b = 0; let c = 0; // no array: this runs some ten times for each group
-    for (let i = 0; i < list.length; i += 1) { const p = part(list[i]); if (p === 0) a += 1; else if (p === 1) b += 1; else if (p === 2) c += 1; }
-    const d = list.length - a - b - c;
-    const n = Math.max(a, b, c, d);
-    if (n === list.length) continue;
-    const most = n === a ? 0 : n === b ? 1 : n === c ? 2 : 3;
-    list = list.filter((i) => part(i) === most);
+export function anchorOf(items) {
+  room(items.length);
+  for (let i = 0; i < items.length; i += 1) { ix[i] = Math.floor(items[i].x * 2); iy[i] = Math.floor(items[i].y * 2); ids[i] = i; }
+  return items[anchorAmong(items.length)];
+}
+// The same for the first n numbers in `ids`, each a place at (ix, iy) in half units; the answer is one of the numbers. Arrays of numbers that are kept: every place
+// of a map goes through here each time the groups are built.
+let ix = new Int32Array(0); let iy = new Int32Array(0); let ids = new Int32Array(0); let after = new Int32Array(0);
+function room(n) { if (ix.length < n) [ix, iy, ids, after] = [0, 0, 0, 0].map(() => new Int32Array(n * 2)); }
+function anchorAmong(count) {
+  let n = count;
+  while (n > 1) {
+    // the widest cut that parts them is the highest bit in which two of the coordinates differ. The cuts above it part nothing.
+    const x0 = ix[ids[0]]; const y0 = iy[ids[0]];
+    let differ = 0;
+    for (let i = 1; i < n; i += 1) differ |= (ix[ids[i]] ^ x0) | (iy[ids[i]] ^ y0);
+    if (!differ) break;
+    const bit = 31 - Math.clz32(differ);
+    let a = 0; let b = 0; let c = 0;
+    for (let i = 0; i < n; i += 1) { const p = ((ix[ids[i]] >> bit) & 1) * 2 + ((iy[ids[i]] >> bit) & 1); if (p === 0) a += 1; else if (p === 1) b += 1; else if (p === 2) c += 1; }
+    const top = Math.max(a, b, c, n - a - b - c);
+    const most = top === a ? 0 : top === b ? 1 : top === c ? 2 : 3;
+    let to = 0;
+    for (let i = 0; i < n; i += 1) { const id = ids[i]; if (((ix[id] >> bit) & 1) * 2 + ((iy[id] >> bit) & 1) === most) ids[to++] = id; }
+    n = to;
   }
-  return list[0];
+  return ids[0];
 }
 
-// Sets pictures apart that lie on one another on the screen (#513). `marks` are { sx, sy, px } (the middle and the width of a picture), the one that stays
-// first; `placed` are others that stay. Two that are nearer than half a picture are brought to half a picture apart: the later one gives way, straight away
-// from the other where that is enough, else to the first free side, or the freest in a crowd, by half its own width at the most. Where there is room nothing moves. Changes sx and sy.
-// Nothing depends on where the view is when the coordinates do not: give them with one fixed origin.
-const TURNS = [0, 2, -2, 4, -4, 6, 1, -1, 3, -3, 5, -5].map((k) => (k * Math.PI) / 6);
-export function setApart(marks, placed = []) {
-  const grid = new Map();
-  const SIDE = 48; // more than the reach of the largest picture
-  const put = (m) => { const key = Math.floor(m.sx / SIDE) * 65536 + Math.floor(m.sy / SIDE); const at = grid.get(key); if (at) at.push(m); else grid.set(key, [m]); };
-  for (const m of placed) put(m);
-  for (const m of marks) {
-    const gx = Math.floor(m.sx / SIDE); const gy = Math.floor(m.sy / SIDE);
-    const near = [];
-    for (let i = gx - 1; i <= gx + 1; i += 1) for (let j = gy - 1; j <= gy + 1; j += 1) near.push(...(grid.get(i * 65536 + j) || []));
-    // the room left to the nearest other, below zero when one is covered
-    const room = (x, y) => { let least = Infinity; for (const o of near) least = Math.min(least, Math.hypot(x - o.sx, y - o.sy) - (o.px + m.px) / 4); return least; };
-    let best = near.length ? room(m.sx, m.sy) : 0;
-    if (best < 0) {
-      const { sx, sy } = m;
-      const over = near.reduce((a, o) => (Math.hypot(sx - o.sx, sy - o.sy) < Math.hypot(sx - a.sx, sy - a.sy) ? o : a));
-      const d = Math.hypot(sx - over.sx, sy - over.sy);
-      const away = d > 0.01 ? Math.atan2(sy - over.sy, sx - over.sx) : -Math.PI / 4;
-      const most = m.px / 2;
-      const go = (a, r) => { const x = sx + Math.cos(a) * r; const y = sy + Math.sin(a) * r; const left = room(x, y); if (left > best + 0.01) { best = left; m.sx = x; m.sy = y; } };
-      go(away, Math.min(most, (over.px + m.px) / 4 - d));
-      for (const r of [most, most / 2]) for (const turn of TURNS) { if (best >= -0.5) break; go(away + turn, r); }
+// Two icons that lie on one another on the screen are set apart (#513): the later one gives way, by half its own width at the most. Which way is settled once for a grid
+// of groups, from where the places are in the world and from their order, and never from the zoom or the view. How far goes evenly to nothing as the zoom moves the two
+// places apart. So an icon never hops: in a crowd some may still lie partly on one another, which is better than icons that change sides while the map is zoomed.
+const TURNS = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6].map((k) => [Math.cos((k * Math.PI) / 6), Math.sin((k * Math.PI) / 6)]);
+const CROWD = 8; // an icon looks at so many others, the nearest: in a pile of hundreds the rest change nothing
+const REACH = 0.5; // in cells: icons further apart than this hardly ever touch
+const HALF_ICON = 0.12; // in cells: about half an icon when a cell is 90 pixels wide, as it is zoomed out
+// `marks` are { x, y } in the world, those that stay first in order; `placed` are others that stay. Each mark gets `over`, the ones it gives way to (null: none is near),
+// and `way`, a direction, when offsetOf first asks for it: a map has thousands of groups and a view a few hundred. What it gets does not depend on what was asked before.
+export function giveWays(marks, cell, placed = []) {
+  const reach = REACH * cell; const side = 2 * reach; const half = HALF_ICON * cell;
+  const grid = new Map(); // square -> the marks in it, each with its number: -1 for one that stays
+  const put = (m, nth) => { const key = Math.floor(m.x / side) * 4194304 + Math.floor(m.y / side); const at = grid.get(key); if (at) at.push(m, nth); else grid.set(key, [m, nth]); };
+  for (const m of placed) put(m, -1);
+  for (let i = 0; i < marks.length; i += 1) { const m = marks[i]; m.over = undefined; m.way = null; m.settle = settle; m.nth = i; put(m, i); }
+  const near = new Array(CROWD); const nd = new Float64Array(CROWD); const nx = new Float64Array(CROWD); const ny = new Float64Array(CROWD);
+  // The nearest that stay before it, in order of distance.
+  function look(m) {
+    const gx = Math.round(m.x / side); const gy = Math.round(m.y / side); // the corner next to it: the four squares round it hold all that is in reach
+    let n = 0;
+    for (let i = gx - 1; i <= gx; i += 1) {
+      for (let j = gy - 1; j <= gy; j += 1) {
+        const at = grid.get(i * 4194304 + j);
+        if (!at) continue;
+        for (let k = 0; k < at.length; k += 2) {
+          const o = at[k];
+          if (at[k + 1] >= m.nth) break; // in order
+          const dx = m.x - o.x; const dy = m.y - o.y; const d = dx * dx + dy * dy;
+          if (d >= reach * reach || (n === CROWD && d >= nd[n - 1])) continue;
+          let to = n < CROWD ? n++ : n - 1;
+          for (; to > 0 && nd[to - 1] > d; to -= 1) { near[to] = near[to - 1]; nd[to] = nd[to - 1]; }
+          near[to] = o; nd[to] = d;
+        }
+      }
     }
-    put(m);
+    m.over = n ? near.slice(0, n) : null;
   }
+  // Where a mark is when it touches the nearest it gives way to.
+  const where = (m) => {
+    if (!m.over) return [m.x, m.y];
+    const far = half * Math.max(0, Math.min(1, 2 * (1 - Math.hypot(m.x - m.over[0].x, m.y - m.over[0].y) / half)));
+    return [m.x + m.way[0] * far, m.y + m.way[1] * far];
+  };
+  function turn(m) {
+    const n = m.over.length;
+    for (let k = 0; k < n; k += 1) { const [x, y] = where(m.over[k]); nx[k] = x; ny[k] = y; }
+    const o = m.over[0];
+    const d = Math.hypot(m.x - o.x, m.y - o.y);
+    const [ax, ay] = d > 0.01 * cell ? [(m.x - o.x) / d, (m.y - o.y) / d] : [Math.SQRT1_2, -Math.SQRT1_2]; // straight away from the nearest
+    let best = -1;
+    for (const [cos, sin] of TURNS) {
+      const wx = ax * cos - ay * sin; const wy = ax * sin + ay * cos;
+      let room = Infinity;
+      for (let k = 0; k < n; k += 1) { const x = m.x + wx * half - nx[k]; const y = m.y + wy * half - ny[k]; room = Math.min(room, x * x + y * y); }
+      room = Math.sqrt(room);
+      if (room > best + half * 0.01) { best = room; m.way = [wx, wy]; }
+      if (best >= half * 0.95) break;
+    }
+  }
+  // Those it gives way to are settled first, and those they give way to: no call in a call, as a long row of icons is a long chain.
+  function settle(mark) {
+    const chain = [];
+    const open = [mark];
+    while (open.length) {
+      const m = open.pop();
+      if (m.over !== undefined) continue;
+      look(m);
+      if (!m.over) continue;
+      chain.push(m);
+      for (const o of m.over) { if (o.over !== undefined || !o.settle) continue; if (o.settle === settle) open.push(o); else o.settle(o); }
+    }
+    chain.sort((a, b) => a.nth - b.nth).forEach(turn);
+  }
+}
+// How far a mark gives way at this zoom, in pixels: [x, y]. `px(mark)` is the width of an icon.
+const NONE = Object.freeze([0, 0]);
+export function offsetOf(m, zoom, px) {
+  if (m.over === undefined && m.settle) m.settle(m);
+  if (!m.over) return NONE;
+  const own = px(m);
+  let far = 0;
+  for (const o of m.over) {
+    const half = (px(o) + own) / 4;
+    const d = Math.hypot(m.x - o.x, m.y - o.y) * zoom;
+    if (d < half) far = Math.max(far, Math.min(own / 2, half * Math.min(1, 2 * (1 - d / half))));
+  }
+  return far > 0 ? [m.way[0] * far, m.way[1] * far] : NONE;
 }
 
 // The mark the page keeps for a drawn group (what a hover card, a click and the keyboard stepper read). `sub` is the size of a spice group.
@@ -134,12 +209,20 @@ export function groupMark(g) {
   return { cluster: true, kk: g.kk, n: g.shown ?? g.n, sp: g.sp, sub: g.sub || "", big: !!g.big, label: first.kindLabel || first.title, group: first.group, items: g.items };
 }
 
+// The middle of the places a drawn group holds, where a click takes the map (#513): the group itself stands on one of them, which can be at the edge.
+export function middleOf(mark) {
+  let l = Infinity; let r = -Infinity; let t = Infinity; let b = -Infinity;
+  for (const g of mark.of?.parts || [mark.of || mark]) for (const i of g.items || []) { l = Math.min(l, i.x); r = Math.max(r, i.x); t = Math.min(t, i.y); b = Math.max(b, i.y); }
+  return l > r ? [mark.x, mark.y] : [(l + r) / 2, (t + b) / 2];
+}
+
 // items: anything with x, y (world units) and a kind key `kk`. Returns the groups: { kk, n, sp (how many are spent), at, x, y, items, cell }.
 // `at` is the place the group stands on and (x, y) where that is. With cell 0 there is no grouping and null is returned. Coordinates that are not
 // numbers are skipped (the server never sends one; a bad row must not poison a whole cell).
 export function buildClusters(items, cell) {
   if (!(cell > 0)) return null;
   const byKind = new Map(); // kk -> Map(cell key -> group)
+  room(items.length);
   const inv = 1 / cell;
   for (let i = 0; i < items.length; i += 1) {
     const item = items[i];
@@ -152,13 +235,14 @@ export function buildClusters(items, cell) {
     if (!cells) byKind.set(gk, (cells = new Map()));
     const key = cx * 4194304 + cy; // cx, cy are whole numbers well inside +-2,000,000, so this is unique
     let g = cells.get(key);
-    if (!g) cells.set(key, (g = { kk, gk, sub: item.group === "spice" ? item.sub || "" : "", big: bigCave(item), n: 0, sp: 0, at: null, x: 0, y: 0, items: [], cell: key, fold: false }));
+    if (!g) cells.set(key, (g = { kk, gk, sub: item.group === "spice" ? item.sub || "" : "", big: bigCave(item), n: 0, sp: 0, at: null, x: 0, y: 0, items: [], cell: key, fold: false, last: -1 }));
+    ix[i] = Math.floor(item.x * 2); iy[i] = Math.floor(item.y * 2); after[i] = g.last; g.last = i; // the places of a group as a chain of numbers, for anchorAmong
     g.n += 1; g.items.push(item);
     if (item.spent) g.sp += 1;
   }
   const groups = [];
   for (const cells of byKind.values()) {
-    for (const g of cells.values()) { g.at = anchorOf(g.items, cell); g.x = g.at.x; g.y = g.at.y; groups.push(g); }
+    for (const g of cells.values()) { let n = 0; for (let i = g.last; i >= 0; i = after[i]) ids[n++] = i; g.at = items[anchorAmong(n)]; g.x = g.at.x; g.y = g.at.y; groups.push(g); }
   }
   return groups;
 }
@@ -195,7 +279,7 @@ export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, own 
       let top = rest[0];
       for (const g of rest) { n += g.n; sp += g.sp; if (g.n > top.n) top = g; }
       // the plate wears the picture of the largest kind it holds, so it never stands for nothing
-      fold = { fold: true, kk: "fold", gk: "fold", n, sp, kinds: rest.length, topGk: top.gk, topKk: top.kk, topN: top.n, topItem: top.items[0] || null, at: top.at, x: top.x, y: top.y, items: [], cell: rest[0].cell };
+      fold = { fold: true, kk: "fold", gk: "fold", n, sp, kinds: rest.length, topGk: top.gk, topKk: top.kk, topN: top.n, topItem: top.items[0] || null, at: top.at, x: top.x, y: top.y, items: [], parts: rest, cell: rest[0].cell };
     }
     for (const g of fixed) { g.rank = 0; marks.push(g); }
     for (const g of regular) { g.rank = 1; marks.push(g); }
@@ -207,7 +291,11 @@ export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, own 
 
 // The order in which groups keep their place when two pictures lie on one another (setApart): dangers and landmarks, the other places, the `own` kinds, the plates.
 // Only what is drawn is put in order: a map has thousands of groups, a view a few hundred.
-export const inOrder = (marks) => marks.sort((a, b) => a.rank - b.rank || (a.gk === b.gk ? a.x - b.x || a.y - b.y : a.gk < b.gk ? -1 : 1));
+export function inOrder(marks) {
+  const kinds = new Map([...new Set(marks.map((g) => g.gk))].sort().map((gk, i) => [gk, i])); // the names are compared once, not for each pair
+  for (const g of marks) g.turn = g.rank * 65536 + kinds.get(g.gk);
+  return marks.sort((a, b) => a.turn - b.turn || a.x - b.x || a.y - b.y);
+}
 
 // How many markers layoutCells would give at this cell width, counted without building the groups: one pass, no group objects, so the
 // view can decide how coarse a cell it needs before it pays for building one.
@@ -256,9 +344,10 @@ export const CLUSTER_STEPS = 8;
 export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
   let list = null;
   let sig = "";
+  let halves = null; // the list in two: the `own` kinds and the rest
   const steps = new Map(); // cell -> { groups, marks, markers }
   const counted = new Map(); // cell -> markers
-  const sync = (items, signature) => { if (items !== list || signature !== sig) { list = items; sig = signature; steps.clear(); counted.clear(); } };
+  const sync = (items, signature) => { if (items !== list || signature !== sig) { list = items; sig = signature; halves = null; steps.clear(); counted.clear(); } };
   // The budget is asked of its own list (the places in view plus every resource, switched on or not: see render.js), remembered apart from the groups.
   // Two lists are asked of it (the resources, and the fixed places on their own grid), so each list keeps its own widths.
   const budgetOf = new Map(); // list -> { sig, cells: Map(cell -> markers) }
@@ -273,6 +362,8 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
     if (!seats) {
       if (seatSteps.size >= maxSteps) seatSteps.clear();
       const { marks } = layoutCells(buildClusters(all.filter((i) => !own(i.kk || i.cat || "")), cell) || [], { ...layout, cap: Infinity });
+      const { moves = () => true, base = () => false } = layout; // what never gives way: a spice field, which nothing here heeds as it comes and goes, and a member's base
+      giveWays(inOrder(marks.filter((g) => moves(g.kk) && !base(g.kk))), cell, marks.filter((g) => base(g.kk)));
       seatSteps.set(cell, (seats = { marks, by: new Map(marks.map((g) => [`${g.cell}|${g.gk}`, g])) }));
     }
     return seats;
@@ -280,7 +371,7 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
   return {
     // `fixedCell` (default: the same as `cell`) is the width for everything that is not an owned kind: the fixed places (dangers, landmarks,
     // spice fields) and the rest sit on a grid of their own, so how many resource rows a map has never moves them (issue 232).
-    // `all` (optional): every fixed place, switched on or not. The answer then has their groups as `seats`, and a group that is the same one of them as its `seat`.
+    // `all` (optional): every fixed place, switched on or not. A group that is the same one of theirs then has it as its `seat`.
     get(items, signature, cell, fixedCell = cell, all = null) {
       sync(items, signature);
       const step = fixedCell === cell ? cell : `${cell}|${fixedCell}`;
@@ -290,8 +381,8 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
           const groups = buildClusters(items, cell) || [];
           steps.set(step, { groups, ...layoutCells(groups, layout) });
         } else {
-          const owned = items.filter((i) => own(i.kk || i.cat || ""));
-          const rest = items.filter((i) => !own(i.kk || i.cat || ""));
+          if (!halves) { halves = [[], []]; for (const i of items) halves[own(i.kk || i.cat || "") ? 0 : 1].push(i); } // once for a list, not for each step
+          const [owned, rest] = halves;
           const a = buildClusters(owned, cell) || [];
           const b = buildClusters(rest, fixedCell) || [];
           const la = layoutCells(a, layout);
@@ -300,8 +391,7 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
         }
         if (all) {
           const entry = steps.get(step);
-          const { marks, by } = seatsAt(all, fixedCell);
-          entry.seats = marks;
+          const { by } = seatsAt(all, fixedCell);
           for (const g of entry.marks) { const seat = own(g.kk) || g.fold ? null : by.get(`${g.cell}|${g.gk}`); g.seat = seat && seat.x === g.x && seat.y === g.y ? seat : null; }
         }
       }

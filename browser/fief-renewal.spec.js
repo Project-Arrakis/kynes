@@ -119,6 +119,7 @@ const attack = ([target, token, address]) => {
   return said;
 };
 async function refused(page, from, target, { map, service, sessions, loads }) {
+  await expect.poll(sessions).toBe(1); // the page's own sign-in
   const before = [map.url(), sessions(), loads()];
   const said = await from.evaluate(attack, [target, service.token("two"), `${MAP}/`]);
   test.info().annotations.push({ type: "what the browser says", description: said.join(", ") });

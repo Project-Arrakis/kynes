@@ -83,3 +83,22 @@ test("#184 owned layer (behaviour): a body that is read after sign-out is ignore
   await poll;
   assert.deepEqual([...p.view.mine], []);
 });
+
+test("#467 a poll that brings the same places leaves the tooltip of one up; it goes with its place", async () => {
+  const { minePlaces } = await import("../src/map/web/js/mine.js");
+  const start = main.indexOf('let csrf = "";');
+  let hidden = 0;
+  const pending = [];
+  const context = vm.createContext({
+    $: () => ({}), at: (path) => path, fetch: () => new Promise((resolve) => pending.push(resolve)), clearInterval: () => {},
+    view: { mine: [MARK] }, panels: { refreshMine: () => {} }, store: { s: { mapKey: "HaggaBasin" }, copyShown: () => ({ partition: null, count: 1 }) }, minePlaces, hideTip: () => { hidden += 1; },
+    tipOf: minePlaces([MARK], "HaggaBasin", { partition: null, count: 1 })[0]
+  });
+  const api = vm.runInContext(`let dirty = false;\n${main.slice(start, main.indexOf("async function initSignIn()"))}\n({ loadMine })`, context);
+  for (const [points, times] of [[[MARK], 0], [[], 1]]) {
+    const poll = api.loadMine();
+    pending.at(-1)(answer(points));
+    await poll;
+    assert.equal(hidden, times);
+  }
+});

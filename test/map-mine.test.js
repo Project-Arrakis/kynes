@@ -118,3 +118,8 @@ test("a player's places can be picked and stepped to, and those of another copy 
   assert.deepEqual(renderer.stops().map((s) => s.item.uid).sort(), ["o:base:a", "o:base:b"]);
   assert.deepEqual(renderer.stops().map((s) => s.item.kindLabel).sort(), ["Shared with you", "Your base"]);
 });
+
+test("stepping to a player's place says its name and which it is, once", () => {
+  const renderer = chart([row({ id: "a", name: "", x: 0, y: 0, access: "shared" })], { partition: null, count: 1 });
+  assert.equal(describeMark(renderer.stops()[0], "around sector E4").spoken, "Shared with you");
+});

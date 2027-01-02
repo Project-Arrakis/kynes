@@ -2,7 +2,7 @@
 
 What is wrong or unfinished in the map today, kept honest at every release. The release notes of each version carry a copy of this list as it stood on the day (its "Known issues" section); this file is the living one. If a problem is not here, it is not known: tell us on the issue tracker.
 
-As of 2026-12-31 (version 0.9.1).
+As of 2027-01-01 (version 0.10.0).
 
 ## Data
 
@@ -18,12 +18,13 @@ As of 2026-12-31 (version 0.9.1).
 ## Live data
 
 - **The worm picture on a breach has not been seen during a live breach** (#435). It has been checked in the browser checks' invented world only.
+- **The map does not say when live worms are paused** (#517). After a map's game server restarts, the Console finds its worms again only after about 30 minutes. Until then the map shows none, as if there were none.
 - **Marks under the new blizzard are faint** (#417). The blizzard is stronger than the old white-out. The "Show storm area" switch turns it off. It has been looked at on a test page on one computer, not during a real blizzard on the map and not on a phone.
 - **The shared live picture has not been seen with a real crowd or on a phone** (#384). Only a page that is marked for it uses it. Behind one relaying proxy that keeps the answer for about a second, three paired reads showed it 0 to 1.1 seconds behind the service.
 - **The typefaces have been looked at on one phone only** (#391). Text uses the system's own sans serif, so it differs from one system to another.
 - **A far field that the live feed has not shown can be listed in the wrong place** (#382). This is on the outer parts of the Deep Desert, for a field with no field list; once the live feed shows the field, the page moves it to the true place until it is closed.
 - **Selecting a spice field can hide others of the same state nearby** (#379). This is at the zoom levels where markers are grouped; clearing the selection brings them back.
-- **With one of two grouped sub-fiefs selected, the other one's line starts between the two** (#492). Zoom in to see each on its own place.
+- **Icons can change sides when a group splits or joins another** (#513). An icon beside the group then moves by less than its own width. The new places of grouped icons have not been looked at on a real phone.
 - **The Deep Desert field lists can miss Large fields** (#374). A Large field is listed only where it has been seen in game; with a list in use, one that is not listed shows only while it is up, marked as not listed.
 - **Two resource refreshes in ten failed once on a running server, and why is not known** (#343). Since 0.6.0 a failed read with no answer says whether it timed out or could not connect, so the next one can be told apart.
 - **The Overmap's picture is laid under its places by a fit that was checked by eye only** (#326). Its units are not distances on Arrakis, so the page shows no distance or sector there.
@@ -56,6 +57,8 @@ As of 2026-12-31 (version 0.9.1).
 - **On a phone the drums do not show until you zoom in** (#460). The circles are too small for them in the whole-map view; the red areas do show.
 - **A tab left open across an update shows the newer release notes under the old version number** (#468). Reload the page.
 - **The sub-fief register part of the page has been tried against an invented service only** (#479). No page uses it yet. Handing over a new sign-in token (#501) is checked in Chromium, Firefox and WebKit on Linux, not in Safari itself and not on a phone.
+- **On a website with a sub-fief register, the sub-fiefs are missing without a word on a sietch the register does not serve** (#510).
+- **A page set up without the map's own sign-in still asks for it once at each opening** (#511). The browser's console shows one 404; nothing else comes of it.
 - **After a release that adds a map, a page with a version 2 sub-fief list can miss that map's sub-fiefs until the list changes or the page is reloaded** (#480). No release adds a map today.
 - **Storm zone sizes are the game's own recorded values, not our own measurements** (#110). Each map has its own table (the Hagga Basin and the Polar Sink are not scaled copies of the Deep Desert), taken from the maintainers' recordings of the game's own storm zones; none has been cross-checked by Kynes against crossing times in the game's logs (#110 stays open for that). Not shown, because they are not sizes: a storm's speed, life and the gaps between storms. The cloud's drift is scaled for 50 m/s on every map; the Polar Sink's storm moves slower, so its drift looks faster than the storm moves.
 - **A storm cloud made for each new look is not done.** On the dark Survey and the light Thumper the storm cloud is the Survey cloud in its own dust colour. Storms and blizzards have not been checked on a live storm together with the two newer looks.

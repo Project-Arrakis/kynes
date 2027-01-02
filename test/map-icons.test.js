@@ -754,7 +754,7 @@ test("chart: selecting one spice field leaves every other field of its grid cell
   const cave = (uid, x, cs) => ({ uid, kk: "poi-cave", cat: "cave", group: "poi", cs, title: uid, kind: "Cave", kindLabel: "Caves", x, y: 200000 });
   const caves = [cave("a", 200000, "cave-large"), cave("b", 200100, ""), cave("c", 200200, "")];
   const picked = chartAt(caves, { ...opts, selectedUid: "a" });
-  assert.ok(picked.plates.every((p) => p.text !== "1"), `the two ordinary caves are still counted as two: ${picked.badges}`);
+  assert.ok(picked.plates.some((p) => p.text === "2"), `the two ordinary caves are still counted as two: ${picked.badges}`);
 });
 
 test("chart: a hovered kind dims the others and a switched-off kind is not drawn", () => {

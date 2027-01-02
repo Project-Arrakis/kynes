@@ -25,7 +25,7 @@ function hoverColor(classes) {
       if (!best || need.length >= best.weight) best = { weight: need.length, color };
     }
   }
-  return best.color;
+  return best?.color ?? "";
 }
 
 test("#493: a Prescience line under the pointer in light Survey is at least 4.5:1 on the card; the dark look keeps its accent", () => {

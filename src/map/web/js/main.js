@@ -271,6 +271,7 @@ async function switchMap(key, { keepView = false, partition = null } = {}) {
   const def = store.s.config.maps.find((m) => m.key === key) || store.s.config.maps[0];
   // A search term does not follow the visitor to another map (#9): it would hide every mark there. A sietch switch inside one map keeps it.
   if (openedMap !== null && openedMap !== def.key && view.query) { $("q").value = ""; setQuery(""); }
+  if (openedMap !== def.key) cam.forget(); // another map: the private places of the one before are not on it
   openedMap = def.key;
   view.selectedUid = null; view.followUid = null; panels?.showDossier(null);
   // This map's own filters: the page link (first load only), its default saved filter, what this browser remembered.

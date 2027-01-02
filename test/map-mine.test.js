@@ -107,7 +107,7 @@ function chart(points, copy, items = []) {
   const cam = createCamera();
   cam.setBounds(BOUNDS);
   cam.resize(1200, 900, { l: 0, t: 0, r: 0, b: 0 });
-  const store = { s: { config: {}, mapKey: "HaggaBasin", mapDef: { key: "HaggaBasin", label: "Hagga Basin", bounds: BOUNDS, grid: false, image: null }, items, byUid: new Map(items.map((i) => [i.uid, i])), live: new Map(), loadedStaticOnce: true, noStatic: false, followTrails: new Map() }, drawable: () => items, serverNow: () => Date.now(), copyShown: () => copy };
+  const store = { s: { config: {}, mapKey: "HaggaBasin", mapDef: { key: "HaggaBasin", label: "Hagga Basin", bounds: BOUNDS, grid: false, image: null }, items, byUid: new Map(items.map((i) => [i.uid, i])), live: new Map(), loadedStaticOnce: true, noStatic: false, followTrails: new Map() }, drawable: () => [], serverNow: () => Date.now(), copyShown: () => copy };
   const view = { skin: "survey", reduced: true, layers: { counts: true, labels: false, grid: false, picture: false, trails: false, rings: false, stormArea: false, iceShelf: false }, off: new Set(), tokens: [], hoverKind: null, hoverUid: null, selectedUid: null, mine: points, origin: null, focus: null };
   const renderer = createRenderer({ canvas: canvas(), cam, store, view, onNeedFrame() {} });
   renderer.resize(1200, 900, 1, { l: 0, t: 0, r: 0, b: 0 });

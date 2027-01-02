@@ -242,7 +242,7 @@ for (const [whose, how] of [["the service", { error: "too-many", retryAfter: 10 
     await page.locator("#q").focus();
     await page.clock.fastForward(70_100);
     await expect.poll(() => count(asked, "mine")).toBe(2);
-    await page.waitForTimeout(300); // it is refused once more, and the page has read that
+    await answered(page); // it is refused once more
     await expect(panel(page)).toContainText("Too many requests from your network right now.");
     await page.clock.fastForward(70_100);
     await expect(panel(page)).toContainText("Example Camp");

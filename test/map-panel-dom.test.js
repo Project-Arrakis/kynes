@@ -41,7 +41,7 @@ class El {
   contains(n) { for (let p = n; p; p = p.parent) if (p === this) return true; return false; }
   get textContent() { return this.kids.map((k) => k.textContent).join(""); }
   set textContent(t) { this.kids = [new Text(t)]; }
-  getContext() { return new Proxy({}, { get: (_, n) => (n === "measureText" ? (s) => ({ width: String(s).length * 7 }) : n === "getImageData" || n === "createImageData" ? (x, y, w, h) => ({ data: new Uint8ClampedArray((w || 1) * (h || 1) * 4) }) : () => {}), set: () => true }); }
+  getContext() { return new Proxy({}, { get: (_, n) => (n === "createLinearGradient" ? () => ({ addColorStop() {} }) : n === "measureText" ? (s) => ({ width: String(s).length * 7 }) : n === "getImageData" || n === "createImageData" ? (x, y, w, h) => ({ data: new Uint8ClampedArray((w || 1) * (h || 1) * 4) }) : () => {}), set: () => true }); }
   matches(sel) { return sel.trim().split(/\s+/).length === 1 && matchOne(this, sel.trim()); }
   closest(sel) { for (let p = this; p && p.nodeType === 1; p = p.parent) if (matchOne(p, sel)) return p; return null; }
   querySelectorAll(sel) { return queryAll(this, sel); }

@@ -3,7 +3,7 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, hideHint, ready } from "./fixtures.js";
-import { withRegister } from "./register.js";
+import { answered, later, withRegister } from "./register.js";
 import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
 
 const ORIGIN = "http://127.0.0.1:8083"; // the fourth server of playwright.config.js: it has an open list of its own, which a page with a register must never ask
@@ -17,35 +17,11 @@ const NOTES = {
 };
 const MINUTE = 60_000; // the clock jumps (fastForward): to run through an hour draws every frame of it, and a slow machine needs longer than a check may take
 
-// In the page: `unread` is how many calls to the register it has not read the answer of.
-function countUnread() {
-  const own = window.fetch;
-  window.unread = 0;
-  window.fetch = async (...call) => {
-    if (!String(call[0]).includes("/api/fief-register/")) return own(...call);
-    const read = () => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); window.unread--; }; port2.postMessage(0); }; // after all that the answer sets off at once
-    window.unread++;
-    let answer;
-    try { answer = await own(...call); } catch (error) { read(); throw error; }
-    for (const how of ["text", "blob"]) { const as = answer[how].bind(answer); answer[how] = () => as().finally(read); } // the page reads each answer in one of these two ways
-    return answer;
-  };
-}
-const answered = (page) => expect.poll(() => page.evaluate(() => window.unread)).toBe(0);
-// The clock jumps only when every answer has been read, however slow the machine is (#519). The page gives up a call after twenty seconds of its own clock, so an answer
-// that is on its way would never come; and a wait the service asks for begins when its answer is read.
-async function later(page, ms) {
-  await answered(page);
-  await page.clock.fastForward(ms);
-}
 // `asked`: the path of every request of the page, with how it signed in.
 async function open(page, { signed = true, hash = "#map=HaggaBasin&x=-95000&y=-70000&z=6", clock = false, prepare = () => {}, ...options } = {}) {
   const asked = [];
   page.on("request", (r) => asked.push(r.url()));
-  if (clock) {
-    await page.clock.install();
-    await page.addInitScript(countUnread);
-  }
+  if (clock) await page.clock.install();
   const service = await withRegister(page, { origin: ORIGIN, ...options });
   service.add("two", { id: "r1", map: "HaggaBasin", name: "Example Tower", character: "Example Trader", x: -95000, y: -70000, picture: PICTURE });
   service.add("one", { id: "r2", map: "HaggaBasin", name: "Example Camp", character: "Example Pilot", x: -60000, y: -50000, picture: PICTURE });
@@ -190,6 +166,7 @@ test("one picture is refused for too many requests: no other one is asked for be
   const refused = page.waitForResponse((r) => r.status() === 429);
   await page.locator("#results button", { hasText: "Example Tower" }).click();
   await refused;
+  await answered(page); // and the page knows it
   await page.locator("#results button", { hasText: "Example Camp" }).click();
   await expect(page.locator("#dossier h3")).toHaveText("Example Camp");
   await later(page, 19_000);
@@ -419,6 +396,7 @@ for (const [who, name, what] of [["one", "Example Hold", "the same member gets i
     await panel(page).getByRole("button", { name: "Add a sub-fief" }).click();
     await panel(page).getByRole("button", { name: "Next" }).click();
     await panel(page).getByLabel("Base name").fill("Example Hold");
+    await answered(page); // a look while the list is being read asks for no other one
     service.endSessions();
     await lookAgain(page);
     await expect(panel(page).getByRole("heading", { level: 3 })).toHaveText("You're signed out");

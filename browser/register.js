@@ -17,11 +17,12 @@ function countUnread() {
     window.unread++;
     let answer;
     try { answer = await own(...call); } catch (error) { read(); throw error; }
-    for (const how of ["text", "blob"]) { const as = answer[how].bind(answer); answer[how] = () => as().finally(read); } // the page reads each answer in one of these two ways
+    // the page reads with text() or blob(); the other ways are counted too, so a new one does not leave the count up (#522)
+    for (const how of ["text", "blob", "json", "arrayBuffer", "formData", "bytes"]) { const as = answer[how]?.bind(answer); if (as) answer[how] = () => as().finally(read); }
     return answer;
   };
 }
-export const answered = (page) => expect.poll(() => page.evaluate(() => window.unread)).toBe(0);
+export const answered = (page) => expect.poll(() => page.evaluate(() => window.unread), { message: "answers of the register the page has not read", timeout: 15_000 }).toBe(0); // longer than the 5 s default: a very slow machine (#522)
 // The clock jumps only when every answer has been read, however slow the machine is (#519). The page gives up a call after twenty seconds of its own clock, so an answer
 // that is on its way would never come; and a wait the service asks for begins when its answer is read.
 export async function later(page, ms) {

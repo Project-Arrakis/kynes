@@ -7,6 +7,7 @@ and WebKit, because what it checks is up to the browser. All three come with the
 |---|---|
 | `layout.spec.js` | At a fixed list of window sizes, at 100 %, 125 % and 150 % text: no panel covers another, none leaves the window, the top bar fits (ported from `scripts/map-layout-check.py`) |
 | `bar.spec.js` | The zoom card and the status bar: names, the Cursor and Sector cells, the zoom buttons, contrast in each look (ported from `scripts/map-bar-check.py`) |
+| `notes-newer.spec.js` | A page left open across an update: the release notes panel says so, pictured in each look |
 | `screens.spec.js` | A screenshot of each look at 390, 1024 and 1440 px, with a fixed clock, reduced motion and a frozen world |
 | `fiefs.spec.js` | Members' sub-fiefs from an invented folder (`KYNES_FIEFS_DIR`): hover card, details card, search, switch, an entry that is taken away, and a version 2 list with characters on two maps |
 | `fief-register.spec.js` | The client of a sub-fief register, against a stand-in of the service in memory: the sign-in token leaves the address before the map writes its link, on an unmarked page too; it is used only in a frame or on a local address; and every call works under the page's own policy |

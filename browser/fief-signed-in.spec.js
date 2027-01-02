@@ -215,7 +215,9 @@ async function stays(page) {
     const list = page.waitForResponse((r) => r.url().endsWith("/api/fief-register/list"));
     await later(page, 70_000);
     await list;
-    await page.waitForTimeout(400); // what the list sets off has been asked for by then
+    // A fixed wait (#522): what is checked is that nothing goes, so there is no event to wait for. What a list sets off is asked for as it is read; a slower machine
+    // can only make this miss a fault, never report one that is not there.
+    await page.waitForTimeout(400);
   }
   await answered(page);
   expect([...new Set(await seen.jsonValue())]).toEqual([2]);

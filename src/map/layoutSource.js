@@ -9,6 +9,9 @@
 //
 // KYNES_DD_LAYOUT stays as a manual override: when it is set, it is the layout and the Console is not asked at all.
 //
+// An answer with neither a layout nor a usable seed says nothing (#529): the Console answers so when its own read of the log failed. It neither takes a good layout away
+// nor confirms it, so the layout goes when the grace runs out or its week ends, whichever comes first.
+//
 // Polled every minute, read with a size cap and If-None-Match. A failed read keeps the last layout for a grace time (a Console hiccup must not flip the picture), then shows none.
 // One log line for each change of layout (the number, and whether the layout or the seed gave it), one when the two differ (both numbers), one when the week ends, one
 // for a run of failed reads (the status only) and one when the grace runs out (#283: the number it had).
@@ -48,7 +51,7 @@ function readAnswer(body, time) {
     return { layout: over ? null : layout, source: "layout", end: over ? null : end, other: seed !== null && seed !== layout ? seed : null };
   }
   const none = answer.coriolisLayout === null || answer.coriolisLayout === undefined;
-  return { layout: none ? seed : null, source: "seed", end: none && seed !== null ? end : null, other: null };
+  return { layout: none ? seed : null, source: "seed", end: none && seed !== null ? end : null, other: null, blank: none && seed === null };
 }
 
 export function createLayoutSource({ client, override = null, now = Date.now, log = () => {}, timers = { setInterval, clearInterval }, intervalMs = POLL_MS }) {
@@ -85,6 +88,8 @@ export function createLayoutSource({ client, override = null, now = Date.now, lo
       if (r.notModified) {
         at = now();
         expiredLogged = false;
+      } else if (readAnswer(r.body, now()).blank && value !== null) {
+        etag = ""; // not kept: a 304 to a blank answer would confirm the held layout for ever
       } else {
         const got = readAnswer(r.body, now());
         etag = r.etag || "";

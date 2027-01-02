@@ -88,11 +88,12 @@ export const RESOURCE_TYPES = new Set(["ore", "scrap", "flora"]);
 
 // Can this resource node be on this map? It must lie inside the map's playable area (the Deep Desert's is its A1..I9 grid), and its kind must be one the game
 // has on that map (no Jasmium in the Deep Desert). Anything that is not a resource node passes.
-export function nodeVerdict(mapKey, row) {
+// `frame` is the rectangle to judge by when it is not the map's own: that of the picture drawn (#453).
+export function nodeVerdict(mapKey, row, frame = null) {
   if (!RESOURCE_TYPES.has(row.type) || (row.type === "scrap" && isWreckPlace(row))) return "ok"; // a shipwreck is a place, not a node
   const def = MAPS[mapKey];
   if (!def) return "ok";
-  if (!insidePlayable(playableArea(mapKey, { minX: def.minX, maxX: def.maxX, minY: def.minY, maxY: def.maxY }), row.x, row.y)) return "outside";
+  if (!insidePlayable(playableArea(mapKey, plantFrame(frame || def)), row.x, row.y)) return "outside";
   return resourceAllowed(mapKey, staticKind(row.type, row.subtype || row.name, "").key) ? "ok" : "kind"; // the same subtype-or-name the page classifies by
 }
 export const onMap = (mapKey, row) => nodeVerdict(mapKey, row) === "ok";
@@ -272,7 +273,9 @@ export function mergePlaces(consoleRows, placeRows) {
   return out;
 }
 
-export function createStaticStore({ client, publicTypes, now = Date.now, log = () => {}, places = () => NO_PLACES, layout = () => null, spiceFields = () => NO_FIELD_LISTS, resources = null }) {
+export function createStaticStore({ client, publicTypes, now = Date.now, log = () => {}, places = () => NO_PLACES, layout = () => null, spiceFields = () => NO_FIELD_LISTS, resources = null, frame = () => null }) {
+  const frameOf = (key) => plantFrame(frame(key) || MAPS[key]); // the drawn picture's rectangle, or the map's own
+  const frameKey = (key) => (MAPS[key] ? Object.values(frameOf(key)).join() : "");
   const allowed = new Set(publicTypes);
   const entries = new Map(); // mapKey -> { poi, spice, inflight, view }
   // With KYNES_FEED_SPLIT on (#273): `map:pt` -> an entry of its own for one running sietch, with its own copy of the feed's list for that sietch. At most four in all,
@@ -308,7 +311,7 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     const tally = { outside: 0, kind: 0, kinds: {} };
     const out = [];
     for (const row of rows) {
-      const verdict = mapKey ? nodeVerdict(mapKey, row) : "ok";
+      const verdict = mapKey ? nodeVerdict(mapKey, row, frame(mapKey)) : "ok";
       if (verdict === "ok") { out.push(row); continue; }
       tally[verdict] += 1;
       const slug = staticKind(row.type, row.subtype || row.name, "").key;
@@ -349,7 +352,8 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
   // signed by its own rows, so a copy whose plants did not change keeps the plants it built before, and so their index: nothing of the 80,000 is converted,
   // filtered or indexed again for a spent ore (issue 81).
   function feedParts(e, copy) {
-    if (e.feedBuilt?.source === copy.rows) return e.feedBuilt;
+    const framed = frameKey(e.key);
+    if (e.feedBuilt?.source === copy.rows && e.feedBuilt.framed === framed) return e.feedBuilt;
     const nodes = []; const plantsRaw = [];
     const sig = createHash("sha1");
     for (const r of copy.rows) {
@@ -358,17 +362,18 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
         if (row) nodes.push(row);
       }
     }
-    const tag = sig.update(`${plantsRaw.length}`).digest("hex").slice(0, 16);
+    // a frame other than the map's own is part of the tag: cells of one rectangle are never read as another's
+    const tag = sig.update(`${plantsRaw.length}${framed === Object.values(plantFrame(MAPS[e.key])).join() ? "" : `|${framed}`}`).digest("hex").slice(0, 16);
     let plants = e.feedBuilt?.plants?.tag === tag ? e.feedBuilt.plants : null;
     if (!plants) {
       const built = [];
       for (const r of plantsRaw) { const row = feedRowToRow(r, allowed); if (row) built.push(row); }
       const sifted = sift(e.key, built);
-      plants = { tag, rows: sifted.out, tally: sifted.tally, index: sifted.out.length ? buildPlantIndex(sifted.out, MAPS[e.key]) : null, frame: plantFrame(MAPS[e.key]) };
+      plants = { tag, rows: sifted.out, tally: sifted.tally, index: sifted.out.length ? buildPlantIndex(sifted.out, frameOf(e.key)) : null, frame: frameOf(e.key) };
     }
     const siftedNodes = sift(e.key, nodes);
     report(e.key, "feed", addTallies(siftedNodes.tally, plants.tally));
-    e.feedBuilt = { source: copy.rows, nodes: siftedNodes.out, plants };
+    e.feedBuilt = { source: copy.rows, framed, nodes: siftedNodes.out, plants };
     return e.feedBuilt;
   }
 
@@ -386,6 +391,7 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     const placesNow = places();
     const layoutNow = layout();
     e.layoutSeen = layoutNow;
+    e.frameSeen = frameKey(e.key);
     const base = e.baseBuilt;
     let copy = mode ? resources.peek(e.key, e.pt ?? null).copy : null;
     // A "complete" list with nothing in it is a reader that found nothing, not a map without ore: keep the Console's rows.
@@ -394,13 +400,13 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     if (parts && !parts.nodes.length && !parts.plants.rows.length) { copy = null; mode = null; parts = null; e.feedEmpty = true; }
     if (copy) omitted = copy.omitted || 0; // nodes the feed left out for its size cap, plants first: the page says so
     // The merged static part changes only when the Console's list, the places file or the feed's list changes.
-    if (!base || base.poi !== e.poi || base.places !== placesNow || base.layout !== layoutNow || base.feed !== (copy ? copy.rows : null)) {
+    if (!base || base.poi !== e.poi || base.places !== placesNow || base.layout !== layoutNow || base.feed !== (copy ? copy.rows : null) || base.nodes !== (parts?.nodes ?? null)) {
       const extra = clean(placesForMap(placesNow, e.key, layoutNow), e.key, "places").map((r) => ({ ...r, id: `p-${r.id}`.slice(0, 64) }));
       const merged = mergePlaces(e.poi?.rows || [], extra);
       // the Console's ore, scrap and plants go, the feed's ore and scrap take their place (the plants are added below, from their own part)
       const fed = copy ? mergeResources(merged, parts.nodes, true) : merged;
       // `plain`: the same without the feed's list, for an instance the feed's list is not of (#213)
-      e.baseBuilt = { poi: e.poi, places: placesNow, layout: layoutNow, feed: copy ? copy.rows : null, rows: fed, plain: merged, plainHash: copy ? "" : null, hash: createHash("sha1").update(JSON.stringify(fed)).digest("hex") };
+      e.baseBuilt = { poi: e.poi, places: placesNow, layout: layoutNow, feed: copy ? copy.rows : null, nodes: parts?.nodes ?? null, rows: fed, plain: merged, plainHash: copy ? "" : null, hash: createHash("sha1").update(JSON.stringify(fed)).digest("hex") };
     }
     // What is shared by every view of this map; the views of one instance are made from it on demand (viewFor) and kept until the next rebuild.
     // #372: the live layout's list of spice fields, when the operator gave one; the server's rows are judged by it per view (which field is active differs by
@@ -552,7 +558,7 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     const fresh = e.poi && e.spice && now() - e.poi.at < POI_TTL_MS && now() - e.spice.at < SPICE_TTL_MS && !resources?.due(key, null);
     const lapsed = Boolean(resources?.lapsed?.(key, null)); // asked before the refresh below starts
     // A feed copy that has gone stale or past its grace (or was replaced) changes what is shown even when nothing new was fetched.
-    if (e.view && (e.modeSeen !== resourceMode(e) || e.layoutSeen !== layout() || e.copySeen !== (resources ? resources.peek(key, null).copy : null))) rebuild(e);
+    if (e.view && (e.modeSeen !== resourceMode(e) || e.layoutSeen !== layout() || e.frameSeen !== frameKey(key) || e.copySeen !== (resources ? resources.peek(key, null).copy : null))) rebuild(e);
     if (!fresh) {
       const joinedNoFeed = Boolean(e.inflight) && !e.inflightFeed;
       let run = e.inflight || startRefresh(e, true);
@@ -591,7 +597,7 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     const changed = e.poi !== m.poi || e.spice !== m.spice;
     e.poi = m.poi;
     e.spice = m.spice;
-    if (!e.view || changed || e.modeSeen !== resourceMode(e) || e.layoutSeen !== layout() || e.copySeen !== resources.peek(key, e.pt).copy) {
+    if (!e.view || changed || e.modeSeen !== resourceMode(e) || e.layoutSeen !== layout() || e.frameSeen !== frameKey(key) || e.copySeen !== resources.peek(key, e.pt).copy) {
       if (resources.due(key, e.pt)) {
         const lapsed = Boolean(resources.lapsed?.(key, e.pt));
         const run = e.inflight || (e.inflight = resources.ensure(key, e.pt).finally(() => { e.inflight = null; }));

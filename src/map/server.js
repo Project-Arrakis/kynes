@@ -20,6 +20,7 @@ import { NOTES_DIR, releaseNotes } from "./notes.js";
 
 const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), "web");
 const ASSET_NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}\.(png|webp|jpg|jpeg|svg)$/;
+const MAP_PICTURE = /^(hagga-basin|deep-desert|polar-sink|overmap)/; // the map pictures and overlays; every other asset is an icon
 const MAX_SSE_BUFFER = 1_000_000;
 // The shared live picture (#384). A request costs a map lookup and a write of bytes already made, so its limit is far above the other routes': a relaying proxy
 // asks for at most 27 of them (3 maps x a type key and 8 sietches). A picture is made again after LIVE_REFRESH_MS even when nothing changed, so its `t` advances.
@@ -188,6 +189,9 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
     }
     return assetCache.files;
   }
+
+  // #453: the rectangle of the picture drawn of a map, which its resource nodes are judged by.
+  app.locals.drawnFrame = (key) => choosePicture(MAPS[key], assetFiles(), picture(key)).bounds;
 
   app.use((req, res, next) => {
     for (const [k, v] of Object.entries(secHeaders)) res.setHeader(k, v);
@@ -406,7 +410,7 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
       return mapEntry(MAPS[key], files, layoutNow, fromConsole);
     });
     // icon key (lower-case name without extension) -> file name
-    const icons = Object.fromEntries([...files].filter((f) => !/^(hagga-basin|deep-desert|polar-sink|overmap)/.test(f)).map((f) => [f.replace(/\.[^.]+$/, "").toLowerCase(), f]));
+    const icons = Object.fromEntries([...files].filter((f) => !MAP_PICTURE.test(f)).map((f) => [f.replace(/\.[^.]+$/, "").toLowerCase(), f]));
     const answer = {
       version: VERSION, // the build's own (#106): the page's version chip shows it
       maps: [...maps, ...Object.values(CHARTS).filter((c) => chartOffered(c, files)).map((c) => chartEntry(c, files))],
@@ -562,7 +566,7 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
 
   // #465: the running version's short notes for the page's release notes panel, as plain text. Read once: they change with the build, as the version does.
   const notes = releaseNotes(VERSION, notesDir);
-  api.get("/notes", (_req, res) => res.status(notes ? 200 : 404).type("text/plain").send(notes || "No notes"));
+  api.get("/notes", (_req, res) => res.status(notes ? 200 : 404).type("text/plain").set("x-kynes-version", VERSION).send(notes || "No notes")); // the header: whose notes these are (#468)
   // `nodesDropped`: resource nodes the per-map filter removed (counts and game kinds only), so a wrong allow-list row is visible.
   // `resources`: per map, where the resource list comes from and why (live, stale, incomplete, not ready, route off, failed, none), with counts and ages only (issue 112).
   api.get("/status", (_req, res) => res.json({ ...hub.status(), version: VERSION, nodesDropped: typeof store.dropped === "function" ? store.dropped() : {}, resources: typeof store.resourceStates === "function" ? store.resourceStates() : {} }));
@@ -650,7 +654,8 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
     // the visitor only chooses which of our files, not what path is opened.
     const file = config.assetsDir && ASSET_NAME.test(req.params.name) ? [...assetFiles()].find((f) => f === req.params.name) : undefined;
     if (!file) return res.status(404).end();
-    res.setHeader("cache-control", "public, max-age=86400");
+    // A map picture is asked about each time (#452): its rectangle comes with /config, so a redrawn one must not come from an old copy. An unchanged one is a 304.
+    res.setHeader("cache-control", MAP_PICTURE.test(file) ? "public, no-cache" : "public, max-age=86400");
     return res.sendFile(file, { root: config.assetsDir, dotfiles: "deny", acceptRanges: false }, (err) => {
       if (err && !res.headersSent) res.status(404).end();
     });

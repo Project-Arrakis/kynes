@@ -28,7 +28,8 @@ async function readNotes(address, ask, ms) {
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`notes ${res.status}`);
     if (/^\s*text\/html/i.test(res.headers.get("content-type") || "")) return null; // a site's "not found" page is not notes
-    return (await res.text()).slice(0, MAX_CHARS).trim() || null;
+    const of = res.headers.get("x-kynes-version"); // only the map's own route says it (#468)
+    return { of, text: (await res.text()).slice(0, MAX_CHARS).trim() || null };
   } finally { clearTimeout(timer); }
 }
 
@@ -79,7 +80,9 @@ export function setupNotes({ version, el, page, own, get, set, fetch: ask, befor
     body.textContent = "Reading the notes…";
     try {
       const found = address ? await readNotes(address, ask, timeoutMs) : null;
-      body.textContent = found ?? `There are no notes for ${words.title} here.`;
+      const newer = versionChip(found?.of);
+      if (newer && newer.text !== words.text) { body.textContent = `The map has been updated since this page was opened. Reload the page to read what is new in ${newer.text}.`; read = false; }
+      else body.textContent = found?.text ?? `There are no notes for ${words.title} here.`;
     } catch {
       body.textContent = "The notes could not be read. Close this and try again shortly.";
       read = false;

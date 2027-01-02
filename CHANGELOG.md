@@ -35,8 +35,9 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
   - **For operators:** nothing to do. `/api/map/config` gains `signIn`.
 - **One blank answer of the Console no longer takes the Deep Desert layout away (#529, #531).** It goes after 15 minutes without a good answer, or when its week ends.
 - **Resource nodes and plants at the edge of the newer Hagga Basin picture are shown (#453, #531).** They were judged by the older picture's rectangle.
-- **A picture drawn again under the same name is shown at the next load (#452, #531).** Map pictures are now asked about each time; an unchanged one is not sent again.
+- **A picture drawn again under the same name is shown at the next load (#452, #531).** Map pictures are now asked about each time; an unchanged one is not sent again. A browser that kept a picture from 0.10.1 can show it for up to a day after the update.
   - **For operators:** nothing to do.
+- **A map picture that does not arrive is asked for again (#531).** It is tried after a few seconds, then at most once a minute.
 - **The release notes panel does not show a newer version's notes under an old number (#468, #531).** It asks for a reload. The notes route names its version in the `x-kynes-version` header.
   - **Going back to 0.10.1:** that version does not name itself on the notes route, so the panel behaves as before.
 
@@ -57,7 +58,6 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **A far field that the live feed has not shown can be listed in the wrong place** (#382). This is on the outer parts of the Deep Desert, for a field with no field list; once the live feed shows the field, the page moves it to the true place until it is closed.
 - **Icons can change sides when a group splits or joins another** (#513). An icon beside the group then moves by less than its own width. The new places of grouped icons have not been looked at on a real phone.
 - **The Deep Desert field lists can miss Large fields** (#374). A Large field is listed only where it has been seen in game; with a list in use, one that is not listed shows only while it is up, marked as not listed.
-- **Two resource refreshes in ten failed once on a running server, and why is not known** (#343). Since 0.6.0 a failed read with no answer says whether it timed out or could not connect, so the next one can be told apart.
 - **The Overmap's picture is laid under its places by a fit that was checked by eye only** (#326). Its units are not distances on Arrakis, so the page shows no distance or sector there.
 - **Live fields and ships can vanish for a moment until the feed reader is 0.2.10 or newer** (#310). With five or more roaming worms to send, an older reader can drop the snapshot that follows, and after a minute without one the map withdraws the live fields and ships until the next. The cause was reproduced in a test of the reader, and the fix is in feed 0.2.10; that it ends the gaps on a running server is not confirmed yet.
 - **Each live source shows only on a server whose feed has the matching source switched on.** The sandstorm window needs the feed's log source; roaming worms, spice fields about to erupt and fallen ships need its memory source. Where a source is off, the map shows no row or mark for it and says nothing is missing; the status of the map names the feed kinds it accepts.
@@ -102,7 +102,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 | PR | What |
 | --- | --- |
 | 530 | The page says when live worms and storms are paused, and four smaller page fixes (#517, #379, #365, #493, #511) |
-| 531 | A good Deep Desert layout is kept over a blank answer, and four smaller service fixes (#529, #453, #452, #468, #343, #522) |
+| 531 | A good Deep Desert layout is kept over a blank answer, and four smaller service fixes (#529, #453, #452, #468, #522) |
 | 534 | Shared bases, the claim plate for a player's own, and places on their own copy of a map (#467, #337) |
 | 536 | Release 0.11.0: version, notes, known issues and news text |
 

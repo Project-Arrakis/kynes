@@ -185,7 +185,7 @@ function linkPage() {
   return { cam, app, link: () => { app.writeHash(); const p = written.at(-1); return [Number(p.get("x")), Number(p.get("y")), p.get("z")]; } };
 }
 
-test("a fly to a private place leaves the link where the visitor was until they move or zoom the map", () => {
+test("after a fly to a private place no zoom puts it into the link: the buttons, the keys, the wheel, a double click, a pinch, the whole map", () => {
   const { cam, app, link } = linkPage();
   const before = link();
   app.flyTo(30000, -20000, { mine: true });
@@ -193,13 +193,52 @@ test("a fly to a private place leaves the link where the visitor was until they 
   assert.deepEqual(link(), before);
   app.flyTo(-40000, 10000, { mine: true });
   assert.deepEqual(link(), before, "from one private place to the next, the view before the first stays");
-  cam.panBy(100, 0);
-  assert.equal(link()[0], Math.round(cam.cx), "their own move: a link holds the middle of the view again");
-  for (const own of [() => cam.zoomAt(1.2, 600, 450), () => cam.fit(), () => app.flyTo(5000, 5000, null)]) {
-    app.flyTo(30000, -20000, { mine: true });
-    own();
-    assert.deepEqual(link().slice(0, 2), [Math.round(cam.cx), Math.round(cam.cy)]);
+  app.flyTo(30000, -20000, { mine: true });
+  for (const zoom of [
+    () => cam.zoomAt(1.4, cam.ox, cam.oy), () => cam.zoomAt(1 / 1.4, cam.ox, cam.oy), // the + and - buttons and keys
+    () => cam.zoomAt(Math.exp(0.16), 610, 455), // the wheel, at the pointer
+    () => cam.zoomAt(2, 900, 700), // a double click away from the middle
+    () => { for (const d of [1.05, 1.1, 0.9]) cam.zoomAt(d, 500, 400); }, // a pinch
+    () => cam.fit()
+  ]) {
+    zoom();
+    assert.deepEqual(link(), before);
   }
+});
+
+test("the link holds the middle of the view again only when the visitor has moved the private place out of view", () => {
+  const { cam, app, link } = linkPage();
+  const before = link();
+  app.flyTo(30000, -20000, { mine: true });
+  cam.panBy(100, 50);
+  assert.deepEqual(link(), before, "the place is still in view");
+  cam.panBy(-2000, 0);
+  assert.deepEqual(link().slice(0, 2), [Math.round(cam.cx), Math.round(cam.cy)]);
+  // zooming far in does not make a small move count: the distance is measured at the zoom the fly arrived at, or a wider one
+  app.flyTo(30000, -20000, { mine: true });
+  const held = link();
+  for (let i = 0; i < 4; i += 1) cam.zoomAt(1.4, cam.ox, cam.oy);
+  cam.panBy(700, 0);
+  assert.deepEqual(link(), held);
+});
+
+test("a fly to a public place keeps the earlier view only while the private place is still in view", () => {
+  const { cam, app, link } = linkPage();
+  const before = link();
+  app.flyTo(30000, -20000, { mine: true });
+  app.flyTo(30100, -20000, null);
+  assert.deepEqual(link(), before, "right beside it");
+  app.flyTo(-60000, 60000, null);
+  assert.deepEqual(link().slice(0, 2), [Math.round(cam.cx), Math.round(cam.cy)], "far from it");
+});
+
+test("a switch of map ends the hold; following does not", () => {
+  const { cam, app, link } = linkPage();
+  app.flyTo(30000, -20000, { mine: true });
+  cam.forget();
+  assert.deepEqual(link().slice(0, 2), [30000, -20000]);
+  assert.match(between("async function switchMap(", "cam.setBounds("), /if \(openedMap !== def\.key\) cam\.forget\(\);/);
+  assert.doesNotMatch(between("  follow(item)", "\n"), /forget|held/);
 });
 
 test("where an own base and a member's sub-fief are on one spot, a click opens the sub-fief, which has the picture", () => {

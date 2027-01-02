@@ -40,7 +40,8 @@ function pageSignIn() {
     at: (path) => path,
     fetch: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
     clearInterval: () => {},
-    view: { mine: [] }
+    view: { mine: [] },
+    panels: { refreshMine: () => {} }, tipOf: null // #467: the legend and the tooltip follow the list
   });
   const api = vm.runInContext(`let dirty = false;\n${main.slice(start, end)}\n({ loadMine, setSignedOut })`, context);
   return { api, els, pending, view: context.view };

@@ -341,14 +341,15 @@ test("owned source: copies field by field, keeps only our maps and kinds, caps t
   const out = sanitizeOwned({ found: true, points: rows, extra: "x" });
   assert.deepEqual(out, {
     found: true,
+    truncated: false,
     points: [
       { kind: "base", id: "1", name: "A", map: "HaggaBasin", x: 1, y: 2, z: 3 },
       { kind: "vehicle", id: "v", name: "B", map: "PolarCap", x: 4, y: 5, z: 0 }
     ]
   });
   const many = sanitizeOwned({ found: true, points: Array.from({ length: 500 }, (_, i) => ({ kind: "base", id: i, name: "n", map: "HaggaBasin", x: i, y: i })) });
-  assert.equal(many.points.length, 200);
-  assert.deepEqual(sanitizeOwned(null), { found: false, points: [] });
+  assert.equal(many.points.length, 400); // #467: the Console sends up to 200 bases and 200 vehicles
+  assert.deepEqual(sanitizeOwned(null), { found: false, truncated: false, points: [] });
 });
 
 test("helpers: the hash is SHA-256 of the decimal id, and cookie parsing keeps the first of a repeated name", () => {

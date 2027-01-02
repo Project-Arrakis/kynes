@@ -76,7 +76,7 @@ function queryAll(root, sel) {
     });
   });
 }
-const IDS = ["results", "search-note", "search-note-text", "layers", "fcount", "display", "sets", "show-all", "hide-all", "dossier", "presc-list", "presc-empty", "presc-more", "status", "alerts", "alert-ico", "alert-text", "alert-go"];
+const IDS = ["results", "search-note", "search-note-text", "layers", "fcount", "display", "sets", "show-all", "hide-all", "dossier", "presc-list", "presc-empty", "presc-more", "status", "alerts", "alert-ico", "alert-text", "alert-go", "chart-sr"];
 function fakePage() {
   const body = new El("body");
   const filters = new El("div"); filters.setAttribute("id", "filters"); body.append(filters);
@@ -104,7 +104,7 @@ function mount({ mapKey = "HaggaBasin", items = [], live = [], maps = MAPS, host
   const panels = createPanels(app);
   panels.refreshLayers(true);
   panels.refreshPrescience();
-  return { panels, s, view, $: (id) => document.getElementById(id) };
+  return { panels, s, view, store, $: (id) => document.getElementById(id) };
 }
 const ship = (st, i) => Object.assign(classifyLive({ i: `f:ship:${i}`, k: "ship", c: "smallshipwreck", x: 1000 * i, y: 2000, z: 0 }), { st, x: 1000 * i, y: 2000 });
 const place = (type, subtype, i) => classifyStatic({ id: `${subtype}-${i}`, type, subtype, name: subtype, x: 100 * i, y: 200, z: 0 });
@@ -410,4 +410,33 @@ test("search: the host's marks are listed with the map's matches, nearest first,
   assert.equal(picked.length, 1);
   assert.equal(picked[0][0].title, "Spice Harry");
   assert.equal(picked[0][1].fly, true);
+});
+
+test("a screen reader finds the paused words only while they are true: gone when the worms are back, and on another map (#517)", () => {
+  const paused = () => mount({ mapKey: "DeepDesert", sources: [{ partition: 2, ready: false, n: 0 }] });
+  let m = paused();
+  assert.match(m.$("chart-sr").textContent, /are paused/);
+  m.s.sources = [{ partition: 2, ready: true, n: 0 }]; m.panels.refreshLayers();
+  assert.equal(m.$("chart-sr").textContent, "", "the map is back");
+  m = paused();
+  Object.assign(m.s, { mapKey: "HaggaBasin", sources: [], ready: false }); m.panels.refreshLayers();
+  assert.equal(m.$("chart-sr").textContent, "", "another map, before it is read");
+  m = paused();
+  m.$("chart-sr").textContent = "38 x Azurite, around sector E4";
+  m.s.sources = []; m.panels.refreshLayers();
+  assert.equal(m.$("chart-sr").textContent, "38 x Azurite, around sector E4", "words written since are left alone");
+});
+
+test("after half an hour of pause the words no longer say how long it takes (#517)", () => {
+  const { $, panels, store, s } = mount({ mapKey: "DeepDesert", sources: [{ partition: 2, ready: false, n: 0 }] });
+  const words = () => $("layers").querySelectorAll(".grp-note").find((p) => /paused/.test(p.textContent)).textContent;
+  store.serverNow = () => 1_000_000 + 29 * 60_000; panels.refreshLayers();
+  assert.match(words(), /within 30 minutes\.$/);
+  store.serverNow = () => 1_000_000 + 31 * 60_000; panels.refreshLayers();
+  assert.doesNotMatch(words(), /minutes/);
+  assert.match(words(), /They come back by themselves\.$/);
+  assert.equal($("chart-sr").textContent, words());
+  s.sources = [{ partition: 2, ready: true, n: 0 }]; panels.refreshLayers();
+  s.sources = [{ partition: 2, ready: false, n: 0 }]; panels.refreshLayers();
+  assert.match(words(), /within 30 minutes\.$/, "a new pause starts anew");
 });

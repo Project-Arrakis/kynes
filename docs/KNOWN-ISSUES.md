@@ -1,5 +1,6 @@
 # Known issues
 
+- **A base of your own under a member's sub-fief is opened from the keyboard only** (#533). Where the two are on one spot, a click opens the sub-fief; its card under the pointer says that your base is there too.
 What is wrong or unfinished in the map today, kept honest at every release. The release notes of each version carry a copy of this list as it stood on the day (its "Known issues" section); this file is the living one. If a problem is not here, it is not known: tell us on the issue tracker.
 
 As of 2027-01-02 (version 0.11.0).

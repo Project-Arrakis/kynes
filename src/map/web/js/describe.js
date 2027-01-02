@@ -37,7 +37,7 @@ export function describeMark(mark, where) {
   // (the feed calls a ship that is down "landed"; people read "crashed", #473)
   const shipState = item.cat === "ship" && (item.st === "falling" || item.st === "landed" || item.st === "waiting") ? ` · ${item.st === "landed" ? "crashed" : item.st}` : "";
   const owner = fiefOwner(item); // a member's sub-fief (#449, #475)
-  const detail = `${item.kind}${owner ? ` of ${owner}` : ""}${size}${shipState}${item.note ? ` · ${item.note}` : ""}${sector}`;
+  const detail = `${item.kind}${owner ? ` of ${owner}` : ""}${size}${shipState}${item.note ? ` · ${item.note}` : ""}${sector}${mark.also ? ` · ${mark.also}` : ""}`;
   return { title, detail, spoken: `${title}, ${detail}${item.spent ? ", spent" : ""}` };
 }
 

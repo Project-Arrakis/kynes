@@ -142,6 +142,7 @@ export function createRealtimeHub({
   const dirty = new Set(); // ids whose position changed since the last tick
   const membership = new Set(); // map keys whose set of objects changed
   let sourcesByMap = new Map();
+  const notReadySince = new Map(); // `map|partition` -> when a source was first seen not ready, kept until it is ready (#533)
   let polledConnected = false;
   let connected = false;
   let reason = "starting";
@@ -493,7 +494,11 @@ export function createRealtimeHub({
         const key = mapKeyForRealtime(s?.map);
         if (!key) return;
         const list = byMap.get(key) || [];
-        list.push({ partition: partitionOf(s?.partition) ?? 0, ready: Boolean(s.ready), n: Number(s.n) || 0 });
+        const partition = partitionOf(s?.partition) ?? 0;
+        const ready = Boolean(s.ready);
+        const who = `${key}|${partition}`;
+        if (ready) notReadySince.delete(who); else if (!notReadySince.has(who)) notReadySince.set(who, now());
+        list.push({ partition, ready, n: Number(s.n) || 0, ...(ready ? {} : { since: notReadySince.get(who) }) });
         byMap.set(key, list);
       } catch (err) { skipped += 1; lastError = errorName(err); }
     });

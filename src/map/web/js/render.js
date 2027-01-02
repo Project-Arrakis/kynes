@@ -1628,8 +1628,13 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (dist <= d.r + slack && dist < bestD) { best = d; bestD = dist; }
     }
     // An own base and a sub-fief on one spot are one plate to the eye: the click opens the sub-fief, which has the picture (the keyboard reaches both).
-    if (best?.item?.shape === "base") return drawn.find((d) => d.item?.cat === "fief" && Math.hypot(d.sx - best.sx, d.sy - best.sy) <= 8) ?? best;
-    return best;
+    const onSpot = (is) => (best && is(best) ? best : drawn.find((d) => is(d) && best && Math.hypot(d.sx - best.sx, d.sy - best.sy) <= 8));
+    const isFief = (d) => d.item?.cat === "fief";
+    const isBase = (d) => d.item?.shape === "base";
+    const fief = best && (isFief(best) || isBase(best)) ? onSpot(isFief) : null;
+    if (!fief) return best;
+    const base = onSpot(isBase);
+    return base ? { ...fief, also: base.item.kindLabel } : fief; // its card under the pointer says that the player's own base is there too (#533)
   }
 
   // What is on screen, for a keyboard or screen-reader visitor: the markers in view nearest the centre first (at most 60), and a

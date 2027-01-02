@@ -401,13 +401,14 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     if (parts && !parts.nodes.length && !parts.plants.rows.length) { copy = null; mode = null; parts = null; e.feedEmpty = true; }
     if (copy) omitted = copy.omitted || 0; // nodes the feed left out for its size cap, plants first: the page says so
     // The merged static part changes only when the Console's list, the places file or the feed's list changes.
-    if (!base || base.poi !== e.poi || base.places !== placesNow || base.layout !== layoutNow || base.feed !== (copy ? copy.rows : null) || base.nodes !== (parts?.nodes ?? null)) {
+    if (e.judged?.poi !== e.poi || e.judged?.framed !== e.frameSeen) e.judged = { poi: e.poi, framed: e.frameSeen, rows: judge(e.key, "console", e.poi?.rows || []) };
+    if (!base || base.framed !== e.frameSeen || base.poi !== e.poi || base.places !== placesNow || base.layout !== layoutNow || base.feed !== (copy ? copy.rows : null) || base.nodes !== (parts?.nodes ?? null)) {
       const extra = clean(placesForMap(placesNow, e.key, layoutNow), e.key, "places").map((r) => ({ ...r, id: `p-${r.id}`.slice(0, 64) }));
-      const merged = mergePlaces(e.poi?.rows || [], extra);
+      const merged = mergePlaces(e.judged.rows, extra);
       // the Console's ore, scrap and plants go, the feed's ore and scrap take their place (the plants are added below, from their own part)
       const fed = copy ? mergeResources(merged, parts.nodes, true) : merged;
       // `plain`: the same without the feed's list, for an instance the feed's list is not of (#213)
-      e.baseBuilt = { poi: e.poi, places: placesNow, layout: layoutNow, feed: copy ? copy.rows : null, nodes: parts?.nodes ?? null, rows: fed, plain: merged, plainHash: copy ? "" : null, hash: createHash("sha1").update(JSON.stringify(fed)).digest("hex") };
+      e.baseBuilt = { framed: e.frameSeen, poi: e.poi, places: placesNow, layout: layoutNow, feed: copy ? copy.rows : null, nodes: parts?.nodes ?? null, rows: fed, plain: merged, plainHash: copy ? "" : null, hash: createHash("sha1").update(JSON.stringify(fed)).digest("hex") };
     }
     // What is shared by every view of this map; the views of one instance are made from it on demand (viewFor) and kept until the next rebuild.
     // #372: the live layout's list of spice fields, when the operator gave one; the server's rows are judged by it per view (which field is active differs by
@@ -473,7 +474,7 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
     if (feed && resources?.due(key, null)) jobs.push(resources.ensure(key, null));
     if (wantPoi) {
       jobs.push(client.getJson("/api/map/poi", { map: mapDef.actorMap }).then((body) => {
-        e.poi = { rows: clean(body?.rows, key), at: now() };
+        e.poi = { rows: clean(body?.rows), at: now() }; // judged at the rebuild, by the picture drawn then (#533)
       }));
     }
     if (wantSpice) {

@@ -66,7 +66,7 @@ export function fiefPicture(item, cls) {
   return img;
 }
 // The card a sub-fief shows under the pointer: the picture, the name, and whose it is.
-export const fiefCard = (item, icon) => h("div", { class: "fief-card" }, fiefPicture(item, "fief-pic"), h("div", { class: "fief-words" }, icon, h("div", {}, h("b", {}, item.title), fiefOwner(item) || null, h("span", { class: "muted" }, "Member sub-fief"))));
+export const fiefCard = (item, icon, also = "") => h("div", { class: "fief-card" }, fiefPicture(item, "fief-pic"), h("div", { class: "fief-words" }, icon, h("div", {}, h("b", {}, item.title), fiefOwner(item) || null, h("span", { class: "muted" }, "Member sub-fief"), also ? h("span", { class: "muted" }, also) : null)));
 
 export function fmtDist(uu) {
   const m = uu / 100;
@@ -254,25 +254,35 @@ export function createPanels(app) {
   const fiefNote = () => (view.fiefNote && FIEF_MAPS.includes(mapKey()) ? view.fiefNote : ""); // #501
   const notPerSietch = () => notes().live === NOT_PER_SIETCH;
   const paused = (long = false) => pausedLive({ mapKey: mapKey(), connected: s.status.connected, upstream: s.upstreamLive, sources: s.sources, live: [...s.live.values()], switchedOff: switchedOff(s.config), kinds: s.config?.kinds, long }); // #517
-  let pausedSaid = "";
+  let pausedSaid = { words: "" }; // what this page last wrote into the screen reader's region
+  const pausedHeard = new Set(); // what was said during the pause shown now
   let pausedSince = null; // when this page first saw the pause shown now (it cannot know when the restart was)
   let pausedTimer = null;
   // The paused words for now, said to a screen reader when they change. Words that are no longer true are taken out of its region, unless something else was written there since.
   function pausedNow() {
     let stopped = paused();
-    if (!stopped.words) { pausedSince = null; clearTimeout(pausedTimer); } else {
+    if (!stopped.words) { pausedSince = null; pausedHeard.clear(); clearTimeout(pausedTimer); } else {
+      // when the service first saw every source of the copy not ready; else when this page did
+      const service = Math.max(...s.sources.map((x) => x.since ?? NaN));
       if (pausedSince?.map !== mapKey()) {
         pausedSince = { map: mapKey(), at: store.serverNow() };
+        pausedHeard.clear();
         clearTimeout(pausedTimer);
-        pausedTimer = setTimeout(() => refreshLayers(), PAUSE_USUAL_MS + 1000); // a quiet map sends nothing that would redraw
+        pausedTimer = setTimeout(() => refreshLayers(), Math.max(0, PAUSE_USUAL_MS - (store.serverNow() - (service || store.serverNow()))) + 1000); // a quiet map sends nothing that would redraw
         pausedTimer.unref?.(); // under Node a waiting timer would hold the tests open
       }
+      if (Number.isFinite(service)) pausedSince.at = Math.min(pausedSince.at, service);
       if (store.serverNow() - pausedSince.at >= PAUSE_USUAL_MS) stopped = paused(true);
     }
-    if (stopped.words !== pausedSaid) {
-      const sr = $("chart-sr");
-      if (sr && (stopped.words || sr.textContent === pausedSaid)) sr.textContent = stopped.words;
-      pausedSaid = stopped.words;
+    const sr = $("chart-sr");
+    const ours = sr && sr.textContent === pausedSaid.words;
+    if (stopped.words && !pausedHeard.has(stopped.words)) { // said once: worms of the feed that come and go do not repeat it (#533)
+      if (sr) sr.textContent = stopped.words;
+      pausedHeard.add(stopped.words);
+      pausedSaid = stopped;
+    } else if (ours && pausedSaid.words && ((pausedSaid.worms && !stopped.worms) || (pausedSaid.storms && !stopped.storms))) {
+      sr.textContent = ""; // what stands there is no longer true; taking it out says nothing
+      pausedSaid = { words: "" };
     }
     return stopped;
   }

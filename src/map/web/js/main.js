@@ -441,7 +441,7 @@ function hover(x, y, e) {
     const d = describeMark(hit, hit.cluster ? nearWords(hit.x, hit.y) : "");
     const picture = hit.host ? shapeNode(hit.layer || hit.item.layer) : hit.mine ? panels.mineIcon(hit.item.shape) : icons().node(markIconKind(hit), 20);
     if (hit.cluster) tip.replaceChildren(picture, h("div", {}, h("b", {}, d.title), `${d.detail} · click to zoom in`));
-    else if (hit.item.cat === "fief") { if (tipOf !== hit.item) tip.replaceChildren(fiefCard(hit.item, icons().node(hit.item.kk, 28))); } // #449
+    else if (hit.item.cat === "fief") { if (tipOf !== hit.item) tip.replaceChildren(fiefCard(hit.item, icons().node(hit.item.kk, 28), hit.also)); } // #449
     else tip.replaceChildren(picture, h("div", {}, h("b", {}, d.title), d.detail, ...(hit.item.spent ? [h("br"), SPENT_WORDS] : [])));
     tipOf = hit.item || null;
     tip.classList.toggle("tip-fief", hit.item?.cat === "fief");

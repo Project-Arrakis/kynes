@@ -52,6 +52,7 @@ function draw(items, bounds, { z = 1, centre = [(bounds.minX + bounds.maxX) / 2,
     },
     set: (_, name, value) => { props[name] = value; return true; }
   });
+  globalThis.Path2D ??= class {}; // the shape of a sub-fief's icon
   const makeCanvas = () => ({ width: 0, height: 0, style: {}, dataset: {}, getContext: () => ctx, setAttribute() {}, classList: { add() {}, toggle() {} } });
   globalThis.document = { createElement: () => makeCanvas(), querySelectorAll: () => [] };
   globalThis.Image = class { constructor() { this.complete = true; this.naturalWidth = 80; this.naturalHeight = 80; } set src(_) { if (this.onload) this.onload(); } };

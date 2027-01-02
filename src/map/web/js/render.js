@@ -841,6 +841,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
 
   // More marks than this on screen are grouped into counted markers at any zoom, so a map with tens of thousands of nodes still
   // draws in a few milliseconds. A search with only a few matches is never grouped: each match is drawn where it is.
+  const TOUCHING = 1 / 130; // of the map's width: about half an icon at four times the whole map, the nearest zoom with groups (giveWays)
   const MAX_SINGLE_MARKS = 2500;
   const FEW_MATCHES = 150;
   const clusterCache = createClusterCache(CLUSTER_STEPS, { cap: CELL_CAP, exempt: (kk) => isHostile(kk) || isLandmark(kk) || kk.startsWith("spice-"), own: (kk) => kk.startsWith("res-"), priority: (kk) => (kk.startsWith("spice-") ? 0 : 1), moves: (kk) => !kk.startsWith("spice-"), base: (kk) => kk === FIEF_KIND });
@@ -1059,11 +1060,11 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const resBudget = Math.max(MAX_MARKERS / 2, MAX_MARKERS - clusterCache.budget(lists.fixed, `${lists.sig}|fixed`, fixedCell) * share);
       for (let grow = 0; grow < 16 && cell < mapSpan * 2 && clusterCache.budget(lists.budget, lists.sig, cell) * share > resBudget; grow += 1) cell *= 2;
       drawnCell = cell;
-      let entry = clusterCache.get(list, lists.sig, cell, fixedCell, lists.fixed);
+      let entry = clusterCache.get(list, lists.sig, cell, fixedCell, lists.fixed, mapSpan * TOUCHING);
       // The budget above is an estimate for an even spread. When the nodes are crowded into a few places the groups in view can still be too many: widen the cell
       // until they fit, so the cap holds however the nodes lie (only the resource marks that fall in view are counted: spice fields and other fixed markers never coarsen them).
       const inView = (e) => { let n = 0; for (const g of e.marks) { if (!g.kk.startsWith("res-")) continue; const px = (g.at.x - cx) * zoom + ox; const py = (g.at.y - cy) * zoom + oy; if (px >= rect.l && py >= rect.t && px <= rect.r && py <= rect.b) n += 1; } return n; };
-      for (let more = 0; more < 10 && cell < mapSpan * 2 && inView(entry) > MAX_MARKERS; more += 1) { cell *= 2; entry = clusterCache.get(list, lists.sig, cell, fixedCell, lists.fixed); }
+      for (let more = 0; more < 10 && cell < mapSpan * 2 && inView(entry) > MAX_MARKERS; more += 1) { cell *= 2; entry = clusterCache.get(list, lists.sig, cell, fixedCell, lists.fixed, mapSpan * TOUCHING); }
       drawnCell = cell;
       const pickedCell = picked && picked.kk.startsWith("res-") ? cell : fixedCell; // the grid the picked place is on
       const pickedKey = picked && visible(picked) ? Math.floor(picked.x / pickedCell) * 4194304 + Math.floor(picked.y / pickedCell) : null;
@@ -1087,7 +1088,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
           g.by = g.seat && !under ? g.seat : g; // whose way it goes
           (isSpice(g.kk) || g.kk === FIEF_KIND || g.by !== g ? stay : yieldTo).push(g);
         }
-        giveWays(inOrder(yieldTo), cell, held ? [{ kk: picked.kk, sub: picked.sub, big: bigCave(picked), n: 1, x: picked.x, y: picked.y }, ...stay.map((g) => g.by)] : stay.map((g) => g.by));
+        giveWays(inOrder(yieldTo), cell, held ? [{ kk: picked.kk, sub: picked.sub, big: bigCave(picked), n: 1, x: picked.x, y: picked.y }, ...stay.map((g) => g.by)] : stay.map((g) => g.by), mapSpan * TOUCHING);
         entry.drawn = [...stay, ...yieldTo];
       }
       const width = markerWidth(z);
@@ -1122,11 +1123,6 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
           const on = hoverHas(g.kk, g.items?.[0]?.sz);
           let alpha = on ? 1 : 0.16;
           alpha *= stormFade(g.x, g.y, storms);
-          if (!level.dots && markLift(g.kk)) {
-            // #457: a pointer that gave way keeps a line to its place
-            const px = (g.x - cx) * zoom + ox; const py = (g.y - cy) * zoom + oy;
-            if (Math.hypot(sx - px, sy - py) > 2) { ctx.globalAlpha = alpha; leader(px, py, sx, sy, S); }
-          }
           if (g.n === 1) { single(first, sx, sy); continue; }
           if (g.sp === g.n && on) alpha *= SPENT_ALPHA;
           ctx.globalAlpha = alpha;
@@ -1153,17 +1149,6 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const [fx, fy] = at ? [at.sx, at.sy] : cam.toScreen(view.focus.x, view.focus.y);
       ring(fx, fy, Math.max(21, (at?.r || 15) + 5), S); // clear of the picture, however big the group
     }
-  }
-
-  // From a place to the end of a pointer that stands beside it: a dot on the place and a line, edged to show on any ground.
-  function leader(px, py, tx, ty, S) {
-    ctx.save();
-    ctx.lineCap = "round";
-    for (const [width, colour] of [[4, S.base], [2, S.accent]]) {
-      ctx.lineWidth = width; ctx.strokeStyle = colour; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke();
-    }
-    ctx.fillStyle = S.accent; ctx.beginPath(); ctx.arc(px, py, 2.5, 0, TAU); ctx.fill();
-    ctx.restore();
   }
 
   function ring(sx, sy, r, S) {
@@ -1462,7 +1447,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       while (marks.length > MAX_MARKERS && cell < span) { cell *= 2; marks = groups(); }
       // groups first, so a lone mark is never under one; of two that lie on one another a group gives way, never a lone mark
       const entry = hostCache.get(list, host.sig, cell);
-      if (!entry.ways) { entry.ways = true; const lone = (g) => g.n === 1; giveWays(inOrder(entry.marks.filter((g) => !lone(g))), cell, entry.marks.filter(lone)); }
+      if (!entry.ways) { entry.ways = true; const lone = (g) => g.n === 1; giveWays(inOrder(entry.marks.filter((g) => !lone(g))), cell, entry.marks.filter(lone), (span / 2) * TOUCHING); }
       const wide = (g) => groupWidth(markerWidth(z), g.n, z);
       for (const g of [...marks.filter((m) => m.n > 1), ...marks.filter((m) => m.n === 1)]) mark(g.items[0], g.n, g.x, g.y, ...offsetOf(g, cam.zoom, wide), g);
     }

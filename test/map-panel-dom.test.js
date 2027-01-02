@@ -452,5 +452,5 @@ test("#467 the panel says what the marks of a signed-in player are, and nothing 
   assert.equal($("mine-key").hidden, false);
   const text = $("mine-key").textContent;
   for (const words of [/Your base ?1/, /Shared with you ?2/, /Not all of your places are shown/]) assert.match(text, words);
-  assert.doesNotMatch(text, /co-owner|vehicle/);
+  assert.equal($("mine-key").querySelectorAll(".mine-row").length, 2, "only the kinds the player has: no row for a co-owned base or a vehicle");
 });

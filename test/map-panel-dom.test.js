@@ -76,7 +76,7 @@ function queryAll(root, sel) {
     });
   });
 }
-const IDS = ["results", "search-note", "search-note-text", "layers", "fcount", "display", "sets", "show-all", "hide-all", "dossier", "presc-list", "presc-empty", "presc-more", "status", "alerts", "alert-ico", "alert-text", "alert-go"];
+const IDS = ["results", "search-note", "search-note-text", "layers", "fcount", "display", "sets", "show-all", "hide-all", "dossier", "presc-list", "presc-empty", "presc-more", "status", "alerts", "alert-ico", "alert-text", "alert-go", "chart-sr"];
 function fakePage() {
   const body = new El("body");
   const filters = new El("div"); filters.setAttribute("id", "filters"); body.append(filters);
@@ -95,16 +95,16 @@ const { createPanels } = await import("../src/map/web/js/panels.js");
 
 const BOUNDS = { minX: -1270000, maxX: 1168400, minY: -1270000, maxY: 1168400 };
 const MAPS = [{ key: "HaggaBasin", label: "Hagga Basin" }, { key: "DeepDesert", label: "The Deep Desert" }, { key: "PolarCap", label: "Polar Sink" }];
-function mount({ mapKey = "HaggaBasin", items = [], live = [], maps = MAPS, host = null, picked = [] } = {}) {
+function mount({ mapKey = "HaggaBasin", items = [], live = [], maps = MAPS, host = null, picked = [], sources = [] } = {}) {
   fakePage();
-  const s = { config: { maps }, items, covered: new Map(), live: new Map(live.map((o) => [o.uid || o.id, o])), mapKey, mapDef: { key: mapKey, label: mapKey, bounds: BOUNDS }, status: { connected: true, objects: live.length }, nextCycleAt: null, resourcesOmitted: 0, loadedStaticOnce: true, feedLive: true };
+  const s = { config: { maps }, items, covered: new Map(), live: new Map(live.map((o) => [o.uid || o.id, o])), mapKey, mapDef: { key: mapKey, label: mapKey, bounds: BOUNDS }, status: { connected: true, objects: live.length }, nextCycleAt: null, resourcesOmitted: 0, loadedStaticOnce: true, feedLive: true, sources, upstreamLive: true };
   const view = { host, off: new Set(), open: new Set(["live", "creatures", "weather", "ships", "spice"]), layers: {}, tokens: [], hoverKind: null, pendingOnly: null };
   const store = { s, livePos: (o) => [o.x, o.y], serverNow: () => 1_000_000 };
   const app = { store, view, cam: { cx: 0, cy: 0 }, filtersChanged() {}, invalidate() {}, selectItem: (item, opts) => picked.push([item, opts]), flyTo() {}, select() {} };
   const panels = createPanels(app);
   panels.refreshLayers(true);
   panels.refreshPrescience();
-  return { panels, s, view, $: (id) => document.getElementById(id) };
+  return { panels, s, view, store, $: (id) => document.getElementById(id) };
 }
 const ship = (st, i) => Object.assign(classifyLive({ i: `f:ship:${i}`, k: "ship", c: "smallshipwreck", x: 1000 * i, y: 2000, z: 0 }), { st, x: 1000 * i, y: 2000 });
 const place = (type, subtype, i) => classifyStatic({ id: `${subtype}-${i}`, type, subtype, name: subtype, x: 100 * i, y: 200, z: 0 });
@@ -182,6 +182,22 @@ test("Prescience: the ship rows wear the live-ship picture, the one the map draw
   }
   assert.equal(iconFile("live-ship"), "smallshipwreck.png");
   assert.ok(shipRows.some((li) => /Ship waiting to crash/.test(li.textContent)));
+});
+
+test("a map whose server has just restarted: Live layers says worms and sandstorms are paused, and so do their two rows (#517)", () => {
+  const { $, panels, s } = mount({ mapKey: "DeepDesert", sources: [{ partition: 2, ready: false, n: 0 }] });
+  const note = $("layers").querySelectorAll(".grp-note").find((p) => /paused/.test(p.textContent));
+  assert.ok(note, "the note is under Live layers");
+  assert.match(note.textContent, /^Live worms and sandstorms are paused, .* within 30 minutes\.$/);
+  for (const key of ["live-worm", "live-storm"]) {
+    const row = rowLabel($("layers"), key);
+    assert.equal(row.querySelector("span.n").textContent, "paused", key);
+    assert.match(row.title, /are paused/, key);
+  }
+  s.sources = [{ partition: 2, ready: true, n: 0 }]; // it goes away by itself
+  panels.refreshLayers();
+  assert.equal($("layers").querySelectorAll(".grp-note").some((p) => /paused/.test(p.textContent)), false);
+  assert.equal(rowLabel($("layers"), "live-worm").querySelector("span.n").textContent, "0");
 });
 
 // ---- saved filters and info buttons (#302, #303, #304) ---------------------------------------------------------------------------------
@@ -394,4 +410,33 @@ test("search: the host's marks are listed with the map's matches, nearest first,
   assert.equal(picked.length, 1);
   assert.equal(picked[0][0].title, "Spice Harry");
   assert.equal(picked[0][1].fly, true);
+});
+
+test("a screen reader finds the paused words only while they are true: gone when the worms are back, and on another map (#517)", () => {
+  const paused = () => mount({ mapKey: "DeepDesert", sources: [{ partition: 2, ready: false, n: 0 }] });
+  let m = paused();
+  assert.match(m.$("chart-sr").textContent, /are paused/);
+  m.s.sources = [{ partition: 2, ready: true, n: 0 }]; m.panels.refreshLayers();
+  assert.equal(m.$("chart-sr").textContent, "", "the map is back");
+  m = paused();
+  Object.assign(m.s, { mapKey: "HaggaBasin", sources: [], ready: false }); m.panels.refreshLayers();
+  assert.equal(m.$("chart-sr").textContent, "", "another map, before it is read");
+  m = paused();
+  m.$("chart-sr").textContent = "38 x Azurite, around sector E4";
+  m.s.sources = []; m.panels.refreshLayers();
+  assert.equal(m.$("chart-sr").textContent, "38 x Azurite, around sector E4", "words written since are left alone");
+});
+
+test("after half an hour of pause the words no longer say how long it takes (#517)", () => {
+  const { $, panels, store, s } = mount({ mapKey: "DeepDesert", sources: [{ partition: 2, ready: false, n: 0 }] });
+  const words = () => $("layers").querySelectorAll(".grp-note").find((p) => /paused/.test(p.textContent)).textContent;
+  store.serverNow = () => 1_000_000 + 29 * 60_000; panels.refreshLayers();
+  assert.match(words(), /within 30 minutes\.$/);
+  store.serverNow = () => 1_000_000 + 31 * 60_000; panels.refreshLayers();
+  assert.doesNotMatch(words(), /minutes/);
+  assert.match(words(), /They come back by themselves\.$/);
+  assert.equal($("chart-sr").textContent, words());
+  s.sources = [{ partition: 2, ready: true, n: 0 }]; panels.refreshLayers();
+  s.sources = [{ partition: 2, ready: false, n: 0 }]; panels.refreshLayers();
+  assert.match(words(), /within 30 minutes\.$/, "a new pause starts anew");
 });

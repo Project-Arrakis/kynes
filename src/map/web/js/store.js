@@ -63,6 +63,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     // #213: the instance (sietch) asked for (its partition, or null for the map's default), the one the server shows, the map's running
     // instances as the last snapshot listed them, whether objects of no known instance are shown here, and the data's word on resources.
     instance: null, shown: null, instances: null, historyOf: null, untaggedHere: true, resourcesHere: null,
+    sources: [], upstreamLive: false, // #517: the Console's own sources of the copy shown (whether each is ready), and whether its stream is connected
     items: [], byUid: new Map(),
     // #377: covered is row uid -> the live field that stands for it; coverSig says which rows, liveAt which live fields it was worked out from
     covered: new Map(), coverSig: "", liveAt: "",
@@ -371,7 +372,11 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     const placesOf = s.placesOf;
     if (nodesAsked === mark) return;
     const key = apiMapKey(s.mapKey, s.instance);
-    if (nodesFail?.key === key && now() < nodesFail.until) return;
+    if (nodesFail?.key === key && now() < nodesFail.until) {
+      // #365: still wanted and none on the screen: that is said again after a visit to another map, with no request before the wait is over
+      if (!s.nodesLoading && !s.nodeItems.length) { s.nodesLoading = true; emit("nodes", s); }
+      return;
+    }
     nodesAsked = mark;
     s.nodesLoading = !s.nodeItems.length;
     emit("nodes", s);
@@ -490,7 +495,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     early = null;
     cache.delete(apiMapKey(s.mapKey, null));
     s.followTrails.clear();
-    Object.assign(s, noNodes(), { items: [], fiefItems: [], byUid: new Map(), live: new Map(), frames: [], historyOf: null, etag: null, loadedStaticOnce: false, placesOf: null, resources: null, resourcesHere: null, resourcesOmitted: 0 });
+    Object.assign(s, noNodes(), { items: [], fiefItems: [], byUid: new Map(), live: new Map(), frames: [], historyOf: null, etag: null, loadedStaticOnce: false, placesOf: null, resources: null, resourcesHere: null, resourcesOmitted: 0, sources: [], upstreamLive: false });
     emit("moved", s);
     emit("static", s);
     emit("history", s);
@@ -519,6 +524,8 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     s.untaggedHere = p.untaggedHere !== false;
     s.multi = p.multi === true;
     s.logQuiet = p.logQuiet === true; // #335: nothing has come from this copy's game log
+    s.sources = Array.isArray(p.sources) ? p.sources : [];
+    s.upstreamLive = p.live !== false;
     if (changed || moved) void refreshStatic(s.gen); // a copy started or stopped, or another is shown: what the fixed places and resources may show changed with it
     if (moved || wrongTrails) readHistory(s.gen).catch(() => { /* the trails start again from the live objects */ });
     s.feedTagged = p.feedTagged === true; // #335: the feed names the copy shown
@@ -720,7 +727,7 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     s.es = null;
     s.gapMs = undefined;
     clearInterval(s.poll); clearInterval(s.framer);
-    Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, feedTagged: false, logQuiet: false, mapDef: def, items: [], fiefItems: [], byUid: new Map(), live: new Map(), frames: [], historyOf: null, etag: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, feedStale: false, stormSpawn: null, noStatic: false, resources: null, resourcesOmitted: 0, ready: false, snapSeen: false, quietOnce: false, placesOf: null }, noNodes());
+    Object.assign(s, { refusedOnce: false, mapKey: def.key, instance: Number.isInteger(partition) ? partition : null, shown: null, instances: null, instancesSig: null, resourcesHere: null, untaggedHere: true, multi: false, feedTagged: false, logQuiet: false, mapDef: def, items: [], fiefItems: [], byUid: new Map(), live: new Map(), frames: [], historyOf: null, etag: null, loadedStaticOnce: false, seed: null, nextCycleAt: null, followTrails: new Map(), skew: 0, feedLive: false, feedStale: false, stormSpawn: null, noStatic: false, resources: null, resourcesOmitted: 0, ready: false, snapSeen: false, quietOnce: false, placesOf: null, sources: [], upstreamLive: false }, noNodes());
     clearTimeout(readyTimer);
     const chart = Boolean(def.chart); // #326: fixed places only: no stream, history, trails or nodes
     if (chart) { s.status = { connected: false, reason: "chart", objects: 0 }; s.snapSeen = true; }

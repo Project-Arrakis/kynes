@@ -8,6 +8,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Map
 
+- **The map says when live worms and sandstorms are paused (#517).** After a map's server restarts, their positions are missing for a while and the map looked as if there were none. Live layers now says they are paused, and the Sandworms and Sandstorms rows read "paused".
+- **Selecting a spice field no longer hides its neighbours (#379).** Nor does selecting a large cave lower the count of the ordinary caves beside it.
+- **Going back to a map whose resources are still refused says they are loading (#365).**
+- **A Prescience line under the pointer can be read in light Survey (#493).** It was 3.7:1 against the card.
+- **A map without its own sign-in no longer asks who is signed in (#511).**
+  - **For operators:** nothing to do. `/api/map/config` gains `signIn`.
 - **One blank answer of the Console no longer takes the Deep Desert layout away (#529).** It goes after 15 minutes without a good answer, or when its week ends.
 - **Resource nodes and plants at the edge of the newer Hagga Basin picture are shown (#453).** They were judged by the older picture's rectangle.
 - **A picture drawn again under the same name is shown at the next load (#452).** Map pictures are now asked about each time; an unchanged one is not sent again.

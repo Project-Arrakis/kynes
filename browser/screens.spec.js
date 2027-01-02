@@ -1,29 +1,16 @@
 // A picture of each look (theme and mode) at a phone, a tablet and a desktop width, with a fixed clock,
 // reduced motion and a frozen world. The server of these checks is its own, started with --clock.
 
-import { spawn } from "node:child_process";
-import { test, expect, hideHint, ready } from "./fixtures.js";
+import { test, expect, hideHint, ready, startServer } from "./fixtures.js";
 
 const CLOCK = "2026-01-15T12:00:05Z";
 const SIZES = [["390", 390, 844], ["1024", 1024, 768], ["1440", 1440, 900]];
 const LOOKS = [["survey", "light"], ["survey", "dark"], ["thumper", "light"], ["thumper", "dark"]];
 
-async function startServer(port) {
-  const child = spawn(process.execPath, ["browser/server.js", "--port", String(port), "--clock", CLOCK], { stdio: "ignore", cwd: new URL("..", import.meta.url) }); // from the root
-  const url = `http://127.0.0.1:${port}/`;
-  for (let i = 0; i < 100; i += 1) {
-    if (child.exitCode !== null) throw new Error(`the screenshot server ended with ${child.exitCode}`);
-    try { if ((await fetch(`${url}healthz`)).ok) return { url, stop: () => child.kill() }; } catch { /* not listening yet */ }
-    await new Promise((done) => setTimeout(done, 100));
-  }
-  child.kill();
-  throw new Error("the screenshot server did not answer");
-}
-
 for (const [width, w, h] of SIZES) {
   for (const [theme, mode] of LOOKS) {
     test(`${theme} ${mode} at ${width} px`, async ({ page }, testInfo) => {
-      const server = await startServer(8100 + testInfo.parallelIndex);
+      const server = await startServer(8100 + testInfo.parallelIndex, CLOCK);
       try {
         await page.setViewportSize({ width: w, height: h });
         await page.clock.setFixedTime(new Date(CLOCK));

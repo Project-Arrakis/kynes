@@ -13,7 +13,7 @@ import { FIEF_KIND } from "./fiefs.js";
 import { at } from "./base.js";
 import { PAINT, PLATE_PAINT, badgeText, dotPaint, isHostile, isLandmark, markLift } from "./icons.js";
 import { icons } from "./iconPaint.js";
-import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, LARGE_CAVE_PLUS, anchorOf, bigCave, createClusterCache, fieldPx, fieldWidth, giveWays, groupMark, groupPx, groupWidth, inOrder, levelIndexFor, offsetOf } from "./cluster.js";
+import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, LARGE_CAVE_PLUS, anchorOf, bigCave, createClusterCache, fieldPx, fieldWidth, giveWays, groupKey, groupMark, groupPx, groupWidth, inOrder, levelIndexFor, offsetOf } from "./cluster.js";
 import { itemShown } from "./filters.js";
 import { SECTOR_GRID } from "./place.js";
 import { sectorLines, sectorNames } from "./gridLabels.js";
@@ -1091,6 +1091,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       drawnCell = cell;
       const pickedCell = picked && picked.kk.startsWith("res-") ? cell : fixedCell; // the grid the picked place is on
       const pickedKey = picked && visible(picked) ? Math.floor(picked.x / pickedCell) * 4194304 + Math.floor(picked.y / pickedCell) : null;
+      const pickedGroup = pickedKey === null ? null : groupKey(picked); // not the kind alone: every spice field is a group of its own (#379)
       for (const k of buckets) k.length = 0;
       // Every group is drawn on its place; only where two icons lie on one another one of them gives way, by half its width at the most (#513). Which way is settled
       // once for these groups, for the whole map, so neither zooming nor moving the map turns it round. Among the fixed places it is settled with every row on, so
@@ -1100,7 +1101,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         entry.held = held;
         const stay = []; const yieldTo = [];
         for (const g of entry.marks) {
-          const mine = held !== "" && g.cell === pickedKey && g.kk === picked.kk && !g.fold;
+          const mine = held !== "" && g.cell === pickedKey && g.gk === pickedGroup;
           const shown = g.n - (mine ? 1 : 0);
           if (g.shown !== shown) { g.shown = shown; g.wideAt = null; } // its width follows the count
           // the group of the place picked stands on another of its places while that one is drawn on its own

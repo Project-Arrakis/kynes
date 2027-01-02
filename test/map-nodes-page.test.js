@@ -333,6 +333,22 @@ test("page: the loading words say what is still to come, and the live objects ar
   assert.match(main, /ensureNodes/);
 });
 
+// ---- #365 ----------------------------------------------------------------------------------------------------------------
+test("going back to a map whose refused resources still wait says they are loading, and asks nothing early", async () => {
+  const r = await opened();
+  r.snap(); r.asked[0].ok(places("HaggaBasin", "n1")); await settle();
+  r.last("only").fail(); await settle();
+  r.store.openMap("DeepDesert");
+  r.store.openMap("HaggaBasin"); // back within the wait: the places are the held ones
+  assert.equal(r.store.s.nodesLoading, true, "the words are said again");
+  assert.equal(r.count("only"), 1, "nothing is asked before the wait is over");
+  r.advance(11_000);
+  r.store.ensureNodes();
+  assert.equal(r.count("only"), 2);
+  r.last("only").ok(nodes("HaggaBasin", "n1")); await settle();
+  assert.equal(r.store.s.nodesLoading, false);
+});
+
 // ---- #351 ----------------------------------------------------------------------------------------------------------------
 test("a failed nodes read is not tried again at once: it waits, longer each time", async () => {
   const r = await opened();

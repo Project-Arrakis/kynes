@@ -873,3 +873,11 @@ test("docs (review M2, L3): the deploy guide says what one visitor is without th
   assert.doesNotMatch(src, /never stored with a session or logged/);
   assert.match(src, /memory only/i);
 });
+
+test("#511 the config says signIn exactly where /api/map/me is enabled", async (t) => {
+  for (const signIn of [true, false]) {
+    const { base } = await harness(t, { signIn });
+    assert.equal((await (await fetch(`${base}/api/map/config`)).json()).signIn, signIn);
+    assert.equal((await (await fetch(`${base}/api/map/me`)).json()).enabled, signIn);
+  }
+});

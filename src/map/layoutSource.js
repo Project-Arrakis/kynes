@@ -64,6 +64,7 @@ export function createLayoutSource({ client, override = null, now = Date.now, lo
   let at = 0; // when it was last confirmed
   let etag = "";
   let failing = false;
+  let blanked = false; // a run of blank answers over a held layout said so once
   let expiredLogged = false; // the grace ran out and said so; a good answer re-arms it
   let timer = null;
 
@@ -93,7 +94,10 @@ export function createLayoutSource({ client, override = null, now = Date.now, lo
         expiredLogged = false;
       } else if (got.blank && value !== null) {
         etag = ""; // not kept: a 304 to a blank answer would confirm the held layout for ever
+        if (!blanked) log("map.dd_layout_blank", { layout: value });
+        blanked = true;
       } else {
+        blanked = false;
         etag = r.etag || "";
         at = now();
         expiredLogged = false;

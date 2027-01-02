@@ -25,10 +25,10 @@ async function readNotes(address, ask, ms) {
   const timer = setTimeout(() => stop.abort(), ms);
   try {
     const res = await ask(address, { cache: "no-cache", signal: stop.signal });
-    if (res.status === 404) return null;
+    const of = res.headers.get("x-kynes-version"); // only the map's own route says it (#468), with its "no notes" too
+    if (res.status === 404) return { of, text: null };
     if (!res.ok) throw new Error(`notes ${res.status}`);
     if (/^\s*text\/html/i.test(res.headers.get("content-type") || "")) return null; // a site's "not found" page is not notes
-    const of = res.headers.get("x-kynes-version"); // only the map's own route says it (#468)
     return { of, text: (await res.text()).slice(0, MAX_CHARS).trim() || null };
   } finally { clearTimeout(timer); }
 }

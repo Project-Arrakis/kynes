@@ -375,7 +375,7 @@ test("#529 one blank answer does not take a good layout away; it goes when the g
     t += LAYOUT_GRACE_MS; await src.refresh();
     assert.equal(src.current(), null, "a blank answer does not confirm it, so the grace runs from the last good one");
     assert.equal(calls[2].etag, "", "a blank answer's tag is not kept: a 304 to it would confirm the layout for ever");
-    assert.deepEqual(logs.map(([e]) => e), ["map.dd_layout_changed", "map.dd_layout_expired"]);
+    assert.deepEqual(logs.map(([e]) => e), ["map.dd_layout_changed", "map.dd_layout_blank", "map.dd_layout_expired"], "one line for a run of blank answers");
     await src.refresh();
     assert.equal(src.current(), 5);
   }

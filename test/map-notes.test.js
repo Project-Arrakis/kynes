@@ -295,6 +295,9 @@ test("#468 notes of a newer version are not shown under this page's number", asy
   const back = page({ replies: [from("0.7.8")] });
   await back.els.ver.click();
   assert.equal(back.els["notes-text"].textContent, "The map has changed to v0.7.8 since this page was opened. Reload the page to read its notes.", "an older one, after a rollback, is not called an update");
+  const none = page({ replies: [{ ...from("0.8.0"), ok: false, status: 404 }] });
+  await none.els.ver.click();
+  assert.match(none.els["notes-text"].textContent, /Reload the page to read what is new in v0\.8\.0/, "also when the newer version has no notes");
   for (const v of ["0.7.9", "0.7.9-rc.2", "junk"]) {
     const q = page({ replies: [from(v)] });
     await q.els.ver.click();

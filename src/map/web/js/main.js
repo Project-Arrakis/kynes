@@ -119,7 +119,7 @@ const app = {
   },
   flyTo(x, y, item, { zoomBoost } = {}) {
     const target = Math.max(cam.zoom, cam.fitZoom * (zoomBoost || (item?.live ? 5 : 9)));
-    cam.flyTo(x, y, target, { reduced: view.reduced });
+    cam.flyTo(x, y, target, { reduced: view.reduced, secret: Boolean(item?.mine) });
     dirty = true;
   },
   follow(item) { view.followUid = item ? item.uid : null; if (item) store.followTrail(item.id, true); dirty = true; },
@@ -138,7 +138,8 @@ function writeHash() {
   if (hasRegister) newToken(takeToken(window)); // #501: one may have come a moment ago, and its event is still on its way
   // the sietch is named in the link only where the map has two or more running (#213); an older link (a map type) still opens the default one
   p.set("map", linkMapKey({ instances: { [store.s.mapKey]: sietchList() } }, store.s.mapKey, store.s.instance)); // a copy only when one was picked: a map-type link stays the type (review H1)
-  p.set("x", Math.round(cam.cx)); p.set("y", Math.round(cam.cy)); p.set("z", (cam.zoom / cam.fitZoom).toFixed(2));
+  const at = cam.linkView(); // never the middle of a fly to a private place
+  p.set("x", Math.round(at.x)); p.set("y", Math.round(at.y)); p.set("z", at.z.toFixed(2));
   const sel = view.selectedUid && (view.selectedRow || view.selectedUid); // #377: a live field on a listed place keeps the place in the link
   if (sel && !sel.startsWith("l:") && !sel.startsWith("o:")) p.set("sel", sel); // "o:": the signed-in player's own or shared place, never in a link
   if (view.skin !== "survey") p.set("skin", view.skin);
@@ -748,7 +749,9 @@ function setSignedOut() {
   mineGeneration += 1;
   view.mine = []; view.mineTruncated = false; csrf = ""; clearInterval(mineTimer); mineTimer = null;
   $("signin").hidden = false; $("signout").hidden = true;
+  if (view.origin?.mine) { view.origin = null; panels.refreshResults(); } // set from a private place's card
   mineChanged();
+  panels.forgetMine();
 }
 async function initSignIn() {
   const q = new URLSearchParams(location.search);

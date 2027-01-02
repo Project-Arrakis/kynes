@@ -146,7 +146,7 @@ export const PLATE_PAINT = Object.freeze({
 });
 // A base that somebody else shares with the signed-in player (#467), after the game's marker for an authorised base: a dark diamond with a thin rim, a
 // roof line over its two upper edges and the game's base glyph in it. Drawn by this project from these outlines (a square of 64); the glyph is the
-// traced one above. The middle of the diamond is the place, as the middle of the player's own square is. The roof line and the size keep it apart
+// traced one above. The middle of the diamond is the place. The roof line and the size keep it apart
 // from a member's claim plate, which has the same glyph, and from the diamonds of the resources.
 export const SHARED_KIND = "mine-shared";
 // The player's own and co-owned bases are the claim plate of a sub-fief (PLATES). On a map that also shows members' sub-fiefs theirs carry a pip at the
@@ -156,7 +156,7 @@ export const TILES = Object.freeze({
   [OWN_CLAIM]: Object.freeze({ ...PLATES["fief-member"], pip: Object.freeze([55, 11, 9]) }),
   [SHARED_KIND]: Object.freeze({
     plate: "M32 13 L51 32 L32 51 L13 32 Z", roof: "M32 1 L59 28 L55 32 L32 9 L9 32 L5 28 Z", frameWidth: 2.6,
-    glyph: PLATES["fief-member"].glyph, glyphAt: Object.freeze([18.98, 17.98, 0.2034]), glyphTop: 37, glyphFoot: 91, fit: Object.freeze([0, 0, 1])
+    glyph: PLATES["fief-member"].glyph, glyphAt: Object.freeze([18.98, 17.98, 0.2034]), glyphTop: 37, glyphFoot: 91, fit: Object.freeze([3.2, 3.2, 0.9])
   })
 });
 // The game's gold in Survey, light and dark; the greens of the two Thumpers.

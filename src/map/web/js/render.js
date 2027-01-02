@@ -1627,6 +1627,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const dist = Math.hypot(d.sx - sx, d.sy - sy);
       if (dist <= d.r + slack && dist < bestD) { best = d; bestD = dist; }
     }
+    // An own base and a sub-fief on one spot are one plate to the eye: the click opens the sub-fief, which has the picture (the keyboard reaches both).
+    if (best?.item?.shape === "base") return drawn.find((d) => d.item?.cat === "fief" && Math.hypot(d.sx - best.sx, d.sy - best.sy) <= 8) ?? best;
     return best;
   }
 

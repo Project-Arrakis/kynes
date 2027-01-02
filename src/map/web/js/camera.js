@@ -78,7 +78,12 @@ export function createCamera() {
     if (cam.fitted) cam.fit();
     return true;
   };
+  // The view a link may hold. A fly to a private place (a player's own or shared one) does not go into it: it stays the view from before, until the
+  // visitor moves or zooms the map themself.
+  cam.held = null;
+  cam.linkView = () => cam.held ?? { x: cam.cx, y: cam.cy, z: cam.zoom / cam.fitZoom };
   cam.fit = () => {
+    cam.held = null;
     const b = cam.bounds;
     cam.cx = (b.minX + b.maxX) / 2;
     cam.cy = (b.minY + b.maxY) / 2;
@@ -97,9 +102,10 @@ export function createCamera() {
     cam.cx = Math.min(b.maxX + padX, Math.max(b.minX - padX, cam.cx));
     cam.cy = Math.min(b.maxY + padY, Math.max(b.minY - padY, cam.cy));
   };
-  cam.panBy = (dxPx, dyPx) => { cam.anim = null; cam.fitted = false; cam.cx -= dxPx / cam.zoom; cam.cy -= dyPx / cam.zoom; cam.clamp(); };
+  cam.panBy = (dxPx, dyPx) => { cam.held = null; cam.anim = null; cam.fitted = false; cam.cx -= dxPx / cam.zoom; cam.cy -= dyPx / cam.zoom; cam.clamp(); };
   // Zoom keeping the world point under (sx, sy) still.
   cam.zoomAt = (factor, sx, sy) => {
+    cam.held = null;
     cam.anim = null; cam.fitted = false;
     const [wx, wy] = cam.toWorld(sx, sy);
     cam.zoom = Math.min(cam.maxZoom, Math.max(cam.minZoom, cam.zoom * factor));
@@ -109,7 +115,8 @@ export function createCamera() {
   };
 
   // Cinematic move: the camera lifts away for a long trip, then settles in.
-  cam.flyTo = (x, y, zoom, { ms = 1100, reduced = false, onDone } = {}) => {
+  cam.flyTo = (x, y, zoom, { ms = 1100, reduced = false, onDone, secret = false } = {}) => {
+    cam.held = secret ? cam.linkView() : null; // see linkView
     const target = Math.min(cam.maxZoom, Math.max(cam.minZoom, zoom));
     cam.fitted = false;
     if (reduced) { cam.cx = x; cam.cy = y; cam.zoom = target; cam.anim = null; onDone?.(); return; }

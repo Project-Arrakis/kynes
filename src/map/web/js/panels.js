@@ -506,12 +506,14 @@ export function createPanels(app) {
 
   // #449: the list was read again: an open card of a sub-fief shows what it says now
   let fiefShown = null;
+  let mineShown = null;
   const refreshFief = (item) => { if (item !== fiefShown) showDossier(item); };
   // The picture of one of the player's marks, as the chart draws it: the plate of an own base, the tile of a shared one, the vehicle's diamond (map.css).
   const mineIcon = (shape, big = false) => (shape === "vehicle" ? h("span", { class: "mine-ico", "aria-hidden": "true" }) : icons().node(shape === "shared" ? SHARED_KIND : ownKind(Boolean(s.fiefItems?.length)), big ? 40 : 24));
 
   // ---- the signed-in player's places (#467): what each mark means, and how many are on the map shown ---------------------------
   function refreshMine() {
+    followMine();
     const box = $("mine-key");
     if (!box) return; // a page of another site may not have the place for it
     const places = view.mine?.length && s.mapKey ? minePlaces(view.mine, s.mapKey, store.copyShown?.() ?? { partition: null, count: 1 }) : [];
@@ -519,6 +521,28 @@ export function createPanels(app) {
     box.hidden = !rows.length && !view.mineTruncated;
     box.replaceChildren(...rows.map(([words, list]) => h("p", { class: "mine-row" }, mineIcon(list[0].shape), h("span", {}, words), h("span", { class: "mine-count" }, String(list.length)))),
       ...(view.mineTruncated ? [h("p", { class: "mine-note" }, TRUNCATED_WORDS)] : []));
+  }
+
+  // An open card of a private place shows that place as the newest list has it: moved, or no longer the player's own in the same way.
+  function followMine() {
+    if (!mineShown || view.selectedUid !== mineShown.uid) return;
+    const now = minePlaces(view.mine, s.mapKey, store.copyShown?.() ?? { partition: null, count: 1 }).find((p) => p.uid === mineShown.uid);
+    if (!now || JSON.stringify(now) === JSON.stringify(mineShown)) return; // one that is gone is closed by the page
+    const box = $("dossier");
+    const buttons = () => [...box.querySelectorAll("button")];
+    const held = buttons().indexOf(document.activeElement);
+    mineShown = now;
+    mineCard(now, box);
+    if (held >= 0) buttons()[held]?.focus({ preventScroll: true }); // a keyboard visitor keeps their place over a poll
+  }
+
+  // Sign-out: nothing hidden keeps a private place, for a screen reader or anyone else to read.
+  function forgetMine() {
+    mineShown = null;
+    if ($("dossier").hidden) $("dossier").replaceChildren();
+    $("chart-sr").replaceChildren();
+    const tip = $("tip");
+    if (tip?.hidden) tip.replaceChildren();
   }
 
   function mineCard(item, box) {
@@ -532,7 +556,7 @@ export function createPanels(app) {
         h("dl", {}, dd),
         h("div", { class: "actions" },
           h("button", { type: "button", class: "btn primary", onclick: () => app.flyTo(item.x, item.y, item) }, "Fly to"),
-          !isChart() && h("div", { class: "row" }, h("button", { type: "button", class: "btn", onclick: () => { app.setOrigin({ x: item.x, y: item.y }); render(); } }, "Set origin")))); // no link and no world numbers: a private place
+          !isChart() && h("div", { class: "row" }, h("button", { type: "button", class: "btn", onclick: () => { app.setOrigin({ x: item.x, y: item.y, mine: true }); render(); } }, "Set origin")))); // no link and no world numbers: a private place
     };
     render();
     redraw = render;
@@ -542,6 +566,7 @@ export function createPanels(app) {
 
   function showDossier(item) {
     fiefShown = item?.cat === "fief" ? item : null;
+    mineShown = item?.mine ? item : null;
     signedInPictures?.look(); // the card before is gone
     const box = $("dossier");
     let showWorld = false;
@@ -700,5 +725,5 @@ export function createPanels(app) {
 
   function refreshAll() { refreshResults(); refreshLayers(); refreshPrescience(); refreshStatus(); refreshMine(); }
 
-  return { updateFade, mineIcon, refreshMine, refreshAll, refreshResults, refreshLayers, refreshPrescience, refreshStatus, showDossier, refreshDossier, refreshFief, openMap, resultButtons: () => [...document.querySelectorAll(`#results button[${GO}]`)] };
+  return { updateFade, mineIcon, refreshMine, forgetMine, refreshAll, refreshResults, refreshLayers, refreshPrescience, refreshStatus, showDossier, refreshDossier, refreshFief, openMap, resultButtons: () => [...document.querySelectorAll(`#results button[${GO}]`)] };
 }

@@ -5,7 +5,7 @@ Status: design note for #179. **Nothing in this note is built, and nothing is sw
 ## 1. The two maps
 
 - **The public map.** Anonymous. No player data of any kind.
-- **The player map.** The same page, plus what one signed-in player may see of their own: their bases, their vehicles and, later, their own location. Nobody else's.
+- **The player map.** The same page, plus what one signed-in player may see of their own: their bases, their vehicles and, later, their own location, and the bases another player has shared with them (added by name). Nothing else of anybody else's.
 
 Sign-in is Steam only (operator decision, 2026-12-23). There is no Discord sign-in and no Discord-to-Steam link in Kynes.
 
@@ -36,11 +36,12 @@ Checked on `main` (sign-in: `src/map/auth.js`; the route: `src/map/server.js`; t
 |---|---|---|
 | Public layers | yes | yes |
 | `/api/map/me` | `signedIn: false`, no token | `signedIn: true` and the CSRF token |
-| `/api/map/owned` | 401 | own bases and vehicles; later one `self` position |
-| Another player's base, vehicle, position or name | never | never |
+| `/api/map/owned` | 401 | own bases and vehicles and the bases shared with them; later one `self` position |
+| A base another player has shared with the visitor: its name and position | never | yes |
+| Any other base, any vehicle, position or name of another player | never | never |
 | Players and vehicles in the public stream | off unless an operator names them in `KYNES_PUBLIC_KINDS` | same |
 
-Each cell is a test (several exist; the `self` rows are new with the code that adds them). "Never" includes the cases that leak by difference: a player with no character, an unknown player and a player with no places get the **same** answer shape, and the page text for them is the same.
+A shared base is decided by the Console's own list (its `access` field); Kynes adds nothing to it, and the owner's name or id is neither sent nor shown. Each cell is a test (several exist; the `self` rows are new with the code that adds them). "Never" includes the cases that leak by difference: a player with no character, an unknown player and a player with no places get the **same** answer shape, and the page text for them is the same.
 
 ## 5. The identifier: hashed Steam id only
 

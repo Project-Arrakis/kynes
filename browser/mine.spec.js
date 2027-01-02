@@ -8,16 +8,16 @@ const CLOCK = "2026-01-15T12:00:05Z";
 const LOOKS = [["survey", "light"], ["survey", "dark"], ["thumper", "light"], ["thumper", "dark"]];
 const FIEF = { x: -95000, y: -70000 }; // the invented sub-fief of scripts/fake-fiefs.js
 const row = (kind, id, name, dx, access) => ({ kind, id, name, map: "HaggaBasin", x: FIEF.x + dx, y: FIEF.y, z: 0, access });
-const points = (gap) => [row("base", "s", "Invented Neighbour Hold", -gap, "shared"), row("base", "o", "Invented Home", gap, "owner"), row("base", "c", "Invented Co-hold", 2 * gap, "co-owner"), row("vehicle", "v", "Invented Thopter", 3 * gap, "owner")];
+const points = (gap, sharedDx = -gap) => [row("base", "s", "Invented Neighbour Hold", sharedDx, "shared"), row("base", "o", "Invented Home", gap, "owner"), row("base", "c", "Invented Co-hold", 2 * gap, "co-owner"), row("vehicle", "v", "Invented Thopter", 3 * gap, "owner")];
 
-async function open(page, [theme, mode], [w, h], url, { gap, z }) {
+async function open(page, [theme, mode], [w, h], url, { gap, z, sharedDx }) {
   await page.setViewportSize({ width: w, height: h });
   await page.clock.setFixedTime(new Date(CLOCK));
   await hideHint(page);
   await page.addInitScript(([t, m]) => { Math.random = () => 0.5; localStorage.setItem("arrakisSurvey.skin", t); localStorage.setItem("arrakisSurvey.mode", m); }, [theme, mode]);
   await page.route("**/api/map/config", async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), signIn: true } }); });
   await page.route("**/api/map/me", (route) => route.fulfill({ json: { enabled: true, signedIn: true, csrf: "invented" } }));
-  await page.route("**/api/map/owned*", (route) => route.fulfill({ json: { found: true, truncated: false, points: points(gap) } }));
+  await page.route("**/api/map/owned*", (route) => route.fulfill({ json: { found: true, truncated: false, points: points(gap, sharedDx) } }));
   await page.route("**/auth/logout", (route) => route.fulfill({ status: 204, body: "" }));
   await page.goto(`${url}#map=HaggaBasin&x=${FIEF.x}&y=${FIEF.y}&z=${z}`);
   await ready(page);
@@ -57,6 +57,21 @@ for (const look of LOOKS) {
       }
     });
   }
+
+  // The usual overlap: a member's sub-fief marks their own base, so a base shared with the player stands on the same spot.
+  test(`a shared base over a sub-fief, ${name}`, async ({ page }, testInfo) => {
+    const server = await startServer(8310 + testInfo.parallelIndex, CLOCK, "--fiefs");
+    try {
+      await open(page, look, [1440, 900], server.url, { gap: 9000, z: 12, sharedDx: 0 });
+      await toastGone(page);
+      await page.mouse.move(2, 890);
+      const at = await screenAt(page, FIEF, [1440, 900]);
+      await page.mouse.move(2, 890);
+      await expect(page).toHaveScreenshot(`mine-over-fief-${name}.png`, { clip: { x: Math.max(0, at.x - 60), y: Math.max(0, at.y - 60), width: 120, height: 100 }, maxDiffPixelRatio: 0.002, timeout: 15_000 });
+    } finally {
+      server.stop();
+    }
+  });
 
   test(`the marks side by side at their far and near sizes, ${name}`, async ({ page }, testInfo) => {
     const server = await startServer(8220 + testInfo.parallelIndex, CLOCK);

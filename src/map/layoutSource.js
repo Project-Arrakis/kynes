@@ -13,7 +13,7 @@
 // One log line for each change of layout (the number, and whether the layout or the seed gave it), one when the two differ (both numbers), one when the week ends, one
 // for a run of failed reads (the status only) and one when the grace runs out (#283: the number it had).
 //
-// On 2026-12-28 a live Console answered `null` to the unnamed request used until #338. The named request is checked against the Console's code and a stand-in, not yet live.
+// On 2026-12-28 a live Console answered `null` to the unnamed request used until #338. The named request works with a live Console (seen on 2027-01-01).
 
 const POLL_MS = 60_000;
 const GRACE_MS = 15 * 60_000;

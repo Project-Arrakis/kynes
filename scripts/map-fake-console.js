@@ -237,11 +237,12 @@ export const sha256Hex = (s) => createHash("sha256").update(String(s)).digest("h
 // `twoSietches` (#213; `--two-sietches`): the server runs a second Hagga Basin sietch (partition 37) with worms of its own, and the Console answers
 // its partition list (/api/map/partitions) with a name for each Hagga Basin sietch and the placeholders the real Console sends for the others.
 // Without it there is one sietch a map and no partition list (an older Console: 404), as before.
-export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", ownedKey = "dak_11111111_fakeowned", host = "127.0.0.1", tickMs = 200, feed = feedSnap, breaches = breachSnap, stormSpawns = stormSpawnEvents, roamers = roamEvents, consoleWorms = true, resources = (map) => resourceBody(map), extraPoi = () => [], twoSietches = false, partitionList = false } = {}) {
+export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", ownedKey = "dak_11111111_fakeowned", host = "127.0.0.1", tickMs = 200, feed = feedSnap, breaches = breachSnap, stormSpawns = stormSpawnEvents, roamers = roamEvents, consoleWorms = true, resources = (map) => resourceBody(map), extraPoi = () => [], twoSietches = false, partitionList = false, notReady = [] } = {}) {
+  // `notReady` (#517): maps whose server has just restarted: their source is there and not ready, with nothing from it
   // `feed`, `breaches`, `stormSpawns` and `roamers` stand in for the feed reader's snapshot, its open breaches, its sandstorm spawn requests and its roaming worms (`consoleWorms: false` takes the worms out of the Console's own stream, so the feed's are the only ones), so a test can stage exactly what the page should see.
-  const world = makeWorld().filter((o) => consoleWorms || o.k !== "worm");
+  const world = makeWorld().filter((o) => (consoleWorms || o.k !== "worm") && !notReady.includes(o.map));
   const r = rng(7);
-  const sources = Object.values(BOUNDS).map((b, index) => ({ map: b.realtime, partition: index + 1, ready: true, n: 0 }));
+  const sources = Object.entries(BOUNDS).map(([key, b], index) => ({ map: b.realtime, partition: index + 1, ready: !notReady.includes(key), n: 0 }));
   if (twoSietches) {
     for (const o of world) o.sietch = PARTITION_OF[o.map];
     sources.push({ map: "Survival_1", partition: SECOND_HAGGA, ready: true, n: 0 });

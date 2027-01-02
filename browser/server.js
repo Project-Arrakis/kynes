@@ -1,6 +1,6 @@
 // The page under test: the fake Console and the map service in one process.
 //
-//   node browser/server.js --port 8080 [--clock 2026-01-15T12:00:05Z] [--two-sietches] [--host-layers] [--fiefs] [--hazards]
+//   node browser/server.js --port 8080 [--clock 2026-01-15T12:00:05Z] [--two-sietches] [--host-layers] [--fiefs] [--hazards] [--restarted]
 //
 // --clock starts the process's clock at that moment and freezes the invented world (nothing moves, no field
 // changes phase), so two runs draw the same picture. Without it the fake world runs as usual.
@@ -26,7 +26,8 @@ if (clock) {
 const fake = await startFakeConsole({
   port: 0,
   twoSietches: process.argv.includes("--two-sietches"), // a second Hagga Basin sietch: the Map button then names one
-  ...(clock ? { feed: () => feedSnap(at), breaches: () => breachSnap(at), stormSpawns: () => stormSpawnEvents(at), roamers: () => roamEvents(at) } : {})
+  ...(clock ? { feed: () => feedSnap(at), breaches: () => breachSnap(at), stormSpawns: () => stormSpawnEvents(at), roamers: () => roamEvents(at) } : {}),
+  ...(process.argv.includes("--restarted") ? { notReady: ["DeepDesert"], roamers: () => [] } : {}) // #517: the Deep Desert's server has just restarted
 });
 if (clock) for (const o of fake.world) o.speed = 0;
 

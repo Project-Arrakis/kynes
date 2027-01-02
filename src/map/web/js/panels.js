@@ -17,7 +17,7 @@ import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
 import { roamWords } from "./roam.js";
 import { plantsThinnedText } from "./resources.js";
-import { NOT_PER_SIETCH, feedNotes } from "./sietch.js";
+import { NOT_PER_SIETCH, PAUSE_USUAL_MS, feedNotes, pausedLive } from "./sietch.js";
 import { FIEF_MAPS, fiefOwner, picturePath } from "./fiefs.js";
 import { areasOf, rowCounts } from "./hazards.js";
 
@@ -252,14 +252,38 @@ export function createPanels(app) {
   const notes = () => feedNotes({ mapKey: mapKey(), feedStale: s.feedStale, feedTagged: s.feedTagged, logQuiet: s.logQuiet, untaggedHere: s.untaggedHere, multi: s.multi, resourcesHere: s.resourcesHere, feedLayers: feedLayers() });
   const fiefNote = () => (view.fiefNote && FIEF_MAPS.includes(mapKey()) ? view.fiefNote : ""); // #501
   const notPerSietch = () => notes().live === NOT_PER_SIETCH;
+  const paused = (long = false) => pausedLive({ mapKey: mapKey(), connected: s.status.connected, upstream: s.upstreamLive, sources: s.sources, live: [...s.live.values()], switchedOff: switchedOff(s.config), kinds: s.config?.kinds, long }); // #517
+  let pausedSaid = "";
+  let pausedSince = null; // when this page first saw the pause shown now (it cannot know when the restart was)
+  let pausedTimer = null;
+  // The paused words for now, said to a screen reader when they change. Words that are no longer true are taken out of its region, unless something else was written there since.
+  function pausedNow() {
+    let stopped = paused();
+    if (!stopped.words) { pausedSince = null; clearTimeout(pausedTimer); } else {
+      if (pausedSince?.map !== mapKey()) {
+        pausedSince = { map: mapKey(), at: store.serverNow() };
+        clearTimeout(pausedTimer);
+        pausedTimer = setTimeout(() => refreshLayers(), PAUSE_USUAL_MS + 1000); // a quiet map sends nothing that would redraw
+        pausedTimer.unref?.(); // under Node a waiting timer would hold the tests open
+      }
+      if (store.serverNow() - pausedSince.at >= PAUSE_USUAL_MS) stopped = paused(true);
+    }
+    if (stopped.words !== pausedSaid) {
+      const sr = $("chart-sr");
+      if (sr && (stopped.words || sr.textContent === pausedSaid)) sr.textContent = stopped.words;
+      pausedSaid = stopped.words;
+    }
+    return stopped;
+  }
   // #208: the dynamics Prescience leaves out: the ones the deployment switched off, and the ones whose row this visitor switched off
   const dynamicsOff = () => new Set([...switchedOff(s.config), ...hiddenByRows(view.off)]);
 
-  function kindRow(row, { emptyWords, color, live }) {
+  function kindRow(row, { emptyWords, color, live, stopped }) {
     const cb = h("input", { type: "checkbox", class: "tsw", checked: !row.switchedOff && !view.off.has(row.key), disabled: row.switchedOff === true, onchange: (e) => { if (e.target.checked) view.off.delete(row.key); else view.off.add(row.key); changed(); } });
     const empty = row.n === 0;
     const sp = live ? 0 : row.sp || 0;
-    const liveWords = live ? (row.key === "live-ship" && notPerSietch() ? { count: "not per sietch yet", title: NOT_PER_SIETCH } : liveCountText(row)) : null; // a live row: its count (the Ships row says crashed · falling · waiting, filters.js)
+    const halted = live && row.n === 0 && ((row.key === "live-worm" && stopped?.worms) || (row.key === "live-storm" && stopped?.storms)); // #517: not "0": they are not read just now
+    const liveWords = live ? (row.key === "live-ship" && notPerSietch() ? { count: "not per sietch yet", title: NOT_PER_SIETCH } : halted ? { count: "paused", title: stopped.words } : liveCountText(row)) : null; // a live row: its count (the Ships row says crashed · falling · waiting, filters.js)
     const count = (live ? liveWords.count : shownText(row.v, row.n, emptyWords)) + (sp ? ` · ${sp} spent` : "");
     const title = (live ? liveWords.title : shownTitle(row.v, row.n, emptyWords)) + (sp ? `. ${spentText(row.n, sp)}; spent nodes are back in about 40 to 50 minutes` : "");
     // a live row's tooltip is its description and then what the server reports now (the Ships row: crashed, falling, waiting)
@@ -285,6 +309,7 @@ export function createPanels(app) {
     head.addEventListener("pointerleave", () => { if (view.hoverKind) { view.hoverKind = null; app.invalidate(); } });
   }
   function refreshLayers(force = false) {
+    const stopped = pausedNow(); // first: also while another map is being read
     // #328: a map not read yet shows no half-built list. The space the last list took is kept, so nothing below jumps.
     if (s.ready === false) {
       tree = buildTree({});
@@ -308,7 +333,7 @@ export function createPanels(app) {
       tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config), areas: areasOf(s.config, mapKey(), s.mapDef?.bounds), covered: s.covered, fiefNote: fiefNote() });
       app.filtersChanged();
     }
-    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.note, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, notes().live, notes().resources, notes().log]);
+    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.note, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, stopped.words, notes().live, notes().resources, notes().log]);
     if (!force && sig === treeSig) { refreshFcount(); return; }
     treeSig = sig;
     // the headers are rebuilt below and the old ones never get a pointerleave: drop any highlight left over from them
@@ -322,6 +347,7 @@ export function createPanels(app) {
     const liveOpen = view.open.has("live");
     const liveGrp = h("div", { class: "grp" }, h("div", { class: "head" }, chev("live", "Live layers"), h("span", { class: "name" }, "Live layers"), h("span", { class: "livedot", "aria-hidden": "true" }), groupSwitch(liveKeys, "Live layers")));
     overCategory(liveGrp.querySelector(".head"), liveKeys);
+    if (stopped.words) liveGrp.append(h("p", { class: "grp-note paused-note" }, stopped.words)); // #517: above the rows, so a phone shows it without scrolling
     if (liveOpen) {
       const items = h("div", { class: "items" });
       for (const layer of tree.live) {
@@ -329,7 +355,7 @@ export function createPanels(app) {
         const open = view.open.has(layer.key);
         const sub = h("div", { class: "lgroup" }, h("div", { class: "head sub-head" }, chev(layer.key, layer.label), h("span", { class: "name" }, layer.label), groupSwitch(keys, layer.label)));
         if (open) {
-          const rows = h("div", { class: "items" }, layer.rows.map((r) => kindRow(r, { live: true })));
+          const rows = h("div", { class: "items" }, layer.rows.map((r) => kindRow(r, { live: true, stopped })));
           if (layer.key === "weather" && !switchedOff(s.config).has("storms")) rows.append(prefRow("stormArea", "Show storm area", STORM_AREA_TIP));
           if (layer.key === "weather" && !switchedOff(s.config).has("storms")) rows.append(prefRow("lightning", "Storm lightning", "Now and then a short, faint purple flash inside a storm in the Thumper look: at most two flashes in a second for the whole map, however many storms are showing, in a small patch. Off until you switch it on, and never shown when your system asks for reduced motion."));
           sub.append(rows);

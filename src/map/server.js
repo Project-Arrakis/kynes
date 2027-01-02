@@ -421,6 +421,7 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
       historyMinutes: 60,
       ...(config.hostLayers ? { hostLayers: true } : {}), // #445: only then does a framed page listen to the page around it
       nodesApart: true, // #346, additive: /data takes nodes=apart and nodes=only, so a page may ask for both at once
+      signIn: Boolean(auth && owned), // #511, additive: what /api/map/me decides by; false, and the page does not ask it
       homeUrl: config.homeUrl || "",
       // #213, additive: each map's running instances (sietches) in partition order: { key, partition, name, named, default }. The name is the
       // operator's label from the Console, or "<map> <n>" when it has none. Never a marker count. The list changes as instances come and go.

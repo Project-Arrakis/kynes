@@ -17,7 +17,7 @@ import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
 import { roamWords } from "./roam.js";
 import { plantsThinnedText } from "./resources.js";
-import { NOT_PER_SIETCH, feedNotes, pausedLive } from "./sietch.js";
+import { NOT_PER_SIETCH, PAUSE_USUAL_MS, feedNotes, pausedLive } from "./sietch.js";
 import { FIEF_MAPS, fiefOwner, picturePath } from "./fiefs.js";
 import { areasOf, rowCounts } from "./hazards.js";
 
@@ -252,8 +252,29 @@ export function createPanels(app) {
   const notes = () => feedNotes({ mapKey: mapKey(), feedStale: s.feedStale, feedTagged: s.feedTagged, logQuiet: s.logQuiet, untaggedHere: s.untaggedHere, multi: s.multi, resourcesHere: s.resourcesHere, feedLayers: feedLayers() });
   const fiefNote = () => (view.fiefNote && FIEF_MAPS.includes(mapKey()) ? view.fiefNote : ""); // #501
   const notPerSietch = () => notes().live === NOT_PER_SIETCH;
-  const paused = () => pausedLive({ mapKey: mapKey(), connected: s.status.connected, upstream: s.upstreamLive, sources: s.sources, live: [...s.live.values()], switchedOff: switchedOff(s.config), kinds: s.config?.kinds }); // #517
+  const paused = (long = false) => pausedLive({ mapKey: mapKey(), connected: s.status.connected, upstream: s.upstreamLive, sources: s.sources, live: [...s.live.values()], switchedOff: switchedOff(s.config), kinds: s.config?.kinds, long }); // #517
   let pausedSaid = "";
+  let pausedSince = null; // when this page first saw the pause shown now (it cannot know when the restart was)
+  let pausedTimer = null;
+  // The paused words for now, said to a screen reader when they change. Words that are no longer true are taken out of its region, unless something else was written there since.
+  function pausedNow() {
+    let stopped = paused();
+    if (!stopped.words) { pausedSince = null; clearTimeout(pausedTimer); } else {
+      if (pausedSince?.map !== mapKey()) {
+        pausedSince = { map: mapKey(), at: store.serverNow() };
+        clearTimeout(pausedTimer);
+        pausedTimer = setTimeout(() => refreshLayers(), PAUSE_USUAL_MS + 1000); // a quiet map sends nothing that would redraw
+        pausedTimer.unref?.(); // under Node a waiting timer would hold the tests open
+      }
+      if (store.serverNow() - pausedSince.at >= PAUSE_USUAL_MS) stopped = paused(true);
+    }
+    if (stopped.words !== pausedSaid) {
+      const sr = $("chart-sr");
+      if (sr && (stopped.words || sr.textContent === pausedSaid)) sr.textContent = stopped.words;
+      pausedSaid = stopped.words;
+    }
+    return stopped;
+  }
   // #208: the dynamics Prescience leaves out: the ones the deployment switched off, and the ones whose row this visitor switched off
   const dynamicsOff = () => new Set([...switchedOff(s.config), ...hiddenByRows(view.off)]);
 
@@ -288,6 +309,7 @@ export function createPanels(app) {
     head.addEventListener("pointerleave", () => { if (view.hoverKind) { view.hoverKind = null; app.invalidate(); } });
   }
   function refreshLayers(force = false) {
+    const stopped = pausedNow(); // first: also while another map is being read
     // #328: a map not read yet shows no half-built list. The space the last list took is kept, so nothing below jumps.
     if (s.ready === false) {
       tree = buildTree({});
@@ -300,8 +322,6 @@ export function createPanels(app) {
       }
       return;
     }
-    const stopped = paused();
-    if (stopped.words !== pausedSaid) { pausedSaid = stopped.words; const sr = $("chart-sr"); if (sr && pausedSaid) sr.textContent = pausedSaid; } // said once to a screen reader, as it starts (#517)
     const areas = areasOf(s.config, mapKey(), s.mapDef?.bounds);
     icons().setAreas(areas ? rowCounts(areas).keys() : []); // #460: before a row is built
     if ($("layers").style) $("layers").style.minHeight = "";

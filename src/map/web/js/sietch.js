@@ -155,7 +155,8 @@ export const focusLeavesSietch = (box, related) => related != null && !box.conta
 // #517: after a map's server restarts the Console's position source for it is there but not ready for some minutes (up to about 30), so the map
 // has no live worms or sandstorms from it and would read as if there were none. What is paused, and the words for it. Only for what is not on the
 // map (the feed's own worms may be), never on a map without worms, and not while the whole stream is down (the status says that).
-export function pausedLive({ mapKey = "", connected = false, upstream = false, sources = [], live = [], switchedOff = new Set(), kinds = null } = {}) {
+export const PAUSE_USUAL_MS = 30 * 60_000; // past this the words name no time: a position source that cannot be read may stay away for hours
+export function pausedLive({ mapKey = "", connected = false, upstream = false, sources = [], live = [], switchedOff = new Set(), kinds = null, long = false } = {}) {
   const none = { worms: false, storms: false, words: "" };
   if (!connected || !upstream || MAP_HAS_WORMS[mapKey] === false || mapKey === "Overmap") return none;
   if (!Array.isArray(sources) || !sources.length || !sources.every((s) => s?.ready === false)) return none;
@@ -164,5 +165,5 @@ export function pausedLive({ mapKey = "", connected = false, upstream = false, s
   const storms = published("storm", "storms") && !live.some((o) => o.cat === "storm" || o.cat === "coriolis");
   if (!worms && !storms) return none;
   const what = worms && storms ? "worms and sandstorms" : worms ? "worms" : "sandstorms";
-  return { worms, storms, words: `Live ${what} are paused, which usually follows a restart of this map's server. They come back by themselves, usually within 30 minutes.` };
+  return { worms, storms, words: `Live ${what} are paused, which usually follows a restart of this map's server. They come back by themselves${long ? "" : ", usually within 30 minutes"}.` };
 }

@@ -745,6 +745,18 @@ test("chart: the place that is selected is drawn on its own and is not counted t
   assert.equal(picked.renderer.visibleCount(), 2);
 });
 
+test("chart: selecting one spice field leaves every other field of its grid cell drawn, and one large cave leaves the ordinary ones counted (#379)", () => {
+  const fields = Array.from({ length: 4 }, (_, i) => ({ uid: `sf${i}`, kk: "spice-idle", cat: "spice", group: "spice", sub: "small", title: `Field ${i}`, kind: "Spice", kindLabel: "Spice field", x: 200000 + i * 3000, y: 200000 }));
+  const opts = { z: 1, centre: [200000, 200000] };
+  const plain = chartAt(fields, opts);
+  assert.equal(plain.renderer.visibleCount(), 4);
+  assert.equal(chartAt(fields, { ...opts, selectedUid: "sf1" }).renderer.visibleCount(), 4, "the other three are not hidden");
+  const cave = (uid, x, cs) => ({ uid, kk: "poi-cave", cat: "cave", group: "poi", cs, title: uid, kind: "Cave", kindLabel: "Caves", x, y: 200000 });
+  const caves = [cave("a", 200000, "cave-large"), cave("b", 200100, ""), cave("c", 200200, "")];
+  const picked = chartAt(caves, { ...opts, selectedUid: "a" });
+  assert.ok(picked.plates.every((p) => p.text !== "1"), `the two ordinary caves are still counted as two: ${picked.badges}`);
+});
+
 test("chart: a hovered kind dims the others and a switched-off kind is not drawn", () => {
   const items = field();
   const base = chartAt(items, { z: 1, centre: [0, 0] });

@@ -97,7 +97,7 @@ const BOUNDS = { minX: -1270000, maxX: 1168400, minY: -1270000, maxY: 1168400 };
 const MAPS = [{ key: "HaggaBasin", label: "Hagga Basin" }, { key: "DeepDesert", label: "The Deep Desert" }, { key: "PolarCap", label: "Polar Sink" }];
 function mount({ mapKey = "HaggaBasin", items = [], live = [], maps = MAPS, host = null, picked = [] } = {}) {
   fakePage();
-  const s = { config: { maps }, items, covered: new Map(), live: new Map(live.map((o) => [o.uid || o.id, o])), mapKey, mapDef: { key: mapKey, label: mapKey, bounds: BOUNDS }, status: { connected: true, objects: live.length }, nextCycleAt: null, resourcesOmitted: 0, loadedStaticOnce: true, feedLive: true };
+  const s = { config: { maps }, items, covered: new Map(), live: new Map(live.map((o) => [o.uid || o.id, o])), mapKey, mapDef: { key: mapKey, label: mapKey, bounds: BOUNDS }, status: { connected: true, objects: live.length }, nextCycleAt: null, resourcesOmitted: 0, loadedStaticOnce: true, feedLive: true, sources, upstreamLive: true };
   const view = { host, off: new Set(), open: new Set(["live", "creatures", "weather", "ships", "spice"]), layers: {}, tokens: [], hoverKind: null, pendingOnly: null };
   const store = { s, livePos: (o) => [o.x, o.y], serverNow: () => 1_000_000 };
   const app = { store, view, cam: { cx: 0, cy: 0 }, filtersChanged() {}, invalidate() {}, selectItem: (item, opts) => picked.push([item, opts]), flyTo() {}, select() {} };
@@ -182,6 +182,22 @@ test("Prescience: the ship rows wear the live-ship picture, the one the map draw
   }
   assert.equal(iconFile("live-ship"), "smallshipwreck.png");
   assert.ok(shipRows.some((li) => /Ship waiting to crash/.test(li.textContent)));
+});
+
+test("a map whose server has just restarted: Live layers says worms and sandstorms are paused, and so do their two rows (#517)", () => {
+  const { $, panels, s } = mount({ mapKey: "DeepDesert", sources: [{ partition: 2, ready: false, n: 0 }] });
+  const note = $("layers").querySelectorAll(".grp-note").find((p) => /paused/.test(p.textContent));
+  assert.ok(note, "the note is under Live layers");
+  assert.match(note.textContent, /^Live worms and sandstorms are paused, .* within 30 minutes\.$/);
+  for (const key of ["live-worm", "live-storm"]) {
+    const row = rowLabel($("layers"), key);
+    assert.equal(row.querySelector("span.n").textContent, "paused", key);
+    assert.match(row.title, /are paused/, key);
+  }
+  s.sources = [{ partition: 2, ready: true, n: 0 }]; // it goes away by itself
+  panels.refreshLayers();
+  assert.equal($("layers").querySelectorAll(".grp-note").some((p) => /paused/.test(p.textContent)), false);
+  assert.equal(rowLabel($("layers"), "live-worm").querySelector("span.n").textContent, "0");
 });
 
 // ---- saved filters and info buttons (#302, #303, #304) ---------------------------------------------------------------------------------

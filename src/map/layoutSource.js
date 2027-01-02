@@ -1,13 +1,17 @@
 // layoutSource.js -- which Deep Desert layout is live (#20).
 //
 // The game picks one of twelve Deep Desert layouts for each Coriolis cycle. The Console reports it as `coriolisLayout` (a whole number 0 to 11, `null` when it does not
-// know) on GET /api/map/markers?map=DeepDesert&static=0, with the key this service already uses for the other map routes (no new credential). Only that one field is read; the rest of the answer is
-// never copied or logged. Anything that is not a whole number from 0 to 11 is "unknown", and while the layout is unknown the page shows nothing layout-specific.
+// know) on GET /api/map/markers?map=DeepDesert&static=0, with the key this service already uses for the other map routes (no new credential). It reads it from the Deep
+// Desert server, so it is `null` while that server is off (#525). The same answer has `coriolisSeed` ("cor-N"), which every server of the farm states, and on a
+// multiplayer server N is the layout's number. So while `coriolisLayout` is null or missing, N is the layout, if `coriolisSeedStaleSince` is empty and
+// `coriolisNextCycleAt` is still to come. A layout is never used past that date. Only these four fields are read; the rest of the answer is never copied or logged.
+// Anything that is not a whole number from 0 to 11 is "unknown", and while the layout is unknown the page shows nothing layout-specific.
 //
 // KYNES_DD_LAYOUT stays as a manual override: when it is set, it is the layout and the Console is not asked at all.
 //
 // Polled every minute, read with a size cap and If-None-Match. A failed read keeps the last layout for a grace time (a Console hiccup must not flip the picture), then shows none.
-// One log line for each change of layout (the number only), one for a run of failed reads (the status only) and one when the grace runs out (#283: the number it had).
+// One log line for each change of layout (the number, and whether the layout or the seed gave it), one when the two differ (both numbers), one when the week ends, one
+// for a run of failed reads (the status only) and one when the grace runs out (#283: the number it had).
 //
 // On 2026-12-28 a live Console answered `null` to the unnamed request used until #338. The named request is checked against the Console's code and a stand-in, not yet live.
 
@@ -23,36 +27,74 @@ export const DD_LAYOUTS = 12;
 
 export const readLayout = (value) => (typeof value === "number" && Number.isInteger(value) && value >= 0 && value < DD_LAYOUTS ? value : null);
 
+// Exactly "cor-0" to "cor-11", as the Console writes it.
+const SEED = /^cor-([0-9]|1[01])$/;
+const readSeed = (value) => (typeof value === "string" && SEED.test(value) ? Number(value.slice(4)) : null);
+// A date with a time and a zone, as the Console writes it (`toISOString`); anything else is no date.
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
+const readDate = (value) => {
+  const ms = typeof value === "string" && ISO_DATE.test(value) ? Date.parse(value) : NaN;
+  return Number.isFinite(ms) ? ms : null;
+};
+
+// What one answer says: the layout to keep, where it came from, when its week ends (null: the answer gives no end) and the seed's number when it differs.
+function readAnswer(body, time) {
+  const answer = body && typeof body === "object" && !Array.isArray(body) ? body : {};
+  const layout = readLayout(answer.coriolisLayout);
+  const end = readDate(answer.coriolisNextCycleAt);
+  const seed = answer.coriolisSeedStaleSince === "" && end !== null && end > time ? readSeed(answer.coriolisSeed) : null;
+  if (layout !== null) {
+    const over = end !== null && end <= time;
+    return { layout: over ? null : layout, source: "layout", end: over ? null : end, other: seed !== null && seed !== layout ? seed : null };
+  }
+  const none = answer.coriolisLayout === null || answer.coriolisLayout === undefined;
+  return { layout: none ? seed : null, source: "seed", end: none && seed !== null ? end : null, other: null };
+}
+
 export function createLayoutSource({ client, override = null, now = Date.now, log = () => {}, timers = { setInterval, clearInterval }, intervalMs = POLL_MS }) {
   const pinned = readLayout(override);
   let value = null; // the Console's last good answer
+  let end = null; // when its week ends, if the answer said
+  let differs = ""; // the last disagreement of layout and seed that was logged
   let at = 0; // when it was last confirmed
   let etag = "";
   let failing = false;
   let expiredLogged = false; // the grace ran out and said so; a good answer re-arms it
   let timer = null;
 
-  function set(next) {
+  function set(next, source) {
     if (next !== value) {
-      log("map.dd_layout_changed", { layout: next, from: value });
+      log("map.dd_layout_changed", { layout: next, from: value, ...(next === null ? {} : { source }) });
       value = next;
     }
+  }
+
+  // The week ended: the layout is dropped, whether or not the Console can be read.
+  function endWeek() {
+    if (end === null || now() < end) return;
+    log("map.dd_layout_week_over", { layout: value });
+    value = null;
+    end = null;
   }
 
   async function refresh() {
     if (pinned !== null) return true;
     try {
       const r = await client.getJsonConditional("/api/map/markers", DD_QUERY, { etag, maxBytes: MAX_BYTES });
+      endWeek();
       if (r.notModified) {
         at = now();
         expiredLogged = false;
       } else {
-        const body = r.body;
-        const got = body && typeof body === "object" && !Array.isArray(body) ? readLayout(body.coriolisLayout) : null;
+        const got = readAnswer(r.body, now());
         etag = r.etag || "";
         at = now();
         expiredLogged = false;
-        set(got);
+        set(got.layout, got.source);
+        end = got.end;
+        const pair = got.other === null ? "" : `${got.layout}/${got.other}`;
+        if (pair && pair !== differs) log("map.dd_layout_differs_from_seed", { layout: got.layout, seed: got.other });
+        differs = pair;
       }
       failing = false;
       return true;
@@ -65,9 +107,10 @@ export function createLayoutSource({ client, override = null, now = Date.now, lo
 
   return {
     refresh,
-    // The layout to use now: the override, else the Console's, while it was confirmed within the grace time; null is unknown.
+    // The layout to use now: the override, else the Console's, while its week lasts and it was confirmed within the grace time; null is unknown.
     current() {
       if (pinned !== null) return pinned;
+      endWeek();
       if (value === null) return null;
       if (now() - at <= GRACE_MS) return value;
       if (!expiredLogged) { expiredLogged = true; log("map.dd_layout_expired", { layout: value }); }

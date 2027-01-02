@@ -295,6 +295,7 @@ test("#525 the week is over by the clock: no layout from then on, while reads fa
 test("#525 the week ends between two reads: a 304 does not bring the layout back, though nobody asked in between", async () => {
   const { src, clock } = at([off("cor-9"), "304"], ended - 30_000);
   await src.refresh();
+  assert.equal(src.current(), 9);
   clock.t = ended + 30_000;
   await src.refresh();
   assert.equal(src.current(), null);

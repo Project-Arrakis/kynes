@@ -88,6 +88,8 @@ const TAU = Math.PI * 2;
 const SPENT_ALPHA = 0.38;
 const hash = (n) => { let x = Math.imul(n | 0, 0x9e3779b1) ^ 0x85ebca6b; x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d); return ((x ^ (x >>> 12)) >>> 0) / 4294967296; };
 
+const PICTURE_RETRY_MS = [2000, 5000, 15_000, 30_000, 60_000];
+
 export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   const ctx = canvas.getContext("2d", { alpha: false });
   const imgs = new Map(); // url -> HTMLImageElement
@@ -104,12 +106,29 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   let selectedSince = 0;
   let lastSelected = null;
 
+  // A picture that does not arrive (a service restarting for a release, a lost network) is asked for again: the browser asks about a map picture at every load
+  // (#452), so a failed answer must not leave the map without it until a reload. Each wait is longer, then once a minute, and a switch of map asks at once.
+  const missed = new Map(); // url -> { tries, timer }; `timer` only while waiting to ask again
+  let shownMap = null;
+  function askAgain(url) {
+    const m = missed.get(url);
+    clearTimeout(m.timer);
+    m.timer = null;
+    imgs.delete(url); // the next frame asks for it anew
+  }
   function image(url) {
     let img = imgs.get(url);
     if (!img) {
       img = new Image();
       img.decoding = "async";
-      img.onload = () => { bgCache.clear(); onNeedFrame?.(); };
+      img.onload = () => { missed.delete(url); bgCache.clear(); onNeedFrame?.(); };
+      img.onerror = () => {
+        const m = missed.get(url) ?? { tries: 0, timer: null };
+        missed.set(url, m);
+        m.timer = setTimeout(() => { askAgain(url); onNeedFrame?.(); }, PICTURE_RETRY_MS[Math.min(m.tries, PICTURE_RETRY_MS.length - 1)]);
+        m.timer?.unref?.(); // under Node a waiting timer would hold the tests open
+        m.tries += 1;
+      };
       img.src = at(url); // a picture of the map: the server names it from the root of the site, the prefix (KYNES_BASE_PATH) goes in front here
       imgs.set(url, img);
     }
@@ -140,6 +159,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
   // The picture, treated for the paint once and kept (look.js MAP_TREATMENT says how, and the page's --map-treat-* variables may change it).
   function background(paintName) {
     const def = store.s.mapDef;
+    if (def && def.key !== shownMap) {
+      shownMap = def.key;
+      for (const [url, m] of missed) if (m.timer !== null) askAgain(url);
+    }
     if (!def?.image) return null;
     const key = `${def.image}|${paintName}`; // by the picture, not the map: a new layout has its own (#345)
     if (bgCache.has(key)) return bgCache.get(key);

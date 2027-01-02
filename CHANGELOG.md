@@ -14,6 +14,11 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **A Prescience line under the pointer can be read in light Survey (#493).** It was 3.7:1 against the card.
 - **A map without its own sign-in no longer asks who is signed in (#511).**
   - **For operators:** nothing to do. `/api/map/config` gains `signIn`.
+- **One blank answer of the Console no longer takes the Deep Desert layout away (#529).** It goes after 15 minutes without a good answer, or when its week ends.
+- **Resource nodes and plants at the edge of the newer Hagga Basin picture are shown (#453).** They were judged by the older picture's rectangle.
+- **A picture drawn again under the same name is shown at the next load (#452).** Map pictures are now asked about each time; an unchanged one is not sent again.
+  - **For operators:** nothing to do.
+- **The release notes panel does not show a newer version's notes under an old number (#468).** It asks for a reload. The notes route names its version in the `x-kynes-version` header.
 
 ## [0.10.1] - 2027-01-01
 

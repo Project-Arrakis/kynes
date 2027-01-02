@@ -325,3 +325,14 @@ test("sync-map-assets: a picture of a type the map does not draw is not counted"
   assert.equal(run.status, 0, run.err);
   assert.match(run.err, /warning: no hagga-basin\.webp or hagga-basin\.png/);
 });
+
+test("#453 the service judges nodes by the rectangle of the picture it draws", () => {
+  assert.match(text("src/map/main.js"), /frame: \(key\) => app\?\.locals\.drawnFrame\(key\)/);
+  const dir = mkdtempSync(join(tmpdir(), "map-picture-"));
+  try {
+    writeFileSync(join(dir, "hagga-basin.webp"), "x");
+    const config = { publicKinds: DEFAULT_PUBLIC_KINDS, feed: null, publicTypes: ["ore"], pushHz: 2, stormRadiusUu: 1, wormRingUu: 1, homeUrl: "", assetsDir: dir, maxViewers: 2, maxViewersPerIp: 1, clientIpHeader: "", staticRate: 100000, ddLayout: null };
+    const app = createMapApp({ config, hub: { status: () => ({ ok: true }) }, store: {} });
+    assert.deepEqual(app.locals.drawnFrame("HaggaBasin"), NEW);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

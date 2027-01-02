@@ -85,7 +85,7 @@ test("the manual override wins and the Console is not asked at all", async () =>
 
 test("a change is logged once, with the layout number only; the same answer again and a first unknown are not", async () => {
   const logs = [];
-  const { client } = fake([{ coriolisLayout: null }, { coriolisLayout: 6 }, { coriolisLayout: 6 }, { coriolisLayout: 7, secret: "TEXT-FROM-CONSOLE" }, { coriolisLayout: null }]);
+  const { client } = fake([{ coriolisLayout: null }, { coriolisLayout: 6 }, { coriolisLayout: 6 }, { coriolisLayout: 7, secret: "TEXT-FROM-CONSOLE" }, { coriolisLayout: 12 }]);
   const src = createLayoutSource({ client, log: (event, fields) => logs.push([event, fields]), timers: idle });
   for (let i = 0; i < 5; i += 1) await src.refresh();
   assert.deepEqual(logs, [["map.dd_layout_changed", { layout: 6, from: null, source: "layout" }], ["map.dd_layout_changed", { layout: 7, from: 6, source: "layout" }], ["map.dd_layout_changed", { layout: null, from: 7 }]]);
@@ -187,17 +187,17 @@ test("the layout going unknown because the grace ran out is logged once, with th
   assert.equal(expired().length, 2, "a second expiry is a second line");
 });
 
-test("an override never expires and logs nothing; an answer of null is a change, not an expiry", async () => {
+test("an override never expires and logs nothing; an answer that says something unusable is a change, not an expiry", async () => {
   const logs = [];
   let t = 1_000_000;
   const pinned = createLayoutSource({ client: fake([]).client, override: 3, now: () => t, log: (e) => logs.push(e), timers: idle });
   t += 10 * LAYOUT_GRACE_MS;
   assert.equal(pinned.current(), 3);
-  const { client } = fake([{ coriolisLayout: 5 }, { coriolisLayout: null }]);
+  const { client } = fake([{ coriolisLayout: 5 }, { coriolisLayout: 12 }]);
   const src = createLayoutSource({ client, now: () => t, log: (e) => logs.push(e), timers: idle });
   await src.refresh();
   t += 60_000; await src.refresh();
-  assert.equal(src.current(), null, "the Console says it does not know: unknown at once, no grace");
+  assert.equal(src.current(), null, "an answer out of range: unknown at once, no grace");
   t += 10 * LAYOUT_GRACE_MS;
   assert.equal(src.current(), null);
   assert.ok(!logs.includes("map.dd_layout_expired"));
@@ -358,4 +358,60 @@ test("#525 docs: the seed, the end of the week and the single player limit are w
   assert.match(map, /map\.dd_layout_week_over/);
   assert.match(map, /map\.dd_layout_differs_from_seed/);
   assert.match(text("CHANGELOG.md").split("\n## [0.10.0]")[0], /#525\b/);
+});
+
+// #529: an answer with neither a layout nor a usable seed says nothing: the Console answers so when its own read of the log failed.
+const BLANKS = [{ coriolisLayout: null }, {}, { coriolisLayout: null, coriolisSeed: "", coriolisSeedStaleSince: "", coriolisNextCycleAt: "" }];
+
+test("#529 one blank answer does not take a good layout away; it goes when the grace runs out", async () => {
+  for (const blank of BLANKS) {
+    const logs = [];
+    let t = 1_000_000;
+    const { client, calls } = fake([{ coriolisLayout: 5 }, blank, blank, { coriolisLayout: 5 }]);
+    const src = createLayoutSource({ client, now: () => t, log: (event, fields) => logs.push([event, fields]), timers: idle });
+    await src.refresh();
+    t += 60_000; await src.refresh();
+    assert.equal(src.current(), 5, JSON.stringify(blank));
+    t += LAYOUT_GRACE_MS; await src.refresh();
+    assert.equal(src.current(), null, "a blank answer does not confirm it, so the grace runs from the last good one");
+    assert.equal(calls[2].etag, "", "a blank answer's tag is not kept: a 304 to it would confirm the layout for ever");
+    assert.deepEqual(logs.map(([e]) => e), ["map.dd_layout_changed", "map.dd_layout_blank", "map.dd_layout_expired"], "one line for a run of blank answers");
+    await src.refresh();
+    assert.equal(src.current(), 5);
+  }
+});
+
+test("#529 a blank answer does not keep a layout past the end of its week", async () => {
+  let t = Date.parse("2027-01-05T00:00:00Z");
+  const { client } = fake([{ coriolisLayout: 5, coriolisNextCycleAt: "2027-01-05T00:01:00Z" }, { coriolisLayout: null }]);
+  const src = createLayoutSource({ client, now: () => t, timers: idle });
+  await src.refresh();
+  assert.equal(src.current(), 5);
+  t += 60_000; await src.refresh();
+  assert.equal(src.current(), null);
+});
+
+test("#529 a seed that is named but is not one of the twelve says something: the layout is unknown at once", async () => {
+  for (const coriolisSeed of ["cor-99", 7, "x"]) {
+    const { client } = fake([{ coriolisLayout: 5 }, { coriolisLayout: null, coriolisSeed }]);
+    const src = createLayoutSource({ client, timers: idle });
+    await src.refresh();
+    await src.refresh();
+    assert.equal(src.current(), null, String(coriolisSeed));
+  }
+});
+
+test("#529 once the grace is over a long run of blank answers is read as conditionally as any other", async () => {
+  let t = 1_000_000;
+  const { client, calls } = fake([{ coriolisLayout: 5 }, { coriolisLayout: null }, { coriolisLayout: null }, "304", { coriolisLayout: 5 }]);
+  const src = createLayoutSource({ client, now: () => t, timers: idle });
+  await src.refresh();
+  t += 60_000; await src.refresh();
+  t += LAYOUT_GRACE_MS; await src.refresh();
+  assert.equal(src.current(), null);
+  t += 60_000; await src.refresh();
+  assert.equal(calls[3].etag, "e1", "the blank answer's tag is kept again");
+  assert.equal(src.current(), null, "and a 304 to it brings nothing back");
+  t += 60_000; await src.refresh();
+  assert.equal(src.current(), 5);
 });

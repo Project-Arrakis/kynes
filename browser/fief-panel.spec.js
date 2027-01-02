@@ -969,7 +969,7 @@ test("refused after the panel was closed: a click on the map is a click on the m
   const pin = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("kynes.fief-entry")).pin);
   await expect.poll(pin).toBeNull(); // the answer is here
   await page.mouse.click(spot[0] + 60, spot[1]);
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(300); // fixed (#522): the press must set nothing, so there is nothing to wait for
   expect(await pin()).toBeNull();
   await openPanel(page);
   await heading(page, "Show where your base is");
@@ -1748,7 +1748,7 @@ for (const [step, go] of [["the pin", async (page) => { await toPin(page); await
       await nothingOf(page);
       await expect(page.locator("#table")).not.toHaveClass(/picking/);
       await page.mouse.click(...await freeSpot(page));
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(300); // fixed (#522): the press must set nothing, so there is nothing to wait for
       expect(await stored(page)).toBe(before);
     });
   }

@@ -25,10 +25,11 @@ async function readNotes(address, ask, ms) {
   const timer = setTimeout(() => stop.abort(), ms);
   try {
     const res = await ask(address, { cache: "no-cache", signal: stop.signal });
-    if (res.status === 404) return null;
+    const of = res.headers.get("x-kynes-version"); // only the map's own route says it (#468), with its "no notes" too
+    if (res.status === 404) return { of, text: null };
     if (!res.ok) throw new Error(`notes ${res.status}`);
     if (/^\s*text\/html/i.test(res.headers.get("content-type") || "")) return null; // a site's "not found" page is not notes
-    return (await res.text()).slice(0, MAX_CHARS).trim() || null;
+    return { of, text: (await res.text()).slice(0, MAX_CHARS).trim() || null };
   } finally { clearTimeout(timer); }
 }
 
@@ -79,7 +80,13 @@ export function setupNotes({ version, el, page, own, get, set, fetch: ask, befor
     body.textContent = "Reading the notes…";
     try {
       const found = address ? await readNotes(address, ask, timeoutMs) : null;
-      body.textContent = found ?? `There are no notes for ${words.title} here.`;
+      const newer = versionChip(found?.of);
+      const number = (chip) => chip.text.replace(/[-+].*$/, ""); // the notes are those of X.Y.Z, a candidate's too
+      if (newer && number(newer) !== number(words)) {
+        const up = number(newer).localeCompare(number(words), "en", { numeric: true }) > 0; // older: the service was rolled back
+        body.textContent = up ? `The map has been updated since this page was opened. Reload the page to read what is new in ${newer.text}.` : `The map has changed to ${newer.text} since this page was opened. Reload the page to read its notes.`;
+        read = false;
+      } else body.textContent = found?.text ?? `There are no notes for ${words.title} here.`;
     } catch {
       body.textContent = "The notes could not be read. Close this and try again shortly.";
       read = false;

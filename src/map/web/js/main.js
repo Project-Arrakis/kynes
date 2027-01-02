@@ -722,9 +722,9 @@ function clearMine() {
 }
 // The list was read again or taken away: the legend says what is there now, and a card or tooltip of a place that is gone goes with it.
 function mineChanged() {
-  const here = view.mine.length ? minePlaces(view.mine, store.s.mapKey, store.copyShown()) : [];
-  if (view.selectedUid?.startsWith("o:") && !here.some((p) => p.uid === view.selectedUid)) app.select(null);
-  if (tipOf?.mine && !here.some((p) => p.uid === tipOf.uid && p.title === tipOf.title && p.kind === tipOf.kind)) hideTip(); // one that is still there keeps its tooltip over a poll
+  const here = () => minePlaces(view.mine, store.s.mapKey, store.copyShown()); // worked out only while a card or a tooltip of one is open
+  if (view.selectedUid?.startsWith("o:") && !here().some((p) => p.uid === view.selectedUid)) app.select(null);
+  if (tipOf?.mine && !here().some((p) => p.uid === tipOf.uid && p.title === tipOf.title && p.kind === tipOf.kind)) hideTip(); // one that is still there keeps its tooltip over a poll
   panels.refreshMine();
   dirty = true;
 }

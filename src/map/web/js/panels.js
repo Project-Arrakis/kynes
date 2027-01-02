@@ -313,7 +313,7 @@ export function createPanels(app) {
       tree = buildTree({ items: s.items, pending: pendingKinds(), live: [...s.live.values()], off: view.off, mapKey: mapKey(), switchedOff: switchedOff(s.config), areas: areasOf(s.config, mapKey(), s.mapDef?.bounds), covered: s.covered, fiefNote: fiefNote() });
       app.filtersChanged();
     }
-    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.note, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, notes().live, notes().resources, stopped.words, notes().log]);
+    const sig = JSON.stringify([tree.groups.map((g) => [g.key, g.n, g.v, g.sp, g.note, g.rows.map((r) => [r.key, r.n, r.v, r.sp])]), tree.live.map((l) => l.rows.map((r) => [r.n, r.v, r.landed, r.falling, r.waiting])), [...view.off].sort(), [...view.open].sort(), view.layers.stormArea, s.resourcesOmitted, stopped.words, notes().live, notes().resources, notes().log]);
     if (!force && sig === treeSig) { refreshFcount(); return; }
     treeSig = sig;
     // the headers are rebuilt below and the old ones never get a pointerleave: drop any highlight left over from them

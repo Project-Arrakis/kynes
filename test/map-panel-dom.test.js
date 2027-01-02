@@ -95,7 +95,7 @@ const { createPanels } = await import("../src/map/web/js/panels.js");
 
 const BOUNDS = { minX: -1270000, maxX: 1168400, minY: -1270000, maxY: 1168400 };
 const MAPS = [{ key: "HaggaBasin", label: "Hagga Basin" }, { key: "DeepDesert", label: "The Deep Desert" }, { key: "PolarCap", label: "Polar Sink" }];
-function mount({ mapKey = "HaggaBasin", items = [], live = [], maps = MAPS, host = null, picked = [] } = {}) {
+function mount({ mapKey = "HaggaBasin", items = [], live = [], maps = MAPS, host = null, picked = [], sources = [] } = {}) {
   fakePage();
   const s = { config: { maps }, items, covered: new Map(), live: new Map(live.map((o) => [o.uid || o.id, o])), mapKey, mapDef: { key: mapKey, label: mapKey, bounds: BOUNDS }, status: { connected: true, objects: live.length }, nextCycleAt: null, resourcesOmitted: 0, loadedStaticOnce: true, feedLive: true, sources, upstreamLive: true };
   const view = { host, off: new Set(), open: new Set(["live", "creatures", "weather", "ships", "spice"]), layers: {}, tokens: [], hoverKind: null, pendingOnly: null };

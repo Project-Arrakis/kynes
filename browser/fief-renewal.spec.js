@@ -76,7 +76,7 @@ for (const [what, lasts, used] of [["is used when the session is nearly over", S
     await expect(name).toHaveValue("Example Hold");
     await expect(name).toBeFocused();
     await expect(map.locator("#results button")).toHaveCount(1);
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.context().unrouteAll({ behavior: "ignoreErrors" });
   });
 }
 
@@ -92,7 +92,7 @@ test("the session has ended: the next token brings the sub-fiefs back, and the p
   await hand(page, service.token());
   await expect(map.locator("#results button")).toHaveCount(1);
   expect(loads()).toBe(1);
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.context().unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("the address does not match exactly: the page is loaded anew, signs in all the same, and no token stays", async ({ page }) => {
@@ -106,7 +106,7 @@ test("the address does not match exactly: the page is loaded anew, signs in all 
   await mapOf(page).locator("#q").fill("example");
   await expect(mapOf(page).locator("#results button")).toHaveCount(1);
   expect(await page.evaluate(() => history.length)).toBe(entries);
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.context().unrouteAll({ behavior: "ignoreErrors" });
 });
 
 // What a page of another site tries on the map's window: a token of another member, which would sign the reader in as somebody else.
@@ -119,6 +119,7 @@ const attack = ([target, token, address]) => {
   return said;
 };
 async function refused(page, from, target, { map, service, sessions, loads }) {
+  await expect.poll(sessions).toBe(1); // the page's own sign-in
   const before = [map.url(), sessions(), loads()];
   const said = await from.evaluate(attack, [target, service.token("two"), `${MAP}/`]);
   test.info().annotations.push({ type: "what the browser says", description: said.join(", ") });

@@ -16,7 +16,7 @@ for (const [width, height] of [[375, 812], [1440, 900]]) {
       await ready(page);
       await page.locator("#ver").click();
       await expect(page.locator("#notes-text")).toHaveText("The map has been updated since this page was opened. Reload the page to read what is new in v99.0.0.");
-      await expect(page.locator("#notes")).toHaveScreenshot(`notes-newer-${theme}-${mode}-${width}.png`, { mask: [page.locator("#notes-title")] }); // the number changes with every release
+      await expect(page.locator("#notes")).toHaveScreenshot(`notes-newer-${theme}-${mode}-${width}.png`, { mask: [page.locator("#notes-title")], maxDiffPixelRatio: 0.005 }); // the title's number changes with every release; the rounded corners show the moving map
     });
   }
 }

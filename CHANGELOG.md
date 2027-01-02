@@ -24,15 +24,15 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Map
 
-- **Grouped icons stand on a real place and stay there while you zoom (#513).** A group used to stand in the middle of its places, which was often empty sand, and it moved with every zoom step. Now it stands on one of them. Zooming out, the biggest group keeps its place and the others go into it; zooming in, they split again at the same places. Where two icons would cover one another, one gives way by half an icon at the most, and it slides back evenly as you zoom in. When a group splits or joins another, an icon beside it may change sides. Members' sub-fiefs and the single marks of a page around the map are always exactly on their place, so a sub-fief's line to it is gone. A fixed place, such as a cave or a camp, can also give way to one whose row is switched off, so that switching a row moves no other icon. A click on a group goes to the middle of its places.
-- **Spice and flour sand fields of a deleted copy are gone (#514).** After one of two Deep Deserts was deleted, its last fields were drawn as active on the one that still runs, so two large fields could be up at once. The same could happen with a deleted sietch. They now leave the map, also on a page that is open, at its next reading. Nothing changes with an older Console that does not say which copy a field is on.
+- **Grouped icons stand on a real place and stay there while you zoom (#513).** A group used to stand in the middle of its places, which was often empty sand, and it moved with every zoom step. Now it stands on one of them. Zooming out, the biggest group keeps its place and the others go into it; zooming in, they split again at the same places. Where two icons would cover one another, one gives way by half an icon at the most, and it slides back evenly as you zoom in. When a group splits or joins another, an icon beside it may change sides. Members' sub-fiefs and the single marks of a page around the map are always exactly on their place. A fixed place, such as a cave or a camp, can also give way to one whose row is switched off, so switching a row moves no other fixed place; only the Cave size rows can. Ore, scrap and plants give way only to what is shown, so they can shift by up to half an icon when a row is switched. In a dense crowd some icons still overlap. A click on a group goes to the middle of its places.
+- **Spice and flour sand fields of a deleted copy are gone (#514).** After one of two Deep Deserts was deleted, its last fields were drawn as active on the one that still runs, so two large fields could be up at once. The same could happen with a deleted sietch. They now leave the map, also on a page that is open, at its next reading. Nothing changes with an older Console that does not say which copy a field is on. The service's log says once for each map how many were left out (`map.fields.no_copy`).
 
 #### Look and feel
 
 - **On a phone, a short message no longer lies over the zoom buttons (#482).** It now stands above them, and it is as wide as its words.
 - **The Map button fills its row on a phone (#496).** With a sietch name it stopped short of the right edge.
 
-#### My sub-fiefs (only on a page marked for a register)
+#### My sub-fiefs (new in this release; these faults were found and fixed before it)
 
 - **What comes late no longer lands on the wrong screen (#497).** Close the panel, show another map, sign out or go on to another sub-fief while something is still running: no pin of an earlier member appears, a picture and a message stay with their own sub-fief, and the map does not jump away from what was chosen last. Opened again, the panel shows nothing of a member until the service has said who is signed in and, if it does not answer, says so. When the service says that a member is blocked, what they entered is deleted at once.
 - **Clearer words (#497).** A member whose uploads were too many or took too long reads so, and when to try again. After a claim whose answer was lost, the advice names what was really changed.
@@ -52,6 +52,12 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **A long message is not cut (#503).** On the screen of a member who is signed out, the longest message lost a few pixels at its lower edge on a wide window.
 - **Small things (#499).** Escape closes the panel while something is being saved, as the close button does. "Check my list" is no longer offered to a member who is signed out or blocked. Screen readers no longer find the last message of an earlier screen.
 
+### Removed
+
+#### Map
+
+- **The line from a group of sub-fiefs to its place, added in 0.9.1 (#457), is gone (#513).** The group now stands exactly on one of its places, so the fault with that line (#492) is gone too.
+
 ### Known issues
 
 - **A switch with resources on is not complete within a second on a slow phone line** (#346). The live objects and the places come first and the map says that resources are still loading; on a throttled connection the ore, scrap and plant nodes of a large map take several seconds more. The other sietch's places are read ahead since 0.6.0; nothing has been timed on a real phone.
@@ -68,7 +74,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **The shared live picture has not been seen with a real crowd or on a phone** (#384). Only a page that is marked for it uses it. Behind one relaying proxy that keeps the answer for about a second, three paired reads showed it 0 to 1.1 seconds behind the service.
 - **The typefaces have been looked at on one phone only** (#391). Text uses the system's own sans serif, so it differs from one system to another.
 - **A far field that the live feed has not shown can be listed in the wrong place** (#382). This is on the outer parts of the Deep Desert, for a field with no field list; once the live feed shows the field, the page moves it to the true place until it is closed.
-- **Selecting a spice field can hide others of the same state nearby** (#379). This is at the zoom levels where markers are grouped; clearing the selection brings them back.
+- **Selecting a spice field can hide others of the same state nearby** (#379). This is at the zoom levels where markers are grouped; clearing the selection brings them back. Selecting a cave can hide a large or ultra rare one nearby in the same way.
 - **Icons can change sides when a group splits or joins another** (#513). An icon beside the group then moves by less than its own width. The new places of grouped icons have not been looked at on a real phone.
 - **The Deep Desert field lists can miss Large fields** (#374). A Large field is listed only where it has been seen in game; with a list in use, one that is not listed shows only while it is up, marked as not listed.
 - **Two resource refreshes in ten failed once on a running server, and why is not known** (#343). Since 0.6.0 a failed read with no answer says whether it timed out or could not connect, so the next one can be told apart.
@@ -107,7 +113,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **The Steam allowance per visitor can still be used up by a few addresses** (#255). One visitor (an address or an IPv6 /64) may spend five of the 60 calls a minute and an IPv6 /48 fifteen, so four /48 prefixes or twelve IPv4 addresses can still use all 60 and refuse everyone else's sign-in for that minute; a campus or carrier /48 shares its fifteen. Addresses such as Teredo or hex-mapped IPv4 collapse to one key. Without `KYNES_CLIENT_IP_HEADER` everyone behind a proxy is one visitor (the service warns at start).
 - **Switching a live dynamic off hides it on the page; it does not stop the data** (#208). The service still receives the live data (the worms from the Console's stream and the feed, the storms from the Console's poll, the ships and fields from the feed) and sends it to the page, which drops what is switched off on arrival; it is a display control, not a privacy control.
 - **Sign-in is still off on the public map, so no player sees their own places there** (#179). The sign-in code and its tests are in the service, but switching it on for players needs the player-map work first, including a keyed hash of the player's id shared with the Console. Where an operator does switch it on, the update to 0.3.2 signs everyone out once and every restart signs everyone out.
-- **The page has not been tried on a real phone or in a browser other than Chromium.** Narrow windows are checked in a headless Chromium at sizes down to 320 px wide and at 100, 125 and 150 percent text size, and phones held wide with a simulated notch; touch, a real notch, a phone's own fonts, Safari, Firefox and a screen reader have not been tried. The names a screen reader would read are checked from Chromium's accessibility tree only.
+- **The page has not been tried on a real phone, and only the handing over of a sign-in token (#501) is checked in a browser engine other than Chromium.** Narrow windows are checked in a headless Chromium at sizes down to 320 px wide and at 100, 125 and 150 percent text size, and phones held wide with a simulated notch; touch, a real notch, a phone's own fonts, Safari, the rest of the page in Firefox, and a screen reader have not been tried. The names a screen reader would read are checked from Chromium's accessibility tree only.
 - **The automatic layout and bottom bar checks cover a fixed list of window and text sizes in Chromium** (#204, #415). The `browser` job of CI runs ports of `scripts/map-layout-check.py` and `scripts/map-bar-check.py`; the two scripts are still there to run by hand against a server, and a change to one side is not carried to the other by itself.
 
 ### Pull requests in this release

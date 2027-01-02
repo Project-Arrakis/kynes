@@ -170,31 +170,31 @@ test("two kinds on one spot are half a picture apart, and only one of them gives
 
 // ---- an icon that gives way never hops while the map is zoomed ----
 const SLACK = 1; // px: a step of 1% of the zoom moves an icon by what it moves its place, and by this much more at the most
-// Zooms by steps of 1% and compares where each icon is drawn beside its place. Where groups split or merge, other icons come and go, and that step is only counted.
+const OTHER_SIDE = 30; // px: where groups split or merge an icon that stays may take another side; the most on these maps is 27.9
+// Zooms by steps of 1% and compares where each icon is drawn beside its place. Where groups split or merge, other icons come and go, and one that stays
+// may take another side: those steps are kept apart (`changed`, how far each icon that stays moves beside its place).
 function zoomThrough(items, bounds, { from = 0.9, to = 3.9, ...more } = {}) {
   const { frame, cam } = draw(items, bounds, { z: from, ...more });
   const inside = (m) => m.sx > 60 && m.sy > 60 && m.sx < cam.w - 60 && m.sy < cam.h - 60; // at the edge icons come and go as well
   const key = (m) => spot(m.fold ? `+${m.topKk}` : m.kk, m.x, m.y);
-  let steps = 0; let split = 0; let gaveWay = 0; let worst = { by: 0 };
+  let steps = 0; let split = 0; let gaveWay = 0; let worst = { by: 0 }; const changed = [];
   let last = null;
   for (let z = from; z < to; z *= 1.01) {
     const now = new Map(frame(z).map((m) => [key(m), m]));
     if (last) {
       const came = [...now].some(([k, m]) => !last.has(k) && inside(m)) || [...last].some(([k, m]) => !now.has(k) && inside(m));
-      if (came) split += 1;
-      else {
-        steps += 1;
-        for (const [k, m] of now) {
-          if (m.off > 1) gaveWay += 1;
-          const was = last.get(k);
-          const by = was ? Math.hypot(m.dx - was.dx, m.dy - was.dy) : 0;
-          if (by > worst.by) worst = { by, k, z };
-        }
+      if (came) split += 1; else steps += 1;
+      for (const [k, m] of now) {
+        const was = last.get(k);
+        const by = was ? Math.hypot(m.dx - was.dx, m.dy - was.dy) : 0;
+        if (came) { if (was) changed.push(by); continue; }
+        if (m.off > 1) gaveWay += 1;
+        if (by > worst.by) worst = { by, k, z };
       }
     }
     last = now;
   }
-  return { steps, split, gaveWay, worst };
+  return { steps, split, gaveWay, worst, changed };
 }
 
 test("three icons within 8 px of one another: none changes sides or hops while the map is zoomed", () => {
@@ -210,11 +210,14 @@ test("three icons within 8 px of one another: none changes sides or hops while t
 
 for (const [key, bounds] of FRAMES) {
   for (const size of [[390, 844], [1440, 900]]) {
-    test(`${key}, ${size[0]} px wide: in steps of 1% of the zoom no icon moves further than its place does, but for ${SLACK} px`, () => {
-      const { steps, split, gaveWay, worst } = zoomThrough(world(bounds), bounds, { size });
+    test(`${key}, ${size[0]} px wide: in steps of 1% of the zoom no icon moves further than its place does, but for ${SLACK} px, and ${OTHER_SIDE} px where groups change`, () => {
+      const { steps, split, gaveWay, worst, changed } = zoomThrough(world(bounds), bounds, { size });
       assert.ok(steps > 120, `${steps} steps with the same groups, ${split} where some split`);
       assert.ok(gaveWay > 1000, `${gaveWay} icons off their place in them`);
       assert.ok(worst.by <= SLACK, `${worst.k} hops by ${worst.by.toFixed(1)} px at ${worst.z?.toFixed(2)}`);
+      const most = Math.max(...changed);
+      assert.ok(split > 0 && changed.length > 200, `${changed.length} icons that stay in ${split} steps where groups change`);
+      assert.ok(most <= OTHER_SIDE, `where groups change an icon that stays moves by ${most.toFixed(1)} px`);
     });
   }
 }

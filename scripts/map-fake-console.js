@@ -282,7 +282,7 @@ export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", owned
       const id = Object.keys(FAKE_OWNED).find((s) => sha256Hex(s) === hash);
       res.writeHead(200, { "content-type": "application/json" });
       if (url.searchParams.get("access") !== "all") return res.end(JSON.stringify(id ? { found: true, points: FAKE_OWNED[id] } : { found: false, points: [] }));
-      const points = id ? [...FAKE_OWNED[id].map((p) => ({ ...p, access: "owner", partition_id: 1 })), ...(FAKE_SHARED[id] || [])] : [];
+      const points = id ? [...FAKE_OWNED[id].map((p) => ({ ...p, access: "owner", partition_id: PARTITION_OF[p.map] ?? 1 })), ...(FAKE_SHARED[id] || [])] : [];
       return res.end(JSON.stringify({ found: Boolean(id), truncated: false, points }));
     }
     const map = url.searchParams.get("map") || "HaggaBasin";

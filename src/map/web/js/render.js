@@ -1537,7 +1537,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const staticItem = store.s.byUid.get(uid);
     if (staticItem) return { x: staticItem.x, y: staticItem.y, item: staticItem };
     const d = objects.find((o) => o.item.uid === uid);
-    return d ? { x: d.x, y: d.y, item: d.item } : null;
+    if (d) return { x: d.x, y: d.y, item: d.item };
+    const own = view.mine?.length && uid.startsWith("o:") ? minePlacesNow().find((p) => p.uid === uid) : null; // #467
+    return own ? { x: own.x, y: own.y, item: own } : null;
   }
 
   function drawSelection(S, perf, objects, wall, reduced) {

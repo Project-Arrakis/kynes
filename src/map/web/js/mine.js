@@ -12,7 +12,7 @@ export const MINE_ORDER = Object.freeze([...Object.values(BASE_WORDS), VEHICLE_W
 const accessOf = (p) => (p.access === undefined ? "owner" : Object.hasOwn(BASE_WORDS, p.access) ? p.access : null);
 export function mineWords(p) {
   const access = accessOf(p);
-  if (!access) return null;
+  if (!access || (p.kind === "vehicle" && access !== "owner")) return null; // a vehicle is only ever the player's own
   return p.kind === "vehicle" ? VEHICLE_WORDS : BASE_WORDS[access];
 }
 

@@ -946,7 +946,7 @@ async function boot() {
   store.on("live", () => { paintLoading(); dirty = true; if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = null; panels.refreshLayers(); panels.refreshResults(); }, 2500); });
   store.on("status", () => { panels.refreshStatus(); dirty = true; });
   store.on("bloom", (item) => { renderer.erupt(item.x, item.y, performance.now(), item); dirty = true; });
-  store.on("instances", () => { refreshSietch(); panels.refreshMine(); scheduleHash(); });
+  store.on("instances", () => { refreshSietch(); mineChanged(); scheduleHash(); });
   // a link (or a stale list) named a sietch the server refuses because it has stopped (#217): read the list again, say so, and show the map's default sietch
   store.on("refused", async () => {
     const type = store.s.mapKey, pinned = store.s.instance;

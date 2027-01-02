@@ -20,8 +20,8 @@ const either = (name, frame) => Object.freeze([picture(`${name}.webp`, frame), p
 const overlay = (name) => Object.freeze([`${name}.webp`, `${name}.png`]);
 
 // The Hagga Basin was redrawn to a wider rectangle in Console v1.4.75: the .webp
-// from then on, the .png up to v1.4.73. The map's own rectangle (the node filter
-// and the plants' cells) stays the older one.
+// from then on, the .png up to v1.4.73. The map's own rectangle is the older one;
+// the node filter and the plants' cells use that of the picture drawn (#453).
 const HAGGA = Object.freeze({ minX: -456752.21, maxX: 354547.46, minY: -450630.14, maxY: 353821.95 });
 const HAGGA_WIDE = Object.freeze({ minX: -469392, maxX: 367792, minY: -469392, maxY: 367792 });
 const DEEP = Object.freeze({ minX: -1268450, maxX: 1158400, minY: -1261434, maxY: 1165416 });

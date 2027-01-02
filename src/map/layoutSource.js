@@ -9,7 +9,7 @@
 //
 // KYNES_DD_LAYOUT stays as a manual override: when it is set, it is the layout and the Console is not asked at all.
 //
-// An answer with neither a layout nor a usable seed says nothing (#529): the Console answers so when its own read of the log failed. It neither takes a good layout away
+// An answer with no layout and no seed at all says nothing (#529): the Console answers so when its own read of the log failed. It neither takes a good layout away
 // nor confirms it, so the layout goes when the grace runs out or its week ends, whichever comes first.
 //
 // Polled every minute, read with a size cap and If-None-Match. A failed read keeps the last layout for a grace time (a Console hiccup must not flip the picture), then shows none.
@@ -92,11 +92,12 @@ export function createLayoutSource({ client, override = null, now = Date.now, lo
       if (r.notModified) {
         at = now();
         expiredLogged = false;
-      } else if (got.blank && value !== null) {
+      } else if (got.blank && value !== null && current() !== null) {
         etag = ""; // not kept: a 304 to a blank answer would confirm the held layout for ever
         if (!blanked) log("map.dd_layout_blank", { layout: value });
         blanked = true;
       } else {
+        if (got.blank) value = null; // the grace is over: let it go, so the blank answer's tag is kept and the next reads can be answered 304
         blanked = false;
         etag = r.etag || "";
         at = now();
@@ -116,17 +117,19 @@ export function createLayoutSource({ client, override = null, now = Date.now, lo
     }
   }
 
+  // The layout to use now: the override, else the Console's, while its week lasts and it was confirmed within the grace time; null is unknown.
+  function current() {
+    if (pinned !== null) return pinned;
+    endWeek();
+    if (value === null) return null;
+    if (now() - at <= GRACE_MS) return value;
+    if (!expiredLogged) { expiredLogged = true; log("map.dd_layout_expired", { layout: value }); }
+    return null;
+  }
+
   return {
     refresh,
-    // The layout to use now: the override, else the Console's, while its week lasts and it was confirmed within the grace time; null is unknown.
-    current() {
-      if (pinned !== null) return pinned;
-      endWeek();
-      if (value === null) return null;
-      if (now() - at <= GRACE_MS) return value;
-      if (!expiredLogged) { expiredLogged = true; log("map.dd_layout_expired", { layout: value }); }
-      return null;
-    },
+    current,
     start() { if (timer || pinned !== null) return; void refresh(); timer = timers.setInterval(() => { void refresh(); }, intervalMs); },
     stop() { if (timer) timers.clearInterval(timer); timer = null; }
   };

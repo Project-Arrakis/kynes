@@ -658,7 +658,8 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
     const picture = MAP_PICTURE.test(file);
     res.setHeader("cache-control", picture ? "public, no-cache" : "public, max-age=86400");
     if (picture) {
-      // Its own tag, from the file's size and time: Express sends none here, and a date alone would call a copy with an older time unchanged.
+      // Its own tag, from the file's size and time: Express sends none here, and a date alone would call a copy with an older time unchanged. Not a hash of the bytes,
+      // as the page files have: a picture is megabytes, and a redrawn one of the same size and time to the millisecond is not something a copy of game files makes.
       let tag = "";
       try { const at = statSync(join(config.assetsDir, file)); tag = `"${at.size.toString(16)}-${Math.trunc(at.mtimeMs).toString(16)}"`; } catch { /* gone: sendFile answers that */ }
       if (tag) {

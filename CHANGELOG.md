@@ -103,7 +103,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 | 530 | The page says when live worms and storms are paused, and four smaller page fixes (#517, #379, #365, #493, #511) |
 | 531 | A good Deep Desert layout is kept over a blank answer, and four smaller service fixes (#529, #453, #452, #468, #343, #522) |
 | 534 | Shared bases, the claim plate for a player's own, and places on their own copy of a map (#467, #337) |
-| this PR | Release 0.11.0: version, notes, known issues and news text |
+| 536 | Release 0.11.0: version, notes, known issues and news text |
 
 ## [0.10.1] - 2027-01-01
 

@@ -48,6 +48,7 @@ As of 2027-01-02 (version 0.11.0).
 
 ## Looks and storms
 
+- **A page left open across an update can still draw a newer map picture on its old rectangle** (#533): only for a map it had not drawn yet and that is opened without the Map list (which reads the settings again), until it is reloaded.
 - **The hazard areas were compared with the game's own map in two parts of the Hagga Basin only** (#460). Edges matched there to about two pixels; the rest follows the same formula and the same game files. The fine ragged edge the game adds is not drawn. An area's name shows under a mouse pointer only, not by touch or from the keyboard.
 - **On a phone the drums do not show until you zoom in** (#460). The circles are too small for them in the whole-map view; the red areas do show.
 - **The sub-fief register part of the page has been tried against an invented service only** (#479). No page uses it yet. Handing over a new sign-in token (#501) is checked in Chromium, Firefox and WebKit on Linux, not in Safari itself and not on a phone.

@@ -51,7 +51,9 @@ function readAnswer(body, time) {
     return { layout: over ? null : layout, source: "layout", end: over ? null : end, other: seed !== null && seed !== layout ? seed : null };
   }
   const none = answer.coriolisLayout === null || answer.coriolisLayout === undefined;
-  return { layout: none ? seed : null, source: "seed", end: none && seed !== null ? end : null, other: null, blank: none && seed === null };
+  // Blank: no layout, and no seed at all. A seed that is named but not usable, or marked as of a week that is over, says something.
+  const blank = none && !answer.coriolisSeedStaleSince && readSeed(answer.coriolisSeed) === null;
+  return { layout: none ? seed : null, source: "seed", end: none && seed !== null ? end : null, other: null, blank };
 }
 
 export function createLayoutSource({ client, override = null, now = Date.now, log = () => {}, timers = { setInterval, clearInterval }, intervalMs = POLL_MS }) {

@@ -655,8 +655,18 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
     const file = config.assetsDir && ASSET_NAME.test(req.params.name) ? [...assetFiles()].find((f) => f === req.params.name) : undefined;
     if (!file) return res.status(404).end();
     // A map picture is asked about each time (#452): its rectangle comes with /config, so a redrawn one must not come from an old copy. An unchanged one is a 304.
-    res.setHeader("cache-control", MAP_PICTURE.test(file) ? "public, no-cache" : "public, max-age=86400");
-    return res.sendFile(file, { root: config.assetsDir, dotfiles: "deny", acceptRanges: false }, (err) => {
+    const picture = MAP_PICTURE.test(file);
+    res.setHeader("cache-control", picture ? "public, no-cache" : "public, max-age=86400");
+    if (picture) {
+      // Its own tag, from the file's size and time: Express sends none here, and a date alone would call a copy with an older time unchanged.
+      let tag = "";
+      try { const at = statSync(join(config.assetsDir, file)); tag = `"${at.size.toString(16)}-${Math.trunc(at.mtimeMs).toString(16)}"`; } catch { /* gone: sendFile answers that */ }
+      if (tag) {
+        res.setHeader("etag", tag);
+        if (etagMatches(req.headers["if-none-match"], tag)) return res.status(304).end();
+      }
+    }
+    return res.sendFile(file, { root: config.assetsDir, dotfiles: "deny", acceptRanges: false, lastModified: !picture }, (err) => {
       if (err && !res.headersSent) res.status(404).end();
     });
   });

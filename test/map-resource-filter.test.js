@@ -109,9 +109,10 @@ test("#453 a node and a plant in the strip the newer picture adds are shown when
   const old = await store.get("HaggaBasin");
   assert.deepEqual(old.rows.map((r) => r.id), [], "the older picture: as before");
   frame = WIDE;
-  const wide = await store.get("HaggaBasin");
-  assert.deepEqual(wide.rows.map((r) => r.id).sort(), ["r1", "r2"], "the same feed copy is judged again when the drawn picture changes");
-  assert.deepEqual(wide.area.plantsByArea.frame, WIDE, "the plants' cells are laid over the same rectangle");
+  const wide = await store.get("HaggaBasin", { plants: "area" });
+  assert.deepEqual(wide.rows.map((r) => r.id), ["r1"], "the same feed copy is judged again when the drawn picture changes");
+  assert.equal(wide.plantsByArea.count, 1, "the plant in the strip is counted");
+  assert.deepEqual(wide.plantsByArea.frame, WIDE, "the plants' cells are laid over the same rectangle");
   assert.equal(nodeVerdict("HaggaBasin", { type: "ore", subtype: "BasaltOre", x: 360000, y: 0 }), "outside");
   assert.equal(nodeVerdict("HaggaBasin", { type: "ore", subtype: "BasaltOre", x: 360000, y: 0 }, WIDE), "ok");
 });

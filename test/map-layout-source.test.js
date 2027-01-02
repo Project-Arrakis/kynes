@@ -361,7 +361,7 @@ test("#525 docs: the seed, the end of the week and the single player limit are w
 });
 
 // #529: an answer with neither a layout nor a usable seed says nothing: the Console answers so when its own read of the log failed.
-const BLANKS = [{ coriolisLayout: null }, {}, { coriolisLayout: null, coriolisSeed: "cor-6", coriolisSeedStaleSince: "2027-01-01T00:00:00Z", coriolisNextCycleAt: "2099-01-01T00:00:00Z" }];
+const BLANKS = [{ coriolisLayout: null }, {}, { coriolisLayout: null, coriolisSeed: "", coriolisSeedStaleSince: "", coriolisNextCycleAt: "" }];
 
 test("#529 one blank answer does not take a good layout away; it goes when the grace runs out", async () => {
   for (const blank of BLANKS) {

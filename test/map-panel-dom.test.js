@@ -445,6 +445,7 @@ test("#467 the panel says what the marks of a signed-in player are, and nothing 
   const { $, panels, view } = mount({ mapKey: "HaggaBasin" });
   panels.refreshMine();
   assert.equal($("mine-key").hidden, true);
+  globalThis.Path2D = class {}; // the shared base's tile is drawn from outlines
   view.mine = [{ kind: "base", id: "a", name: "", map: "HaggaBasin", x: 0, y: 0, z: 0, access: "owner" }, { kind: "base", id: "b", name: "", map: "HaggaBasin", x: 0, y: 0, z: 0, access: "shared" }, { kind: "base", id: "c", name: "", map: "HaggaBasin", x: 0, y: 0, z: 0, access: "shared" }];
   view.mineTruncated = true;
   panels.refreshMine();

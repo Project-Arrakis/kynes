@@ -183,5 +183,5 @@ test("the chart, the search and the card use the live field for a covered row (r
   assert.ok(read("main.js").includes("item = store.s.covered.get(item.uid) || item;"));
   assert.ok(read("main.js").includes("view.selectedRow = store.rowOf(view.selectedUid) ?? view.selectedRow;"));
   assert.ok(read("main.js").includes("if (now && now !== view.selectedUid) app.select(view.selectedRow || view.selectedUid);"));
-  assert.ok(read("main.js").includes('if (sel && !sel.startsWith("l:")) p.set("sel", sel);'));
+  assert.ok(read("main.js").includes('if (sel && !sel.startsWith("l:") && !sel.startsWith("o:")) p.set("sel", sel);'));
 });

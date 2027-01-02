@@ -76,7 +76,7 @@ function queryAll(root, sel) {
     });
   });
 }
-const IDS = ["results", "search-note", "search-note-text", "layers", "fcount", "display", "sets", "show-all", "hide-all", "dossier", "presc-list", "presc-empty", "presc-more", "status", "alerts", "alert-ico", "alert-text", "alert-go", "chart-sr"];
+const IDS = ["results", "search-note", "search-note-text", "layers", "fcount", "display", "sets", "show-all", "hide-all", "dossier", "presc-list", "presc-empty", "presc-more", "status", "alerts", "alert-ico", "alert-text", "alert-go", "chart-sr", "mine-key"];
 function fakePage() {
   const body = new El("body");
   const filters = new El("div"); filters.setAttribute("id", "filters"); body.append(filters);
@@ -439,4 +439,17 @@ test("after half an hour of pause the words no longer say how long it takes (#51
   s.sources = [{ partition: 2, ready: true, n: 0 }]; panels.refreshLayers();
   s.sources = [{ partition: 2, ready: false, n: 0 }]; panels.refreshLayers();
   assert.match(words(), /within 30 minutes\.$/, "a new pause starts anew");
+});
+
+test("#467 the panel says what the marks of a signed-in player are, and nothing for a player who has none", () => {
+  const { $, panels, view } = mount({ mapKey: "HaggaBasin" });
+  panels.refreshMine();
+  assert.equal($("mine-key").hidden, true);
+  view.mine = [{ kind: "base", id: "a", name: "", map: "HaggaBasin", x: 0, y: 0, z: 0, access: "owner" }, { kind: "base", id: "b", name: "", map: "HaggaBasin", x: 0, y: 0, z: 0, access: "shared" }, { kind: "base", id: "c", name: "", map: "HaggaBasin", x: 0, y: 0, z: 0, access: "shared" }];
+  view.mineTruncated = true;
+  panels.refreshMine();
+  assert.equal($("mine-key").hidden, false);
+  const text = $("mine-key").textContent;
+  for (const words of [/Your base ?1/, /Shared with you ?2/, /Not all of your places are shown/]) assert.match(text, words);
+  assert.doesNotMatch(text, /co-owner|vehicle/);
 });

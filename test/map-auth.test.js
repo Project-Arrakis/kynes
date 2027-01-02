@@ -168,7 +168,7 @@ test("sign-in: each player sees only their own places, and the browser cannot ch
   assert.deepEqual([...new Set(h.fake.state.ownedAsks)].sort(), [sha256Hex(ALICE), sha256Hex(BOB)].sort());
   assert.ok(h.fake.state.ownedAsks.every((x) => /^[0-9a-f]{64}$/.test(x)));
   // The hash travelled in a header: no URL the Console saw carried it.
-  assert.ok(h.fake.state.ownedUrls.length > 0 && h.fake.state.ownedUrls.every((u) => u === "/api/map/owned"));
+  assert.ok(h.fake.state.ownedUrls.length > 0 && h.fake.state.ownedUrls.every((u) => u === "/api/map/owned?access=all")); // the service always asks for all (#467); what a page gets depends on what it asks
   // Only the fields we list come through.
   for (const p of a.points) assert.deepEqual(Object.keys(p).sort(), ["id", "kind", "map", "name", "x", "y", "z"]);
 });
@@ -880,4 +880,18 @@ test("#511 the config says signIn exactly where /api/map/me is enabled", async (
     assert.equal((await (await fetch(`${base}/api/map/config`)).json()).signIn, signIn);
     assert.equal((await (await fetch(`${base}/api/map/me`)).json()).enabled, signIn);
   }
+});
+
+test("#467 a page gets the bases shared with the player only when it asks for all, and an older page gets today's answer", async (t) => {
+  const h = await harness(t);
+  const { cookie } = await signIn(h, ALICE);
+  const old = await (await fetch(`${h.base}/api/map/owned`, { headers: { cookie } })).json();
+  assert.deepEqual(Object.keys(old), ["found", "points"]);
+  assert.ok(old.points.length && old.points.every((p) => !("access" in p) && !("partition_id" in p)));
+  assert.equal(old.points.length, 2, "its own base and vehicle, nothing shared");
+  const r = await fetch(`${h.base}/api/map/owned?access=all`, { headers: { cookie } });
+  assert.match(r.headers.get("cache-control"), /no-store/);
+  const all = await r.json();
+  assert.equal(all.truncated, false);
+  assert.deepEqual(all.points.map((p) => p.access).sort(), ["co-owner", "owner", "owner", "shared"]);
 });

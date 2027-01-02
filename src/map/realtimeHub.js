@@ -142,6 +142,7 @@ export function createRealtimeHub({
   const dirty = new Set(); // ids whose position changed since the last tick
   const membership = new Set(); // map keys whose set of objects changed
   let sourcesByMap = new Map();
+  const notReadySince = new Map(); // `map|partition` -> when a source was first seen not ready, kept until it is ready (#533)
   let polledConnected = false;
   let connected = false;
   let reason = "starting";
@@ -488,16 +489,22 @@ export function createRealtimeHub({
     const consoleWorms = [...next.values()].filter((o) => o.k === "worm");
     for (const [id, o] of index) if (o.r && consoleWorms.some((w) => sameCopy(w, o.m, o.pt))) { index.delete(id); dirty.delete(id); membership.add(o.m); }
     const byMap = new Map();
+    const down = new Set(); // the sources of this snapshot that are not ready
     sources.forEach((s) => {
       try { // a source whose reading throws is skipped alone, like an object (#247)
         const key = mapKeyForRealtime(s?.map);
         if (!key) return;
         const list = byMap.get(key) || [];
-        list.push({ partition: partitionOf(s?.partition) ?? 0, ready: Boolean(s.ready), n: Number(s.n) || 0 });
+        const partition = partitionOf(s?.partition) ?? 0;
+        const ready = Boolean(s.ready);
+        const who = `${key}|${partition}`;
+        if (!ready) { down.add(who); if (!notReadySince.has(who)) notReadySince.set(who, now()); }
+        list.push({ partition, ready, n: Number(s.n) || 0, ...(ready ? {} : { since: notReadySince.get(who) }) });
         byMap.set(key, list);
       } catch (err) { skipped += 1; lastError = errorName(err); }
     });
     if (skipped > 0) { const t1 = now(); if (t1 - lastStreamSkippedLog >= 60_000) { lastStreamSkippedLog = t1; log("map.stream.object_unreadable", { skipped, error: lastError, note: "a stream entry whose reading threw was skipped; the rest of the snapshot was used" }); } }
+    for (const who of notReadySince.keys()) if (!down.has(who)) notReadySince.delete(who); // ready again, or no longer there
     sourcesByMap = byMap;
     for (const type of Object.keys(MAPS)) defaultPartition(type); // the copies seen running, and the default copy, are remembered as they arrive (review M1, M3)
     for (const key of byMap.keys()) membership.add(key);

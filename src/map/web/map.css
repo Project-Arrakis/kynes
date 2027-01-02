@@ -144,7 +144,7 @@ button.ver::after { content: ""; position: absolute; inset: -12px -4px; }
 .look-opt[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
 .look-note { margin: 6px 0 0; font-size: 0.75rem; color: var(--ink-2); }
 /* the dark Survey and the light Thumper: colours that were set for the old pair by name */
-.skin-survey.lk-dark .link, .skin-survey.lk-dark .dossier .kind, .skin-survey.lk-dark .maptools button:hover, .skin-survey.lk-dark .dossier li button:hover, .skin-survey.lk-dark .presc-list li.go:hover { color: var(--accent); }
+.skin-survey.lk-dark .link, .skin-survey.lk-dark .dossier .kind, .skin-survey.lk-dark .maptools button:hover, .skin-survey.lk-dark .dossier li button:hover, .skin-survey.lk-dark .presc-list li.go:hover, .skin-survey.lk-dark .home:hover, .skin-survey.lk-dark .q-clear:hover, .skin-survey.lk-dark .dossier .close:hover, .skin-survey.lk-dark .fiefs .close:hover { color: var(--accent); }
 .skin-survey.lk-dark .pill.live, .skin-thumper.lk-light .pill.live { color: var(--ink); } /* the accent on the bar's translucent chip is under 4.5:1 here; the border and the dot keep it */
 .skin-survey.lk-dark .panel { background-image: none; }
 .skin-thumper.lk-light .layers .head > .dot[data-hostile] { border-color: #9a4406; }
@@ -288,6 +288,9 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .dossier .kind { font-size: 0.75rem; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
 .skin-survey .dossier .kind { color: #7a3f08; }
 .skin-survey .dossier li button:hover { color: #7a3f08; } /* the accent on the light sheet is 3.7:1 (#421) */
+/* #532: the other controls that take the accent under the pointer, where it is under 4.5:1: both light looks */
+.skin-survey .home:hover, .skin-survey .q-clear:hover, .skin-survey .dossier .close:hover, .skin-survey .fiefs .close:hover { color: #7a3f08; }
+.skin-thumper.lk-light .home:hover, .skin-thumper.lk-light .q-clear:hover, .skin-thumper.lk-light .dossier .close:hover, .skin-thumper.lk-light .fiefs .close:hover, .skin-thumper.lk-light .maptools button:hover { color: #086b47; }
 .dossier .close { margin-left: auto; align-self: flex-start; background: none; border: 0; font-size: 1.5rem; line-height: 1; color: var(--ink-2); width: 36px; height: 36px; border-radius: 8px; flex: none; }
 .dossier .close:hover { color: var(--accent); background: var(--chip); }
 .dossier dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 8px 0; }

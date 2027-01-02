@@ -6,6 +6,7 @@ import { createServer, request } from "node:http";
 
 import { createStore } from "../src/map/web/js/store.js";
 import { createMapApp } from "../src/map/server.js";
+import { createRealtimeHub } from "../src/map/realtimeHub.js";
 import { DEFAULT_PUBLIC_KINDS } from "../src/map/config.js";
 
 const MAPS = [{ key: "HaggaBasin", label: "Hagga Basin" }];
@@ -95,4 +96,33 @@ test("the history route names the sietch it answers for, where there is one", as
   assert.equal((await get("/api/map/history?map=HaggaBasin")).instance, 37);
   assert.equal((await get("/api/map/history?map=HaggaBasin-1")).instance, 1);
   assert.ok(!("instance" in (await get("/api/map/history?map=DeepDesert"))));
+});
+
+test("the service says since when a source has not been ready, and forgets it when it is ready again (#533)", () => {
+  let clock = 5_000_000;
+  const hub = createRealtimeHub({ client: {}, allowedKinds: DEFAULT_PUBLIC_KINDS, now: () => clock, log: () => {}, timers: { setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {} } });
+  const sent = [];
+  hub.subscribe({ map: "DeepDesert", send: (event, payload) => sent.push(payload) });
+  const snap = (ready) => hub.ingest({ event: "snap", data: JSON.stringify({ sources: [{ map: "DeepDesert_1", partition: 0, ready, n: 0 }], objects: [] }) });
+  const source = () => { sent.length = 0; hub.subscribe({ map: "DeepDesert", send: (event, payload) => sent.push(payload) }); return sent.find((p) => p?.sources)?.sources[0]; };
+  snap(false);
+  assert.equal(source().since, 5_000_000);
+  clock += 600_000; snap(false);
+  assert.equal(source().since, 5_000_000, "the first sight of it, not the latest");
+  snap(true);
+  assert.equal(Object.hasOwn(source(), "since"), false);
+  clock += 1000; snap(false);
+  assert.equal(source().since, 5_601_000);
+});
+
+test("a source that left the snapshot while not ready starts its time anew when it comes back (#533)", () => {
+  let clock = 5_000_000;
+  const hub = createRealtimeHub({ client: {}, allowedKinds: DEFAULT_PUBLIC_KINDS, now: () => clock, log: () => {}, timers: { setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {} } });
+  const snap = (sources) => hub.ingest({ event: "snap", data: JSON.stringify({ sources, objects: [] }) });
+  const down = [{ map: "DeepDesert_1", partition: 0, ready: false, n: 0 }];
+  snap(down); snap([]);
+  clock += 3_600_000; snap(down);
+  const sent = [];
+  hub.subscribe({ map: "DeepDesert", send: (event, payload) => sent.push(payload) });
+  assert.equal(sent.find((p) => p?.sources).sources[0].since, 8_600_000);
 });

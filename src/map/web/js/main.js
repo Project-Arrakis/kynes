@@ -395,6 +395,7 @@ canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); if (view.pic
 // ---- hover, tooltip, status bar ---------------------------------------------------------------------
 const tip = $("tip");
 function hideTip() { tip.hidden = true; tipOf = null; fiefPictures?.look(); }
+let tipAlso; // and the line it was built with about the player's own base (#533)
 let tipOf = null; // the sub-fief whose card is up: it is built once, not again at every move, so its picture does not blink
 // Where a group of places is, in words: its grid square when the map has one, else a point of the compass.
 function nearWords(wx, wy) {
@@ -441,7 +442,7 @@ function hover(x, y, e) {
     const d = describeMark(hit, hit.cluster ? nearWords(hit.x, hit.y) : "");
     const picture = hit.host ? shapeNode(hit.layer || hit.item.layer) : hit.mine ? panels.mineIcon(hit.item.shape) : icons().node(markIconKind(hit), 20);
     if (hit.cluster) tip.replaceChildren(picture, h("div", {}, h("b", {}, d.title), `${d.detail} · click to zoom in`));
-    else if (hit.item.cat === "fief") { if (tipOf !== hit.item) tip.replaceChildren(fiefCard(hit.item, icons().node(hit.item.kk, 28))); } // #449
+    else if (hit.item.cat === "fief") { if (tipOf !== hit.item || tipAlso !== hit.also) tip.replaceChildren(fiefCard(hit.item, icons().node(hit.item.kk, 28), hit.also)); tipAlso = hit.also; } // #449
     else tip.replaceChildren(picture, h("div", {}, h("b", {}, d.title), d.detail, ...(hit.item.spent ? [h("br"), SPENT_WORDS] : [])));
     tipOf = hit.item || null;
     tip.classList.toggle("tip-fief", hit.item?.cat === "fief");
@@ -756,18 +757,18 @@ function setSignedOut() {
 }
 async function initSignIn() {
   const q = new URLSearchParams(location.search);
-  if (q.has("signin")) {
-    const failed = q.get("signin") === "failed";
-    history.replaceState(null, "", location.pathname + location.hash);
-    setTimeout(() => app.toast(failed ? "Steam sign-in did not complete. Nothing was saved." : "Signed in. Your bases and vehicles are marked."), 600);
-  }
+  const came = q.get("signin"); // what the address says after a sign-in: anyone can write it, so "signed in" waits for the service (#540)
+  if (came !== null) history.replaceState(null, "", location.pathname + location.hash);
+  const tell = (words) => setTimeout(() => app.toast(words), 600);
   if (store.s.config.signIn === false) return; // #511: no sign-in of the map's own here: its route is not asked (a service that does not say is asked, as before)
+  if (came === "failed") tell("Steam sign-in did not complete. Nothing was saved.");
   let me;
   try { me = await (await fetch(at("/api/map/me"), { cache: "no-store", credentials: "same-origin" })).json(); } catch { return; }
   if (!me.enabled) return;
   $("auth").hidden = false;
   if (!me.signedIn) { setSignedOut(); return; }
   csrf = me.csrf;
+  if (came !== null && came !== "failed") tell("Signed in. Your bases and vehicles are marked.");
   $("signin").hidden = true; $("signout").hidden = false; $("signout").textContent = "Sign out";
   await loadMine();
   mineTimer = setInterval(loadMine, 60000);

@@ -263,3 +263,85 @@ test("the roof line's rim is inside the mark's square", () => {
     assert.ok(shape.fit[1] + shape.fit[2] * 1 - (Math.max(...rims.map((r) => r[1])) * shape.fit[2]) / 2 >= 0, skin);
   }
 });
+
+test("#533 the sub-fief's tooltip says that the player's own base is there too", () => {
+  const fief = fiefItem({ id: "f1", name: "Invented Fief", x: 40, y: 0, member: "example-one" });
+  const renderer = chart([row({ id: "a", x: 0, y: 0, access: "co-owner" })], { partition: null, count: 1 }, [fief]);
+  const own = renderer.stops().find((s) => s.item.mine);
+  const hit = renderer.pick(own.sx, own.sy);
+  assert.equal(hit.item.uid, "m:f1");
+  assert.match(describeMark(hit, "").detail, / · Your base \(co-owner\)$/);
+  assert.match(describeMark(hit, "").spoken, /Your base \(co-owner\)$/);
+});
+
+test("#533 a change of copy through the real store changes the marks, and closes the card of one that went", async () => {
+  const instances = { HaggaBasin: [{ partition: 1, name: "One", default: true }, { partition: 7, name: "Seven" }] };
+  const store = createStore({ fetchImpl: () => Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ maps: [{ key: "HaggaBasin", label: "Hagga Basin" }], instances }) }), EventSourceImpl: class { addEventListener() {} close() {} } });
+  await store.loadConfig();
+  const points = [row({ id: "a", partition_id: 1 }), row({ id: "b", partition_id: 7 })];
+  const selected = [];
+  const view = { mine: points, selectedUid: "o:base:a" };
+  const context = vm.createContext({ view, store, minePlaces: mine.minePlaces, app: { select: (uid) => selected.push(uid) }, tipOf: null, hideTip() {}, panels: { refreshMine() {} }, dirty: false });
+  const changed = vm.runInContext(`${between("function mineChanged()", "async function loadMine()")}\nmineChanged`, context);
+  store.openMap("HaggaBasin", 1);
+  changed();
+  assert.deepEqual(selected, []);
+  store.openMap("HaggaBasin", 7);
+  assert.deepEqual(mine.minePlaces(points, "HaggaBasin", store.copyShown()).map((p) => p.uid), ["o:base:b"]);
+  changed();
+  assert.deepEqual(selected, [null]);
+});
+
+test("#533 the card under the pointer is built anew when the own base on the spot comes or goes", () => {
+  const fief = fiefItem({ id: "f1", name: "Invented Fief", x: 40, y: 0, member: "example-one" });
+  let hit = { item: fief };
+  const built = [];
+  const noop = () => {};
+  const context = vm.createContext({
+    cam: { toWorld: () => [0, 0] }, store: { s: { mapDef: null } }, $: () => ({}), cursorText: () => "", sectorText: () => "", sectorTable: noop,
+    view: { hoverUid: null, selectedUid: null }, renderer: { pick: () => ({ ...hit }) }, canvas: { classList: { toggle: noop, remove: noop } },
+    describeMark: () => ({ spoken: "" }), panels: {}, icons: () => ({ node: noop }), markIconKind: noop, h: noop,
+    fiefCard: (item, icon, also) => { built.push(also ?? ""); return "card"; },
+    tip: { replaceChildren: noop, classList: { toggle: noop } }, say: noop, placeTip: noop, hideTip: noop, dirty: false
+  });
+  const hover = vm.runInContext(`let tipOf = null; let tipAlso = "";\n${between("function hover(x, y, e)", "} else if (area) {")}}\n}\nhover`, context);
+  const move = () => hover(0, 0, { pointerType: "mouse" });
+  move(); move();
+  assert.deepEqual(built, [""], "once for one place");
+  hit = { item: fief, also: "Your base (owner)" }; move(); move();
+  assert.deepEqual(built, ["", "Your base (owner)"]);
+  hit = { item: fief }; move();
+  assert.deepEqual(built, ["", "Your base (owner)", ""]);
+});
+
+// ---- #540: what the address says after a sign-in is not taken at its word -------------------------------------------------------
+async function cameBack(search, { signIn, me }) {
+  const said = []; const kept = []; const asked = [];
+  const el = () => ({ hidden: true, textContent: "" });
+  const els = {};
+  const context = vm.createContext({
+    URLSearchParams, location: { search, pathname: "/", hash: "#map=HaggaBasin" }, history: { replaceState: (a, b, url) => kept.push(url) },
+    setTimeout: (run) => run(), setInterval: () => 1, app: { toast: (words) => said.push(words) }, store: { s: { config: { signIn } } },
+    fetch: async (url) => { asked.push(url); return { json: async () => me }; }, at: (p) => p, $: (id) => (els[id] ||= el()), setSignedOut() {}, loadMine: async () => {}
+  });
+  await vm.runInContext(`let csrf = ""; let mineTimer = null;\n${between("async function initSignIn()", '$("signout").addEventListener')}\ninitSignIn`, context)();
+  return { said, kept, asked };
+}
+const IN = { enabled: true, signedIn: true, csrf: "invented" };
+const OUT = { enabled: true, signedIn: false };
+
+test("#540 \"Signed in\" is said only when the service says so, and nothing where there is no sign-in", async () => {
+  const yes = await cameBack("?signin=ok", { signIn: true, me: IN });
+  assert.deepEqual(yes.said, ["Signed in. Your bases and vehicles are marked."]);
+  for (const me of [OUT, { enabled: false }]) assert.deepEqual((await cameBack("?signin=ok", { signIn: true, me })).said, []);
+  for (const came of ["?signin=ok", "?signin=failed"]) {
+    const off = await cameBack(came, { signIn: false, me: IN });
+    assert.deepEqual(off.said, []);
+    assert.deepEqual(off.asked, []);
+    assert.deepEqual(off.kept, ["/#map=HaggaBasin"], "taken out of the address all the same");
+  }
+  const failed = await cameBack("?signin=failed", { signIn: true, me: OUT });
+  assert.deepEqual(failed.said, ["Steam sign-in did not complete. Nothing was saved."]);
+  assert.deepEqual(failed.kept, ["/#map=HaggaBasin"]);
+  assert.deepEqual((await cameBack("", { signIn: true, me: IN })).said, [], "a plain visit says nothing");
+});

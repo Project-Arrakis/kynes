@@ -16,7 +16,6 @@ As of 2027-01-02 (version 0.11.0).
 
 ## Live data
 
-- **Paused live layers: two small things** (#533). While layers are paused, worms that come and go change the words, and a screen reader is told each time. The half hour after which no time is named is counted from when the page first saw the pause, so a map switch or a reload starts it again.
 - **The worm picture on a breach has not been seen during a live breach** (#435). It has been checked in the browser checks' invented world only.
 - **Marks under the new blizzard are faint** (#417). The blizzard is stronger than the old white-out. The "Show storm area" switch turns it off. It has been looked at on a test page on one computer, not during a real blizzard on the map and not on a phone.
 - **The shared live picture has not been seen with a real crowd or on a phone** (#384). Only a page that is marked for it uses it. Behind one relaying proxy that keeps the answer for about a second, three paired reads showed it 0 to 1.1 seconds behind the service.
@@ -49,8 +48,7 @@ As of 2027-01-02 (version 0.11.0).
 
 ## Looks and storms
 
-- **Some hover colours are hard to read in light Survey** (#532): the home button, the close buttons and the button that clears a search are about 3.7:1.
-- **A page left open across an update can draw a newer map picture on its old rectangle** (#533), until it is reloaded. Where the picture's rectangle changes, the Console's resource places are judged again at their next read, up to five minutes later.
+- **A page left open across an update can still draw a newer map picture on its old rectangle** (#533): only for a map it had not drawn yet and that is opened without the Map list (which reads the settings again), until it is reloaded.
 - **The hazard areas were compared with the game's own map in two parts of the Hagga Basin only** (#460). Edges matched there to about two pixels; the rest follows the same formula and the same game files. The fine ragged edge the game adds is not drawn. An area's name shows under a mouse pointer only, not by touch or from the keyboard.
 - **On a phone the drums do not show until you zoom in** (#460). The circles are too small for them in the whole-map view; the red areas do show.
 - **The sub-fief register part of the page has been tried against an invented service only** (#479). No page uses it yet. Handing over a new sign-in token (#501) is checked in Chromium, Firefox and WebKit on Linux, not in Safari itself and not on a phone.
@@ -65,10 +63,10 @@ As of 2027-01-02 (version 0.11.0).
 
 ## Sign-in and checks
 
-- **A base of your own under a member's sub-fief is opened from the keyboard only** (#533). Where the two are on one spot, the tooltip and a click name the sub-fief.
 - **Bases shared with a signed-in player, and places on their own copy of a map only, need a Console that is not released yet, and the map's sign-in switched on** (#467, #337, #179). With today's Console the map shows what a player owns, on every copy of the map.
 - **The Steam allowance per visitor can still be used up by a few addresses** (#255). One visitor (an address or an IPv6 /64) may spend five of the 60 calls a minute and an IPv6 /48 fifteen, so four /48 prefixes or twelve IPv4 addresses can still use all 60 and refuse everyone else's sign-in for that minute; a campus or carrier /48 shares its fifteen. Addresses such as Teredo or hex-mapped IPv4 collapse to one key. Without `KYNES_CLIENT_IP_HEADER` everyone behind a proxy is one visitor (the service warns at start).
 - **Switching a live dynamic off hides it on the page; it does not stop the data** (#208). The service still receives the live data (the worms from the Console's stream and the feed, the storms from the Console's poll, the ships and fields from the feed) and sends it to the page, which drops what is switched off on arrival; it is a display control, not a privacy control.
 - **Sign-in is still off on the public map, so no player sees their own places there** (#179). The sign-in code and its tests are in the service, but switching it on for players needs the player-map work first, including a keyed hash of the player's id shared with the Console. Where an operator does switch it on, the update to 0.3.2 signs everyone out once and every restart signs everyone out.
 - **The page has not been tried on a real phone, and only the handing over of a sign-in token (#501) is checked in a browser engine other than Chromium.** Narrow windows are checked in a headless Chromium at sizes down to 320 px wide and at 100, 125 and 150 percent text size, and phones held wide with a simulated notch; touch, a real notch, a phone's own fonts, Safari, the rest of the page in Firefox, and a screen reader have not been tried. The names a screen reader would read are checked from Chromium's accessibility tree only.
 - **The automatic layout and bottom bar checks cover a fixed list of window and text sizes in Chromium** (#204, #415). The `browser` job of CI runs ports of `scripts/map-layout-check.py` and `scripts/map-bar-check.py`; the two scripts are still there to run by hand against a server, and a change to one side is not carried to the other by itself.
+- **A base of your own under a member's sub-fief is opened from the keyboard only** (#533). Where the two are on one spot, a click opens the sub-fief; its card under the pointer says that your base is there too.

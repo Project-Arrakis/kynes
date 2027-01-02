@@ -245,7 +245,7 @@ test("a config read again gives the open map its new picture and layout", async 
 });
 
 test("page: the treated picture is kept by the picture it was made from, and a list read again redraws the map", () => {
-  assert.match(read("src/map/web/js/render.js"), /const key = `\$\{def\.image\}\|\$\{paintName\}`;/);
+  assert.match(read("src/map/web/js/render.js"), /const src = pictureOf\(def\);\s*const key = `\$\{src\}\|\$\{paintName\}`;/);
   const main = read("src/map/web/js/main.js");
   assert.match(main.slice(main.indexOf("async function reloadChoices"), main.indexOf("function refreshSietch")), /dirty = true/);
 });

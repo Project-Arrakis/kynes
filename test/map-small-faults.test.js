@@ -176,3 +176,66 @@ test("#424: the card's headings step from the page's h1 by one level", () => {
   assert.match(panels, /h\("h3", \{ "aria-level": "2" \}, item\.title\)/); // on a phone no level 2 stands before the card's title
   assert.equal([...panels.matchAll(/h\("h4", \{ "aria-level": "3" \}, "(Within 1 km|Nearest destinations)"\)/g)].length, 2);
 });
+
+// ---- #532: every colour a control takes under the pointer, on focus or when pressed is readable in all four looks ---------------
+const LOOK_BLOCKS = { survey: [".skin-survey"], "survey-dark": [".skin-survey", ".skin-survey.lk-dark"], thumper: [".skin-thumper"], "thumper-light": [".skin-thumper", ".skin-thumper.lk-light"] };
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const hexOf = (c) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
+const colourOf = (v) => (v.startsWith("#") ? { c: rgb(v), a: 1 } : (([r, g, b, a]) => ({ c: [r, g, b], a }))(v.match(/[\d.]+/g).map(Number)));
+const laid = (top, under) => top.c.map((v, i) => v * top.a + under[i] * (1 - top.a));
+const cssRules = () => [...css().replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selectors: m[1].trim().split(/\s*,\s*/), body: m[2] }));
+const varsOf = (look) => Object.fromEntries(LOOK_BLOCKS[look].flatMap((sel) => [...cssRules().find((r) => r.selectors.length === 1 && r.selectors[0] === sel).body.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()])));
+const surfacesOf = (vars) => {
+  const bg = rgb(vars["--bg"]);
+  const s = { card: laid(colourOf(vars["--card"]), bg), solid: rgb(vars["--solid"]), "solid-2": rgb(vars["--solid-2"]), accent: rgb(vars["--accent"]) };
+  const input = laid(colourOf(vars["--card-2"]), s.card);
+  return { ...s, "chip on card": laid(colourOf(vars["--chip"]), s.card), "chip on solid": laid(colourOf(vars["--chip"]), s.solid), "chip on input": laid(colourOf(vars["--chip"]), input) };
+};
+// Every rule that gives a control a colour of its own in one of these states, with what the control lies on. A new such rule fails until it is here.
+const STATE_CONTROLS = {
+  ".home:hover": ["solid", "solid-2"],
+  ".q-clear:hover": ["chip on input"],
+  ".dossier .close:hover": ["chip on card", "chip on solid"],
+  ".fiefs .close:hover": ["chip on card", "chip on solid"],
+  ".dossier li button:hover": ["card", "solid"],
+  ".presc-list li.go:hover": ["card", "solid"],
+  ".maptools button:hover": ["chip on card", "chip on solid"],
+  "button.info:hover": ["card", "solid"],
+  'button.info[aria-expanded="true"]': ["card", "solid"],
+  '.map-btn[aria-expanded="true"]': ["accent"],
+  '.look-btn[aria-expanded="true"]': ["accent"],
+  '.look-opt[aria-pressed="true"]': ["accent"],
+  '.mobile-nav button[aria-expanded="true"]': ["accent"]
+};
+const STATE = /:hover|:focus|:active|\[aria-(pressed|expanded|current|selected|checked)="true"\]/;
+const LOOK_PREFIX = /^\.skin-(survey|thumper)(\.lk-(dark|light))?\s+/;
+
+test("#532: a control's colour under the pointer, on focus or pressed is 4.5:1 in all four looks", () => {
+  const stateful = cssRules().filter((r) => /(^|;)\s*color:/.test(r.body));
+  const found = new Set(stateful.flatMap((r) => r.selectors).filter((s) => STATE.test(s)).map((s) => s.replace(LOOK_PREFIX, "")));
+  assert.deepEqual([...found].sort(), Object.keys(STATE_CONTROLS).sort(), "every such rule is judged");
+  const low = [];
+  for (const look of Object.keys(LOOK_BLOCKS)) {
+    const vars = varsOf(look);
+    const surfaces = surfacesOf(vars);
+    for (const [control, on] of Object.entries(STATE_CONTROLS)) {
+      let value = null; let rank = -1;
+      for (const r of stateful) for (const sel of r.selectors) {
+        const prefix = LOOK_PREFIX.exec(sel)?.[0].trim() ?? "";
+        if (sel.replace(LOOK_PREFIX, "") !== control || (prefix && !LOOK_BLOCKS[look].includes(prefix))) continue;
+        const at = prefix ? LOOK_BLOCKS[look].indexOf(prefix) + 1 : 0;
+        if (at >= rank) { rank = at; value = /(?:^|;)\s*color:\s*([^;]+)/.exec(r.body)[1].trim(); }
+      }
+      const ink = colourOf(value.startsWith("var(") ? vars[value.slice(4, -1)] : value).c;
+      // a sign alone (the crosses that close and clear) needs 3:1; in the light looks they take the readable colour too
+      const sign = /close|q-clear/.test(control) && (look === "thumper" || look === "survey-dark");
+      for (const name of on) {
+        const got = contrast(hexOf(ink), hexOf(surfaces[name]));
+        if (got < (sign ? 3 : 4.5)) low.push(`${look} ${control} on ${name}: ${got.toFixed(2)}`);
+      }
+    }
+    // the focus ring is a line, not text: 3:1 against what it lies on
+    for (const name of ["card", "solid", "solid-2"]) if (contrast(hexOf(surfaces.accent), hexOf(surfaces[name])) < 3) low.push(`${look} focus ring on ${name}`);
+  }
+  assert.deepEqual(low, []);
+});

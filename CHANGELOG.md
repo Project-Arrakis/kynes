@@ -4,6 +4,17 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 ## Unreleased
 
+### Fixed
+
+#### Map
+
+- **A link ending in `?signin=ok` no longer says "Signed in" when nobody is (#540).** Where the map has no sign-in, neither message shows.
+- **Controls under the pointer can be read in the light looks (#532).** The link home, the crosses that close and clear, and in light Thumper the zoom buttons took a colour under 4.5:1.
+- **Paused live layers are said to a screen reader once (#533),** and the half hour is counted from when the service saw the pause. Each source of the live stream that is not ready now says `since`.
+- **The tooltip of a sub-fief says when your own base is on the same spot (#533).**
+- **Ore, scrap and plants from the Console's list follow a picture drawn on another rectangle at once (#533),** not at their next read.
+- **A page left open across an update asks for a picture anew when its rectangle changes (#533),** so the old one is not drawn on the new rectangle.
+
 ## [0.11.0] - 2027-01-02
 
 ### Added

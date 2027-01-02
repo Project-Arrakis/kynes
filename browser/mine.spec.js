@@ -8,16 +8,16 @@ const CLOCK = "2026-01-15T12:00:05Z";
 const LOOKS = [["survey", "light"], ["survey", "dark"], ["thumper", "light"], ["thumper", "dark"]];
 const FIEF = { x: -95000, y: -70000 }; // the invented sub-fief of scripts/fake-fiefs.js
 const row = (kind, id, name, dx, access) => ({ kind, id, name, map: "HaggaBasin", x: FIEF.x + dx, y: FIEF.y, z: 0, access });
-const points = (gap, sharedDx = -gap) => [row("base", "s", "Invented Neighbour Hold", sharedDx, "shared"), row("base", "o", "Invented Home", gap, "owner"), row("base", "c", "Invented Co-hold", 2 * gap, "co-owner"), row("vehicle", "v", "Invented Thopter", 3 * gap, "owner")];
+const points = (gap, sharedDx = -gap, ownDx = gap) => [row("base", "s", "Invented Neighbour Hold", sharedDx, "shared"), row("base", "o", "Invented Home", ownDx, "owner"), row("base", "c", "Invented Co-hold", 2 * gap, "co-owner"), row("vehicle", "v", "Invented Thopter", 3 * gap, "owner")];
 
-async function open(page, [theme, mode], [w, h], url, { gap, z, sharedDx }) {
+async function open(page, [theme, mode], [w, h], url, { gap, z, sharedDx, ownDx }) {
   await page.setViewportSize({ width: w, height: h });
   await page.clock.setFixedTime(new Date(CLOCK));
   await hideHint(page);
   await page.addInitScript(([t, m]) => { Math.random = () => 0.5; localStorage.setItem("arrakisSurvey.skin", t); localStorage.setItem("arrakisSurvey.mode", m); }, [theme, mode]);
   await page.route("**/api/map/config", async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), signIn: true } }); });
   await page.route("**/api/map/me", (route) => route.fulfill({ json: { enabled: true, signedIn: true, csrf: "invented" } }));
-  await page.route("**/api/map/owned*", (route) => route.fulfill({ json: { found: true, truncated: false, points: points(gap, sharedDx) } }));
+  await page.route("**/api/map/owned*", (route) => route.fulfill({ json: { found: true, truncated: false, points: points(gap, sharedDx, ownDx) } }));
   await page.route("**/auth/logout", (route) => route.fulfill({ status: 204, body: "" }));
   await page.goto(`${url}#map=HaggaBasin&x=${FIEF.x}&y=${FIEF.y}&z=${z}`);
   await ready(page);
@@ -37,6 +37,14 @@ async function screenAt(page, place, [w, h]) {
   const b = await read(ax + 200, ay + 200);
   const zoom = 200 / (b.wx - a.wx);
   return { x: ax + (place.x - a.wx) * zoom, y: ay + (place.y - a.wy) * zoom };
+}
+
+// The card of a sub-fief under the pointer, with its picture loaded (#533).
+async function cardUnderPointer(page, at, picture) {
+  await page.mouse.move(at.x, at.y);
+  await expect(page.locator("#tip")).toContainText("Member sub-fief");
+  await expect.poll(() => page.locator("#tip img").evaluateAll((all) => all.every((img) => img.complete))).toBe(true);
+  await expect(page.locator("#tip")).toHaveScreenshot(picture, { maxDiffPixelRatio: 0.002 });
 }
 
 for (const look of LOOKS) {
@@ -68,6 +76,24 @@ for (const look of LOOKS) {
       const at = await screenAt(page, FIEF, [1440, 900]);
       await page.mouse.move(2, 890);
       await expect(page).toHaveScreenshot(`mine-over-fief-${name}.png`, { clip: { x: Math.max(0, at.x - 60), y: Math.max(0, at.y - 60), width: 120, height: 100 }, maxDiffPixelRatio: 0.002, timeout: 15_000 });
+    } finally {
+      server.stop();
+    }
+  });
+
+  // An own base under a member's sub-fief: the sub-fief's card says that the base is there too (#533). Signed out, the same card is as it was.
+  test(`an own base under a sub-fief, ${name}`, async ({ page }, testInfo) => {
+    const server = await startServer(8340 + testInfo.parallelIndex, CLOCK, "--fiefs");
+    try {
+      await open(page, look, [1440, 900], server.url, { gap: 9000, z: 12, ownDx: 0 });
+      await toastGone(page);
+      const at = await screenAt(page, FIEF, [1440, 900]);
+      await cardUnderPointer(page, at, `mine-own-fief-tip-${name}.png`);
+      await expect(page.locator("#tip")).toContainText("Your base");
+      await page.click("#signout");
+      await expect(page.locator("#mine-key")).toBeHidden();
+      await cardUnderPointer(page, at, `mine-fief-tip-${name}.png`);
+      await expect(page.locator("#tip")).not.toContainText("Your base");
     } finally {
       server.stop();
     }

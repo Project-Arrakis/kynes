@@ -87,13 +87,13 @@ export function createLayoutSource({ client, override = null, now = Date.now, lo
     try {
       const r = await client.getJsonConditional("/api/map/markers", DD_QUERY, { etag, maxBytes: MAX_BYTES });
       endWeek();
+      const got = r.notModified ? null : readAnswer(r.body, now()); // read once: a second reading could fall on the other side of the week's end
       if (r.notModified) {
         at = now();
         expiredLogged = false;
-      } else if (readAnswer(r.body, now()).blank && value !== null) {
+      } else if (got.blank && value !== null) {
         etag = ""; // not kept: a 304 to a blank answer would confirm the held layout for ever
       } else {
-        const got = readAnswer(r.body, now());
         etag = r.etag || "";
         at = now();
         expiredLogged = false;

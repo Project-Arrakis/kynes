@@ -191,7 +191,7 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
   }
 
   // #453: the rectangle of the picture drawn of a map, which its resource nodes are judged by.
-  outer.locals.drawnFrame = (key) => choosePicture(MAPS[key], assetFiles(), picture(key)).bounds;
+  outer.locals.drawnFrame = (key) => (Object.hasOwn(MAPS, key) ? choosePicture(MAPS[key], assetFiles(), picture(key)).bounds : null);
 
   app.use((req, res, next) => {
     for (const [k, v] of Object.entries(secHeaders)) res.setHeader(k, v);

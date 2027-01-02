@@ -327,6 +327,7 @@ export function createPanels(app) {
     const liveOpen = view.open.has("live");
     const liveGrp = h("div", { class: "grp" }, h("div", { class: "head" }, chev("live", "Live layers"), h("span", { class: "name" }, "Live layers"), h("span", { class: "livedot", "aria-hidden": "true" }), groupSwitch(liveKeys, "Live layers")));
     overCategory(liveGrp.querySelector(".head"), liveKeys);
+    if (stopped.words) liveGrp.append(h("p", { class: "grp-note paused-note" }, stopped.words)); // #517: above the rows, so a phone shows it without scrolling
     if (liveOpen) {
       const items = h("div", { class: "items" });
       for (const layer of tree.live) {
@@ -344,7 +345,6 @@ export function createPanels(app) {
       liveGrp.append(items);
     }
     if (switchedOff(s.config).has("fields")) liveGrp.append(h("p", { class: "grp-note" }, "Spice field states (bubbling, blooming) are switched off here.")); // #208: a live field has no row of its own
-    if (stopped.words) liveGrp.append(h("p", { class: "grp-note paused-note" }, stopped.words)); // #517
     if (notes().live) liveGrp.append(h("p", { class: "grp-note" }, notes().live)); // #213: a short line, never a notice over the map
     if (notes().log) liveGrp.append(h("p", { class: "grp-note" }, notes().log)); // #335
     if (!isChart()) body.push(liveGrp);

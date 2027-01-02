@@ -1,16 +1,16 @@
 // New words and colours, pictured in each look: the paused live layers after a map restart (#517), and a Prescience line under the pointer (#493).
 
-import { test, expect, hideHint, ready, startServer } from "./fixtures.js";
+import { test, expect, hideHint, ready, startServer, toastGone } from "./fixtures.js";
 
 const CLOCK = "2026-01-15T12:00:05Z";
-const SIZES = [["390", 390, 844], ["1440", 1440, 900]];
+const SIZES = [["375", 375, 812], ["1440", 1440, 900]];
 const LOOKS = [["survey", "light"], ["survey", "dark"], ["thumper", "light"], ["thumper", "dark"]];
 
 async function open(page, [theme, mode], [w, h], url) {
   await page.setViewportSize({ width: w, height: h });
   await page.clock.setFixedTime(new Date(CLOCK));
   await hideHint(page);
-  await page.addInitScript(([t, m]) => { localStorage.setItem("arrakisSurvey.skin", t); localStorage.setItem("arrakisSurvey.mode", m); }, [theme, mode]);
+  await page.addInitScript(([t, m]) => { Math.random = () => 0.5; localStorage.setItem("arrakisSurvey.skin", t); localStorage.setItem("arrakisSurvey.mode", m); }, [theme, mode]);
   await page.goto(`${url}#map=DeepDesert`);
   await ready(page);
 }
@@ -22,14 +22,16 @@ for (const size of SIZES) {
       const server = await startServer(8130 + testInfo.parallelIndex, CLOCK, "--restarted");
       try {
         await open(page, look, size.slice(1), server.url);
-        if (size[0] === "390") await page.click("[data-sheet=atlas]");
+        if (size[0] === "375") await page.click("[data-sheet=atlas]");
         const live = page.locator("#layers > .grp").first();
         await expect(live.locator(".paused-note")).toHaveText("Live worms and sandstorms are paused, which usually follows a restart of this map's server. They come back by themselves, usually within 30 minutes.");
         for (const key of ["Sandworms", "Sandstorms"]) await expect(live.locator("label.sub", { hasText: key }).locator(".n")).toHaveText("paused");
         await expect(page.locator("#chart-sr")).toContainText("are paused");
-        await live.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(500); // the sheet slides in
-        await expect(live).toHaveScreenshot(`paused-${name}.png`, { maxDiffPixelRatio: 0.001, timeout: 15_000 });
+        await toastGone(page);
+        await live.locator(".paused-note").scrollIntoViewIfNeeded();
+        await expect(live.locator(".paused-note")).toBeInViewport();
+        // on a phone the whole screen, as the sheet cuts the group; on a desktop the group
+        await expect(size[0] === "375" ? page : live).toHaveScreenshot(`paused-${name}.png`, { mask: [page.locator("#ver")], maxDiffPixelRatio: 0.001, timeout: 15_000 });
       } finally {
         server.stop();
       }

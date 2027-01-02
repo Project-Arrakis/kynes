@@ -13,7 +13,8 @@ function countUnread() {
   window.unread = 0;
   window.fetch = async (...call) => {
     if (!String(call[0]).includes("/api/fief-register/")) return own(...call);
-    const read = () => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); window.unread--; }; port2.postMessage(0); }; // after all that the answer sets off at once
+    let done = false; // once for an answer, however many of its ways the page tries
+    const read = () => { if (done) return; done = true; const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); window.unread--; }; port2.postMessage(0); }; // after all that the answer sets off at once
     window.unread++;
     let answer;
     try { answer = await own(...call); } catch (error) { read(); throw error; }

@@ -49,7 +49,7 @@ docker compose up -d --build
 
 - Kynes holds one read-only Console key (and, only if you switch them on, a feed token and a second key for sign-in) and listens on one port (loopback by default). Publish it behind a reverse proxy or a tunnel ([docs/deploy.md](docs/deploy.md)).
 - Privacy is built in: only an allow-list of world objects is kept (worms, storms, Coriolis, NPCs, civilians). Players and vehicles are off unless you name them. The Console routes that return players, bases or storage are never called. Details in [docs/map.md](docs/map.md).
-- Optional Steam sign-in lets a player see only their own bases and vehicles.
+- Optional Steam sign-in lets a player see their own bases and vehicles, and the bases shared with them; nobody else sees them.
 
 ## Settings
 

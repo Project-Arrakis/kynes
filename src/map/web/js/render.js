@@ -11,7 +11,8 @@
 import { CATEGORIES } from "./names.js";
 import { FIEF_KIND } from "./fiefs.js";
 import { at } from "./base.js";
-import { PAINT, PLATE_PAINT, badgeText, dotPaint, isHostile, isLandmark, markLift } from "./icons.js";
+import { PAINT, PLATE_PAINT, SHARED_KIND, badgeText, dotPaint, isHostile, isLandmark, markLift } from "./icons.js";
+import { minePlaces } from "./mine.js";
 import { icons } from "./iconPaint.js";
 import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, LARGE_CAVE_PLUS, anchorOf, bigCave, createClusterCache, fieldPx, fieldWidth, giveWays, groupKey, groupMark, groupPx, groupWidth, inOrder, levelIndexFor, offsetOf } from "./cluster.js";
 import { itemShown } from "./filters.js";
@@ -1386,23 +1387,37 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     ctx.restore();
   }
 
-  // The signed-in player's own bases (square) and vehicles (diamond). Private: it is
-  // never part of the public data and is not searchable or shared in a link.
+  // The signed-in player's places: own bases (square) and vehicles (diamond), and bases shared with them (#467, the tile of icons.js), each on its own
+  // copy of the map only (#337). They are picked, hovered and stepped to as places are; private, so never searched or written into a link.
+  const SHARED_PX = 36;
+  let mineMemo = { points: null, key: "", places: [] };
+  function minePlacesNow() {
+    const copy = store.copyShown?.() ?? { partition: null, count: 1 };
+    const key = `${store.s.mapKey}|${copy.partition}|${copy.count}`;
+    if (view.mine !== mineMemo.points || key !== mineMemo.key) mineMemo = { points: view.mine, key, places: minePlaces(view.mine, store.s.mapKey, copy) };
+    return mineMemo.places;
+  }
   function drawMine(S) {
-    const mine = view.mine;
-    if (!mine?.length || !store.s.mapKey) return;
+    if (!view.mine?.length || !store.s.mapKey) return;
     ctx.save();
     ctx.lineWidth = 2; ctx.strokeStyle = S.ink; ctx.fillStyle = S.accent;
     const boxes = [];
-    for (const p of mine) {
-      if (p.map !== store.s.mapKey) continue;
+    for (const p of minePlacesNow()) {
       const [sx, sy] = cam.toScreen(p.x, p.y);
       if (sx < -40 || sy < -40 || sx > cam.w + 40 || sy > cam.h + 40) continue;
-      ctx.beginPath();
-      if (p.kind === "base") ctx.rect(sx - 7, sy - 7, 14, 14);
-      else { ctx.moveTo(sx, sy - 9); ctx.lineTo(sx + 8, sy); ctx.lineTo(sx, sy + 9); ctx.lineTo(sx - 8, sy); ctx.closePath(); }
-      ctx.fill(); ctx.stroke();
-      if (view.layers.labels && p.name) label(p.name, sx, sy + 16, S, boxes);
+      let r = 10;
+      if (p.shape === "shared") {
+        const pic = paint.bitmap(SHARED_KIND, paintOf(), sideFor(SHARED_PX));
+        if (pic) ctx.drawImage(pic, sx - SHARED_PX / 2, sy - SHARED_PX / 2, SHARED_PX, SHARED_PX);
+        r = 14;
+      } else {
+        ctx.beginPath();
+        if (p.shape === "base") ctx.rect(sx - 7, sy - 7, 14, 14);
+        else { ctx.moveTo(sx, sy - 9); ctx.lineTo(sx + 8, sy); ctx.lineTo(sx, sy + 9); ctx.lineTo(sx - 8, sy); ctx.closePath(); }
+        ctx.fill(); ctx.stroke();
+      }
+      drawn.push({ mine: true, item: p, sx, sy, r });
+      if (view.layers.labels && p.name) label(p.name, sx, sy + r + 6, S, boxes);
     }
     ctx.restore();
   }

@@ -8,6 +8,8 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 
 #### Map
 
+- **A signed-in player's bases and vehicles show on their own copy of a map only (#337).** They showed on every copy. This needs a Console that sends the copy.
+- **Bases shared with a signed-in player are shown (#467),** as a dark diamond with a roof line; their own and co-owned bases keep the square. A legend, a tooltip and a details card say which it is. This needs a Console that answers `access=all`; with an older one the map shows what it showed before.
 - **The map says when live worms and sandstorms are paused (#517).** After a map's server restarts, their positions are missing for a while and the map looked as if there were none. Live layers now says they are paused, and the Sandworms and Sandstorms rows read "paused".
 - **Selecting a spice field no longer hides its neighbours (#379).** Nor does selecting a large cave lower the count of the ordinary caves beside it.
 - **Going back to a map whose resources are still refused says they are loading (#365).**

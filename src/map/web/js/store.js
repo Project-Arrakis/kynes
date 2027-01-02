@@ -155,11 +155,13 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
     for (const [id, own] of ownFiefs) if (now() > own.until || (own.fief && listHas(id, own))) ownFiefs.delete(id);
     fiefsShown = { of: null, places: fiefsShown.places };
   }
+  // The copy of the map on the screen (its partition, or null where the page does not know it) and how many copies the map has.
+  const copiesHere = () => (Array.isArray(s.instances) ? s.instances : instancesOf(s.config, s.mapKey));
+  const copyShown = () => ({ partition: s.instance ?? s.shown ?? s.placesOf ?? defaultPartition(s.config, s.mapKey), count: copiesHere().length });
   function fiefsHere() {
     if (!s.fiefs && !ownFiefs.size) return [];
-    const partition = s.instance ?? s.shown ?? s.placesOf ?? defaultPartition(s.config, s.mapKey);
-    const copies = Array.isArray(s.instances) ? s.instances : instancesOf(s.config, s.mapKey);
-    const name = copies.find((i) => i.partition === partition)?.name ?? null;
+    const { partition } = copyShown();
+    const name = copiesHere().find((i) => i.partition === partition)?.name ?? null;
     const of = `${s.mapKey}|${name ?? ""}`;
     if (of !== fiefsShown.of) {
       const listed = s.fiefs ? placesHere(s.fiefs, fiefPlaces, s.mapKey, name) : [];
@@ -803,5 +805,5 @@ export function createStore({ fetchImpl = (...a) => fetch(...a), EventSourceImpl
 
   const wake = () => s.es?.wake?.(); // the page is looked at again
 
-  return { wake, s, on, serverNow, breachAge, startFiefs, loadFiefs, dropFiefs, showFief, hideFief, settleFiefs, loadConfig, openMap, prefetch, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen), ensureNodes, setWantsNodes, rowOf, shownUid };
+  return { wake, s, on, serverNow, breachAge, startFiefs, loadFiefs, dropFiefs, showFief, hideFief, settleFiefs, loadConfig, openMap, prefetch, drawable, livePos, trail, trailTimed, followTrail, refreshStatic: () => refreshStatic(s.gen), ensureNodes, setWantsNodes, rowOf, shownUid, copyShown };
 }

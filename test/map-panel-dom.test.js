@@ -41,7 +41,7 @@ class El {
   contains(n) { for (let p = n; p; p = p.parent) if (p === this) return true; return false; }
   get textContent() { return this.kids.map((k) => k.textContent).join(""); }
   set textContent(t) { this.kids = [new Text(t)]; }
-  getContext() { return new Proxy({}, { get: (_, n) => (n === "measureText" ? (s) => ({ width: String(s).length * 7 }) : n === "getImageData" || n === "createImageData" ? (x, y, w, h) => ({ data: new Uint8ClampedArray((w || 1) * (h || 1) * 4) }) : () => {}), set: () => true }); }
+  getContext() { return new Proxy({}, { get: (_, n) => (n === "createLinearGradient" ? () => ({ addColorStop() {} }) : n === "measureText" ? (s) => ({ width: String(s).length * 7 }) : n === "getImageData" || n === "createImageData" ? (x, y, w, h) => ({ data: new Uint8ClampedArray((w || 1) * (h || 1) * 4) }) : () => {}), set: () => true }); }
   matches(sel) { return sel.trim().split(/\s+/).length === 1 && matchOne(this, sel.trim()); }
   closest(sel) { for (let p = this; p && p.nodeType === 1; p = p.parent) if (matchOne(p, sel)) return p; return null; }
   querySelectorAll(sel) { return queryAll(this, sel); }
@@ -76,7 +76,7 @@ function queryAll(root, sel) {
     });
   });
 }
-const IDS = ["results", "search-note", "search-note-text", "layers", "fcount", "display", "sets", "show-all", "hide-all", "dossier", "presc-list", "presc-empty", "presc-more", "status", "alerts", "alert-ico", "alert-text", "alert-go", "chart-sr"];
+const IDS = ["results", "search-note", "search-note-text", "layers", "fcount", "display", "sets", "show-all", "hide-all", "dossier", "presc-list", "presc-empty", "presc-more", "status", "alerts", "alert-ico", "alert-text", "alert-go", "chart-sr", "mine-key"];
 function fakePage() {
   const body = new El("body");
   const filters = new El("div"); filters.setAttribute("id", "filters"); body.append(filters);
@@ -92,6 +92,7 @@ function fakePage() {
 }
 fakePage();
 const { createPanels } = await import("../src/map/web/js/panels.js");
+const { minePlaces } = await import("../src/map/web/js/mine.js");
 
 const BOUNDS = { minX: -1270000, maxX: 1168400, minY: -1270000, maxY: 1168400 };
 const MAPS = [{ key: "HaggaBasin", label: "Hagga Basin" }, { key: "DeepDesert", label: "The Deep Desert" }, { key: "PolarCap", label: "Polar Sink" }];
@@ -439,4 +440,56 @@ test("after half an hour of pause the words no longer say how long it takes (#51
   s.sources = [{ partition: 2, ready: true, n: 0 }]; panels.refreshLayers();
   s.sources = [{ partition: 2, ready: false, n: 0 }]; panels.refreshLayers();
   assert.match(words(), /within 30 minutes\.$/, "a new pause starts anew");
+});
+
+test("#467 the panel says what the marks of a signed-in player are, and nothing for a player who has none", () => {
+  const { $, panels, view } = mount({ mapKey: "HaggaBasin" });
+  panels.refreshMine();
+  assert.equal($("mine-key").hidden, true);
+  globalThis.Path2D = class {}; // the shared base's tile is drawn from outlines
+  view.mine = [{ kind: "base", id: "a", name: "", map: "HaggaBasin", x: 0, y: 0, z: 0, access: "owner" }, { kind: "base", id: "b", name: "", map: "HaggaBasin", x: 0, y: 0, z: 0, access: "shared" }, { kind: "base", id: "c", name: "", map: "HaggaBasin", x: 0, y: 0, z: 0, access: "shared" }];
+  view.mineTruncated = true;
+  panels.refreshMine();
+  assert.equal($("mine-key").hidden, false);
+  const text = $("mine-key").textContent;
+  for (const words of [/Your base ?1/, /Shared with you ?2/, /Not all of your places are shown/]) assert.match(text, words);
+  assert.equal($("mine-key").querySelectorAll(".mine-row").length, 2, "only the kinds the player has: no row for a co-owned base or a vehicle");
+});
+
+test("the legend shows the mark the map draws for an own base: the plate, and with a pip among sub-fiefs", () => {
+  const { $, panels, view, s } = mount({ mapKey: "HaggaBasin" });
+  globalThis.Path2D = class {};
+  view.mine = [{ kind: "base", id: "a", name: "", map: "HaggaBasin", x: 0, y: 0, z: 0 }];
+  const drawn = () => $("mine-key").querySelectorAll("canvas").map((c) => c.dataset.icon);
+  panels.refreshMine();
+  assert.deepEqual(drawn(), ["fief-member"]);
+  s.fiefItems = [{ uid: "m:1" }];
+  panels.refreshMine();
+  assert.deepEqual(drawn(), ["mine-claim"]);
+});
+
+test("an open card of a private place follows the newest list", () => {
+  const { $, panels, view } = mount({ mapKey: "HaggaBasin" });
+  globalThis.Path2D = class {};
+  const base = { kind: "base", id: "a", name: "Invented Hold", map: "HaggaBasin", x: 100, y: 200, z: 0, access: "shared" };
+  view.mine = [base];
+  view.selectedUid = "o:base:a";
+  panels.showDossier({ ...minePlaces(view.mine, "HaggaBasin", { partition: null, count: 1 })[0] });
+  assert.match($("dossier").textContent, /Shared with you.*1, 2/);
+  view.mine = [{ ...base, x: 50000, access: "co-owner" }];
+  panels.refreshMine();
+  assert.match($("dossier").textContent, /Your base \(co-owner\).*500, 2/);
+});
+
+test("at sign-out the hidden card, the tooltip and the screen reader's line let go of a private place", () => {
+  const { $, panels, view } = mount({ mapKey: "HaggaBasin" });
+  globalThis.Path2D = class {};
+  view.mine = [{ kind: "base", id: "a", name: "Invented Hold", map: "HaggaBasin", x: 100, y: 200, z: 0 }];
+  panels.showDossier(minePlaces(view.mine, "HaggaBasin", { partition: null, count: 1 })[0]);
+  panels.showDossier(null);
+  $("chart-sr").append(document.createTextNode("Invented Hold, Your base"));
+  view.mine = [];
+  panels.forgetMine();
+  assert.equal($("dossier").textContent, "");
+  assert.equal($("chart-sr").textContent, "");
 });

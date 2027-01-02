@@ -91,7 +91,7 @@ The page calls these, under the base path if one is set. They answer `GET` unles
 - `GET /api/map/status` - what the service knows about its sources, and the running `version`
 - `GET /api/map/notes` - the running version's release notes as plain text, for the release notes panel; 404 when there are none. A proxy that forwards only listed routes must add it, or the page names its own notes (see The release notes panel)
 - `GET /api/map/me` - who is signed in; asked only where `/api/map/config` does not say `signIn: false`
-- `GET /api/map/owned` - the signed-in player's own bases and vehicles
+- `GET /api/map/owned` - the signed-in player's own bases and vehicles. With `?access=all` also the bases they co-own or that are shared with them, each row with `access` and `partition_id` (null or missing as the Console says), and `truncated` on the answer (see "Sign-in" in [map.md](map.md))
 - `GET /api/map/stream` - the live stream (server-sent events)
 - `GET /api/map/live` - the live stream's current picture, for a page marked `data-live="poll"` behind a shared cache (see "The shared live picture" in docs/map.md). A proxy that forwards only listed routes must add it before it sets the mark
 - `GET /api/map/fiefs` - the operator's list of members' sub-fiefs, only when `KYNES_FIEFS_DIR` is set; the page asks for it only when `<html>` says `data-fiefs="1"`. The page reads a list of version 1 or 2 (see "Members' sub-fiefs" in docs/map.md)

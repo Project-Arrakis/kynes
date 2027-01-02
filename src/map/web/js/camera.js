@@ -78,6 +78,19 @@ export function createCamera() {
     if (cam.fitted) cam.fit();
     return true;
   };
+  // The view a link may hold. A fly to a private place (a player's own or shared one) does not go into it: it stays the view from before through every
+  // zoom, until the visitor has moved the map so far that the place is out of view, or the map is switched. "Out of view" is measured at the zoom the
+  // fly arrived at or a wider one, so that zooming far in does not make a small move count.
+  cam.held = null;
+  let secrets = [];
+  cam.forget = () => { cam.held = null; secrets = []; };
+  const outOfView = ({ x, y, z }) => {
+    const k = Math.min(cam.zoom, z);
+    const sx = (x - cam.cx) * k + cam.ox; const sy = (y - cam.cy) * k + cam.oy;
+    return sx < 0 || sy < 0 || sx > cam.w || sy > cam.h;
+  };
+  const letGo = () => { if (cam.held && secrets.every(outOfView)) cam.forget(); };
+  cam.linkView = () => cam.held ?? { x: cam.cx, y: cam.cy, z: cam.zoom / cam.fitZoom };
   cam.fit = () => {
     const b = cam.bounds;
     cam.cx = (b.minX + b.maxX) / 2;
@@ -97,7 +110,7 @@ export function createCamera() {
     cam.cx = Math.min(b.maxX + padX, Math.max(b.minX - padX, cam.cx));
     cam.cy = Math.min(b.maxY + padY, Math.max(b.minY - padY, cam.cy));
   };
-  cam.panBy = (dxPx, dyPx) => { cam.anim = null; cam.fitted = false; cam.cx -= dxPx / cam.zoom; cam.cy -= dyPx / cam.zoom; cam.clamp(); };
+  cam.panBy = (dxPx, dyPx) => { cam.anim = null; cam.fitted = false; cam.cx -= dxPx / cam.zoom; cam.cy -= dyPx / cam.zoom; cam.clamp(); letGo(); };
   // Zoom keeping the world point under (sx, sy) still.
   cam.zoomAt = (factor, sx, sy) => {
     cam.anim = null; cam.fitted = false;
@@ -109,10 +122,12 @@ export function createCamera() {
   };
 
   // Cinematic move: the camera lifts away for a long trip, then settles in.
-  cam.flyTo = (x, y, zoom, { ms = 1100, reduced = false, onDone } = {}) => {
+  cam.flyTo = (x, y, zoom, { ms = 1100, reduced = false, onDone, secret = false } = {}) => {
+    if (secret) cam.held = cam.linkView(); // see linkView
     const target = Math.min(cam.maxZoom, Math.max(cam.minZoom, zoom));
     cam.fitted = false;
-    if (reduced) { cam.cx = x; cam.cy = y; cam.zoom = target; cam.anim = null; onDone?.(); return; }
+    if (secret) secrets.push({ x, y, z: target });
+    if (reduced) { cam.cx = x; cam.cy = y; cam.zoom = target; cam.anim = null; letGo(); onDone?.(); return; }
     const dist = Math.hypot(x - cam.cx, y - cam.cy) * Math.max(cam.zoom, target);
     const lift = Math.min(1.4, dist / Math.max(cam.fw, cam.fh)); // in e-folds of zoom
     cam.anim = { t0: performance.now(), ms, x0: cam.cx, y0: cam.cy, z0: Math.log(cam.zoom), x1: x, y1: y, z1: Math.log(target), lift, onDone };
@@ -129,7 +144,7 @@ export function createCamera() {
     cam.cy = a.y0 + (a.y1 - a.y0) * e;
     cam.zoom = Math.exp(a.z0 + (a.z1 - a.z0) * e - a.lift * Math.sin(Math.PI * e));
     cam.zoom = Math.min(cam.maxZoom, Math.max(cam.minZoom * 0.9, cam.zoom));
-    if (t >= 1) { cam.anim = null; a.onDone?.(); }
+    if (t >= 1) { cam.anim = null; letGo(); a.onDone?.(); }
     return true;
   };
   // Metres across one CSS pixel, for the scale bar (100 uu = 1 m).

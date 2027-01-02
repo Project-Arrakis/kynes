@@ -10,10 +10,10 @@ const names = readdirSync(at("src/map/web/js"));
 const scripts = names.map((f) => readFileSync(at(`src/map/web/js/${f}`), "utf8"));
 const main = readFileSync(at("src/map/web/js/main.js"), "utf8").replaceAll("\r\n", "\n");
 
-test("the only elements the scripts ask for that the 0.4.4 page does not have are the loading words, the version in help and the release notes panel", () => {
+test("the only elements the scripts ask for that the 0.4.4 page does not have are the loading words, the version in help, the release notes panel and the legend of a signed-in player's places", () => {
   // the release notes panel (#465) finds its elements through the function it is given (`el`), so its file is read for that name too
   const found = scripts.flatMap((s, i) => [...s.matchAll(names[i] === "notes.js" ? /\bel\("([A-Za-z0-9_-]+)"\)/g : /(?:\$|getElementById)\("([A-Za-z0-9_-]+)"\)/g)].map((m) => m[1]));
-  assert.deepEqual([...new Set(found)].filter((id) => !oldIds.has(id)).sort(), ["help-ver", "map-loading", "notes", "notes-full", "notes-text", "notes-title", "ver-dot", "ver-text"]);
+  assert.deepEqual([...new Set(found)].filter((id) => !oldIds.has(id)).sort(), ["help-ver", "map-loading", "mine-key", "notes", "notes-full", "notes-text", "notes-title", "ver-dot", "ver-text"]);
   assert.match(main, /if \(\$\("notes"\)\?\.open\) return;/);
   assert.match(main, /Boolean\(\$\("notes"\)\?\.open\)/);
 });

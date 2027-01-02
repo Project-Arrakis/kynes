@@ -1,6 +1,7 @@
 // server.js -- the public Express app. Read-only: GET and HEAD, nothing else.
 
 import express from "express";
+import { ownedOnly } from "./ownedSource.js";
 import { readdirSync, lstatSync, realpathSync, statSync, readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { gzip } from "node:zlib";
@@ -591,7 +592,8 @@ export function createMapApp({ config, hub, store, fiefs = null, auth = null, ow
       return res.status(429).json({ error: "slow down" });
     }
     try {
-      return res.json(await owned.get(s.accountHash));
+      const mine = await owned.get(s.accountHash);
+      return res.json(req.query.access === "all" ? mine : ownedOnly(mine));
     } catch {
       return res.status(503).json({ error: "Your places could not be fetched just now." });
     }

@@ -11,7 +11,7 @@ import { icons } from "./iconPaint.js";
 import { shapeNode } from "./hostShapes.js";
 import { DEFAULT_OFF, LIVE_LAYERS, SPICE_SIZES } from "./kinds.js";
 import { shareOf } from "./shipLook.js";
-import { hasIcon } from "./icons.js";
+import { SHARED_KIND, hasIcon } from "./icons.js";
 import { allKinds, buildTree, carryIntoOnly, copySetToMaps, dropAbsentLive, hideAll, liveCountText, loadRemembered, offFromOnly, offKeys, loadSets, openingState, rankResults, saveRemembered, saveSets, shownText, shownTitle, showAll, spentText, stateOfSet, switchState, toggleKeys, turnOn, withSet, withoutSet } from "./filters.js";
 import { compassWord, sectorForWorldPoint } from "./place.js";
 import { breachLabel } from "./breach.js";
@@ -20,6 +20,7 @@ import { plantsThinnedText } from "./resources.js";
 import { NOT_PER_SIETCH, PAUSE_USUAL_MS, feedNotes, pausedLive } from "./sietch.js";
 import { FIEF_MAPS, fiefOwner, picturePath } from "./fiefs.js";
 import { areasOf, rowCounts } from "./hazards.js";
+import { MINE_ORDER, TRUNCATED_WORDS, minePlaces, ownKind } from "./mine.js";
 
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -505,15 +506,74 @@ export function createPanels(app) {
 
   // #449: the list was read again: an open card of a sub-fief shows what it says now
   let fiefShown = null;
+  let mineShown = null;
   const refreshFief = (item) => { if (item !== fiefShown) showDossier(item); };
+  // The picture of one of the player's marks, as the chart draws it: the plate of an own base, the tile of a shared one, the vehicle's diamond (map.css).
+  const mineIcon = (shape, big = false) => (shape === "vehicle" ? h("span", { class: "mine-ico", "aria-hidden": "true" }) : icons().node(shape === "shared" ? SHARED_KIND : ownKind(Boolean(s.fiefItems?.length)), big ? 40 : 24));
+
+  // ---- the signed-in player's places (#467): what each mark means, and how many are on the map shown ---------------------------
+  function refreshMine() {
+    followMine();
+    const box = $("mine-key");
+    if (!box) return; // a page of another site may not have the place for it
+    const places = view.mine?.length && s.mapKey ? minePlaces(view.mine, s.mapKey, store.copyShown?.() ?? { partition: null, count: 1 }) : [];
+    const rows = MINE_ORDER.map((words) => [words, places.filter((p) => p.kind === words)]).filter(([, list]) => list.length);
+    box.hidden = !rows.length && !view.mineTruncated;
+    box.replaceChildren(...rows.map(([words, list]) => h("p", { class: "mine-row" }, mineIcon(list[0].shape), h("span", {}, words), h("span", { class: "mine-count" }, String(list.length)))),
+      ...(view.mineTruncated ? [h("p", { class: "mine-note" }, TRUNCATED_WORDS)] : []));
+  }
+
+  // An open card of a private place shows that place as the newest list has it: moved, or no longer the player's own in the same way.
+  function followMine() {
+    if (!mineShown || view.selectedUid !== mineShown.uid) return;
+    const now = minePlaces(view.mine, s.mapKey, store.copyShown?.() ?? { partition: null, count: 1 }).find((p) => p.uid === mineShown.uid);
+    if (!now || JSON.stringify(now) === JSON.stringify(mineShown)) return; // one that is gone is closed by the page
+    const box = $("dossier");
+    const buttons = () => [...box.querySelectorAll("button")];
+    const held = buttons().indexOf(document.activeElement);
+    mineShown = now;
+    mineCard(now, box);
+    if (held >= 0) buttons()[held]?.focus({ preventScroll: true }); // a keyboard visitor keeps their place over a poll
+  }
+
+  // Sign-out: nothing hidden keeps a private place, for a screen reader or anyone else to read.
+  function forgetMine() {
+    mineShown = null;
+    if ($("dossier").hidden) $("dossier").replaceChildren();
+    $("chart-sr").replaceChildren();
+    const tip = $("tip");
+    if (tip?.hidden) tip.replaceChildren();
+  }
+
+  function mineCard(item, box) {
+    const render = () => {
+      const dd = [h("dt", {}, "Where"), h("dd", {}, where(item, item.x, item.y))];
+      if (!isChart()) dd.push(h("dt", {}, "Metres"), h("dd", {}, `${Math.round(item.x / 100)}, ${Math.round(item.y / 100)}`));
+      if (view.origin && !isChart()) { const dx = item.x - view.origin.x; const dy = item.y - view.origin.y; dd.push(h("dt", {}, "From origin"), h("dd", {}, `${fmtDist(Math.hypot(dx, dy))} ${bearing(dx, dy)}`)); }
+      box.replaceChildren(
+        h("div", { class: "grab", "aria-hidden": "true" }, h("i")),
+        h("header", {}, mineIcon(item.shape, true), h("div", {}, h("div", { class: "kind" }, item.kind), h("h3", { "aria-level": "2" }, item.title)), h("button", { type: "button", class: "close", "aria-label": "Close dossier", onclick: () => app.select(null) }, "×")),
+        h("dl", {}, dd),
+        h("div", { class: "actions" },
+          h("button", { type: "button", class: "btn primary", onclick: () => app.flyTo(item.x, item.y, item) }, "Fly to"),
+          !isChart() && h("div", { class: "row" }, h("button", { type: "button", class: "btn", onclick: () => { app.setOrigin({ x: item.x, y: item.y, mine: true }); render(); } }, "Set origin")))); // no link and no world numbers: a private place
+    };
+    render();
+    redraw = render;
+    box.hidden = false;
+    document.body.classList.add("sheet-dossier");
+  }
+
   function showDossier(item) {
     fiefShown = item?.cat === "fief" ? item : null;
+    mineShown = item?.mine ? item : null;
     signedInPictures?.look(); // the card before is gone
     const box = $("dossier");
     let showWorld = false;
     clearInterval(dossierTimer);
     redraw = null;
     if (!item) { box.hidden = true; document.body.classList.remove("sheet-dossier"); return; }
+    if (item.mine) { mineCard(item, box); return; }
     const render = () => {
       const w = view.selectedWorld || { x: item.x, y: item.y };
       const x = w.x; const y = w.y;
@@ -663,7 +723,7 @@ export function createPanels(app) {
   }
 
 
-  function refreshAll() { refreshResults(); refreshLayers(); refreshPrescience(); refreshStatus(); }
+  function refreshAll() { refreshResults(); refreshLayers(); refreshPrescience(); refreshStatus(); refreshMine(); }
 
-  return { updateFade, refreshAll, refreshResults, refreshLayers, refreshPrescience, refreshStatus, showDossier, refreshDossier, refreshFief, openMap, resultButtons: () => [...document.querySelectorAll(`#results button[${GO}]`)] };
+  return { updateFade, mineIcon, refreshMine, forgetMine, refreshAll, refreshResults, refreshLayers, refreshPrescience, refreshStatus, showDossier, refreshDossier, refreshFief, openMap, resultButtons: () => [...document.querySelectorAll(`#results button[${GO}]`)] };
 }

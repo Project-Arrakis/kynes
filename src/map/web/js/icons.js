@@ -90,7 +90,7 @@ export function iconFile(kk) {
   return null;
 }
 export const iconUrl = (file) => at(`${ICON_BASE}${file}`); // under a path prefix (KYNES_BASE_PATH) the prefix goes in front here, and only here
-export const hasIcon = (kk) => iconFile(kk) !== null || Object.hasOwn(PLATES, kk);
+export const hasIcon = (kk) => iconFile(kk) !== null || Object.hasOwn(PLATES, kk) || Object.hasOwn(TILES, kk);
 
 // The colour of a plain marker: the colour of the kind's group.
 const GROUP_OF_PREFIX = { spice: "spice", res: "resource", poi: "poi", obj: "objective", intel: "intel", enemy: "enemy", rep: "rep", trainer: "trainer", trade: "trade", fief: "fief", hazard: "hazard", other: "other" };
@@ -143,6 +143,28 @@ export const PLATE_PAINT = Object.freeze({
   "survey-dark": Object.freeze({ rims: [["#160d05", 9]], fill: "#2f2416", frame: "#eaa540", ink: ["#fff6da", "#ffe3a6"] }),
   thumper: Object.freeze({ rims: [["#011a12", 9]], fill: "#04291d", frame: "#37ffa8", ink: ["#e9fff7", "#c9ffee"] }),
   "thumper-light": Object.freeze({ rims: [["#f2fbf7", 11], ["#011a12", 9]], fill: "#04291d", frame: "#14a870", ink: ["#e9fff7", "#c9ffee"] })
+});
+// A base that somebody else shares with the signed-in player (#467), after the game's marker for an authorised base: a dark diamond with a thin rim, a
+// roof line over its two upper edges and the game's base glyph in it. Drawn by this project from these outlines (a square of 64); the glyph is the
+// traced one above. The middle of the diamond is the place. The roof line and the size keep it apart
+// from a member's claim plate, which has the same glyph, and from the diamonds of the resources.
+export const SHARED_KIND = "mine-shared";
+// The player's own and co-owned bases are the claim plate of a sub-fief (PLATES). On a map that also shows members' sub-fiefs theirs carry a pip at the
+// top right corner, a shape that tells the two apart without colour.
+export const OWN_CLAIM = "mine-claim";
+export const TILES = Object.freeze({
+  [OWN_CLAIM]: Object.freeze({ ...PLATES["fief-member"], pip: Object.freeze([55, 11, 9]) }),
+  [SHARED_KIND]: Object.freeze({
+    plate: "M32 13 L51 32 L32 51 L13 32 Z", roof: "M32 1 L59 28 L55 32 L32 9 L9 32 L5 28 Z", frameWidth: 2.6,
+    glyph: PLATES["fief-member"].glyph, glyphAt: Object.freeze([18.98, 17.98, 0.2034]), glyphTop: 37, glyphFoot: 91, fit: Object.freeze([3.2, 3.2, 0.9])
+  })
+});
+// The game's gold in Survey, light and dark; the greens of the two Thumpers.
+export const TILE_PAINT = Object.freeze({
+  survey: Object.freeze({ rims: [["#2c1f0e", 5]], fill: "#17120a", frame: "#9a8455", ink: ["#ffe9ae", "#f6d27e"] }),
+  "survey-dark": Object.freeze({ rims: [["#0d0803", 5]], fill: "#17120a", frame: "#9a8455", ink: ["#ffe9ae", "#f6d27e"] }),
+  thumper: Object.freeze({ rims: [["#011a12", 5]], fill: "#04140e", frame: "#1f9a6b", ink: ["#a8ffd8", "#5dffb4"] }),
+  "thumper-light": Object.freeze({ rims: [["#f2fbf7", 8], ["#011a12", 5]], fill: "#04291d", frame: "#14a870", ink: ["#d9fff0", "#8ff0c8"] })
 });
 // How far above its place the middle of a mark is drawn, as a share of its size: 0 for every mark but a plate, whose pointer ends on the place.
 export function markLift(kk) {
@@ -241,6 +263,8 @@ export function tintPixels(data, rgb, { lit = false } = {}) {
 // A danger is not told by its colour alone: it gets a thick ring (a glyph) or a ring round the badge, a shape cue that survives
 // colour blindness. In Thumper the Sietch, which shares its glyph with the Cave, gets a double thin ring.
 export function paintPlan(kk, skin, look = "desert", area = false) {
+  if (kk === OWN_CLAIM) return { file: null, style: "plate", shape: TILES[kk], ...PLATE_PAINT[Object.hasOwn(PLATE_PAINT, skin) ? skin : "survey"], recolour: false };
+  if (Object.hasOwn(TILES, kk)) return { file: null, style: "plate", shape: TILES[kk], ...TILE_PAINT[Object.hasOwn(TILE_PAINT, skin) ? skin : "survey"], recolour: false };
   if (Object.hasOwn(PLATES, kk)) return { file: null, style: "plate", shape: PLATES[kk], ...PLATE_PAINT[Object.hasOwn(PLATE_PAINT, skin) ? skin : "survey"], recolour: false };
   if (area && Object.hasOwn(AREA_SYMBOLS, kk)) {
     const look4 = SYMBOL_PLATES[Object.hasOwn(SYMBOL_PLATES, skin) ? skin : "survey"];

@@ -29,6 +29,7 @@ export function describeMark(mark, where) {
   }
   const item = mark.item;
   const title = item.title;
+  if (mark.mine) return { title, detail: item.name ? item.kind : "", spoken: item.name ? `${title}, ${item.kind}` : title }; // #467: a player's own place, or one shared with them
   const sector = item.sector ? ` · ${item.sector}` : "";
   // a spice field says its size (the game's Large, Medium or Small) next to its kind, when the row carries one
   const size = (item.cat === "spice" || item.cat === "spice_active") && sizeWord(item.sub, title) ? ` · ${sizeWord(item.sub, title)}` : "";

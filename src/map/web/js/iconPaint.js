@@ -101,7 +101,17 @@ export function createIconPainter({ doc = document } = {}) {
     g.lineJoin = "round";
     for (const [colour, width] of rims) { g.strokeStyle = colour; g.lineWidth = width; g.stroke(body); }
     g.fillStyle = fill; g.fill(body);
-    g.strokeStyle = frame; g.lineWidth = 4.6; g.stroke(body);
+    g.strokeStyle = frame; g.lineWidth = shape.frameWidth ?? 4.6; g.stroke(body);
+    if (shape.roof) { // the line over a shared base (#467), a part of its own above the diamond
+      const roof = new Path2D(shape.roof);
+      for (const [colour, width] of rims) { g.strokeStyle = colour; g.lineWidth = width; g.stroke(roof); }
+      g.fillStyle = ink[0]; g.fill(roof);
+    }
+    if (shape.pip) { // the player's own plate among members' (OWN_CLAIM)
+      g.beginPath(); g.arc(shape.pip[0], shape.pip[1], shape.pip[2], 0, Math.PI * 2);
+      g.strokeStyle = rims.at(-1)[0]; g.lineWidth = 5; g.stroke();
+      g.fillStyle = ink[0]; g.fill();
+    }
     const [gx, gy, gk] = shape.glyphAt;
     g.translate(gx, gy); g.scale(gk, gk);
     const shade = g.createLinearGradient(0, shape.glyphTop, 0, shape.glyphFoot);

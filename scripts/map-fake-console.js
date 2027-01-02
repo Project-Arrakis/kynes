@@ -232,6 +232,13 @@ export const FAKE_OWNED = {
     { kind: "base", id: "b2", name: "Someone Else's Base", map: "DeepDesert", x: 5000, y: 5000, z: 0 }
   ]
 };
+// What `?access=all` adds (#467, #337): bases of others that the player has access to, and on each row the access and the copy. Without it the rows above, as before.
+export const FAKE_SHARED = {
+  "76561190000000001": [
+    { kind: "base", id: "b7", name: "Fake Co-owned Hold", map: "HaggaBasin", x: -121000, y: 38000, z: 100, access: "co-owner", partition_id: 1 },
+    { kind: "base", id: "b8", name: "Fake Neighbour Hold", map: "HaggaBasin", x: -116000, y: 39000, z: 100, access: "shared", partition_id: 1 }
+  ]
+};
 export const sha256Hex = (s) => createHash("sha256").update(String(s)).digest("hex");
 
 // `twoSietches` (#213; `--two-sietches`): the server runs a second Hagga Basin sietch (partition 37) with worms of its own, and the Console answers
@@ -274,7 +281,9 @@ export function startFakeConsole({ port = 8088, key = "dak_00000000_fake", owned
       if (!/^[0-9a-f]{64}$/.test(hash)) { res.writeHead(400, { "content-type": "application/json" }); return res.end('{"error":"bad hash"}'); }
       const id = Object.keys(FAKE_OWNED).find((s) => sha256Hex(s) === hash);
       res.writeHead(200, { "content-type": "application/json" });
-      return res.end(JSON.stringify(id ? { found: true, points: FAKE_OWNED[id] } : { found: false, points: [] }));
+      if (url.searchParams.get("access") !== "all") return res.end(JSON.stringify(id ? { found: true, points: FAKE_OWNED[id] } : { found: false, points: [] }));
+      const points = id ? [...FAKE_OWNED[id].map((p) => ({ ...p, access: "owner", partition_id: PARTITION_OF[p.map] ?? 1 })), ...(FAKE_SHARED[id] || [])] : [];
+      return res.end(JSON.stringify({ found: Boolean(id), truncated: false, points }));
     }
     const map = url.searchParams.get("map") || "HaggaBasin";
     if (url.pathname === "/api/map/poi") {

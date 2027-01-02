@@ -11,7 +11,8 @@
 import { CATEGORIES } from "./names.js";
 import { FIEF_KIND } from "./fiefs.js";
 import { at } from "./base.js";
-import { PAINT, PLATE_PAINT, badgeText, dotPaint, isHostile, isLandmark, markLift } from "./icons.js";
+import { PAINT, PLATE_PAINT, SHARED_KIND, badgeText, dotPaint, isHostile, isLandmark, markLift } from "./icons.js";
+import { minePlaces, ownKind } from "./mine.js";
 import { icons } from "./iconPaint.js";
 import { CELL_CAP, CLUSTER_STEPS, LEVELS, MAX_MARKERS, cellWorld, LARGE_CAVE_PLUS, anchorOf, bigCave, createClusterCache, fieldPx, fieldWidth, giveWays, groupKey, groupMark, groupPx, groupWidth, inOrder, levelIndexFor, offsetOf } from "./cluster.js";
 import { itemShown } from "./filters.js";
@@ -1386,23 +1387,48 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     ctx.restore();
   }
 
-  // The signed-in player's own bases (square) and vehicles (diamond). Private: it is
-  // never part of the public data and is not searchable or shared in a link.
+  // The signed-in player's places: own bases (the claim plate) and vehicles (diamond), and bases shared with them (#467, the tile of icons.js), each on its own
+  // copy of the map only (#337). They are picked, hovered and stepped to as places are; private, so never searched or written into a link.
+  const SHARED_PX = 36;
+  let mineMemo = { points: null, key: "", places: [] };
+  function minePlacesNow() {
+    const copy = store.copyShown?.() ?? { partition: null, count: 1 };
+    const key = `${store.s.mapKey}|${copy.partition}|${copy.count}`;
+    if (view.mine !== mineMemo.points || key !== mineMemo.key) mineMemo = { points: view.mine, key, places: minePlaces(view.mine, store.s.mapKey, copy) };
+    return mineMemo.places;
+  }
   function drawMine(S) {
-    const mine = view.mine;
-    if (!mine?.length || !store.s.mapKey) return;
+    if (!view.mine?.length || !store.s.mapKey) return;
     ctx.save();
     ctx.lineWidth = 2; ctx.strokeStyle = S.ink; ctx.fillStyle = S.accent;
     const boxes = [];
-    for (const p of mine) {
-      if (p.map !== store.s.mapKey) continue;
-      const [sx, sy] = cam.toScreen(p.x, p.y);
+    const z = cam.zoom / cam.fitZoom;
+    for (const p of minePlacesNow()) {
+      let [sx, sy] = cam.toScreen(p.x, p.y);
       if (sx < -40 || sy < -40 || sx > cam.w + 40 || sy > cam.h + 40) continue;
-      ctx.beginPath();
-      if (p.kind === "base") ctx.rect(sx - 7, sy - 7, 14, 14);
-      else { ctx.moveTo(sx, sy - 9); ctx.lineTo(sx + 8, sy); ctx.lineTo(sx, sy + 9); ctx.lineTo(sx - 8, sy); ctx.closePath(); }
-      ctx.fill(); ctx.stroke();
-      if (view.layers.labels && p.name) label(p.name, sx, sy + 16, S, boxes);
+      let r = 10;
+      let lift = 0;
+      let below = 0;
+      if (p.shape === "base") { // sized and stood on its place as a sub-fief is: the pointer's tip is the place
+        const marked = view.hoverUid === p.uid || view.selectedUid === p.uid;
+        const size = markerSize(z) + LANDMARK_PLUS + PLATE_PLUS + (marked ? 4 : 0);
+        lift = markLift(FIEF_KIND) * size;
+        below = 3;
+        sy -= lift;
+        if (view.hoverUid === p.uid) glow(sx, sy, size);
+        r = Math.max(drawMark(ownKind(Boolean(store.s.fiefItems?.length)), sx, sy, size, false), 12);
+        ctx.lineWidth = 2; ctx.strokeStyle = S.ink; ctx.fillStyle = S.accent; // drawMark sets its own
+      } else if (p.shape === "shared") {
+        const pic = paint.bitmap(SHARED_KIND, paintOf(), sideFor(SHARED_PX));
+        if (pic) ctx.drawImage(pic, sx - SHARED_PX / 2, sy - SHARED_PX / 2, SHARED_PX, SHARED_PX);
+        r = 14;
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 9); ctx.lineTo(sx + 8, sy); ctx.lineTo(sx, sy + 9); ctx.lineTo(sx - 8, sy); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      }
+      drawn.push({ mine: true, item: p, sx, sy, r, lift });
+      if (view.layers.labels && p.name) label(p.name, sx, below ? sy + lift + below : sy + r + 6, S, boxes);
     }
     ctx.restore();
   }
@@ -1522,7 +1548,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     const staticItem = store.s.byUid.get(uid);
     if (staticItem) return { x: staticItem.x, y: staticItem.y, item: staticItem };
     const d = objects.find((o) => o.item.uid === uid);
-    return d ? { x: d.x, y: d.y, item: d.item } : null;
+    if (d) return { x: d.x, y: d.y, item: d.item };
+    const own = view.mine?.length && uid.startsWith("o:") ? minePlacesNow().find((p) => p.uid === uid) : null; // #467
+    return own ? { x: own.x, y: own.y, item: own } : null;
   }
 
   function drawSelection(S, perf, objects, wall, reduced) {
@@ -1599,6 +1627,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       const dist = Math.hypot(d.sx - sx, d.sy - sy);
       if (dist <= d.r + slack && dist < bestD) { best = d; bestD = dist; }
     }
+    // An own base and a sub-fief on one spot are one plate to the eye: the click opens the sub-fief, which has the picture (the keyboard reaches both).
+    if (best?.item?.shape === "base") return drawn.find((d) => d.item?.cat === "fief" && Math.hypot(d.sx - best.sx, d.sy - best.sy) <= 8) ?? best;
     return best;
   }
 
@@ -1610,7 +1640,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (d.sx < 0 || d.sy < 0 || d.sx > cam.w || d.sy > cam.h) continue;
       const wx = d.x ?? d.item?.x; const wy = d.y ?? d.item?.y;
       if (!Number.isFinite(wx) || !Number.isFinite(wy)) continue;
-      out.push({ ...(d.host ? { host: true, uid: d.item?.uid } : {}), cluster: Boolean(d.cluster), fold: Boolean(d.fold), topKk: d.topKk || "", topLabel: d.topLabel || "", topN: d.topN || 0, kk: d.kk || d.item?.kk || "", n: d.cluster ? d.n : 1, sp: d.sp || 0, kinds: d.kinds || 0, label: d.cluster ? d.label : d.item.title, kindLabel: d.cluster ? d.label : (d.item.kindLabel || d.item.kind || ""), item: d.item || null, of: d.of || null, x: wx, y: wy, sx: d.sx, sy: d.sy, dist: Math.hypot(d.sx - cam.w / 2, d.sy - cam.h / 2) });
+      out.push({ ...(d.host ? { host: true, uid: d.item?.uid } : {}), ...(d.mine ? { mine: true } : {}), cluster: Boolean(d.cluster), fold: Boolean(d.fold), topKk: d.topKk || "", topLabel: d.topLabel || "", topN: d.topN || 0, kk: d.kk || d.item?.kk || "", n: d.cluster ? d.n : 1, sp: d.sp || 0, kinds: d.kinds || 0, label: d.cluster ? d.label : d.item.title, kindLabel: d.cluster ? d.label : (d.item.kindLabel || d.item.kind || ""), item: d.item || null, of: d.of || null, x: wx, y: wy, sx: d.sx, sy: d.sy, dist: Math.hypot(d.sx - cam.w / 2, d.sy - cam.h / 2) });
     }
     out.sort((a, b) => a.dist - b.dist);
     return out.slice(0, limit);

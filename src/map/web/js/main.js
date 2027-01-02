@@ -15,6 +15,7 @@ import { icons } from "./iconPaint.js";
 import { hintMayShow } from "./hint.js";
 import { stormLook } from "./stormZones.js";
 import { describeMark, markIconKind } from "./describe.js";
+import { minePlaces } from "./mine.js";
 import { createStepper } from "./stepper.js";
 import { OPT_DEFAULTS, decodeFilters, encodeFilters, itemShown, linkedPlace, nodesWanted, startOff } from "./filters.js";
 import { DEFAULT_OFF } from "./kinds.js";
@@ -53,7 +54,7 @@ const choice = readChoice(lsGet);
 const view = {
   skin: startingTheme({ stored: choice.theme }), mode: choice.mode, paint: "survey",
   layers: { ...OPT_DEFAULTS }, off: new Set(DEFAULT_OFF), open: new Set(["live", "creatures", "weather", "ships", "spice"]), hoverKind: null,
-  mine: [], tokens: [], query: "", selectedUid: null, selectedRow: null, hoverUid: null, followUid: null, origin: null,
+  mine: [], mineTruncated: false, tokens: [], query: "", selectedUid: null, selectedRow: null, hoverUid: null, followUid: null, origin: null,
   reduced: motion.matches, selectedWorld: null, selectedItem: null,
   host: null, // the link with the page that frames the map (#445), when the install allows one
   fiefNote: hasRegister ? FIEF_NOTES.loading : "" // #501: why no member's sub-fief is shown, on a page with a register
@@ -118,7 +119,7 @@ const app = {
   },
   flyTo(x, y, item, { zoomBoost } = {}) {
     const target = Math.max(cam.zoom, cam.fitZoom * (zoomBoost || (item?.live ? 5 : 9)));
-    cam.flyTo(x, y, target, { reduced: view.reduced });
+    cam.flyTo(x, y, target, { reduced: view.reduced, secret: Boolean(item?.mine) });
     dirty = true;
   },
   follow(item) { view.followUid = item ? item.uid : null; if (item) store.followTrail(item.id, true); dirty = true; },
@@ -137,9 +138,10 @@ function writeHash() {
   if (hasRegister) newToken(takeToken(window)); // #501: one may have come a moment ago, and its event is still on its way
   // the sietch is named in the link only where the map has two or more running (#213); an older link (a map type) still opens the default one
   p.set("map", linkMapKey({ instances: { [store.s.mapKey]: sietchList() } }, store.s.mapKey, store.s.instance)); // a copy only when one was picked: a map-type link stays the type (review H1)
-  p.set("x", Math.round(cam.cx)); p.set("y", Math.round(cam.cy)); p.set("z", (cam.zoom / cam.fitZoom).toFixed(2));
+  const at = cam.linkView(); // never the middle of a fly to a private place
+  p.set("x", Math.round(at.x)); p.set("y", Math.round(at.y)); p.set("z", at.z.toFixed(2));
   const sel = view.selectedUid && (view.selectedRow || view.selectedUid); // #377: a live field on a listed place keeps the place in the link
-  if (sel && !sel.startsWith("l:")) p.set("sel", sel);
+  if (sel && !sel.startsWith("l:") && !sel.startsWith("o:")) p.set("sel", sel); // "o:": the signed-in player's own or shared place, never in a link
   if (view.skin !== "survey") p.set("skin", view.skin);
   if (view.query) p.set("q", view.query);
   // The filter state: which kinds are off and which display options changed. Nothing about a person.
@@ -269,6 +271,7 @@ async function switchMap(key, { keepView = false, partition = null } = {}) {
   const def = store.s.config.maps.find((m) => m.key === key) || store.s.config.maps[0];
   // A search term does not follow the visitor to another map (#9): it would hide every mark there. A sietch switch inside one map keeps it.
   if (openedMap !== null && openedMap !== def.key && view.query) { $("q").value = ""; setQuery(""); }
+  if (openedMap !== def.key) cam.forget(); // another map: the private places of the one before are not on it
   openedMap = def.key;
   view.selectedUid = null; view.followUid = null; panels?.showDossier(null);
   // This map's own filters: the page link (first load only), its default saved filter, what this browser remembered.
@@ -436,7 +439,7 @@ function hover(x, y, e) {
   if (hit && !carded && e.pointerType !== "touch") {
     // The card wears the same picture as the marker and the filter row.
     const d = describeMark(hit, hit.cluster ? nearWords(hit.x, hit.y) : "");
-    const picture = hit.host ? shapeNode(hit.layer || hit.item.layer) : icons().node(markIconKind(hit), 20);
+    const picture = hit.host ? shapeNode(hit.layer || hit.item.layer) : hit.mine ? panels.mineIcon(hit.item.shape) : icons().node(markIconKind(hit), 20);
     if (hit.cluster) tip.replaceChildren(picture, h("div", {}, h("b", {}, d.title), `${d.detail} · click to zoom in`));
     else if (hit.item.cat === "fief") { if (tipOf !== hit.item) tip.replaceChildren(fiefCard(hit.item, icons().node(hit.item.kk, 28))); } // #449
     else tip.replaceChildren(picture, h("div", {}, h("b", {}, d.title), d.detail, ...(hit.item.spent ? [h("br"), SPENT_WORDS] : [])));
@@ -715,36 +718,48 @@ let mineGeneration = 0;
 // A failed poll draws nothing rather than the marks of the last good one: a mark on the map must be one the server just
 // sent (#184). The visitor stays signed in and the next tick tries again.
 function clearMine() {
-  view.mine = [];
+  view.mine = []; view.mineTruncated = false;
   $("signout").textContent = "Sign out";
+  mineChanged();
+}
+// The list was read again or taken away: the legend says what is there now, and a card or tooltip of a place that is gone goes with it.
+function mineChanged() {
+  const here = () => minePlaces(view.mine, store.s.mapKey, store.copyShown()); // worked out only while a card or a tooltip of one is open
+  if (view.selectedUid?.startsWith("o:") && !here().some((p) => p.uid === view.selectedUid)) app.select(null);
+  if (tipOf?.mine && !here().some((p) => p.uid === tipOf.uid && p.title === tipOf.title && p.kind === tipOf.kind)) hideTip(); // one that is still there keeps its tooltip over a poll
+  panels.refreshMine();
   dirty = true;
 }
 async function loadMine() {
   const generation = mineGeneration;
   try {
-    const r = await fetch(at("/api/map/owned"), { cache: "no-store", credentials: "same-origin" });
+    const r = await fetch(at("/api/map/owned?access=all"), { cache: "no-store", credentials: "same-origin" });
     if (generation !== mineGeneration) return; // signed out while this poll was out
     if (r.status === 401) { setSignedOut(); return; }
     if (!r.ok) { clearMine(); return; }
     const body = await r.json();
     if (generation !== mineGeneration) return;
     view.mine = Array.isArray(body.points) ? body.points : [];
+    view.mineTruncated = body.truncated === true;
     const n = view.mine.length;
     $("signout").textContent = n ? `Sign out · ${n} place${n === 1 ? "" : "s"}` : "Sign out";
-    dirty = true;
+    mineChanged();
   } catch { clearMine(); }
 }
 function setSignedOut() {
   mineGeneration += 1;
-  view.mine = []; csrf = ""; clearInterval(mineTimer); mineTimer = null;
-  $("signin").hidden = false; $("signout").hidden = true; dirty = true;
+  view.mine = []; view.mineTruncated = false; csrf = ""; clearInterval(mineTimer); mineTimer = null;
+  $("signin").hidden = false; $("signout").hidden = true;
+  if (view.origin?.mine) { view.origin = null; panels.refreshResults(); } // set from a private place's card
+  mineChanged();
+  panels.forgetMine();
 }
 async function initSignIn() {
   const q = new URLSearchParams(location.search);
   if (q.has("signin")) {
     const failed = q.get("signin") === "failed";
     history.replaceState(null, "", location.pathname + location.hash);
-    setTimeout(() => app.toast(failed ? "Steam sign-in did not complete. Nothing was saved." : "Signed in. Your own bases and vehicles are marked."), 600);
+    setTimeout(() => app.toast(failed ? "Steam sign-in did not complete. Nothing was saved." : "Signed in. Your bases and vehicles are marked."), 600);
   }
   if (store.s.config.signIn === false) return; // #511: no sign-in of the map's own here: its route is not asked (a service that does not say is asked, as before)
   let me;
@@ -924,7 +939,7 @@ async function boot() {
   // the copy shown changed under a map-type view (#344): what was picked or followed belongs to the other one
   store.on("moved", () => { view.selectedUid = null; view.followUid = null; panels.showDossier(null); paintLoading(); panels.refreshAll(); dirty = true; });
   store.on("static", () => {
-    paintLoading(); panels.refreshResults(); panels.refreshLayers(); dirty = true;
+    paintLoading(); panels.refreshResults(); panels.refreshLayers(); panels.refreshMine(); dirty = true; // an own plate wears its pip among sub-fiefs
     if (view.selectedUid?.startsWith("m:")) { const mine = store.s.byUid.get(view.selectedUid); if (mine) panels.refreshFief(mine); else app.select(null); } // #449: a sub-fief that is gone takes its card with it
     if (view.selectedUid?.startsWith("l:")) view.selectedRow = store.rowOf(view.selectedUid) ?? view.selectedRow; // a row's uid changes when its field goes from idle to active
     const now = view.selectedUid && store.shownUid(view.selectedRow || view.selectedUid); // the picked field started or stopped showing live: the card follows (#377)
@@ -935,7 +950,7 @@ async function boot() {
   store.on("live", () => { paintLoading(); dirty = true; if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = null; panels.refreshLayers(); panels.refreshResults(); }, 2500); });
   store.on("status", () => { panels.refreshStatus(); dirty = true; });
   store.on("bloom", (item) => { renderer.erupt(item.x, item.y, performance.now(), item); dirty = true; });
-  store.on("instances", () => { refreshSietch(); scheduleHash(); });
+  store.on("instances", () => { refreshSietch(); mineChanged(); scheduleHash(); });
   // a link (or a stale list) named a sietch the server refuses because it has stopped (#217): read the list again, say so, and show the map's default sietch
   store.on("refused", async () => {
     const type = store.s.mapKey, pinned = store.s.instance;

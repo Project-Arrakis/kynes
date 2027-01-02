@@ -313,3 +313,35 @@ test("#533 the card under the pointer is built anew when the own base on the spo
   hit = { item: fief }; move();
   assert.deepEqual(built, ["", "Your base (owner)", ""]);
 });
+
+// ---- #540: what the address says after a sign-in is not taken at its word -------------------------------------------------------
+async function cameBack(search, { signIn, me }) {
+  const said = []; const kept = []; const asked = [];
+  const el = () => ({ hidden: true, textContent: "" });
+  const els = {};
+  const context = vm.createContext({
+    URLSearchParams, location: { search, pathname: "/", hash: "#map=HaggaBasin" }, history: { replaceState: (a, b, url) => kept.push(url) },
+    setTimeout: (run) => run(), setInterval: () => 1, app: { toast: (words) => said.push(words) }, store: { s: { config: { signIn } } },
+    fetch: async (url) => { asked.push(url); return { json: async () => me }; }, at: (p) => p, $: (id) => (els[id] ||= el()), setSignedOut() {}, loadMine: async () => {}
+  });
+  await vm.runInContext(`let csrf = ""; let mineTimer = null;\n${between("async function initSignIn()", '$("signout").addEventListener')}\ninitSignIn`, context)();
+  return { said, kept, asked };
+}
+const IN = { enabled: true, signedIn: true, csrf: "invented" };
+const OUT = { enabled: true, signedIn: false };
+
+test("#540 \"Signed in\" is said only when the service says so, and nothing where there is no sign-in", async () => {
+  const yes = await cameBack("?signin=ok", { signIn: true, me: IN });
+  assert.deepEqual(yes.said, ["Signed in. Your bases and vehicles are marked."]);
+  for (const me of [OUT, { enabled: false }]) assert.deepEqual((await cameBack("?signin=ok", { signIn: true, me })).said, []);
+  for (const came of ["?signin=ok", "?signin=failed"]) {
+    const off = await cameBack(came, { signIn: false, me: IN });
+    assert.deepEqual(off.said, []);
+    assert.deepEqual(off.asked, []);
+    assert.deepEqual(off.kept, ["/#map=HaggaBasin"], "taken out of the address all the same");
+  }
+  const failed = await cameBack("?signin=failed", { signIn: true, me: OUT });
+  assert.deepEqual(failed.said, ["Steam sign-in did not complete. Nothing was saved."]);
+  assert.deepEqual(failed.kept, ["/#map=HaggaBasin"]);
+  assert.deepEqual((await cameBack("", { signIn: true, me: IN })).said, [], "a plain visit says nothing");
+});

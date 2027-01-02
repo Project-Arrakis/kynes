@@ -17,10 +17,15 @@ const NOTES = {
 };
 const MINUTE = 60_000; // the clock jumps (fastForward): to run through an hour draws every frame of it, and a slow machine needs longer than a check may take
 
+const underWay = new WeakMap(); // page -> its calls to the register that have no answer yet
 // `asked`: the path of every request of the page, with how it signed in.
 async function open(page, { signed = true, hash = "#map=HaggaBasin&x=-95000&y=-70000&z=6", clock = false, prepare = () => {}, ...options } = {}) {
   const asked = [];
   page.on("request", (r) => asked.push(r.url()));
+  const under = new Set();
+  underWay.set(page, under);
+  page.on("request", (r) => { if (r.url().includes("/api/fief-register/")) under.add(r); });
+  for (const over of ["requestfinished", "requestfailed"]) page.on(over, (r) => under.delete(r));
   if (clock) await page.clock.install();
   const service = await withRegister(page, { origin: ORIGIN, ...options });
   service.add("two", { id: "r1", map: "HaggaBasin", name: "Example Tower", character: "Example Trader", x: -95000, y: -70000, picture: PICTURE });
@@ -202,13 +207,30 @@ async function refuses(page, what) {
   return () => { on = false; };
 }
 const count = (asked, what) => asked.filter((url) => url.includes(`/api/fief-register/${what}`)).length;
-// Three minutes, list after list: what is shown stays.
+// Every call has its answer, and the page has had a moment to read the last one. The page gives up a call after twenty seconds of its own clock: when the clock jumps
+// over an answer that is on its way, that answer never comes (#519).
+async function answered(page) {
+  await expect.poll(() => underWay.get(page).size).toBe(0);
+  await page.waitForTimeout(100);
+}
+// The sub-fiefs are back, and then three minutes, list after list: they are not gone for a moment, as every change of the results is looked at.
 async function stays(page) {
+  await expect(page.locator("#results button")).toHaveCount(2);
+  const seen = await page.evaluateHandle(() => {
+    const results = document.getElementById("results"); const count = () => results.querySelectorAll("button").length;
+    const all = [count()];
+    new MutationObserver(() => all.push(count())).observe(results, { childList: true, subtree: true });
+    return all;
+  });
   for (let i = 0; i < 3; i++) {
+    await answered(page);
+    const list = page.waitForResponse((r) => r.url().endsWith("/api/fief-register/list"));
     await page.clock.fastForward(70_000);
-    await page.waitForTimeout(400);
-    await expect(page.locator("#results button")).toHaveCount(2, { timeout: 1 });
+    await list;
+    await page.waitForTimeout(400); // what the list sets off has been asked for by then
   }
+  await answered(page);
+  expect([...new Set(await seen.jsonValue())]).toEqual([2]);
 }
 for (const [whose, how] of [["the service", { error: "too-many", retryAfter: 10 }], ["something before it", { status: 429, body: { success: false } }]]) {
   test(`the member's own list is refused for too many requests by ${whose}: the open panel reads it again after each good list, and leaves the keyboard where it is`, async ({ page }) => {

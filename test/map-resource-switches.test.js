@@ -29,12 +29,12 @@ test("resource switches: the markers of one resource are the same with every oth
   }
 });
 
-test("resource switches: a resource group stands at its own centre, not on the ring of the others", () => {
+test("resource switches: a resource group stands on the same place of its own, with the others on or off", () => {
   const { marks } = layoutCells(buildClusters(nodes(KINDS), 262144), layout);
-  for (const m of marks) { assert.equal([m.mx, m.my].join(), [m.x, m.y].join(), m.kk); assert.equal(m.slots, 1); }
   const alone = layoutCells(buildClusters(nodes(["res-titanium"]), 262144), layout).marks[0];
   const among = marks.find((m) => m.kk === "res-titanium");
-  assert.deepEqual([alone.mx, alone.my, alone.slot, alone.slots], [among.mx, among.my, among.slot, among.slots]);
+  assert.deepEqual([alone.x, alone.y, alone.at.uid], [among.x, among.y, among.at.uid]);
+  assert.ok(nodes(["res-titanium"]).some((n) => n.uid === alone.at.uid));
 });
 
 test("resource switches: with twelve resources in one cell no resource is folded into a '+N' plate", () => {
@@ -65,15 +65,4 @@ test("resource switches: the counts and the budget agree with the layout, and th
 
 test("resource switches: the page marks every res- kind as its own", () => {
   assert.match(text("src/map/web/js/render.js"), /own: \(kk\) => kk\.startsWith\("res-"\)/);
-});
-
-test("resource switches: owned kinds sharing a cell are flagged crowded and seated on separate spots; a lone one is not", async () => {
-  const { nudgeOffset, NUDGE_SLOTS } = await import("../src/map/web/js/cluster.js");
-  const { marks } = layoutCells(buildClusters(nodes(KINDS), 262144), layout);
-  assert.ok(marks.filter((m) => m.kk.startsWith("res-")).every((m) => m.crowd === true));
-  const lone = layoutCells(buildClusters(nodes(["res-titanium"]), 262144), layout).marks[0];
-  assert.equal(lone.crowd, false);
-  const spots = Array.from({ length: NUDGE_SLOTS }, (_, i) => nudgeOffset(i, 22));
-  for (let i = 0; i < spots.length; i += 1) for (let j = i + 1; j < spots.length; j += 1) assert.ok(Math.hypot(spots[i][0] - spots[j][0], spots[i][1] - spots[j][1]) >= 7, `spots ${i} and ${j}`);
-  assert.deepEqual(nudgeOffset(3, 22), nudgeOffset(3 + NUDGE_SLOTS, 22), "the same kind always the same spot");
 });

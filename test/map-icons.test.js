@@ -8,7 +8,7 @@ import { CANONICAL, GROUPS, LIVE_LAYERS, MATERIALS } from "../src/map/web/js/kin
 import {
   AREA_SYMBOLS, ICON_BASE, ICON_BY_KIND, PAINT, PLAIN_KINDS, badgeText, dotColor, dotPaint, hasIcon, hexRgb, iconFile, iconUrl, isHostile, isLandmark, paintPlan, remap, styleOf, tintPixels
 } from "../src/map/web/js/icons.js";
-import { CELL_CAP, CLUSTER_STEPS, FIELD_PX, LEVELS, MAX_MARKERS, buildClusters, cellWorld, countMarkers, countBudget, createClusterCache, fanOffset, fieldPx, fieldScale, groupKey, groupMaxPx, groupPx, groupScale, layoutCells, levelFor, levelIndexFor } from "../src/map/web/js/cluster.js";
+import { CELL_CAP, CLUSTER_STEPS, FIELD_PX, LEVELS, MAX_MARKERS, buildClusters, cellWorld, countMarkers, countBudget, createClusterCache, fieldPx, fieldScale, groupKey, groupMaxPx, groupPx, groupScale, layoutCells, levelFor, levelIndexFor } from "../src/map/web/js/cluster.js";
 import { describeMark, markIconKind, nextStopIndex, stepText, summaryText } from "../src/map/web/js/describe.js";
 import { createIconPainter } from "../src/map/web/js/iconPaint.js";
 import { POI, RESOURCE_SUBS } from "../scripts/map-fake-console.js";
@@ -382,22 +382,15 @@ test("groups: zooming in only splits groups (each finer group lies inside one co
   assert.equal(split.reduce((a, g) => a + g.n, 0), 16);
 });
 
-test("groups: a group sits at the mean place of its members; groups of one cell fan out on a ring that stays inside the cell; a lone place stays where it is", () => {
-  const items = [{ uid: "a", kk: "res-azurite", x: 100, y: 100 }, { uid: "b", kk: "res-azurite", x: 300, y: 500 }, { uid: "c", kk: "res-basalt", x: 150, y: 200 }, { uid: "d", kk: "res-basalt", x: 250, y: 400 }, { uid: "e", kk: "poi-cave", x: 200, y: 300 }];
+test("groups: a group stands on one of its own places, in the part of the cell that holds the most of them (#513); a lone place stays where it is", () => {
+  const items = [{ uid: "a", kk: "res-azurite", x: 100, y: 100 }, { uid: "b", kk: "res-azurite", x: 3300, y: 3500 }, { uid: "c", kk: "res-azurite", x: 3320, y: 3540 }, { uid: "d", kk: "res-basalt", x: 250, y: 400 }, { uid: "e", kk: "poi-cave", x: 200, y: 300 }];
   const { marks } = layoutCells(buildClusters(items, 4096));
   const az = marks.find((g) => g.kk === "res-azurite");
-  assert.deepEqual([az.n, az.x, az.y], [2, 200, 300]);
-  const ring = marks.filter((g) => g.n > 1);
-  assert.deepEqual(ring.map((g) => g.slots), [2, 2], "two groups share the ring; the lone cave is not on it");
-  assert.deepEqual(ring.map((g) => g.slot).sort(), [0, 1]);
+  assert.equal(az.n, 3);
+  assert.ok(["b", "c"].includes(az.at.uid), "two of the three are in that corner");
+  assert.deepEqual([az.x, az.y], [az.at.x, az.at.y]);
   const cave = marks.find((g) => g.kk === "poi-cave");
-  assert.deepEqual([cave.slots, cave.mx, cave.my], [1, 200, 300], "a lone place keeps its true position");
-  assert.deepEqual(fanOffset(0, 1), [0, 0]);
-  for (const n of [2, 3, 5, 8]) {
-    const pts = Array.from({ length: n }, (_, i) => fanOffset(i, n));
-    for (let i = 0; i < n; i += 1) for (let j = i + 1; j < n; j += 1) assert.ok(Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]) >= 21.5, `${n} icons: ${i} and ${j} overlap`);
-  }
-  for (const n of [2, 4, 8, 25]) for (let i = 0; i < n; i += 1) assert.ok(Math.hypot(...fanOffset(i, n, 22, 14)) <= 14 + 1e-9, "the ring never spills out of its cell");
+  assert.deepEqual([cave.x, cave.y], [200, 300]);
 });
 
 // twelve kinds with two places each in one cell, plus whatever `extra` adds
@@ -677,7 +670,8 @@ test("chart: a crowded cell shows four markers and one '+N' plate, a danger is n
   assert.ok(entries.some((s) => s.fold && /^\d+ more kinds$/.test(s.label)), "a plate for the folded kinds");
   assert.ok(entries.some((s) => s.kk === "enemy-enemycamp" && !s.fold), "the camp keeps its own marker");
   assert.ok(plates.some((p) => /^\+\d+$/.test(p.text) && p.must));
-  assert.equal(sumOf(plates.filter((p) => !p.text.startsWith("+")).map((p) => p.text)) + Number(plates.find((p) => p.text.startsWith("+")).text.slice(1)), items.length, "the plates and the folded count add up to every place");
+  assert.equal(entries.reduce((n, s) => n + s.n, 0), items.length, "the markers and the folded ones add up to every place"); // a number that would lie under a bigger one is left out
+  assert.equal(Number(plates.find((p) => p.text.startsWith("+")).text.slice(1)), entries.find((s) => s.fold).n);
   // a whole map of many kinds: the markers in view stay within the budget (the cell grows)
   const kinds = ["res-azurite", "res-basalt", "res-bauxite", "res-dolomite", "res-erythrite", "res-jasmium", "res-magnetite", "res-rhyolite", "res-stravidium", "res-titanium", "res-primrose", "res-brittlebush", "res-saguaro", "res-scrapmetal", "res-fuelcell", "res-flour"];
   let seed = 11;
@@ -719,7 +713,7 @@ test("chart: resource kinds that share one cell are seated apart, so each can be
   assert.equal(stops.length, kinds.length, "one group per kind, none folded");
   for (let i = 0; i < stops.length; i += 1) for (let j = i + 1; j < stops.length; j += 1) {
     const d = Math.hypot(stops[i].sx - stops[j].sx, stops[i].sy - stops[j].sy);
-    assert.ok(d >= 7, `${stops[i].kk} and ${stops[j].kk} are ${d.toFixed(1)} px apart`);
+    assert.ok(d >= 6, `${stops[i].kk} and ${stops[j].kk} are ${d.toFixed(1)} px apart`); // sixteen on one spot, none more than half a picture from it
   }
   for (const s of stops) assert.equal(r.renderer.pick(s.sx, s.sy, 0)?.kk, s.kk, `a click on ${s.kk} finds it`);
   // alone in a cell a kind stands exactly on its place

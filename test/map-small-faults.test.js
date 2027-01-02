@@ -17,7 +17,7 @@ function chart(t, { items = [], skin = "survey", image = null } = {}) {
   const props = {};
   const ctx = new Proxy({}, {
     get: (_, name) => (name in props ? props[name] : name === "measureText" ? (x) => ({ width: String(x).length * 7 }) : name === "createImageData" ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : /^create/.test(String(name)) ? () => ({ addColorStop() {} }) : (...args) => { calls.push([String(name), ...args]); }),
-    set: (_, name, value) => { props[name] = value; return true; }
+    set: (_, name, value) => { props[name] = value; if (name === "globalAlpha") calls.push([name, value]); return true; }
   });
   const makeCanvas = () => ({ width: 0, height: 0, style: {}, dataset: {}, getContext: () => ctx, setAttribute() {}, classList: { add() {}, toggle() {} } });
   globalThis.document = { createElement: makeCanvas, querySelectorAll: () => [] };
@@ -110,11 +110,11 @@ test("#471: the page says that it is trying again, and says it is connecting onc
   assert.match(main, /"The map can't be loaded\. Reload the page in a few minutes\."/);
 });
 
-// #457: sub-fiefs close together are one marker; beside a marker of another kind it is moved aside from its place.
+// Sub-fiefs close together are one marker (#457), which stands on one of them.
 const fief = (id, x, y) => fiefItem({ id, name: `Example Hold ${id}`, x, y });
-const cave = (id, x, y) => ({ uid: id, kk: "poi-cave", cat: "cave", group: "poi", title: "Cave", kindLabel: "Cave", x, y });
+const camp = (id, x, y) => ({ uid: id, kk: "enemy-enemycamp", cat: "enemy", group: "enemy", title: "Enemy Camp", kindLabel: "Enemy Camp", x, y });
 const FIEFS = [fief("1", 1000, 2000), fief("2", 3000, 2000)];
-// The fief marker as drawn (where its pointer ends), its true place, and whether a line runs from the place to that end.
+// How far the end of the fief marker's pointer is from its place, as drawn.
 function pointer(t, items) {
   const c = chart(t, { items });
   c.cam.zoom = c.cam.fitZoom * 2; c.cam.fitted = false; [c.cam.cx, c.cam.cy] = [2000, 3000];
@@ -125,21 +125,11 @@ function pointer(t, items) {
   const { fit, tip } = PLATES[FIEF_KIND];
   const end = [left + size / 2, top + size * ((fit[1] + tip * fit[2]) / 64)];
   const place = c.cam.toScreen(mark.x, mark.y);
-  const near = (a, p) => Math.abs(a[1] - p[0]) < 0.01 && Math.abs(a[2] - p[1]) < 0.01;
-  const led = calls.some((a, i) => a[0] === "moveTo" && near(a, place) && calls[i + 1]?.[0] === "lineTo" && near(calls[i + 1], end));
-  return { off: Math.hypot(end[0] - place[0], end[1] - place[1]), led };
+  return { off: Math.hypot(end[0] - place[0], end[1] - place[1]) };
 }
 
-test("#457: a sub-fief pointer that markers fan out is tied to its place by a line", (t) => {
-  const fanned = pointer(t, [...FIEFS, cave("c1", 2000, 4000), cave("c2", 5000, 4000)]);
-  assert.ok(fanned.off > 5, `the marker is moved aside (${fanned.off} px)`);
-  assert.equal(fanned.led, true);
-});
-
-test("#457: a sub-fief pointer that stands on its place has no line", (t) => {
-  const alone = pointer(t, FIEFS);
-  assert.ok(alone.off < 0.01, String(alone.off));
-  assert.equal(alone.led, false);
+test("#513: a sub-fief pointer stands on its place, also where a marker of another kind is: that one gives way", (t) => {
+  for (const items of [FIEFS, [...FIEFS, camp("c1", 1000, 2000), camp("c2", 3000, 2000)]]) assert.ok(pointer(t, items).off < 0.01);
 });
 
 const css = () => read("src/map/web/map.css");

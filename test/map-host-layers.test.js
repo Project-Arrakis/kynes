@@ -460,6 +460,19 @@ test("chart: a lone mark keeps its exact place beside a group of another layer i
   assert.ok(c.frame().some((k) => k[0] === "arc" && Math.abs(k[1] - x) < 0.01 && Math.abs(k[2] - y) < 0.01));
 });
 
+test("chart: every lone mark is at its exact place, also two on one spot and one beside a bigger group; the group gives way", () => {
+  const f = framed();
+  const layers = [layer({ color: "#ff0001", points: [point({ x: 100, y: 100 })] }), layer({ id: "l2", color: "#ff0002", points: [point({ x: 100, y: 100 })] }), layer({ id: "l3", color: "#ff0003", points: points(5).map((p) => ({ ...p, x: 100, y: 100 })) })];
+  f.send(message({ layers }));
+  const c = chart(f.host);
+  c.frame();
+  const [x, y] = c.cam.toScreen(100, 100);
+  const marks = c.renderer.stops(Infinity).map((m) => [m.n, Math.round(Math.hypot(m.sx - x, m.sy - y) * 10) / 10]).sort((a, b) => a[0] - b[0]);
+  assert.deepEqual(marks.slice(0, 2), [[1, 0], [1, 0]]);
+  assert.equal(marks[2][0], 5);
+  assert.ok(marks[2][1] >= 8, `the group is ${marks[2][1]} px off`);
+});
+
 test("chart: nothing is drawn once the layers ran out, on another copy, or with the row off, at the very next frame", () => {
   const f = framed();
   f.send(inLayer({ color: "#ff0001" }));

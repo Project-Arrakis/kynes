@@ -400,3 +400,18 @@ test("#529 a seed that is named but is not one of the twelve says something: the
     assert.equal(src.current(), null, String(coriolisSeed));
   }
 });
+
+test("#529 once the grace is over a long run of blank answers is read as conditionally as any other", async () => {
+  let t = 1_000_000;
+  const { client, calls } = fake([{ coriolisLayout: 5 }, { coriolisLayout: null }, { coriolisLayout: null }, "304", { coriolisLayout: 5 }]);
+  const src = createLayoutSource({ client, now: () => t, timers: idle });
+  await src.refresh();
+  t += 60_000; await src.refresh();
+  t += LAYOUT_GRACE_MS; await src.refresh();
+  assert.equal(src.current(), null);
+  t += 60_000; await src.refresh();
+  assert.equal(calls[3].etag, "e1", "the blank answer's tag is kept again");
+  assert.equal(src.current(), null, "and a 304 to it brings nothing back");
+  t += 60_000; await src.refresh();
+  assert.equal(src.current(), 5);
+});

@@ -93,7 +93,7 @@ test("prefix: the rewritten page is no-cache with the tag of the page as served,
   assert.equal(js.headers.get("etag"), tagOf(readFileSync(join(WEB, "js", "main.js"))));
 });
 
-test("pictures keep their cache: icons and storm sheets five minutes, the map pictures a day", async (t) => {
+test("pictures keep their cache: icons and storm sheets five minutes, the map pictures are asked about each time (#452)", async (t) => {
   const origin = await service(t);
   for (const path of ["/icons/Hazard_Quicksand.png", "/storm/stormroll.webp"]) {
     const r = await fetch(`${origin}${path}`);
@@ -104,7 +104,9 @@ test("pictures keep their cache: icons and storm sheets five minutes, the map pi
   }
   const map = await fetch(`${origin}/assets/hagga-basin.png`);
   assert.equal(map.status, 200);
-  assert.equal(map.headers.get("cache-control"), "public, max-age=86400");
+  assert.equal(map.headers.get("cache-control"), "public, no-cache", "a redrawn picture must not be drawn on a new rectangle from an old copy");
+  const same = await rawGet(origin, "/assets/hagga-basin.png", { "if-none-match": map.headers.get("etag") });
+  assert.equal(same.status, 304, "an unchanged one is not sent again");
 });
 
 test("a refused or missing static file is never cacheable: no-store and no tag on every 404 (review M1)", async (t) => {

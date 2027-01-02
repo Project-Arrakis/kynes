@@ -61,7 +61,9 @@ const hub = createRealtimeHub({
 const resources = config.feed
   ? createResourceSource({ client: createConsoleClient({ baseUrl: config.feed.url, apiKey: config.feed.token, fetchImpl: config.feed.pins ? createPinnedFetch(config.feed.pins) : undefined, timeoutMs: 6000 }), log, split: config.feed.split })
   : null;
+let app = null; // made below: the store asks it which picture is drawn, on a visitor's request only
 const store = createStaticStore({
+  frame: (key) => app?.locals.drawnFrame(key),
   client, publicTypes: config.publicTypes, log,
   places: createPlacesLoader(config.placesFile, { log }), layout: () => layoutSource.current(), resources,
   spiceFields: createSpiceFieldsLoader(config.spiceFieldsFile, { log })
@@ -72,7 +74,7 @@ const owned = config.signIn
   ? createOwnedSource({ client: createConsoleClient({ baseUrl: config.consoleUrl, apiKey: config.signIn.ownedKey, fetchImpl: consoleFetch }) })
   : null;
 const fiefs = config.fiefsDir ? createFiefs(config.fiefsDir, { mapKeys: MAP_KEYS, log }) : null; // the members' sub-fiefs (#449)
-const app = createMapApp({ config, fiefs, hub, store, auth, owned, layout: () => layoutSource.current(), picture: (key) => pictureSource.current(key) });
+app = createMapApp({ config, fiefs, hub, store, auth, owned, layout: () => layoutSource.current(), picture: (key) => pictureSource.current(key) });
 
 const server = app.listen(config.port, config.host, () => {
   logInfo("map.listening", { host: config.host, port: config.port, kinds: config.publicKinds, feed: Boolean(config.feed), signIn: Boolean(config.signIn), assets: Boolean(config.assetsDir) });

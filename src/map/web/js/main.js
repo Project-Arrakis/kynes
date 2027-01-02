@@ -757,18 +757,18 @@ function setSignedOut() {
 }
 async function initSignIn() {
   const q = new URLSearchParams(location.search);
-  if (q.has("signin")) {
-    const failed = q.get("signin") === "failed";
-    history.replaceState(null, "", location.pathname + location.hash);
-    setTimeout(() => app.toast(failed ? "Steam sign-in did not complete. Nothing was saved." : "Signed in. Your bases and vehicles are marked."), 600);
-  }
+  const came = q.get("signin"); // what the address says after a sign-in: anyone can write it, so "signed in" waits for the service (#540)
+  if (came !== null) history.replaceState(null, "", location.pathname + location.hash);
+  const tell = (words) => setTimeout(() => app.toast(words), 600);
   if (store.s.config.signIn === false) return; // #511: no sign-in of the map's own here: its route is not asked (a service that does not say is asked, as before)
+  if (came === "failed") tell("Steam sign-in did not complete. Nothing was saved.");
   let me;
   try { me = await (await fetch(at("/api/map/me"), { cache: "no-store", credentials: "same-origin" })).json(); } catch { return; }
   if (!me.enabled) return;
   $("auth").hidden = false;
   if (!me.signedIn) { setSignedOut(); return; }
   csrf = me.csrf;
+  if (came !== null && came !== "failed") tell("Signed in. Your bases and vehicles are marked.");
   $("signin").hidden = true; $("signout").hidden = false; $("signout").textContent = "Sign out";
   await loadMine();
   mineTimer = setInterval(loadMine, 60000);

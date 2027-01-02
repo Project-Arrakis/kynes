@@ -2,12 +2,11 @@
 
 What is wrong or unfinished in the map today, kept honest at every release. The release notes of each version carry a copy of this list as it stood on the day (its "Known issues" section); this file is the living one. If a problem is not here, it is not known: tell us on the issue tracker.
 
-As of 2027-01-01 (version 0.10.1).
+As of 2027-01-02 (version 0.11.0).
 
 ## Data
 
 - **A switch with resources on is not complete within a second on a slow phone line** (#346). The live objects and the places come first and the map says that resources are still loading; on a throttled connection the ore, scrap and plant nodes of a large map take several seconds more. The other sietch's places are read ahead since 0.6.0; nothing has been timed on a real phone.
-- **After a refused resource list, going back to a map can show no resources and say nothing** (#365). It lasts two minutes at most; then the page asks again.
 - **Plants are plant spots, and plants standing now are not known** (#81). The feed reader lists every place the game put a plant; whether a plant is on a place now (or was picked and has not grown back) is not in the memory it reads, so the map cannot tell. Plant counts are counts of plant spots, not of plants. For ore and scrap the map does tell live from farmed.
 - **Resource markers look sparse on the Hagga Basin and the Deep Desert** (#81). The feed reader's list is capped at 25,000 rows per map and plants go first, so a large share of the plants is not drawn. The tooltip of the Resources count says "Not every plant is shown". Ore and scrap are kept whole when the list is complete.
 - **The Polar Sink list can take a moment on a first visit, and some of its plants are not drawn** (#93). Since the feed reads the Polar Sink, the page shows its live list; a few thousand plants are left out by the list's size cap, plants first, and the page says how many. A first visit after a quiet spell waits for the live list, five seconds at most, and shows the Console's own shorter list only when the feed takes longer.
@@ -17,18 +16,17 @@ As of 2027-01-01 (version 0.10.1).
 
 ## Live data
 
+- **Paused live layers: two small things** (#533). While layers are paused, worms that come and go change the words, and a screen reader is told each time. The half hour after which no time is named is counted from when the page first saw the pause, so a map switch or a reload starts it again.
 - **The worm picture on a breach has not been seen during a live breach** (#435). It has been checked in the browser checks' invented world only.
-- **The map does not say when live worms are paused** (#517). After a map's game server restarts, the Console finds its worms again only after about 30 minutes. Until then the map shows none, as if there were none.
 - **Marks under the new blizzard are faint** (#417). The blizzard is stronger than the old white-out. The "Show storm area" switch turns it off. It has been looked at on a test page on one computer, not during a real blizzard on the map and not on a phone.
 - **The shared live picture has not been seen with a real crowd or on a phone** (#384). Only a page that is marked for it uses it. Behind one relaying proxy that keeps the answer for about a second, three paired reads showed it 0 to 1.1 seconds behind the service.
 - **The typefaces have been looked at on one phone only** (#391). Text uses the system's own sans serif, so it differs from one system to another.
 - **A far field that the live feed has not shown can be listed in the wrong place** (#382). This is on the outer parts of the Deep Desert, for a field with no field list; once the live feed shows the field, the page moves it to the true place until it is closed.
-- **Selecting a spice field can hide others of the same state nearby** (#379). This is at the zoom levels where markers are grouped; clearing the selection brings them back. Selecting a cave can hide a large or ultra rare one nearby in the same way.
 - **Icons can change sides when a group splits or joins another** (#513). An icon beside the group then moves by less than its own width. The new places of grouped icons have not been looked at on a real phone.
 - **The Deep Desert field lists can miss Large fields** (#374). A Large field is listed only where it has been seen in game; with a list in use, one that is not listed shows only while it is up, marked as not listed.
 - **Two resource refreshes in ten failed once on a running server, and why is not known** (#343). Since 0.6.0 a failed read with no answer says whether it timed out or could not connect, so the next one can be told apart.
 - **The Overmap's picture is laid under its places by a fit that was checked by eye only** (#326). Its units are not distances on Arrakis, so the page shows no distance or sector there.
-- **The feed's live fields and ships are withdrawn now and then for a minute or more, and the cause is not known** (#310, diagnostics in #306). A live deployment logged the expiry (`map.feed.snapshot_expired`) 33 times in 12 hours with one disconnect. Version 0.4.2 added to that log line what is needed to tell a feed that sends only heartbeats, a stalled event loop and a frame the service cannot read apart, and a tick that finds itself late skips the expiry once; it does not remove a cause, because none is found yet ("What the service logs about the feed's snapshots" in `docs/map.md`).
+- **Live fields and ships can vanish for a moment until the feed reader is 0.2.10 or newer** (#310). With five or more roaming worms to send, an older reader can drop the snapshot that follows, and after a minute without one the map withdraws the live fields and ships until the next. The cause was reproduced in a test of the reader, and the fix is in feed 0.2.10; that it ends the gaps on a running server is not confirmed yet.
 - **Each live source shows only on a server whose feed has the matching source switched on.** The sandstorm window needs the feed's log source; roaming worms, spice fields about to erupt and fallen ships need its memory source. Where a source is off, the map shows no row or mark for it and says nothing is missing; the status of the map names the feed kinds it accepts.
 - **The next sandstorm is an estimate.** The window counts the game's own gap (55 to 65 minutes) from the last spawn request the feed reported for a map; the page says "about" for the first phase. A map the feed reports no request for shows no row.
 - **The Deep Desert layout is the Console's, and a number set by hand hides it** (#20, #338). Reading it works with a live Console (seen on 2027-01-01). **If you set the layout by hand** (`KYNES_DD_LAYOUT`, or its old name `MENTAT_MAP_DD_LAYOUT`), remove that line and restart the map service: while it is set it wins, and it goes stale at the next Coriolis cycle. The layout is read once a minute; until the Console answers (or while it says neither a layout nor a current seed) and `KYNES_DD_LAYOUT` is unset, the layout-specific places and picture are none. A page open over a Coriolis storm takes the new picture when it reads the map list again, or on reload.
@@ -52,13 +50,12 @@ As of 2027-01-01 (version 0.10.1).
 
 ## Looks and storms
 
-- **A line of the Prescience card is hard to read under the pointer in light Survey** (#493). Its colour there is about 3.7:1.
+- **Some hover colours are hard to read in light Survey** (#532): the home button, the close buttons and the button that clears a search are about 3.7:1.
+- **A page left open across an update can draw a newer map picture on its old rectangle** (#533), until it is reloaded. Where the picture's rectangle changes, the Console's resource places are judged again at their next read, up to five minutes later.
 - **The hazard areas were compared with the game's own map in two parts of the Hagga Basin only** (#460). Edges matched there to about two pixels; the rest follows the same formula and the same game files. The fine ragged edge the game adds is not drawn. An area's name shows under a mouse pointer only, not by touch or from the keyboard.
 - **On a phone the drums do not show until you zoom in** (#460). The circles are too small for them in the whole-map view; the red areas do show.
-- **A tab left open across an update shows the newer release notes under the old version number** (#468). Reload the page.
 - **The sub-fief register part of the page has been tried against an invented service only** (#479). No page uses it yet. Handing over a new sign-in token (#501) is checked in Chromium, Firefox and WebKit on Linux, not in Safari itself and not on a phone.
 - **On a website with a sub-fief register, the sub-fiefs are missing without a word on a sietch the register does not serve** (#510).
-- **A page set up without the map's own sign-in still asks for it once at each opening** (#511). The browser's console shows one 404; nothing else comes of it.
 - **After a release that adds a map, a page with a version 2 sub-fief list can miss that map's sub-fiefs until the list changes or the page is reloaded** (#480). No release adds a map today.
 - **Storm zone sizes are the game's own recorded values, not our own measurements** (#110). Each map has its own table (the Hagga Basin and the Polar Sink are not scaled copies of the Deep Desert), taken from the maintainers' recordings of the game's own storm zones; none has been cross-checked by Kynes against crossing times in the game's logs (#110 stays open for that). Not shown, because they are not sizes: a storm's speed, life and the gaps between storms. The cloud's drift is scaled for 50 m/s on every map; the Polar Sink's storm moves slower, so its drift looks faster than the storm moves.
 - **A storm cloud made for each new look is not done.** On the dark Survey and the light Thumper the storm cloud is the Survey cloud in its own dust colour. Storms and blizzards have not been checked on a live storm together with the two newer looks.
@@ -69,6 +66,7 @@ As of 2027-01-01 (version 0.10.1).
 
 ## Sign-in and checks
 
+- **Bases shared with a signed-in player, and places on their own copy of a map only, need a Console that is not released yet** (#467, #337). With today's Console the map shows what a player owns, on every copy of the map.
 - **The Steam allowance per visitor can still be used up by a few addresses** (#255). One visitor (an address or an IPv6 /64) may spend five of the 60 calls a minute and an IPv6 /48 fifteen, so four /48 prefixes or twelve IPv4 addresses can still use all 60 and refuse everyone else's sign-in for that minute; a campus or carrier /48 shares its fifteen. Addresses such as Teredo or hex-mapped IPv4 collapse to one key. Without `KYNES_CLIENT_IP_HEADER` everyone behind a proxy is one visitor (the service warns at start).
 - **Switching a live dynamic off hides it on the page; it does not stop the data** (#208). The service still receives the live data (the worms from the Console's stream and the feed, the storms from the Console's poll, the ships and fields from the feed) and sends it to the page, which drops what is switched off on arrival; it is a display control, not a privacy control.
 - **Sign-in is still off on the public map, so no player sees their own places there** (#179). The sign-in code and its tests are in the service, but switching it on for players needs the player-map work first, including a keyed hash of the player's id shared with the Console. Where an operator does switch it on, the update to 0.3.2 signs everyone out once and every restart signs everyone out.

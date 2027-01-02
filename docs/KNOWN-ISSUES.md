@@ -1,6 +1,5 @@
 # Known issues
 
-- **A base of your own under a member's sub-fief is opened from the keyboard only** (#533). Where the two are on one spot, a click opens the sub-fief; its card under the pointer says that your base is there too.
 What is wrong or unfinished in the map today, kept honest at every release. The release notes of each version carry a copy of this list as it stood on the day (its "Known issues" section); this file is the living one. If a problem is not here, it is not known: tell us on the issue tracker.
 
 As of 2027-01-02 (version 0.11.0).
@@ -69,3 +68,4 @@ As of 2027-01-02 (version 0.11.0).
 - **Sign-in is still off on the public map, so no player sees their own places there** (#179). The sign-in code and its tests are in the service, but switching it on for players needs the player-map work first, including a keyed hash of the player's id shared with the Console. Where an operator does switch it on, the update to 0.3.2 signs everyone out once and every restart signs everyone out.
 - **The page has not been tried on a real phone, and only the handing over of a sign-in token (#501) is checked in a browser engine other than Chromium.** Narrow windows are checked in a headless Chromium at sizes down to 320 px wide and at 100, 125 and 150 percent text size, and phones held wide with a simulated notch; touch, a real notch, a phone's own fonts, Safari, the rest of the page in Firefox, and a screen reader have not been tried. The names a screen reader would read are checked from Chromium's accessibility tree only.
 - **The automatic layout and bottom bar checks cover a fixed list of window and text sizes in Chromium** (#204, #415). The `browser` job of CI runs ports of `scripts/map-layout-check.py` and `scripts/map-bar-check.py`; the two scripts are still there to run by hand against a server, and a change to one side is not carried to the other by itself.
+- **A base of your own under a member's sub-fief is opened from the keyboard only** (#533). Where the two are on one spot, a click opens the sub-fief; its card under the pointer says that your base is there too.

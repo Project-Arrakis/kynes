@@ -390,3 +390,13 @@ test("#529 a blank answer does not keep a layout past the end of its week", asyn
   t += 60_000; await src.refresh();
   assert.equal(src.current(), null);
 });
+
+test("#529 a seed that is named but is not one of the twelve says something: the layout is unknown at once", async () => {
+  for (const coriolisSeed of ["cor-99", 7, "x"]) {
+    const { client } = fake([{ coriolisLayout: 5 }, { coriolisLayout: null, coriolisSeed }]);
+    const src = createLayoutSource({ client, timers: idle });
+    await src.refresh();
+    await src.refresh();
+    assert.equal(src.current(), null, String(coriolisSeed));
+  }
+});

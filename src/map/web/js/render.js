@@ -1145,7 +1145,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     lastPlates = flushPlates(S);
     // The keyboard focus: a ring round the marker the visitor stepped to. A mark of the framing page gets its ring where it is drawn (drawHost).
     if (view.focus && !view.focus.host) {
-      // at the marker as it is drawn (a group on a ring sits off its true place), else at the place itself
+      // at the marker as it is drawn (one that gives way is a little off its place), else at the place itself
       const at = drawn.find((d) => d.kk === view.focus.kk && Math.abs((d.x ?? d.item?.x) - view.focus.x) < 1 && Math.abs((d.y ?? d.item?.y) - view.focus.y) < 1);
       const [fx, fy] = at ? [at.sx, at.sy] : cam.toScreen(view.focus.x, view.focus.y);
       ring(fx, fy, Math.max(21, (at?.r || 15) + 5), S); // clear of the picture, however big the group

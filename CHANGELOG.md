@@ -12,6 +12,7 @@ All notable changes to Kynes are listed here. The format follows [Keep a Changel
 - **Paused live layers are said to a screen reader once (#533),** and the half hour is counted from when the service saw the pause. Each source of the live stream that is not ready now says `since`.
 - **The tooltip of a sub-fief says when your own base is on the same spot (#533).**
 - **Points of interest follow a picture drawn on another rectangle at once (#533),** not at their next read.
+- **A page left open across an update asks for a picture anew when its rectangle changes (#533),** so the old one is not drawn on the new rectangle.
 
 ## [0.11.0] - 2027-01-02
 

@@ -117,6 +117,14 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     m.timer = null;
     imgs.delete(url); // the next frame asks for it anew
   }
+  // The address of a map's picture. The same name on another rectangle is another picture (redrawn by an update while this page was open): it gets an address of
+  // its own, so the copy this page holds in memory is not drawn on the new rectangle (#533).
+  const firstFrame = new Map(); // address -> the rectangle it was first asked for with
+  function pictureOf(def) {
+    const frame = [def.bounds.minX, def.bounds.maxX, def.bounds.minY, def.bounds.maxY].map(Math.round).join("_");
+    if (!firstFrame.has(def.image)) firstFrame.set(def.image, frame);
+    return firstFrame.get(def.image) === frame ? def.image : `${def.image}?frame=${frame}`;
+  }
   function image(url) {
     let img = imgs.get(url);
     if (!img) {
@@ -165,9 +173,10 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       for (const [url, m] of missed) if (m.timer !== null) askAgain(url);
     }
     if (!def?.image) return null;
-    const key = `${def.image}|${paintName}`; // by the picture, not the map: a new layout has its own (#345)
+    const src = pictureOf(def);
+    const key = `${src}|${paintName}`; // by the picture, not the map: a new layout has its own (#345)
     if (bgCache.has(key)) return bgCache.get(key);
-    const img = image(def.image);
+    const img = image(src);
     if (!img) return null;
     const c = document.createElement("canvas");
     const k = Math.min(1, 2048 / Math.max(img.naturalWidth, img.naturalHeight));
@@ -1670,9 +1679,9 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
     groupSteps: () => clusterCache.size(),
     cellWidth: () => drawnCell,
     // The width in pixels of the picture of the map shown (the zoom percent in the status bar is against it); 0 while there is none or it has not arrived.
-    pictureWidth: () => { const def = store.s.mapDef; const img = def?.image ? image(def.image) : null; return img ? img.naturalWidth : 0; },
+    pictureWidth: () => { const def = store.s.mapDef; const img = def?.image ? image(pictureOf(def)) : null; return img ? img.naturalWidth : 0; },
     // The width in pixels of the picture of the map shown (the zoom percent in the status bar is against it); 0 while there is none or it has not arrived.
-    pictureWidth: () => { const def = store.s.mapDef; const img = def?.image ? image(def.image) : null; return img ? img.naturalWidth : 0; },
+    pictureWidth: () => { const def = store.s.mapDef; const img = def?.image ? image(pictureOf(def)) : null; return img ? img.naturalWidth : 0; },
     plates: () => lastPlates.map((p) => ({ text: p.text, n: p.n, danger: p.danger, must: p.must })),
     // `item` is the field itself. A hidden one is not queued, so it asks for no frames and never pushes a shown field's burst out of the list.
     erupt(x, y, perf, item = null) { if (item && !visible(item)) return; eruptions.push({ x, y, t0: perf, item }); if (eruptions.length > 12) eruptions.shift(); },

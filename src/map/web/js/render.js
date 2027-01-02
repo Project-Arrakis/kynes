@@ -1625,7 +1625,7 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
       if (d.sx < 0 || d.sy < 0 || d.sx > cam.w || d.sy > cam.h) continue;
       const wx = d.x ?? d.item?.x; const wy = d.y ?? d.item?.y;
       if (!Number.isFinite(wx) || !Number.isFinite(wy)) continue;
-      out.push({ ...(d.host ? { host: true, uid: d.item?.uid } : {}), cluster: Boolean(d.cluster), fold: Boolean(d.fold), topKk: d.topKk || "", topLabel: d.topLabel || "", topN: d.topN || 0, kk: d.kk || d.item?.kk || "", n: d.cluster ? d.n : 1, sp: d.sp || 0, kinds: d.kinds || 0, label: d.cluster ? d.label : d.item.title, kindLabel: d.cluster ? d.label : (d.item.kindLabel || d.item.kind || ""), item: d.item || null, of: d.of || null, x: wx, y: wy, sx: d.sx, sy: d.sy, dist: Math.hypot(d.sx - cam.w / 2, d.sy - cam.h / 2) });
+      out.push({ ...(d.host ? { host: true, uid: d.item?.uid } : {}), ...(d.mine ? { mine: true } : {}), cluster: Boolean(d.cluster), fold: Boolean(d.fold), topKk: d.topKk || "", topLabel: d.topLabel || "", topN: d.topN || 0, kk: d.kk || d.item?.kk || "", n: d.cluster ? d.n : 1, sp: d.sp || 0, kinds: d.kinds || 0, label: d.cluster ? d.label : d.item.title, kindLabel: d.cluster ? d.label : (d.item.kindLabel || d.item.kind || ""), item: d.item || null, of: d.of || null, x: wx, y: wy, sx: d.sx, sy: d.sy, dist: Math.hypot(d.sx - cam.w / 2, d.sy - cam.h / 2) });
     }
     out.sort((a, b) => a.dist - b.dist);
     return out.slice(0, limit);

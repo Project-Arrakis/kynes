@@ -71,7 +71,7 @@ function draw(items, bounds, { z = 1, centre = [(bounds.minX + bounds.maxX) / 2,
     renderer.draw(0, 0);
     return renderer.stops(Infinity).map((s) => { const [x, y] = cam.toScreen(s.x, s.y); return { ...s, dx: s.sx - x, dy: s.sy - y, off: Math.hypot(s.sx - x, s.sy - y) }; });
   };
-  return { renderer, cam, frame, marks: frame(z) };
+  return { renderer, cam, view, frame, marks: frame(z) };
 }
 const spot = (kk, x, y) => `${kk}|${x}|${y}`;
 const spotsOf = (items) => new Set(items.map((i) => spot(i.kk, i.x, i.y)));
@@ -305,6 +305,18 @@ test("the group of the place that is selected stands on another of its places", 
   assert.equal(group.n, 5);
   assert.ok(items.some((i) => i !== chosen && i.x === group.x && i.y === group.y));
   assert.deepEqual([one.x, one.y, one.off < 0.01], [chosen.x, chosen.y, true]);
+});
+
+test("selecting a place draws the same as a page that opens with it selected: the widths are those of the group without it", () => {
+  const bounds = square(0, 400_000);
+  // one place of each kind at one spot and a second of each a little to the side, in the same cell
+  const items = [...RES.slice(0, 2).flatMap((kk) => [res(kk, "a", 40_000, 40_000), res(kk, "b", 44_000, 40_000)])];
+  const at = (marks) => marks.map((m) => [m.kk, m.n, m.x, m.y, m.dx, m.dy].join(" ")).sort();
+  for (const { uid } of items) {
+    const page = draw(items, bounds, { z: 1 });
+    page.view.selectedUid = uid;
+    assert.deepEqual(at(page.frame(1)), at(draw(items, bounds, { z: 1, selectedUid: uid }).marks), uid);
+  }
 });
 
 test("the selected place's group also leaves its spot when another place of the kind is exactly there", () => {

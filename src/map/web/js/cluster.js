@@ -295,7 +295,7 @@ export function layoutCells(groups, { cap = CELL_CAP, exempt = () => false, own 
   return { marks, markers: marks.length };
 }
 
-// The order in which groups keep their place when two pictures lie on one another (setApart): dangers and landmarks, the other places, the `own` kinds, the plates.
+// The order in which groups keep their place when two pictures lie on one another (giveWays): dangers and landmarks, the other places, the `own` kinds, the plates.
 // Only what is drawn is put in order: a map has thousands of groups, a view a few hundred.
 export function inOrder(marks) {
   const kinds = new Map([...new Set(marks.map((g) => g.gk))].sort().map((gk, i) => [gk, i])); // the names are compared once, not for each pair
@@ -378,6 +378,7 @@ export function createClusterCache(maxSteps = CLUSTER_STEPS, layout = {}) {
     // `fixedCell` (default: the same as `cell`) is the width for everything that is not an owned kind: the fixed places (dangers, landmarks,
     // spice fields) and the rest sit on a grid of their own, so how many resource rows a map has never moves them (issue 232).
     // `all` (optional): every fixed place, switched on or not. A group that is the same one of theirs then has it as its `seat`.
+    // `least` is for giveWays and is one number for a map: it is not part of what the groups are remembered by.
     get(items, signature, cell, fixedCell = cell, all = null, least = 1) {
       sync(items, signature);
       const step = fixedCell === cell ? cell : `${cell}|${fixedCell}`;

@@ -1078,7 +1078,8 @@ export function createRenderer({ canvas, cam, store, view, onNeedFrame }) {
         const stay = []; const yieldTo = [];
         for (const g of entry.marks) {
           const mine = held !== "" && g.cell === pickedKey && g.kk === picked.kk && !g.fold;
-          g.shown = g.n - (mine ? 1 : 0);
+          const shown = g.n - (mine ? 1 : 0);
+          if (g.shown !== shown) { g.shown = shown; g.wideAt = null; } // its width follows the count
           // the group of the place picked stands on another of its places while that one is drawn on its own
           const under = mine && g.at.x === picked.x && g.at.y === picked.y;
           const others = under ? g.items.filter((i) => i.x !== picked.x || i.y !== picked.y) : [];

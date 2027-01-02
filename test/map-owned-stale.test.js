@@ -41,7 +41,7 @@ function pageSignIn() {
     fetch: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
     clearInterval: () => {},
     view: { mine: [] },
-    panels: { refreshMine: () => {} }, tipOf: null // #467: the legend and the tooltip follow the list
+    panels: { refreshMine: () => {}, refreshResults: () => {}, forgetMine: () => {} }, tipOf: null // #467: the legend and the tooltip follow the list
   });
   const api = vm.runInContext(`let dirty = false;\n${main.slice(start, end)}\n({ loadMine, setSignedOut })`, context);
   return { api, els, pending, view: context.view };
@@ -101,4 +101,14 @@ test("#467 a poll that brings the same places leaves the tooltip of one up; it g
     await poll;
     assert.equal(hidden, times);
   }
+});
+
+test("sign-out takes away an origin set from a private place, and keeps one the visitor set by hand", () => {
+  const p = pageSignIn();
+  p.view.origin = { x: 1, y: 2, mine: true };
+  p.api.setSignedOut();
+  assert.equal(p.view.origin, null);
+  p.view.origin = { x: 3, y: 4 };
+  p.api.setSignedOut();
+  assert.deepEqual(p.view.origin, { x: 3, y: 4 });
 });

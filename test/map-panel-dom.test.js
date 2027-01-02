@@ -92,6 +92,7 @@ function fakePage() {
 }
 fakePage();
 const { createPanels } = await import("../src/map/web/js/panels.js");
+const { minePlaces } = await import("../src/map/web/js/mine.js");
 
 const BOUNDS = { minX: -1270000, maxX: 1168400, minY: -1270000, maxY: 1168400 };
 const MAPS = [{ key: "HaggaBasin", label: "Hagga Basin" }, { key: "DeepDesert", label: "The Deep Desert" }, { key: "PolarCap", label: "Polar Sink" }];
@@ -465,4 +466,30 @@ test("the legend shows the mark the map draws for an own base: the plate, and wi
   s.fiefItems = [{ uid: "m:1" }];
   panels.refreshMine();
   assert.deepEqual(drawn(), ["mine-claim"]);
+});
+
+test("an open card of a private place follows the newest list", () => {
+  const { $, panels, view } = mount({ mapKey: "HaggaBasin" });
+  globalThis.Path2D = class {};
+  const base = { kind: "base", id: "a", name: "Invented Hold", map: "HaggaBasin", x: 100, y: 200, z: 0, access: "shared" };
+  view.mine = [base];
+  view.selectedUid = "o:base:a";
+  panels.showDossier({ ...minePlaces(view.mine, "HaggaBasin", { partition: null, count: 1 })[0] });
+  assert.match($("dossier").textContent, /Shared with you.*1, 2/);
+  view.mine = [{ ...base, x: 50000, access: "co-owner" }];
+  panels.refreshMine();
+  assert.match($("dossier").textContent, /Your base \(co-owner\).*500, 2/);
+});
+
+test("at sign-out the hidden card, the tooltip and the screen reader's line let go of a private place", () => {
+  const { $, panels, view } = mount({ mapKey: "HaggaBasin" });
+  globalThis.Path2D = class {};
+  view.mine = [{ kind: "base", id: "a", name: "Invented Hold", map: "HaggaBasin", x: 100, y: 200, z: 0 }];
+  panels.showDossier(minePlaces(view.mine, "HaggaBasin", { partition: null, count: 1 })[0]);
+  panels.showDossier(null);
+  $("chart-sr").append(document.createTextNode("Invented Hold, Your base"));
+  view.mine = [];
+  panels.forgetMine();
+  assert.equal($("dossier").textContent, "");
+  assert.equal($("chart-sr").textContent, "");
 });

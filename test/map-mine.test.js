@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import http from "node:http";
+import vm from "node:vm";
 import * as ownedSource from "../src/map/ownedSource.js";
 import { startFakeConsole, sha256Hex } from "../scripts/map-fake-console.js";
 import { createConsoleClient } from "../src/map/consoleClient.js";
@@ -10,6 +11,8 @@ import { describeMark } from "../src/map/web/js/describe.js";
 import * as icons from "../src/map/web/js/icons.js";
 import { createRenderer } from "../src/map/web/js/render.js";
 import { createCamera } from "../src/map/web/js/camera.js";
+import { fiefItem } from "../src/map/web/js/fiefs.js";
+import { createStore } from "../src/map/web/js/store.js";
 
 const { createOwnedSource, sanitizeOwned } = ownedSource;
 const ownedOnly = (answer) => ownedSource.ownedOnly(answer);
@@ -85,7 +88,7 @@ test("a shared base has the game's marker as this project draws it: a diamond wi
   assert.equal(manifest.traced.find((x) => x.kind === SHARED_KIND)?.texture, "T_UI_IconMapMarkerBase_D");
 });
 
-function chart(points, copy) {
+function chart(points, copy, items = []) {
   const BOUNDS = { minX: -100000, maxX: 100000, minY: -100000, maxY: 100000 };
   const noop = () => {};
   const ctx = new Proxy({}, {
@@ -104,7 +107,7 @@ function chart(points, copy) {
   const cam = createCamera();
   cam.setBounds(BOUNDS);
   cam.resize(1200, 900, { l: 0, t: 0, r: 0, b: 0 });
-  const store = { s: { config: {}, mapKey: "HaggaBasin", mapDef: { key: "HaggaBasin", label: "Hagga Basin", bounds: BOUNDS, grid: false, image: null }, items: [], byUid: new Map(), live: new Map(), loadedStaticOnce: true, noStatic: false, followTrails: new Map() }, drawable: () => [], serverNow: () => Date.now(), copyShown: () => copy };
+  const store = { s: { config: {}, mapKey: "HaggaBasin", mapDef: { key: "HaggaBasin", label: "Hagga Basin", bounds: BOUNDS, grid: false, image: null }, items, byUid: new Map(items.map((i) => [i.uid, i])), live: new Map(), loadedStaticOnce: true, noStatic: false, followTrails: new Map() }, drawable: () => items, serverNow: () => Date.now(), copyShown: () => copy };
   const view = { skin: "survey", reduced: true, layers: { counts: true, labels: false, grid: false, picture: false, trails: false, rings: false, stormArea: false, iceShelf: false }, off: new Set(), tokens: [], hoverKind: null, hoverUid: null, selectedUid: null, mine: points, origin: null, focus: null };
   const renderer = createRenderer({ canvas: canvas(), cam, store, view, onNeedFrame() {} });
   renderer.resize(1200, 900, 1, { l: 0, t: 0, r: 0, b: 0 });
@@ -161,4 +164,63 @@ test("where members' sub-fiefs are on the map, a player's own plate has a pip; w
   }
   const manifest = JSON.parse(readFileSync(new URL("../src/map/web/icons/MANIFEST.json", import.meta.url), "utf8"));
   assert.equal(manifest.traced.find((x) => x.kind === "mine-claim")?.texture, "T_UI_IconMapMarkerBase_D");
+});
+
+const mainJs = readFileSync(new URL("../src/map/web/js/main.js", import.meta.url), "utf8").replace(/\r/g, "");
+const between = (from, to) => mainJs.slice(mainJs.indexOf(from), mainJs.indexOf(to, mainJs.indexOf(from)));
+
+// The page's own flyTo and writeHash (slices of main.js) on the real camera.
+function linkPage() {
+  const cam = createCamera();
+  cam.setBounds({ minX: -100000, maxX: 100000, minY: -100000, maxY: 100000 });
+  cam.resize(1200, 900, { l: 0, t: 0, r: 0, b: 0 });
+  cam.fit();
+  const written = [];
+  const context = vm.createContext({
+    URLSearchParams, cam, view: { reduced: true, skin: "survey", off: new Set(), layers: {}, selectedUid: null, host: null },
+    store: { s: { mapKey: "HaggaBasin", loadedStaticOnce: false } }, hasRegister: false, linkMapKey: () => "HaggaBasin", sietchList: () => [],
+    encodeFilters: () => ({}), history: { replaceState: (a, b, hash) => written.push(new URLSearchParams(hash.slice(1))) }
+  });
+  const app = vm.runInContext(`let dirty = false;\n${between("function writeHash()", "// After the view stops changing")}\n({ writeHash, ${between("  flyTo(x, y, item,", "\n  follow(item)").trim()} })`, context);
+  return { cam, app, link: () => { app.writeHash(); const p = written.at(-1); return [Number(p.get("x")), Number(p.get("y")), p.get("z")]; } };
+}
+
+test("a fly to a private place leaves the link where the visitor was until they move or zoom the map", () => {
+  const { cam, app, link } = linkPage();
+  const before = link();
+  app.flyTo(30000, -20000, { mine: true });
+  assert.deepEqual([cam.cx, cam.cy], [30000, -20000]);
+  assert.deepEqual(link(), before);
+  app.flyTo(-40000, 10000, { mine: true });
+  assert.deepEqual(link(), before, "from one private place to the next, the view before the first stays");
+  cam.panBy(100, 0);
+  assert.equal(link()[0], Math.round(cam.cx), "their own move: a link holds the middle of the view again");
+  for (const own of [() => cam.zoomAt(1.2, 600, 450), () => cam.fit(), () => app.flyTo(5000, 5000, null)]) {
+    app.flyTo(30000, -20000, { mine: true });
+    own();
+    assert.deepEqual(link().slice(0, 2), [Math.round(cam.cx), Math.round(cam.cy)]);
+  }
+});
+
+test("where an own base and a member's sub-fief are on one spot, a click opens the sub-fief, which has the picture", () => {
+  const fief = fiefItem({ id: "f1", name: "Invented Fief", x: 40, y: 0, member: "example-one" });
+  const renderer = chart([row({ id: "a", x: 0, y: 0, access: "owner" })], { partition: null, count: 1 }, [fief]);
+  const own = renderer.stops().find((s) => s.item.mine);
+  assert.equal(renderer.pick(own.sx, own.sy).item.uid, "m:f1");
+});
+
+test("the marks follow the copy the real store shows", async () => {
+  const instances = { HaggaBasin: [{ partition: 1, name: "One", default: true }, { partition: 7, name: "Seven" }] };
+  const store = createStore({ fetchImpl: () => Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ maps: [{ key: "HaggaBasin", label: "Hagga Basin" }], instances }) }), EventSourceImpl: class { addEventListener() {} close() {} } });
+  await store.loadConfig();
+  store.openMap("HaggaBasin");
+  const points = [row({ id: "a", partition_id: 1 }), row({ id: "b", partition_id: 7 }), row({ id: "c", partition_id: null })];
+  assert.deepEqual(mine.minePlaces(points, "HaggaBasin", store.copyShown()).map((p) => p.uid), ["o:base:a"]);
+});
+
+test("the roof line's rim is inside the mark's square", () => {
+  for (const skin of ["survey", "survey-dark", "thumper", "thumper-light"]) {
+    const { shape, rims } = paintPlan(SHARED_KIND, skin);
+    assert.ok(shape.fit[1] + shape.fit[2] * 1 - (Math.max(...rims.map((r) => r[1])) * shape.fit[2]) / 2 >= 0, skin);
+  }
 });

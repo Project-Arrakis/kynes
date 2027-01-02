@@ -75,3 +75,14 @@ test("a switch of map asks at once for a picture that had not arrived, and only 
   p.draw(3);
   assert.equal(p.asked.length, 3, "the one that arrived is kept");
 });
+
+test("a picture drawn on another rectangle is asked for at another address, so a copy in memory is not drawn on it (#533)", (t) => {
+  const p = page(t);
+  p.draw(); p.asked[0].arrive(); p.draw();
+  p.store.s.mapDef = { ...p.store.s.mapDef, bounds: { ...BOUNDS, maxX: BOUNDS.maxX - 5000 } };
+  p.draw(3);
+  assert.equal(p.asked.length, 2, "asked for once more");
+  assert.match(p.asked[1].url, /^\/assets\/hagga-basin\.webp\?frame=/);
+  p.asked[1].arrive(); p.draw(3);
+  assert.equal(p.asked.length, 2);
+});

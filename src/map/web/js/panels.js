@@ -256,7 +256,7 @@ export function createPanels(app) {
   const paused = (long = false) => pausedLive({ mapKey: mapKey(), connected: s.status.connected, upstream: s.upstreamLive, sources: s.sources, live: [...s.live.values()], switchedOff: switchedOff(s.config), kinds: s.config?.kinds, long }); // #517
   let pausedSaid = { words: "" }; // what this page last wrote into the screen reader's region
   const pausedHeard = new Set(); // what was said during the pause shown now
-  let pausedSince = null; // when this page first saw the pause shown now (it cannot know when the restart was)
+  let pausedSince = null; // when the pause shown now was first seen: by the service, else by this page
   let pausedTimer = null;
   // The paused words for now, said to a screen reader when they change. Words that are no longer true are taken out of its region, unless something else was written there since.
   function pausedNow() {
@@ -268,10 +268,15 @@ export function createPanels(app) {
         pausedSince = { map: mapKey(), at: store.serverNow() };
         pausedHeard.clear();
         clearTimeout(pausedTimer);
-        pausedTimer = setTimeout(() => refreshLayers(), Math.max(0, PAUSE_USUAL_MS - (store.serverNow() - (service || store.serverNow()))) + 1000); // a quiet map sends nothing that would redraw
-        pausedTimer.unref?.(); // under Node a waiting timer would hold the tests open
+        pausedSince.wait = null;
       }
       if (Number.isFinite(service)) pausedSince.at = Math.min(pausedSince.at, service);
+      if (pausedSince.wait !== pausedSince.at) { // the wait is set, and set anew when the service's time arrives later
+        pausedSince.wait = pausedSince.at;
+        clearTimeout(pausedTimer);
+        pausedTimer = setTimeout(() => refreshLayers(), Math.max(0, PAUSE_USUAL_MS - (store.serverNow() - pausedSince.at)) + 1000); // a quiet map sends nothing that would redraw
+        pausedTimer.unref?.(); // under Node a waiting timer would hold the tests open
+      }
       if (store.serverNow() - pausedSince.at >= PAUSE_USUAL_MS) stopped = paused(true);
     }
     const sr = $("chart-sr");

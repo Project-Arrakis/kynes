@@ -110,6 +110,7 @@ function chart(points, copy) {
   renderer.resize(1200, 900, 1, { l: 0, t: 0, r: 0, b: 0 });
   renderer.draw(0, Date.now());
   renderer.view = view;
+  renderer.cam = cam;
   return renderer;
 }
 
@@ -140,4 +141,24 @@ test("the fake Console puts each owned thing on the copy of its own map", async 
   t.after(() => fake.close());
   const source = createOwnedSource({ client: createConsoleClient({ baseUrl: fake.url, apiKey: fake.ownedKey }), cacheMs: 0 });
   assert.deepEqual((await source.get(sha256Hex("76561190000000002"))).points.map((p) => [p.map, p.partition_id]), [["DeepDesert", 2]]);
+});
+
+test("own and co-owned bases are the claim plate, standing with its pointer on the place; vehicles keep their mark", () => {
+  const renderer = chart([row({ id: "a", x: 0, y: 0, access: "owner" }), row({ id: "b", x: 30000, y: 0, access: "co-owner" }), row({ kind: "vehicle", id: "v", x: -30000, y: 0 })], { partition: null, count: 1 });
+  const lifted = renderer.stops().map((s) => [s.item.uid, Math.round(renderer.cam.toScreen(s.item.x, s.item.y)[1] - s.sy)]).sort();
+  assert.ok(lifted[0][1] > 5 && lifted[1][1] === lifted[0][1], `the plates stand above their places: ${lifted}`);
+  assert.equal(lifted[2][1], 0, "a vehicle stays on its place");
+});
+
+test("where members' sub-fiefs are on the map, a player's own plate has a pip; without them it is the plate itself", () => {
+  assert.equal(mine.ownKind(false), "fief-member");
+  assert.equal(mine.ownKind(true), "mine-claim");
+  for (const skin of ["survey", "survey-dark", "thumper", "thumper-light"]) {
+    const own = paintPlan("mine-claim", skin);
+    const member = paintPlan("fief-member", skin);
+    assert.ok(own.shape.pip, skin);
+    assert.deepEqual([own.fill, own.frame, own.shape.plate, own.shape.glyph], [member.fill, member.frame, member.shape.plate, member.shape.glyph], skin);
+  }
+  const manifest = JSON.parse(readFileSync(new URL("../src/map/web/icons/MANIFEST.json", import.meta.url), "utf8"));
+  assert.equal(manifest.traced.find((x) => x.kind === "mine-claim")?.texture, "T_UI_IconMapMarkerBase_D");
 });

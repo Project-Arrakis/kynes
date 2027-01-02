@@ -454,3 +454,15 @@ test("#467 the panel says what the marks of a signed-in player are, and nothing 
   for (const words of [/Your base ?1/, /Shared with you ?2/, /Not all of your places are shown/]) assert.match(text, words);
   assert.equal($("mine-key").querySelectorAll(".mine-row").length, 2, "only the kinds the player has: no row for a co-owned base or a vehicle");
 });
+
+test("the legend shows the mark the map draws for an own base: the plate, and with a pip among sub-fiefs", () => {
+  const { $, panels, view, s } = mount({ mapKey: "HaggaBasin" });
+  globalThis.Path2D = class {};
+  view.mine = [{ kind: "base", id: "a", name: "", map: "HaggaBasin", x: 0, y: 0, z: 0 }];
+  const drawn = () => $("mine-key").querySelectorAll("canvas").map((c) => c.dataset.icon);
+  panels.refreshMine();
+  assert.deepEqual(drawn(), ["fief-member"]);
+  s.fiefItems = [{ uid: "m:1" }];
+  panels.refreshMine();
+  assert.deepEqual(drawn(), ["mine-claim"]);
+});

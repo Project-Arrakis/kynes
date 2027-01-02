@@ -982,6 +982,8 @@ test("page: the card under the pointer says the name, whose it is and what it is
   assert.deepEqual(card({ character: undefined }), ["Example Hold", "example", "Member sub-fief"]);
   assert.deepEqual(card({ character: undefined, member: undefined }), ["Example Hold", "Member sub-fief"]);
   assert.deepEqual(card({ character: "<i>Example</i> Pilot" }), ["Example Hold", "<i>Example</i> Pilot (example)", "Member sub-fief"]);
+  // #533: the player's own base on the same spot has a line of its own in the card
+  assert.deepEqual(words(fiefCard(fiefItem(two({ character: undefined, member: undefined })), node("i"), "Your base (co-owner)")), ["Example Hold", "Member sub-fief", "Your base (co-owner)"]);
 });
 
 test("icon: a claim plate in every look, in its own colours, readable, never a danger; its source is on record", () => {

@@ -1,7 +1,7 @@
 // The "+N" plate of a crowded cell never lies on a marker beside it (kynes#407): it stands where the largest kind it holds would stand, and gives way last (#513).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createClusterCache, inOrder, setApart } from "../src/map/web/js/cluster.js";
+import { createClusterCache, giveWays, inOrder, offsetOf } from "../src/map/web/js/cluster.js";
 
 test("the plate is the last to be placed, and has a spot of its own", () => {
   const items = [];
@@ -11,7 +11,8 @@ test("the plate is the last to be placed, and has a spot of its own", () => {
   const marks = inOrder(cache.get(items, "s", 65536, 65536, items).marks);
   const plate = marks.at(-1);
   assert.ok(plate.fold, "something is folded, and it comes last");
-  for (const m of marks) Object.assign(m, { sx: m.x / 1000, sy: m.y / 1000, px: 24 });
-  setApart(marks);
+  giveWays(marks, 65536);
+  const zoom = 64 / 65536; // the cell is 64 px wide
+  for (const m of marks) { const [x, y] = offsetOf(m, zoom, () => 24); Object.assign(m, { sx: m.x * zoom + x, sy: m.y * zoom + y }); }
   for (const m of marks) if (m !== plate) assert.ok(Math.hypot(m.sx - plate.sx, m.sy - plate.sy) >= 11, m.kk);
 });

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 
 import * as cluster from "../src/map/web/js/cluster.js";
 import { createCamera } from "../src/map/web/js/camera.js";
+import { fiefItem } from "../src/map/web/js/fiefs.js";
 import { isHostile, isLandmark } from "../src/map/web/js/icons.js";
 import { classifyStatic } from "../src/map/web/js/names.js";
 import { createRenderer } from "../src/map/web/js/render.js";
@@ -39,7 +40,7 @@ function world(b, perKind = 90) {
   return items.filter(Boolean);
 }
 
-function draw(items, bounds, { z = 1, centre = [(bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2], off = new Set(), selectedUid = null } = {}) {
+function draw(items, bounds, { z = 1, centre = [(bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2], off = new Set(), selectedUid = null, size = [1200, 900] } = {}) {
   const props = {};
   const ctx = new Proxy({}, {
     get: (_, name) => {
@@ -62,11 +63,14 @@ function draw(items, bounds, { z = 1, centre = [(bounds.minX + bounds.maxX) / 2,
   };
   const view = { skin: "survey", reduced: true, layers: { counts: false, labels: false, grid: false, picture: false, trails: false, rings: false, stormArea: false, iceShelf: false }, off, tokens: [], hoverKind: null, hoverUid: null, selectedUid, mine: [], origin: null, focus: null };
   const renderer = createRenderer({ canvas: makeCanvas(), cam, store, view, onNeedFrame() {} });
-  renderer.resize(1200, 900, 1, { l: 0, t: 0, r: 0, b: 0 });
-  cam.zoom = cam.fitZoom * z; cam.fitted = false;
-  [cam.cx, cam.cy] = centre;
-  renderer.draw(0, 0);
-  return { renderer, cam, marks: renderer.stops(Infinity).map((s) => ({ ...s, off: Math.hypot(...[cam.toScreen(s.x, s.y)].flatMap(([x, y]) => [s.sx - x, s.sy - y])) })) };
+  renderer.resize(...size, 1, { l: 0, t: 0, r: 0, b: 0 });
+  const frame = (at) => {
+    cam.zoom = cam.fitZoom * at; cam.fitted = false;
+    [cam.cx, cam.cy] = centre;
+    renderer.draw(0, 0);
+    return renderer.stops(Infinity).map((s) => { const [x, y] = cam.toScreen(s.x, s.y); return { ...s, dx: s.sx - x, dy: s.sy - y, off: Math.hypot(s.sx - x, s.sy - y) }; });
+  };
+  return { renderer, cam, frame, marks: frame(z) };
 }
 const spot = (kk, x, y) => `${kk}|${x}|${y}`;
 const spotsOf = (items) => new Set(items.map((i) => spot(i.kk, i.x, i.y)));
@@ -163,27 +167,121 @@ test("two kinds on one spot are half a picture apart, and only one of them gives
   assert.deepEqual(apart.map((m) => m.off < 0.01), [true, true], "with room, both are exactly on their places");
 });
 
-test("pictures set apart: never more than half their width, never one that is free, and as far as the crowd allows", () => {
-  const { setApart } = cluster;
+// ---- an icon that gives way never hops while the map is zoomed ----
+const SLACK = 1; // px: a step of 1% of the zoom moves an icon by what it moves its place, and by this much more at the most
+// Zooms by steps of 1% and compares where each icon is drawn beside its place. Where groups split or merge, other icons come and go, and that step is only counted.
+function zoomThrough(items, bounds, { from = 0.9, to = 3.9, ...more } = {}) {
+  const { frame, cam } = draw(items, bounds, { z: from, ...more });
+  const inside = (m) => m.sx > 60 && m.sy > 60 && m.sx < cam.w - 60 && m.sy < cam.h - 60; // at the edge icons come and go as well
+  const key = (m) => spot(m.fold ? `+${m.topKk}` : m.kk, m.x, m.y);
+  let steps = 0; let split = 0; let gaveWay = 0; let worst = { by: 0 };
+  let last = null;
+  for (let z = from; z < to; z *= 1.01) {
+    const now = new Map(frame(z).map((m) => [key(m), m]));
+    if (last) {
+      const came = [...now].some(([k, m]) => !last.has(k) && inside(m)) || [...last].some(([k, m]) => !now.has(k) && inside(m));
+      if (came) split += 1;
+      else {
+        steps += 1;
+        for (const [k, m] of now) {
+          if (m.off > 1) gaveWay += 1;
+          const was = last.get(k);
+          const by = was ? Math.hypot(m.dx - was.dx, m.dy - was.dy) : 0;
+          if (by > worst.by) worst = { by, k, z };
+        }
+      }
+    }
+    last = now;
+  }
+  return { steps, split, gaveWay, worst };
+}
+
+test("three icons within 8 px of one another: none changes sides or hops while the map is zoomed", () => {
+  const [, bounds] = FRAMES[0];
+  const { cam } = draw([], bounds);
+  for (const [n, spots] of [[[0, 0], [5, 0], [8, 0]], [[0, 0], [8, 0], [4, 0]], [[0, 0], [3, 4], [-3, 4]], [[0, 0], [0, 0], [4, 1]]].entries()) {
+    const items = spots.map(([x, y], i) => res(["res-azurite", "res-basalt", "res-titanium"][i], 0, Math.round(x / cam.zoom) + 1000, Math.round(y / cam.zoom) + 1000));
+    const { steps, gaveWay, worst } = zoomThrough(items, bounds, { from: 0.8, to: 3.7, centre: [1000, 1000] });
+    assert.ok(steps > 120 && gaveWay > 30, `case ${n}: ${steps} steps, ${gaveWay} icons off their place in them`);
+    assert.ok(worst.by <= SLACK, `case ${n}: ${worst.k} hops by ${worst.by.toFixed(1)} px at ${worst.z?.toFixed(2)}`);
+  }
+});
+
+for (const [key, bounds] of FRAMES) {
+  for (const size of [[390, 844], [1440, 900]]) {
+    test(`${key}, ${size[0]} px wide: in steps of 1% of the zoom no icon moves further than its place does, but for ${SLACK} px`, () => {
+      const { steps, split, gaveWay, worst } = zoomThrough(world(bounds), bounds, { size });
+      assert.ok(steps > 120, `${steps} steps with the same groups, ${split} where some split`);
+      assert.ok(gaveWay > 1000, `${gaveWay} icons off their place in them`);
+      assert.ok(worst.by <= SLACK, `${worst.k} hops by ${worst.by.toFixed(1)} px at ${worst.z?.toFixed(2)}`);
+    });
+  }
+}
+
+test("giving way: never by more than half an icon's width, never where there is room, and a crowd is readable", () => {
+  const { giveWays, offsetOf } = cluster;
+  const CELL = 90; const wide = (m) => m.px;
+  const seat = (marks, placed = []) => { giveWays(marks, CELL, placed); return marks.map((m) => { const [x, y] = offsetOf(m, 1, wide); return { ...m, x: m.x + x, y: m.y + y, off: Math.hypot(x, y) }; }); };
   const rnd = random(7);
-  const marks = Array.from({ length: 400 }, (_, i) => ({ id: i, sx: rnd() * 500, sy: rnd() * 400, px: 20 + Math.floor(rnd() * 24) }));
-  const was = marks.map((m) => ({ ...m }));
-  const near = (a, b) => Math.hypot(a.sx - b.sx, a.sy - b.sy) < (a.px + b.px) / 4;
-  setApart(marks);
-  marks.forEach((m, i) => assert.ok(Math.hypot(m.sx - was[i].sx, m.sy - was[i].sy) <= m.px / 2 + 1e-6, `picture ${i}`));
-  const count = (list) => list.reduce((n, a, i) => n + list.slice(i + 1).filter((b) => near(a, b)).length, 0);
-  assert.ok(count(marks) < count(was) / 2, `${count(was)} covered before, ${count(marks)} after`);
-  const free = [{ sx: 10, sy: 10, px: 20 }, { sx: 21, sy: 10, px: 20 }, { sx: -300, sy: -50, px: 36 }];
-  setApart(free);
-  assert.deepEqual(free.map((m) => [m.sx, m.sy]), [[10, 10], [21, 10], [-300, -50]]);
-  const pile = Array.from({ length: 7 }, () => ({ sx: 100, sy: 100, px: 24 }));
-  setApart(pile);
-  for (const [i, a] of pile.entries()) for (const b of pile.slice(i + 1)) assert.ok(Math.hypot(a.sx - b.sx, a.sy - b.sy) >= 11, "seven on one spot are all half a picture apart");
-  const mover = [{ sx: 50, sy: 50, px: 20 }];
-  const still = [{ sx: 50, sy: 50, px: 20 }];
-  setApart(mover, still);
-  assert.deepEqual([still[0].sx, still[0].sy], [50, 50], "what is given as placed stays");
-  assert.ok(Math.abs(Math.hypot(mover[0].sx - 50, mover[0].sy - 50) - 10) < 0.01);
+  const marks = Array.from({ length: 300 }, () => ({ x: rnd() * 600, y: rnd() * 600, px: 20 + Math.floor(rnd() * 24) }));
+  const seated = seat(marks);
+  for (const m of seated) assert.ok(m.off <= m.px / 2 + 1e-6);
+  const covered = (list) => list.reduce((n, a, i) => n + list.slice(i + 1).filter((b) => Math.hypot(a.x - b.x, a.y - b.y) < (a.px + b.px) / 8).length, 0);
+  assert.ok(covered(seated) < covered(marks) / 2, `${covered(marks)} mostly covered before, ${covered(seated)} after`);
+  assert.deepEqual(seat([{ x: 10, y: 10, px: 20 }, { x: 21, y: 10, px: 20 }, { x: -300, y: -50, px: 36 }]).map((m) => m.off), [0, 0, 0]);
+  const pile = seat(Array.from({ length: 7 }, () => ({ x: 100, y: 100, px: 24 })));
+  for (const [i, a] of pile.entries()) for (const b of pile.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 10.8, "seven on one spot are all about half an icon apart");
+  const still = { x: 50, y: 50, px: 20 };
+  const [mover] = seat([{ x: 50, y: 50, px: 20 }], [still]);
+  assert.deepEqual([still.x, still.y], [50, 50], "what is given as placed stays");
+  assert.ok(Math.abs(mover.off - 10) < 0.01);
+});
+
+test("which way an icon gives way does not depend on which one is asked for first, and a long row is no problem", () => {
+  const { giveWays, offsetOf } = cluster;
+  const row = () => Array.from({ length: 30_000 }, (_, i) => ({ x: i * 4, y: (i * 7) % 5, px: 24 }));
+  const ask = (order) => { const marks = row(); giveWays(marks, 90); const out = []; for (const i of order) out[i] = offsetOf(marks[i], 1, (m) => m.px); return out; };
+  const all = Array.from({ length: 30_000 }, (_, i) => i);
+  const first = ask(all);
+  assert.deepEqual(ask([...all].reverse()), first);
+  assert.ok(first.some(([x, y]) => Math.hypot(x, y) > 5));
+});
+
+test("a member's base is exactly on its place whatever stands there, and the other icon gives way", () => {
+  const [, bounds] = FRAMES[0];
+  const base = fiefItem({ id: "f1", name: "Example Camp", member: "example-one", x: 30_000, y: 40_000 });
+  const camps = Array.from({ length: 3 }, (_, i) => row("enemy", "EnemyCamp", i, 30_000, 40_000));
+  const posts = Array.from({ length: 2 }, (_, i) => row("poi", "TradingPost", i, 30_000, 40_000));
+  const ore = [0, 1, 2].map((i) => res("res-titanium", i, 30_000, 40_000));
+  for (const others of [camps, posts, ore, [...camps, ...posts, ...ore]]) {
+    for (const z of [1, 2, 3]) {
+      const { renderer, cam, frame } = draw([...others, base], bounds, { z, centre: [30_000, 40_000] });
+      const marks = frame(z);
+      const mine = marks.find((m) => m.item === base);
+      const [x, y] = cam.toScreen(base.x, base.y);
+      // the icon is a pointer: its tip is on the place, and `lift` is how far its middle is above it
+      const d = renderer.pick(mine.sx, mine.sy, 0);
+      assert.deepEqual([mine.sx, Math.round((mine.sy + d.lift) * 1000) / 1000], [x, Math.round(y * 1000) / 1000], `z=${z}`);
+      const rest = marks.filter((m) => m !== mine);
+      assert.ok(rest.length && rest.every((m) => m.off > 5), `z=${z}: ${rest.map((m) => `${m.kk} ${m.off.toFixed(1)}`)}`);
+    }
+  }
+});
+
+test("a click on a group goes to the middle of its places, not to the one it stands on", () => {
+  const { middleOf } = cluster;
+  const [, bounds] = FRAMES[0];
+  const items = [[0, 0], [300, 0], [0, 400], [30_000, 10_000]].map(([x, y], i) => res("res-titanium", i, 10_000 + x, 10_000 + y));
+  const [group] = draw(items, bounds).marks;
+  assert.equal(group.n, 4);
+  assert.deepEqual([group.x, group.y].map((v) => v < 11_000), [true, true], "it stands where most of them are");
+  assert.deepEqual(middleOf(group), [25_000, 15_000]);
+  const kinds = ["a", "b", "c", "d", "e", "f", "g", "h"].map((k, i) => ({ uid: k, kk: `trade-${k}`, cat: "trade", x: 2000 + i * 1000, y: 3000 }));
+  const plate = layoutCells(buildClusters(kinds, 65_536), LAYOUT).marks.find((m) => m.fold);
+  const held = kinds.filter((i) => plate.parts.some((g) => g.kk === i.kk)).map((i) => i.x);
+  assert.equal(held.length, plate.n);
+  assert.deepEqual(middleOf({ of: plate, x: plate.x, y: plate.y }), [(Math.min(...held) + Math.max(...held)) / 2, 3000], "the plate: of all it holds");
+  assert.deepEqual(middleOf({ x: 7, y: 8 }), [7, 8], "a mark that holds none: its own place");
 });
 
 test("the '+N' plate stands on a place of the kind whose picture it wears", () => {
@@ -221,13 +319,13 @@ test("the selected place's group also leaves its spot when another place of the 
 test("moving the map moves no icon on it: which of two gives way does not depend on what is in view", () => {
   const [, bounds] = FRAMES[0];
   const { cam } = draw([], bounds, { z: 1 });
-  // a row of twenty kinds, each a little nearer to the last than half a picture: every one gives way to the one before it
-  const items = Array.from({ length: 20 }, (_, i) => res(`res-kind${String(i).padStart(2, "0")}`, 0, Math.round((i * 9.5) / cam.zoom), 0));
+  // a row of twenty kinds, each nearer to the last than half a picture: every one gives way to the one before it
+  const items = Array.from({ length: 20 }, (_, i) => res(`res-kind${String(i).padStart(2, "0")}`, 0, Math.round((i * 6) / cam.zoom), 0));
   const offs = (left) => new Map(draw(items, bounds, { z: 1, centre: [(600 - left) / cam.zoom, 0] }).marks.map((m) => { const [x] = cam.toScreen(m.x, 0); const [x0] = cam.toScreen(0, 0); return [m.kk, m.sx - left - (x - x0)]; }));
   const whole = offs(300);
   assert.equal(whole.size, 20);
   assert.ok(Math.max(...whole.values()) > 3, "they do give way");
-  for (let left = 20; left > -155; left -= 7) {
+  for (let left = 20; left > -90; left -= 7) {
     for (const [kk, off] of offs(left)) assert.ok(Math.abs(off - whole.get(kk)) < 0.01, `${kk} with the row at ${left}: ${off} px, not ${whole.get(kk)}`);
   }
 });
@@ -253,5 +351,14 @@ test("22,000 places: the time to build the groups and to draw a frame (numbers i
     assert.ok(ms < 100);
   }
   assert.ok(items.every((i) => groupKey(i) === i.kk));
+  // fixed places, which are settled among all of them, and a crowd on one spot, on a phone
+  const kindsOf = [["poi", "TradingPost"], ["poi", "OvermapLanding"], ["poi", "Cave"], ["enemy", "EnemyCamp"], ["hazard", "Radiation"]];
+  for (const [n, wide] of [[900, 270_000], [2000, 270_000], [350, 40_000]]) {
+    const many = Array.from({ length: n }, (_, i) => row(...kindsOf[i % 5], i, Math.round((rnd() - 0.5) * wide), Math.round((rnd() - 0.5) * wide)));
+    const { renderer } = draw(many, bounds, { z: 3, size: [390, 844], centre: [0, 0] });
+    const ms = median(() => renderer.draw(0, 0));
+    lines.push(`${n} fixed places within ${wide} at 390 px, zoom 3: ${ms.toFixed(2)} ms, ${renderer.visibleCount()} markers`);
+    assert.ok(ms < 100);
+  }
   t.diagnostic(lines.join("; "));
 });

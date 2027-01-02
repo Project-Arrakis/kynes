@@ -111,6 +111,10 @@ A visitor has the same choice for themselves with the row switches of the Live l
 
 `/api/map/config` carries `dynamics` (`{ "worms": true, "storms": true, "ships": true, "fields": true }`), additive: a page that finds none treats every dynamic as on.
 
+`/api/map/config` also carries `signIn` (`true` or `false`), additive: where it is `false` the page does not ask `/api/map/me`, so a proxy that closes that route causes no 404. A page that finds no `signIn` asks, as before.
+
+**Live layers paused after a restart (#517).** After a map's server restarts, the Console's position source for it is there but not ready for some minutes, usually up to 30, and it carries neither worms nor sandstorms. While every source of the copy shown says so, the page writes under Live layers that they are paused, and the Sandworms and Sandstorms rows read "paused" and not 0. Worms the feed reports are still shown, and then only the storms are named. Nothing is said on the Polar Sink, while a source is ready, or while the whole stream is down (the status says that).
+
 ## Showing the map in a frame of the same site
 
 The page is sent with `frame-ancestors 'none'`: no page, even one on the same origin, can show it in a frame. A site that wants the map as one part of a larger page of its own, with its own header and menu around it, sets `KYNES_FRAME_SELF=1`. Then the policy says `frame-ancestors 'self'` instead and `X-Frame-Options: SAMEORIGIN` is sent as well (for browsers that read only that header); nothing else in the policy or the headers changes.

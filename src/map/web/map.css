@@ -144,7 +144,7 @@ button.ver::after { content: ""; position: absolute; inset: -12px -4px; }
 .look-opt[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
 .look-note { margin: 6px 0 0; font-size: 0.75rem; color: var(--ink-2); }
 /* the dark Survey and the light Thumper: colours that were set for the old pair by name */
-.skin-survey.lk-dark .link, .skin-survey.lk-dark .dossier .kind, .skin-survey.lk-dark .maptools button:hover, .skin-survey.lk-dark .dossier li button:hover { color: var(--accent); }
+.skin-survey.lk-dark .link, .skin-survey.lk-dark .dossier .kind, .skin-survey.lk-dark .maptools button:hover, .skin-survey.lk-dark .dossier li button:hover, .skin-survey.lk-dark .presc-list li.go:hover { color: var(--accent); }
 .skin-survey.lk-dark .pill.live, .skin-thumper.lk-light .pill.live { color: var(--ink); } /* the accent on the bar's translucent chip is under 4.5:1 here; the border and the dot keep it */
 .skin-survey.lk-dark .panel { background-image: none; }
 .skin-thumper.lk-light .layers .head > .dot[data-hostile] { border-color: #9a4406; }
@@ -410,6 +410,7 @@ body.atlas-shut .rail-tab span { display: inline-block; transform: rotate(180deg
 .presc-list li.go { padding: 0; }
 .presc-list .presc-go { width: 100%; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .presc-list li.go:hover { color: var(--accent); }
+.skin-survey .presc-list li.go:hover { color: #7a3f08; } /* the light accent is 3.7:1 on the card (#493) */
 .presc-list .presc-go:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .presc-list .ico { width: 20px; height: 20px; }
 .presc-list .pname { overflow-wrap: break-word; }

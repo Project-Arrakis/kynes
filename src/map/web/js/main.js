@@ -746,6 +746,7 @@ async function initSignIn() {
     history.replaceState(null, "", location.pathname + location.hash);
     setTimeout(() => app.toast(failed ? "Steam sign-in did not complete. Nothing was saved." : "Signed in. Your own bases and vehicles are marked."), 600);
   }
+  if (store.s.config.signIn === false) return; // #511: no sign-in of the map's own here: its route is not asked (a service that does not say is asked, as before)
   let me;
   try { me = await (await fetch(at("/api/map/me"), { cache: "no-store", credentials: "same-origin" })).json(); } catch { return; }
   if (!me.enabled) return;

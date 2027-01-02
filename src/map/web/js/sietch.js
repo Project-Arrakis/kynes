@@ -151,3 +151,18 @@ export function shownWords({ key, partition, name, label }, { mapKey, instance }
 // not that: a browser that does not give a tapped button focus (iOS Safari among them) reports exactly that as a tap starts, and closing then would hide the entry
 // before the tap reaches it. A tap outside the box and Escape close the list by their own handlers.
 export const focusLeavesSietch = (box, related) => related != null && !box.contains(related);
+
+// #517: after a map's server restarts the Console's position source for it is there but not ready for some minutes (up to about 30), so the map
+// has no live worms or sandstorms from it and would read as if there were none. What is paused, and the words for it. Only for what is not on the
+// map (the feed's own worms may be), never on a map without worms, and not while the whole stream is down (the status says that).
+export function pausedLive({ mapKey = "", connected = false, upstream = false, sources = [], live = [], switchedOff = new Set(), kinds = null } = {}) {
+  const none = { worms: false, storms: false, words: "" };
+  if (!connected || !upstream || MAP_HAS_WORMS[mapKey] === false || mapKey === "Overmap") return none;
+  if (!Array.isArray(sources) || !sources.length || !sources.every((s) => s?.ready === false)) return none;
+  const published = (kind, dynamic) => !switchedOff.has(dynamic) && (!Array.isArray(kinds) || kinds.includes(kind));
+  const worms = published("worm", "worms") && !live.some((o) => o.cat === "worm");
+  const storms = published("storm", "storms") && !live.some((o) => o.cat === "storm" || o.cat === "coriolis");
+  if (!worms && !storms) return none;
+  const what = worms && storms ? "worms and sandstorms" : worms ? "worms" : "sandstorms";
+  return { worms, storms, words: `Live ${what} are paused, which usually follows a restart of this map's server. They come back by themselves, usually within 30 minutes.` };
+}

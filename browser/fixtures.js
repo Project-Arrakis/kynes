@@ -1,5 +1,6 @@
 // What every browser check shares: an invented visitor per page, and a page that is known to be ready.
 
+import { spawn } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { test as base, expect } from "@playwright/test";
 
@@ -29,4 +30,17 @@ export async function ready(page) {
   await expect(page.locator("#status")).toHaveText(/^Live ·/, { timeout: 15_000 });
   await expect(page.locator("#map-loading")).toBeHidden({ timeout: 15_000 });
   await page.evaluate(() => document.fonts.ready);
+}
+
+// A server of the checks' own, with its clock started at `clock` and its world frozen.
+export async function startServer(port, clock, ...flags) {
+  const child = spawn(process.execPath, ["browser/server.js", "--port", String(port), "--clock", clock, ...flags], { stdio: "ignore", cwd: new URL("..", import.meta.url) }); // from the root
+  const url = `http://127.0.0.1:${port}/`;
+  for (let i = 0; i < 100; i += 1) {
+    if (child.exitCode !== null) throw new Error(`the screenshot server ended with ${child.exitCode}`);
+    try { if ((await fetch(`${url}healthz`)).ok) return { url, stop: () => child.kill() }; } catch { /* not listening yet */ }
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  child.kill();
+  throw new Error("the screenshot server did not answer");
 }

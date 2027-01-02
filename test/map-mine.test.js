@@ -109,6 +109,7 @@ function chart(points, copy) {
   const renderer = createRenderer({ canvas: canvas(), cam, store, view, onNeedFrame() {} });
   renderer.resize(1200, 900, 1, { l: 0, t: 0, r: 0, b: 0 });
   renderer.draw(0, Date.now());
+  renderer.view = view;
   return renderer;
 }
 
@@ -122,4 +123,21 @@ test("a player's places can be picked and stepped to, and those of another copy 
 test("stepping to a player's place says its name and which it is, once", () => {
   const renderer = chart([row({ id: "a", name: "", x: 0, y: 0, access: "shared" })], { partition: null, count: 1 });
   assert.equal(describeMark(renderer.stops()[0], "around sector E4").spoken, "Shared with you");
+});
+
+test("the chosen place of a player's own is ringed like any other, a switch of copy closes its card, and a vehicle that is not owned is not drawn", () => {
+  const BOUNDS_POINT = row({ id: "a", x: 500, y: 600, access: "shared" });
+  const renderer = chart([BOUNDS_POINT], { partition: null, count: 1 });
+  renderer.view.selectedUid = "o:base:a";
+  renderer.draw(0, Date.now());
+  assert.deepEqual(renderer.view.selectedWorld, { x: 500, y: 600 });
+  assert.equal(mine.mineWords(row({ kind: "vehicle", access: "shared" })), null);
+  assert.match(readFileSync(new URL("../src/map/web/js/main.js", import.meta.url), "utf8"), /store\.on\("instances", \(\) => \{ refreshSietch\(\); mineChanged\(\);/);
+});
+
+test("the fake Console puts each owned thing on the copy of its own map", async (t) => {
+  const fake = await startFakeConsole({ port: 0 });
+  t.after(() => fake.close());
+  const source = createOwnedSource({ client: createConsoleClient({ baseUrl: fake.url, apiKey: fake.ownedKey }), cacheMs: 0 });
+  assert.deepEqual((await source.get(sha256Hex("76561190000000002"))).points.map((p) => [p.map, p.partition_id]), [["DeepDesert", 2]]);
 });

@@ -310,8 +310,9 @@ export function createStaticStore({ client, publicTypes, now = Date.now, log = (
   function sift(mapKey, rows) {
     const tally = { outside: 0, kind: 0, kinds: {} };
     const out = [];
+    const drawn = mapKey ? frame(mapKey) : null; // once for the list, not once for each of its rows
     for (const row of rows) {
-      const verdict = mapKey ? nodeVerdict(mapKey, row, frame(mapKey)) : "ok";
+      const verdict = mapKey ? nodeVerdict(mapKey, row, drawn) : "ok";
       if (verdict === "ok") { out.push(row); continue; }
       tally[verdict] += 1;
       const slug = staticKind(row.type, row.subtype || row.name, "").key;

@@ -82,8 +82,11 @@ export function setupNotes({ version, el, page, own, get, set, fetch: ask, befor
       const found = address ? await readNotes(address, ask, timeoutMs) : null;
       const newer = versionChip(found?.of);
       const number = (chip) => chip.text.replace(/[-+].*$/, ""); // the notes are those of X.Y.Z, a candidate's too
-      if (newer && number(newer) !== number(words)) { body.textContent = `The map has been updated since this page was opened. Reload the page to read what is new in ${newer.text}.`; read = false; }
-      else body.textContent = found?.text ?? `There are no notes for ${words.title} here.`;
+      if (newer && number(newer) !== number(words)) {
+        const up = number(newer).localeCompare(number(words), "en", { numeric: true }) > 0; // older: the service was rolled back
+        body.textContent = up ? `The map has been updated since this page was opened. Reload the page to read what is new in ${newer.text}.` : `The map has changed to ${newer.text} since this page was opened. Reload the page to read its notes.`;
+        read = false;
+      } else body.textContent = found?.text ?? `There are no notes for ${words.title} here.`;
     } catch {
       body.textContent = "The notes could not be read. Close this and try again shortly.";
       read = false;

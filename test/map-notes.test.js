@@ -292,6 +292,9 @@ test("#468 notes of a newer version are not shown under this page's number", asy
   await p.els.ver.click();
   assert.equal(p.els["notes-title"].textContent, "Kynes v0.7.9");
   assert.equal(p.els["notes-text"].textContent, "The map has been updated since this page was opened. Reload the page to read what is new in v0.8.0.");
+  const back = page({ replies: [from("0.7.8")] });
+  await back.els.ver.click();
+  assert.equal(back.els["notes-text"].textContent, "The map has changed to v0.7.8 since this page was opened. Reload the page to read its notes.", "an older one, after a rollback, is not called an update");
   for (const v of ["0.7.9", "0.7.9-rc.2", "junk"]) {
     const q = page({ replies: [from(v)] });
     await q.els.ver.click();

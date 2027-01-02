@@ -3,7 +3,7 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import { asVisitor, test, expect, hideHint, ready, toastGone } from "./fixtures.js";
-import { withRegister } from "./register.js";
+import { later, withRegister } from "./register.js";
 import { FAKE_PICTURE } from "../scripts/fake-fiefs.js";
 
 const ORIGIN = "http://127.0.0.1:8081";
@@ -214,7 +214,7 @@ test("the answer is lost and the picture was not approved meanwhile: the page do
   expect(await thumb.getAttribute("src")).not.toBe(sent); // the old one
 });
 
-const nextList = (page) => page.clock.fastForward(75_000); // the page reads everybody's list about once a minute
+const nextList = (page) => later(page, 75_000); // the page reads everybody's list about once a minute
 const lookAgain = (page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); // the tab is looked at again: everybody's list is read, and the member's own when it is up
 test("approved while the panel is open: the list follows, by one more reading, and the picture is there", async ({ page }) => {
   const service = await open(page, { clock: true, prepare: camp({ waiting: named("a") }) });
@@ -272,7 +272,7 @@ test("everybody's list has the name, and the member's own still says that it wai
     const read = i === 0 && page.waitForResponse((r) => new URL(r.url()).pathname.endsWith("/fief-register/mine"));
     await nextList(page);
     await expect.poll(() => count("list")).toBeGreaterThan(lists);
-    if (read) { await read; await page.waitForTimeout(150); } // and the page has read it: the clock goes on by more than a minute, and an answer still on its way would be given up and asked for again
+    if (read) await read;
   }
   await expect.poll(() => count("mine")).toBe(own + 1);
   await expect(state(page, "Example Camp")).toContainText("Picture waiting for approval.");

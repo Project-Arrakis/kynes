@@ -1337,7 +1337,9 @@ test("on a phone: Show, and then Remove is pressed while the map is opening: the
 test("another map is chosen while a claim is saved: it is saved where the pin was, and the view of the other map stays", async ({ page }) => {
   const service = await open(page, { slow: { claim: 2500 } });
   await toPreview(page);
+  const sent = page.waitForRequest((r) => r.url().endsWith("/api/fief-register/claim"));
   await press(page, "Confirm");
+  await sent; // the member's own list is read before that
   await goTo(page, "PolarCap");
   await page.waitForTimeout(900);
   const view = page.url();
